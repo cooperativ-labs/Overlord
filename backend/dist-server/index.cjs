@@ -3868,16 +3868,16 @@ var init_schemas = __esm({
             return payload;
           }`;
         doc.write(`const input = payload.value;`);
-        const ids = /* @__PURE__ */ Object.create(null);
+        const ids2 = /* @__PURE__ */ Object.create(null);
         let counter = 0;
         for (const key of normalized.allKeys) {
-          ids[key] = `key_${counter++}`;
+          ids2[key] = `key_${counter++}`;
         }
         doc.write(memo2 ? `const newResult = memo.alloc(inst, payload, {}, ctx);` : `const newResult = {};`);
         for (const key of normalized.allKeys) {
           if (key === "__proto__")
             continue;
-          const id2 = ids[key];
+          const id2 = ids2[key];
           const k5 = typeof key === "symbol" ? `syms[${syms.indexOf(key)}]` : esc(key);
           const isPresent = `${k5} in input`;
           const schema2 = shape[key];
@@ -27635,14 +27635,14 @@ var init_get_default_model_name = __esm({
 });
 
 // ../node_modules/@better-auth/core/dist/db/adapter/get-id-field.mjs
-function encodeDeterministicId(digest6, options) {
+function encodeDeterministicId(digest7, options) {
   const generateId3 = options.advanced?.database?.generateId;
   if (generateId3 === "serial" && !warnedSerialDeterministicId) {
     warnedSerialDeterministicId = true;
     logger.warn('Single-use checks (such as SAML assertion IDs, DPoP proofs, and private_key_jwt assertions) need string ids and are not enforced with `advanced.database.generateId: "serial"`.');
   }
-  if (generateId3 !== "uuid") return base64Url.encode(digest6, { padding: false });
-  const bytes = digest6.slice(0, 16);
+  if (generateId3 !== "uuid") return base64Url.encode(digest7, { padding: false });
+  const bytes = digest7.slice(0, 16);
   bytes[6] = bytes[6] & 15 | 80;
   bytes[8] = bytes[8] & 63 | 128;
   const value2 = hex3.encode(bytes);
@@ -44730,13 +44730,13 @@ var init_sql = __esm({
           rawNode: RawNode.createWithChild(parseTable(tableReference))
         });
       },
-      id(...ids) {
-        const fragments = new Array(ids.length + 1).fill(".");
+      id(...ids2) {
+        const fragments = new Array(ids2.length + 1).fill(".");
         fragments[0] = "";
         fragments[fragments.length - 1] = "";
         return createRawBuilder({
           queryId: createQueryId(),
-          rawNode: RawNode.create(fragments, ids.map(IdentifierNode.create))
+          rawNode: RawNode.create(fragments, ids2.map(IdentifierNode.create))
         });
       },
       lit(value2) {
@@ -74578,8 +74578,8 @@ var init_poller = __esm({
       if (attempt > attemptCountCeiling) {
         return maxDelayMs;
       }
-      const delay2 = minDelayMs * 2 ** (attempt - 1);
-      const capped = Math.min(delay2, maxDelayMs);
+      const delay3 = minDelayMs * 2 ** (attempt - 1);
+      const capped = Math.min(delay3, maxDelayMs);
       const waitFor = randomInRange(minDelayMs, capped);
       if (Date.now() + waitFor > waitUntil) {
         const timeRemaining = waitUntil - Date.now();
@@ -79748,8 +79748,8 @@ var init_ChecksumStream = __esm({
       }
       async _final(callback) {
         try {
-          const digest6 = await this.checksum.digest();
-          const received = this.base64Encoder(digest6);
+          const digest7 = await this.checksum.digest();
+          const received = this.base64Encoder(digest7);
           if (this.expectedChecksum !== received) {
             return callback(new Error(`Checksum mismatch: expected "${this.expectedChecksum}" but received "${received}" in response header "${this.checksumSourceLocation}".`));
           }
@@ -79874,8 +79874,8 @@ var init_createChecksumStream_browser = __esm({
           controller.enqueue(chunk);
         },
         async flush(controller) {
-          const digest6 = await checksum.digest();
-          const received = encoder3(digest6);
+          const digest7 = await checksum.digest();
+          const received = encoder3(digest7);
           if (expectedChecksum !== received) {
             const error64 = new Error(`Checksum mismatch: expected "${expectedChecksum}" but received "${received}" in response header "${checksumSourceLocation}".`);
             controller.error(error64);
@@ -80114,7 +80114,7 @@ var init_getAwsChunkedEncodingStream_browser = __esm({
     getAwsChunkedEncodingStream = (readableStream, options) => {
       const { base64Encoder, bodyLengthChecker, checksumAlgorithmFn, checksumLocationName, streamHasher } = options;
       const checksumRequired = base64Encoder !== void 0 && bodyLengthChecker !== void 0 && checksumAlgorithmFn !== void 0 && checksumLocationName !== void 0 && streamHasher !== void 0;
-      const digest6 = checksumRequired ? streamHasher(checksumAlgorithmFn, readableStream) : void 0;
+      const digest7 = checksumRequired ? streamHasher(checksumAlgorithmFn, readableStream) : void 0;
       const reader = readableStream.getReader();
       return new ReadableStream({
         async pull(controller) {
@@ -80123,7 +80123,7 @@ var init_getAwsChunkedEncodingStream_browser = __esm({
             controller.enqueue(`0\r
 `);
             if (checksumRequired) {
-              const checksum = base64Encoder(await digest6);
+              const checksum = base64Encoder(await digest7);
               controller.enqueue(`${checksumLocationName}:${checksum}\r
 `);
               controller.enqueue(`\r
@@ -80150,7 +80150,7 @@ function getAwsChunkedEncodingStream2(stream, options) {
   }
   const { base64Encoder, bodyLengthChecker, checksumAlgorithmFn, checksumLocationName, streamHasher } = options;
   const checksumRequired = base64Encoder !== void 0 && checksumAlgorithmFn !== void 0 && checksumLocationName !== void 0 && streamHasher !== void 0;
-  const digest6 = checksumRequired ? streamHasher(checksumAlgorithmFn, readable) : void 0;
+  const digest7 = checksumRequired ? streamHasher(checksumAlgorithmFn, readable) : void 0;
   const awsChunkedEncodingStream = new import_node_stream4.Readable({
     read: () => {
     }
@@ -80169,7 +80169,7 @@ function getAwsChunkedEncodingStream2(stream, options) {
     awsChunkedEncodingStream.push(`0\r
 `);
     if (checksumRequired) {
-      const checksum = base64Encoder(await digest6);
+      const checksum = base64Encoder(await digest7);
       awsChunkedEncodingStream.push(`${checksumLocationName}:${checksum}\r
 `);
       awsChunkedEncodingStream.push(`\r
@@ -84104,10 +84104,10 @@ function bindRetryMiddleware(isStreamingPayload2) {
             throw lastError;
           }
           attempts = retryToken.getRetryCount();
-          const delay2 = retryToken.getRetryDelay();
-          totalRetryDelay += (retryToken?.$retryLog?.acquisitionDelay ?? 0) + delay2;
-          if (delay2 > 0) {
-            await cooldown(delay2);
+          const delay3 = retryToken.getRetryDelay();
+          totalRetryDelay += (retryToken?.$retryLog?.acquisitionDelay ?? 0) + delay3;
+          if (delay3 > 0) {
+            await cooldown(delay3);
           }
         }
       }
@@ -84176,7 +84176,7 @@ var init_DefaultRateLimiter = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/retry/util-retry/DefaultRateLimiter.js"() {
     init_service_error_classification();
     DefaultRateLimiter = class _DefaultRateLimiter {
-      static setTimeoutFn = (fn, delay2) => setTimeout(fn, delay2);
+      static setTimeoutFn = (fn, delay3) => setTimeout(fn, delay3);
       beta;
       minCapacity;
       minFillRate;
@@ -84235,8 +84235,8 @@ var init_DefaultRateLimiter = __esm({
         }
         this.refillTokenBucket();
         while (amount > this.availableTokens) {
-          const delay2 = (amount - this.availableTokens) / this.fillRate * 1e3;
-          await new Promise((resolve) => _DefaultRateLimiter.setTimeoutFn(resolve, delay2));
+          const delay3 = (amount - this.availableTokens) / this.fillRate * 1e3;
+          await new Promise((resolve) => _DefaultRateLimiter.setTimeoutFn(resolve, delay3));
           this.refillTokenBucket();
         }
         this.availableTokens = this.availableTokens - amount;
@@ -84326,8 +84326,8 @@ var init_DefaultRetryBackoffStrategy = __esm({
         const t_i = b5 * Math.min(this.x * r5 ** i5, MAXIMUM_RETRY_DELAY);
         return Math.floor(t_i);
       }
-      setDelayBase(delay2) {
-        this.x = delay2;
+      setDelayBase(delay3) {
+        this.x = delay3;
       }
     };
   }
@@ -84346,8 +84346,8 @@ var init_DefaultRetryToken = __esm({
       $retryLog = {
         acquisitionDelay: 0
       };
-      constructor(delay2, count, cost, longPoll) {
-        this.delay = delay2;
+      constructor(delay3, count, cost, longPoll) {
+        this.delay = delay3;
         this.count = count;
         this.cost = cost;
         this.longPoll = longPoll;
@@ -84672,9 +84672,9 @@ var init_StandardRetryStrategy2 = __esm({
               retryTokenAmount = this.retryQuota.retrieveRetryTokens(err);
               const delayFromDecider = this.delayDecider(isThrottlingError(err) ? THROTTLING_RETRY_DELAY_BASE : DEFAULT_RETRY_DELAY_BASE, attempts);
               const delayFromResponse = getDelayFromRetryAfterHeader(err.$response);
-              const delay2 = Math.max(delayFromResponse || 0, delayFromDecider);
-              totalDelay += delay2;
-              await new Promise((resolve) => setTimeout(resolve, delay2));
+              const delay3 = Math.max(delayFromResponse || 0, delayFromDecider);
+              totalDelay += delay3;
+              await new Promise((resolve) => setTimeout(resolve, delay3));
               continue;
             }
             if (!err.$metadata) {
@@ -102090,9 +102090,9 @@ or increase socketAcquisitionWarningTimeout=(millis) in the NodeHttpHandler conf
         };
       }
     };
-    var ids = new Uint16Array(1);
+    var ids2 = new Uint16Array(1);
     var ClientHttp2SessionRef = class {
-      id = ids[0]++;
+      id = ids2[0]++;
       total = 0;
       max = 0;
       session;
@@ -105525,7 +105525,7 @@ var require_dist_cjs16 = __commonJS({
     var { setCredentialFeature: setCredentialFeature2 } = (init_client3(), __toCommonJS(client_exports2));
     var { CredentialsProviderError: CredentialsProviderError2, readFile: readFile4, parseKnownFiles: parseKnownFiles2, getProfileName: getProfileName2 } = (init_config2(), __toCommonJS(config_exports));
     var { HttpRequest: HttpRequest2 } = (init_protocols(), __toCommonJS(protocols_exports));
-    var { createHash: createHash36, createPrivateKey, createPublicKey, sign: sign2 } = require("node:crypto");
+    var { createHash: createHash38, createPrivateKey, createPublicKey, sign: sign2 } = require("node:crypto");
     var { promises } = require("node:fs");
     var { homedir: homedir2 } = require("node:os");
     var { dirname, join: join6 } = require("node:path");
@@ -105686,7 +105686,7 @@ var require_dist_cjs16 = __commonJS({
       getTokenFilePath() {
         const directory = process.env.AWS_LOGIN_CACHE_DIRECTORY ?? join6(homedir2(), ".aws", "login", "cache");
         const loginSessionBytes = Buffer.from(this.loginSession, "utf8");
-        const loginSessionSha256 = createHash36("sha256").update(loginSessionBytes).digest("hex");
+        const loginSessionSha256 = createHash38("sha256").update(loginSessionBytes).digest("hex");
         return join6(directory, `${loginSessionSha256}.json`);
       }
       derToRawSignature(derSignature) {
@@ -111293,17 +111293,17 @@ var require_sha256 = __commonJS({
       exports3.HMAC = HMAC;
       function hash2(data) {
         var h5 = new Hash2().update(data);
-        var digest6 = h5.digest();
+        var digest7 = h5.digest();
         h5.clean();
-        return digest6;
+        return digest7;
       }
       exports3.hash = hash2;
       exports3["default"] = hash2;
       function hmac3(key, data) {
         var h5 = new HMAC(key).update(data);
-        var digest6 = h5.digest();
+        var digest7 = h5.digest();
         h5.clean();
-        return digest6;
+        return digest7;
       }
       exports3.hmac = hmac3;
       function fillBuffer(buffer, hmac4, info2, counter) {
@@ -116227,15 +116227,15 @@ async function importWithAlgCache(cache8, jwk, entry) {
   return cached3[alg2];
 }
 function createLocalJWKSet(jwks) {
-  let snapshot;
+  let snapshot2;
   try {
-    snapshot = structuredClone(jwks);
+    snapshot2 = structuredClone(jwks);
   } catch (cause) {
     throw new JWKSInvalid("JSON Web Key Set malformed", { cause });
   }
-  if (!isJwkSet(snapshot))
+  if (!isJwkSet(snapshot2))
     throw new JWKSInvalid("JSON Web Key Set malformed");
-  const metadata = snapshot.keys.map((jwk) => {
+  const metadata = snapshot2.keys.map((jwk) => {
     const normalized = snapshotJwk(jwk);
     return Array.isArray(normalized.key_ops) && (normalized.key_ops = [...normalized.key_ops]), normalized;
   }), cached3 = /* @__PURE__ */ new WeakMap();
@@ -116243,7 +116243,7 @@ function createLocalJWKSet(jwks) {
     const { alg: alg2, kid } = { ...protectedHeader, ...token?.header }, entry = typeof alg2 == "string" ? JWS[alg2] : void 0;
     if (!entry || entry.secret)
       throw new JOSENotSupported('Unsupported "alg" value for a JSON Web Key Set');
-    const candidates = snapshot.keys.filter((_, index) => isUsableJWK(metadata[index], entry, alg2, kid)), { 0: jwk, length } = candidates;
+    const candidates = snapshot2.keys.filter((_, index) => isUsableJWK(metadata[index], entry, alg2, kid)), { 0: jwk, length } = candidates;
     if (!length)
       throw new JWKSNoMatchingKey();
     if (length !== 1) {
@@ -116258,7 +116258,7 @@ function createLocalJWKSet(jwks) {
     }
     return importWithAlgCache(cached3, jwk, entry);
   }, "jwks", {
-    value: () => structuredClone(snapshot)
+    value: () => structuredClone(snapshot2)
   });
 }
 
@@ -118287,7 +118287,7 @@ function isJSONSerializable(value2) {
 }
 function safeStringify(obj2) {
   const parents = /* @__PURE__ */ new WeakMap();
-  const ids = /* @__PURE__ */ new WeakMap();
+  const ids2 = /* @__PURE__ */ new WeakMap();
   let id2 = 0;
   const isAncestor = (value2, holder) => {
     let curr = holder;
@@ -118300,9 +118300,9 @@ function safeStringify(obj2) {
   return JSON.stringify(obj2, function(_key, value2) {
     if (typeof value2 === "bigint") return value2.toString();
     if (typeof value2 === "object" && value2 !== null) {
-      if (isAncestor(value2, this)) return `[Circular ref-${ids.get(value2)}]`;
+      if (isAncestor(value2, this)) return `[Circular ref-${ids2.get(value2)}]`;
       parents.set(value2, this);
-      if (!ids.has(value2)) ids.set(value2, id2++);
+      if (!ids2.has(value2)) ids2.set(value2, id2++);
     }
     return value2;
   });
@@ -121564,22 +121564,22 @@ function getWithHooks(adapter2, ctx) {
         fn
       }] : [];
     });
-    let snapshot = preSnapshot ?? null;
+    let snapshot2 = preSnapshot ?? null;
     if (beforeHooks.length) {
-      if (!snapshot) try {
-        snapshot = (await (await getCurrentAdapter(adapter2)).findMany({
+      if (!snapshot2) try {
+        snapshot2 = (await (await getCurrentAdapter(adapter2)).findMany({
           model,
           where: hookWhere,
           limit: 1
         }))[0] || null;
       } catch {
       }
-      if (snapshot) {
+      if (snapshot2) {
         for (const { source, fn } of beforeHooks) if (await withSpan2(`db delete.before ${model}`, {
           [ATTR_HOOK_TYPE]: "delete.before",
           [ATTR_DB_COLLECTION_NAME]: model,
           [ATTR_CONTEXT]: source
-        }, () => fn(snapshot, context)) === false) return null;
+        }, () => fn(snapshot2, context)) === false) return null;
       }
     }
     const consumed = await consumeFn();
@@ -123834,8 +123834,8 @@ var betterFetch = async (url2, options) => {
     const _retryAttempt = (_options$retryAttempt = options.retryAttempt) !== null && _options$retryAttempt !== void 0 ? _options$retryAttempt : 0;
     if (await retryStrategy.shouldAttemptRetry(_retryAttempt, response)) {
       for (const onRetry of hooks.onRetry) if (onRetry) await onRetry(responseContext);
-      const delay2 = retryStrategy.getDelay(_retryAttempt);
-      await new Promise((resolve) => setTimeout(resolve, delay2));
+      const delay3 = retryStrategy.getDelay(_retryAttempt);
+      await new Promise((resolve) => setTimeout(resolve, delay3));
       return await betterFetch(url2, _objectSpread2(_objectSpread2({}, options), {}, { retryAttempt: _retryAttempt + 1 }));
     }
   }
@@ -124144,8 +124144,8 @@ function getIdTokenVerifyOptions(options) {
 }
 async function sha256Hex(value2) {
   const data = new TextEncoder().encode(value2);
-  const digest6 = await crypto.subtle.digest("SHA-256", data);
-  return Array.from(new Uint8Array(digest6)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const digest7 = await crypto.subtle.digest("SHA-256", data);
+  return Array.from(new Uint8Array(digest7)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 async function nonceMatches(claimNonce, nonce, comparison = "exact") {
   if (typeof claimNonce !== "string") return false;
@@ -130497,7 +130497,7 @@ function checkEndpointConflicts(options, logger3) {
     }
   }
   if (conflicts.length > 0) {
-    const conflictMessages = conflicts.map((conflict) => `  - "${conflict.path}" [${conflict.conflictingMethods.join(", ")}] used by plugins: ${conflict.plugins.join(", ")}`).join("\n");
+    const conflictMessages = conflicts.map((conflict2) => `  - "${conflict2.path}" [${conflict2.conflictingMethods.join(", ")}] used by plugins: ${conflict2.plugins.join(", ")}`).join("\n");
     logger3.error(`Endpoint path conflicts detected! Multiple plugins are trying to use the same endpoint paths with conflicting HTTP methods:
 ${conflictMessages}
 
@@ -133565,11 +133565,11 @@ function requestBody(request, stream = false) {
     for (const part of turn.parts)
       if (part.functionResponse) {
         const result2 = part.functionResponse;
-        const ids = calls.get(result2.name) ?? [];
-        const id2 = result2.id || ids[0];
+        const ids2 = calls.get(result2.name) ?? [];
+        const id2 = result2.id || ids2[0];
         if (!id2)
           throw new Error("Tool result has no matching call.");
-        calls.set(result2.name, ids.filter((value2) => value2 !== id2));
+        calls.set(result2.name, ids2.filter((value2) => value2 !== id2));
         messages.push({ role: "tool", tool_call_id: id2, content: JSON.stringify(result2.response) });
       }
   }
@@ -143087,8 +143087,8 @@ function deferredWorkId(index, item) {
     item.location.trim(),
     item.doneWhen.trim()
   ]);
-  const digest6 = (0, import_node_crypto10.createHash)("sha256").update(canonical, "utf8").digest("hex").slice(0, 16);
-  return `deferred-work-${index}-${digest6}`;
+  const digest7 = (0, import_node_crypto10.createHash)("sha256").update(canonical, "utf8").digest("hex").slice(0, 16);
+  return `deferred-work-${index}-${digest7}`;
 }
 var GIT_ACTION_PATTERN = /\b(?:git\s+(?:commit|push|pull|merge|rebase|checkout|switch|branch)|(?:commit|push|pull|merge|rebase|create|open)\s+(?:a\s+)?(?:branch|pull request|pr))\b/i;
 var ROUTINE_QA_PATTERN = /\b(?:code review|review (?:the )?code|run (?:the )?tests?|test (?:the )?(?:code|feature)|verify (?:the )?(?:code|feature|implementation|it)(?:\s+(?:works|is working))?|qa)\b/i;
@@ -143699,8 +143699,8 @@ function getActiveTokenProjectIds() {
   return requestContext().activeTokenProjectIds;
 }
 function projectInTokenScope(projectId) {
-  const ids = getActiveTokenProjectIds();
-  return ids === null || ids.includes(projectId);
+  const ids2 = getActiveTokenProjectIds();
+  return ids2 === null || ids2.includes(projectId);
 }
 function getClientDeviceIdentity() {
   return requestContext().clientDevice;
@@ -145246,14 +145246,14 @@ function parseMissionSearchOptions(raw, { version: version4 }) {
   const parsedLimit = Number.parseInt(rawString(raw, "limit") ?? "", 10);
   let projectIds = null;
   if (version4 !== 1) {
-    const ids = rawCsv(raw, "projectIds") ?? rawCsv(raw, "projectId") ?? [];
-    if (ids.some((id2) => !PROJECT_UUID_RE.test(id2))) {
+    const ids2 = rawCsv(raw, "projectIds") ?? rawCsv(raw, "projectId") ?? [];
+    if (ids2.some((id2) => !PROJECT_UUID_RE.test(id2))) {
       throw new ServiceError(
         `V${version4} search accepts only stable project UUIDs in projectIds`,
         "validation_error"
       );
     }
-    projectIds = ids.length > 0 ? ids : null;
+    projectIds = ids2.length > 0 ? ids2 : null;
   }
   const dateField = rawString(raw, "dateField");
   if (dateField !== null && !MISSION_SEARCH_DATE_FIELDS.includes(dateField)) {
@@ -147263,12 +147263,12 @@ function planQueuedObjectiveReorder(rows, orderedIds) {
   if (!Array.isArray(orderedIds) || orderedIds.some((id2) => typeof id2 !== "string")) {
     throw new ObjectiveQueueError("not_array", "orderedObjectiveIds must be an array of ids");
   }
-  const ids = orderedIds;
-  if (new Set(ids).size !== ids.length) {
+  const ids2 = orderedIds;
+  if (new Set(ids2).size !== ids2.length) {
     throw new ObjectiveQueueError("duplicate_ids", "orderedObjectiveIds contains duplicates");
   }
   const byId = new Map(rows.map((row) => [row.id, row]));
-  for (const id2 of ids) {
+  for (const id2 of ids2) {
     const row = byId.get(id2);
     if (!row) {
       throw new ObjectiveQueueError("unknown_objective", `Objective ${id2} not found on mission`);
@@ -147278,7 +147278,7 @@ function planQueuedObjectiveReorder(rows, orderedIds) {
     }
   }
   const queued = sortQueueRows(rows.filter((row) => isQueuedObjectiveState(row.state)));
-  if (queued.length !== ids.length) {
+  if (queued.length !== ids2.length) {
     throw new ObjectiveQueueError(
       "incomplete_set",
       "orderedObjectiveIds must list every draft and submitted objective of the mission exactly once"
@@ -147286,7 +147286,7 @@ function planQueuedObjectiveReorder(rows, orderedIds) {
   }
   const slots = queued.map((row) => row.position);
   const plan = /* @__PURE__ */ new Map();
-  ids.forEach((id2, index) => {
+  ids2.forEach((id2, index) => {
     const slot = slots[index];
     if (byId.get(id2).position !== slot) plan.set(id2, slot);
   });
@@ -147742,7 +147742,7 @@ function integrateBranch(input2) {
       detail: parentWorktree
     };
   }
-  const advance = runGitResult(parentWorktree, [
+  const advance2 = runGitResult(parentWorktree, [
     "merge",
     "--no-ff",
     "--no-edit",
@@ -147750,12 +147750,12 @@ function integrateBranch(input2) {
     `Merge ${branchName} into ${baseBranch}`,
     branchName
   ]);
-  if (!advance.ok) {
+  if (!advance2.ok) {
     return {
       ok: false,
       code: "BRANCH_MERGE_FAILED",
       message: `Failed to advance ${baseBranch} to ${branchName}.`,
-      detail: advance.stderr || advance.stdout
+      detail: advance2.stderr || advance2.stdout
     };
   }
   return {
@@ -148681,95 +148681,12 @@ function gatherCommitMessageDiff(worktreePath) {
   return { ok: true, diff: collectWorktreeChanges(worktreePath) };
 }
 
-// ../packages/core/service/local-target/project-resource-read.ts
-var import_node_fs10 = require("node:fs");
-var import_node_path13 = __toESM(require("node:path"), 1);
-var DIRECTORY_PAGE_SIZE = 100;
-var PROJECT_DIRECTORY_SCAN_LIMIT = 1e4;
-function readResult(outcome, data = null, truncated = false) {
-  return {
-    outcome,
-    data,
-    truncated,
-    head: null,
-    branch: null,
-    observedAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-}
-function listDirectory(input2) {
-  const folder = resolveProjectPreviewPath(input2.repoPath, input2.relativePath);
-  if (!folder.ok) return readResult(folder.outcome);
-  const identity = statOrNull(folder.absolutePath);
-  if (!identity?.isDirectory()) return readResult("not_found");
-  const extra = configuredSensitiveGlobs();
-  const offset = input2.offset ?? 0;
-  const entries = [];
-  let index = 0;
-  let truncated = false;
-  let nextOffset = null;
-  const directory = (0, import_node_fs10.opendirSync)(folder.absolutePath);
-  try {
-    while (true) {
-      const entry = directory.readSync();
-      if (!entry) break;
-      if (index >= PROJECT_DIRECTORY_SCAN_LIMIT) {
-        truncated = true;
-        break;
-      }
-      index += 1;
-      if (index <= offset) continue;
-      const relativePath = import_node_path13.default.posix.join(folder.relativePath, entry.name);
-      const checked = normalizeRepositoryRelativePath(relativePath);
-      if (!entry.isFile() && !entry.isDirectory() || !checked.ok || checked.relativePath !== relativePath || isSensitiveRepositoryPath(relativePath, extra) || relativePath.toLowerCase() === ".overlord/tmp")
-        continue;
-      if (entries.length === DIRECTORY_PAGE_SIZE) {
-        nextOffset = index - 1;
-        break;
-      }
-      entries.push({
-        name: entry.name,
-        relativePath,
-        type: entry.isDirectory() ? "directory" : "file"
-      });
-    }
-  } finally {
-    directory.closeSync();
-  }
-  const current = resolveProjectPreviewPath(input2.repoPath, input2.relativePath);
-  const after = current.ok ? statOrNull(current.absolutePath) : null;
-  if (!current.ok || current.absolutePath !== folder.absolutePath || after?.dev !== identity.dev || after.ino !== identity.ino) {
-    return readResult("denied");
-  }
-  return readResult("ok", { relativePath: folder.relativePath, entries, nextOffset }, truncated);
-}
-async function readProjectResource(input2) {
-  switch (input2.operation) {
-    case "git_status":
-      return readGitStatusGit({ ...input2, requireExactRoot: true, maxEntriesPerClass: 50 });
-    case "diff": {
-      const candidate = resolveProjectPreviewPath(input2.repoPath, input2.relativePath);
-      if (!candidate.ok && candidate.outcome !== "not_found") return readResult(candidate.outcome);
-      return readCurrentDiffGit({
-        ...input2,
-        relativePaths: [input2.relativePath],
-        requireExactRoot: true
-      });
-    }
-    case "read_file":
-      return readRepositoryFileGit({ ...input2, filesystemOnly: true });
-    case "list_directory":
-      return listDirectory(input2);
-    default:
-      return readResult("unavailable");
-  }
-}
-
 // ../packages/core/service/local-target/in-process-provider.ts
 var import_node_fs15 = require("node:fs");
 
 // ../packages/core/repository/git-tree.ts
 var import_node_child_process2 = require("node:child_process");
-var import_node_path14 = __toESM(require("node:path"), 1);
+var import_node_path13 = __toESM(require("node:path"), 1);
 var RepositoryReadError = class extends Error {
   code;
   constructor(code, message2) {
@@ -148800,17 +148717,17 @@ function gitPath(cwd, args) {
   }
 }
 function addDirectoryAncestors(paths2, filePath) {
-  let parent = import_node_path14.default.posix.dirname(filePath);
+  let parent = import_node_path13.default.posix.dirname(filePath);
   while (parent !== "." && parent !== "/") {
     paths2.add(parent);
-    parent = import_node_path14.default.posix.dirname(parent);
+    parent = import_node_path13.default.posix.dirname(parent);
   }
 }
 function toEntry(entryPath, type) {
-  const parentPath = import_node_path14.default.posix.dirname(entryPath);
+  const parentPath = import_node_path13.default.posix.dirname(entryPath);
   return {
     path: entryPath,
-    name: import_node_path14.default.posix.basename(entryPath),
+    name: import_node_path13.default.posix.basename(entryPath),
     type,
     parentPath: parentPath === "." ? null : parentPath,
     depth: entryPath.split("/").length - 1
@@ -148821,7 +148738,7 @@ function compareEntries(a5, b5) {
   return a5.path < b5.path ? -1 : 1;
 }
 function readRepositoryTree(rootPath, options = {}) {
-  const resolvedRoot = import_node_path14.default.resolve(rootPath);
+  const resolvedRoot = import_node_path13.default.resolve(rootPath);
   const gitRoot = gitPath(resolvedRoot, ["rev-parse", "--show-toplevel"]);
   if (!gitRoot) {
     throw new RepositoryReadError(
@@ -148846,7 +148763,7 @@ function readRepositoryTree(rootPath, options = {}) {
   const truncated = entries.length > maxEntries;
   return {
     rootPath: resolvedRoot,
-    gitRoot: import_node_path14.default.resolve(gitRoot),
+    gitRoot: import_node_path13.default.resolve(gitRoot),
     branch: gitPath(gitRoot, ["branch", "--show-current"]),
     commit: gitPath(gitRoot, ["rev-parse", "--short", "HEAD"]),
     entries: truncated ? entries.slice(0, maxEntries) : entries,
@@ -148860,15 +148777,15 @@ function trimmedOrNull(value2) {
 }
 
 // ../packages/core/service/latch/gateway.ts
-var import_node_fs12 = require("node:fs");
+var import_node_fs11 = require("node:fs");
 var import_node_os7 = __toESM(require("node:os"), 1);
-var import_node_path16 = __toESM(require("node:path"), 1);
+var import_node_path15 = __toESM(require("node:path"), 1);
 
 // ../packages/core/service/latch/discovery.ts
 var import_node_child_process3 = require("node:child_process");
-var import_node_fs11 = require("node:fs");
+var import_node_fs10 = require("node:fs");
 var import_node_os6 = __toESM(require("node:os"), 1);
-var import_node_path15 = __toESM(require("node:path"), 1);
+var import_node_path14 = __toESM(require("node:path"), 1);
 
 // ../packages/core/service/terminal-profile-types.ts
 var DEFAULT_VIEWER_OPEN_AS = "window";
@@ -149080,11 +148997,11 @@ var REQUIRED_LATCH_CAPABILITIES = ["create"];
 var LATCH_STANDALONE_INSTALL_COMMAND = "curl -fsSL https://raw.githubusercontent.com/jchaselubitz/Latch/main/scripts/install-cli.sh | bash";
 var LATCH_DISCOVERY_CACHE_FILENAME = "latch-discovery.json";
 function defaultLatchDiscoveryCachePath() {
-  const home = process.env.OVLD_HOME?.trim() || import_node_path15.default.join(import_node_os6.default.homedir(), ".ovld");
+  const home = process.env.OVLD_HOME?.trim() || import_node_path14.default.join(import_node_os6.default.homedir(), ".ovld");
   return latchDiscoveryCachePath(home);
 }
 function latchDiscoveryCachePath(dataDir = resolveGlobalDataDir()) {
-  return import_node_path15.default.join(dataDir, LATCH_DISCOVERY_CACHE_FILENAME);
+  return import_node_path14.default.join(dataDir, LATCH_DISCOVERY_CACHE_FILENAME);
 }
 function asBoolean(value2) {
   return value2 === true;
@@ -149188,20 +149105,20 @@ function resolveLatchExecutablePathFromEnvironment({
   homeDirectory = import_node_os6.default.homedir(),
   platform: platform4 = process.platform,
   resolveOnPath = resolveLatchExecutableOnPath,
-  fileExists = import_node_fs11.existsSync
+  fileExists = import_node_fs10.existsSync
 }) {
   const name2 = trimmedOrNull(executable) ?? DEFAULT_LATCH_EXECUTABLE;
-  if (import_node_path15.default.isAbsolute(name2) || name2.includes("/") || name2.includes("\\")) {
-    return fileExists(name2) ? import_node_path15.default.resolve(name2) : null;
+  if (import_node_path14.default.isAbsolute(name2) || name2.includes("/") || name2.includes("\\")) {
+    return fileExists(name2) ? import_node_path14.default.resolve(name2) : null;
   }
   const resolvedOnPath = resolveOnPath(name2);
   if (resolvedOnPath) return resolvedOnPath;
   const fallbacks = [
-    import_node_path15.default.join(homeDirectory, ".local", "bin", name2),
+    import_node_path14.default.join(homeDirectory, ".local", "bin", name2),
     ...platform4 === "darwin" ? [`/opt/homebrew/bin/${name2}`, `/usr/local/bin/${name2}`] : []
   ];
   const fallback2 = fallbacks.find(fileExists);
-  return fallback2 ? import_node_path15.default.resolve(fallback2) : null;
+  return fallback2 ? import_node_path14.default.resolve(fallback2) : null;
 }
 function resolveLatchExecutablePath(executable) {
   return resolveLatchExecutablePathFromEnvironment({ executable });
@@ -149283,7 +149200,7 @@ function latchDiscoveryCacheKey({
 function readBinaryMtimeMs(resolvedPath2) {
   if (!resolvedPath2) return null;
   try {
-    return (0, import_node_fs11.statSync)(resolvedPath2).mtimeMs;
+    return (0, import_node_fs10.statSync)(resolvedPath2).mtimeMs;
   } catch {
     return null;
   }
@@ -149298,15 +149215,15 @@ function isLatchDiscoveryCacheFresh({
     return resolvePath(result2.executable) === null;
   }
   const pathStill = result2.resolvedPath;
-  if (!pathStill || !(0, import_node_fs11.existsSync)(pathStill)) return false;
+  if (!pathStill || !(0, import_node_fs10.existsSync)(pathStill)) return false;
   const mtime = readBinaryMtimeMs(pathStill);
   if (mtime === null || entry.binaryMtimeMs === null) return false;
   return mtime === entry.binaryMtimeMs;
 }
 function readLatchDiscoveryCacheFile(filePath) {
-  if (!(0, import_node_fs11.existsSync)(filePath)) return { version: 2, entries: {} };
+  if (!(0, import_node_fs10.existsSync)(filePath)) return { version: 2, entries: {} };
   try {
-    const parsed = JSON.parse((0, import_node_fs11.readFileSync)(filePath, "utf8"));
+    const parsed = JSON.parse((0, import_node_fs10.readFileSync)(filePath, "utf8"));
     if (parsed.version !== 2 || !parsed.entries || typeof parsed.entries !== "object") {
       return { version: 2, entries: {} };
     }
@@ -149319,8 +149236,8 @@ function writeLatchDiscoveryCacheFile({
   filePath,
   cache: cache8
 }) {
-  (0, import_node_fs11.mkdirSync)(import_node_path15.default.dirname(filePath), { recursive: true });
-  (0, import_node_fs11.writeFileSync)(filePath, `${JSON.stringify(cache8, null, 2)}
+  (0, import_node_fs10.mkdirSync)(import_node_path14.default.dirname(filePath), { recursive: true });
+  (0, import_node_fs10.writeFileSync)(filePath, `${JSON.stringify(cache8, null, 2)}
 `, { mode: 384 });
 }
 function discoverLatchForExecutionTarget({
@@ -149368,7 +149285,7 @@ function isLoopbackHostname(hostname5) {
   return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
 }
 function latchHomeDirectory(env3 = process.env) {
-  return trimmedOrNull(env3.LATCH_HOME) ?? import_node_path16.default.join(import_node_os7.default.homedir(), ".latch");
+  return trimmedOrNull(env3.LATCH_HOME) ?? import_node_path15.default.join(import_node_os7.default.homedir(), ".latch");
 }
 var LATCH_REMOTE_LINK_RUNTIME_PATH = ["remote-access", "runtime"];
 var LATCH_REMOTE_LINK_READY_FILENAME = "remote-link-gateway-ready.json";
@@ -149406,9 +149323,9 @@ function readGatewayToken(tokenFile, files) {
   return token;
 }
 function remoteLinkGatewayConfig(env3, files) {
-  const runtime = import_node_path16.default.join(latchHomeDirectory(env3), ...LATCH_REMOTE_LINK_RUNTIME_PATH);
-  const readyFile = import_node_path16.default.join(runtime, LATCH_REMOTE_LINK_READY_FILENAME);
-  const tokenFile = import_node_path16.default.join(runtime, LATCH_REMOTE_LINK_TOKEN_FILENAME);
+  const runtime = import_node_path15.default.join(latchHomeDirectory(env3), ...LATCH_REMOTE_LINK_RUNTIME_PATH);
+  const readyFile = import_node_path15.default.join(runtime, LATCH_REMOTE_LINK_READY_FILENAME);
+  const tokenFile = import_node_path15.default.join(runtime, LATCH_REMOTE_LINK_TOKEN_FILENAME);
   if (!files.fileExists(readyFile) || !files.fileExists(tokenFile)) return null;
   try {
     const ready = JSON.parse(files.readFile(readyFile));
@@ -149425,8 +149342,8 @@ function remoteLinkGatewayConfig(env3, files) {
 }
 function resolveLatchGatewayCandidates({
   env: env3 = process.env,
-  readFile: readFile4 = (filePath) => (0, import_node_fs12.readFileSync)(filePath, "utf8"),
-  fileExists = import_node_fs12.existsSync
+  readFile: readFile4 = (filePath) => (0, import_node_fs11.readFileSync)(filePath, "utf8"),
+  fileExists = import_node_fs11.existsSync
 } = {}) {
   const files = { readFile: readFile4, fileExists };
   const explicitUrl = trimmedOrNull(env3.LATCH_GATEWAY_URL);
@@ -149434,7 +149351,7 @@ function resolveLatchGatewayCandidates({
   const inlineToken = trimmedOrNull(env3.LATCH_GATEWAY_TOKEN);
   if (inlineToken) return [{ baseUrl, token: inlineToken }];
   const explicitTokenFile = trimmedOrNull(env3.LATCH_SERVE_TOKEN_FILE);
-  const tokenFile = explicitTokenFile ?? import_node_path16.default.join(latchHomeDirectory(env3), LATCH_SERVE_TOKEN_FILENAME);
+  const tokenFile = explicitTokenFile ?? import_node_path15.default.join(latchHomeDirectory(env3), LATCH_SERVE_TOKEN_FILENAME);
   if (explicitUrl || explicitTokenFile) {
     return [{ baseUrl, token: readGatewayToken(tokenFile, files) }];
   }
@@ -149884,17 +149801,17 @@ function runConversationOperation({
 var import_node_child_process4 = require("node:child_process");
 var import_node_crypto12 = require("node:crypto");
 var import_promises2 = require("node:fs/promises");
-var import_node_path17 = require("node:path");
+var import_node_path16 = require("node:path");
 var import_node_util = require("node:util");
 
 // ../packages/core/service/latch/binary.ts
-var import_node_fs13 = require("node:fs");
+var import_node_fs12 = require("node:fs");
 var cache3 = /* @__PURE__ */ new Map();
 function resolveLatchBinaryPath(executable, resolve = resolveLatchExecutablePath) {
   const name2 = trimmedOrNull(executable) ?? DEFAULT_LATCH_EXECUTABLE;
   const cached3 = cache3.get(name2);
   if (cached3) {
-    if ((0, import_node_fs13.existsSync)(cached3)) return cached3;
+    if ((0, import_node_fs12.existsSync)(cached3)) return cached3;
     cache3.delete(name2);
   }
   const resolved = resolve(name2);
@@ -149938,7 +149855,7 @@ async function readLatchHostIdentity({
       return null;
     const hostKeyDigest = latchHostKeyDigest(status.publicKey);
     if (sharedRootId === void 0) return { hostKeyDigest };
-    if (!isLatchSharedRootId(sharedRootId) || !sourceDirectory || !(0, import_node_path17.isAbsolute)(sourceDirectory))
+    if (!isLatchSharedRootId(sharedRootId) || !sourceDirectory || !(0, import_node_path16.isAbsolute)(sourceDirectory))
       return null;
     const roots = await read("shared-roots", 1048576);
     if (!Array.isArray(roots)) return null;
@@ -150239,8 +150156,8 @@ function runLocalTargetDoctorChecks() {
 
 // ../packages/core/service/local-target/project-metadata.ts
 var import_node_child_process7 = require("node:child_process");
-var import_node_fs14 = require("node:fs");
-var import_node_path18 = __toESM(require("node:path"), 1);
+var import_node_fs13 = require("node:fs");
+var import_node_path17 = __toESM(require("node:path"), 1);
 var PROJECT_JSON_VERSION = 3;
 var PROJECT_JSON_WARNING = "STRICTLY PROTECTED: This file is managed exclusively by Overlord. Agents and users must not edit, replace, stage, commit, or delete it. Re-link the resource with Overlord to change it.";
 var INSTRUCTION_BLOCK_START = "<!-- OVERLORD PROJECT METADATA PROTECTION: START -->";
@@ -150253,8 +150170,8 @@ replace, stage, commit, delete, or revert it. If its link metadata needs to
 change, use Overlord's resource-linking command instead.
 ${INSTRUCTION_BLOCK_END}`;
 function writeIfChanged(filePath, content) {
-  if (!(0, import_node_fs14.existsSync)(filePath) || (0, import_node_fs14.readFileSync)(filePath, "utf8") !== content) {
-    (0, import_node_fs14.writeFileSync)(filePath, content);
+  if (!(0, import_node_fs13.existsSync)(filePath) || (0, import_node_fs13.readFileSync)(filePath, "utf8") !== content) {
+    (0, import_node_fs13.writeFileSync)(filePath, content);
   }
 }
 function replaceManagedBlock(content, block) {
@@ -150268,14 +150185,14 @@ function replaceManagedBlock(content, block) {
 }
 function ensureAgentInstructions(checkoutPath) {
   for (const filename of ["AGENTS.md", "CLAUDE.md"]) {
-    const instructionPath = import_node_path18.default.join(checkoutPath, filename);
-    const existing = (0, import_node_fs14.existsSync)(instructionPath) ? (0, import_node_fs14.readFileSync)(instructionPath, "utf8") : "";
+    const instructionPath = import_node_path17.default.join(checkoutPath, filename);
+    const existing = (0, import_node_fs13.existsSync)(instructionPath) ? (0, import_node_fs13.readFileSync)(instructionPath, "utf8") : "";
     writeIfChanged(instructionPath, replaceManagedBlock(existing, PROJECT_METADATA_INSTRUCTION));
   }
 }
 function ensureGitignore(checkoutPath) {
-  const gitignorePath = import_node_path18.default.join(checkoutPath, ".gitignore");
-  const existing = (0, import_node_fs14.existsSync)(gitignorePath) ? (0, import_node_fs14.readFileSync)(gitignorePath, "utf8") : "";
+  const gitignorePath = import_node_path17.default.join(checkoutPath, ".gitignore");
+  const existing = (0, import_node_fs13.existsSync)(gitignorePath) ? (0, import_node_fs13.readFileSync)(gitignorePath, "utf8") : "";
   const existingPatterns = new Set(
     existing.split(/\r?\n/).map((line2) => line2.trim().replace(/^\//, "")).filter(Boolean)
   );
@@ -150284,7 +150201,7 @@ function ensureGitignore(checkoutPath) {
   );
   if (additions.length === 0) return;
   const separator = existing.length === 0 || existing.endsWith("\n") ? "" : "\n";
-  (0, import_node_fs14.writeFileSync)(gitignorePath, `${existing}${separator}${additions.join("\n")}
+  (0, import_node_fs13.writeFileSync)(gitignorePath, `${existing}${separator}${additions.join("\n")}
 `);
 }
 function resolveGitRoot(directoryPath) {
@@ -150345,8 +150262,8 @@ function selectPrimaryProjectEntry(projects) {
   return latestLinkedAt(projects);
 }
 function parseProjectJson(projectJsonPath) {
-  if (!(0, import_node_fs14.existsSync)(projectJsonPath)) return null;
-  const parsed = JSON.parse((0, import_node_fs14.readFileSync)(projectJsonPath, "utf8"));
+  if (!(0, import_node_fs13.existsSync)(projectJsonPath)) return null;
+  const parsed = JSON.parse((0, import_node_fs13.readFileSync)(projectJsonPath, "utf8"));
   const fromArray = Array.isArray(parsed.projects) ? parsed.projects.map((entry) => parseProjectEntry(entry)).filter((entry) => entry !== null) : [];
   const fromTopLevel = parseProjectEntry(parsed);
   const projects = fromArray.length > 0 ? fromArray : fromTopLevel ? [fromTopLevel] : [];
@@ -150421,12 +150338,12 @@ function writeProjectJson({
   executionTargetId,
   isPrimary
 }) {
-  const overlordDir = import_node_path18.default.join(directoryPath, ".overlord");
-  (0, import_node_fs14.mkdirSync)(overlordDir, { recursive: true });
-  (0, import_node_fs14.mkdirSync)(import_node_path18.default.join(overlordDir, "tmp"), { recursive: true });
-  (0, import_node_fs14.mkdirSync)(import_node_path18.default.join(overlordDir, "logs"), { recursive: true });
+  const overlordDir = import_node_path17.default.join(directoryPath, ".overlord");
+  (0, import_node_fs13.mkdirSync)(overlordDir, { recursive: true });
+  (0, import_node_fs13.mkdirSync)(import_node_path17.default.join(overlordDir, "tmp"), { recursive: true });
+  (0, import_node_fs13.mkdirSync)(import_node_path17.default.join(overlordDir, "logs"), { recursive: true });
   protectProjectMetadata(directoryPath);
-  const projectJsonPath = import_node_path18.default.join(overlordDir, "project.json");
+  const projectJsonPath = import_node_path17.default.join(overlordDir, "project.json");
   const existing = parseProjectJson(projectJsonPath);
   const existingProjects = existing?.projects ?? [];
   const existingEntry = existingProjects.find((entry) => entry.projectId === projectId);
@@ -150453,7 +150370,7 @@ function writeProjectJson({
   ];
   const primary = selectPrimaryProjectEntry(projects) ?? nextEntry;
   const primaryResourceIds = primary.resourceIdsByExecutionTarget ?? {};
-  (0, import_node_fs14.writeFileSync)(
+  (0, import_node_fs13.writeFileSync)(
     projectJsonPath,
     `${JSON.stringify(
       {
@@ -150474,6 +150391,89 @@ function writeProjectJson({
 `
   );
   return projectJsonPath;
+}
+
+// ../packages/core/service/local-target/project-resource-read.ts
+var import_node_fs14 = require("node:fs");
+var import_node_path18 = __toESM(require("node:path"), 1);
+var DIRECTORY_PAGE_SIZE = 100;
+var PROJECT_DIRECTORY_SCAN_LIMIT = 1e4;
+function readResult(outcome, data = null, truncated = false) {
+  return {
+    outcome,
+    data,
+    truncated,
+    head: null,
+    branch: null,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString()
+  };
+}
+function listDirectory(input2) {
+  const folder = resolveProjectPreviewPath(input2.repoPath, input2.relativePath);
+  if (!folder.ok) return readResult(folder.outcome);
+  const identity = statOrNull(folder.absolutePath);
+  if (!identity?.isDirectory()) return readResult("not_found");
+  const extra = configuredSensitiveGlobs();
+  const offset = input2.offset ?? 0;
+  const entries = [];
+  let index = 0;
+  let truncated = false;
+  let nextOffset = null;
+  const directory = (0, import_node_fs14.opendirSync)(folder.absolutePath);
+  try {
+    while (true) {
+      const entry = directory.readSync();
+      if (!entry) break;
+      if (index >= PROJECT_DIRECTORY_SCAN_LIMIT) {
+        truncated = true;
+        break;
+      }
+      index += 1;
+      if (index <= offset) continue;
+      const relativePath = import_node_path18.default.posix.join(folder.relativePath, entry.name);
+      const checked = normalizeRepositoryRelativePath(relativePath);
+      if (!entry.isFile() && !entry.isDirectory() || !checked.ok || checked.relativePath !== relativePath || isSensitiveRepositoryPath(relativePath, extra) || relativePath.toLowerCase() === ".overlord/tmp")
+        continue;
+      if (entries.length === DIRECTORY_PAGE_SIZE) {
+        nextOffset = index - 1;
+        break;
+      }
+      entries.push({
+        name: entry.name,
+        relativePath,
+        type: entry.isDirectory() ? "directory" : "file"
+      });
+    }
+  } finally {
+    directory.closeSync();
+  }
+  const current = resolveProjectPreviewPath(input2.repoPath, input2.relativePath);
+  const after = current.ok ? statOrNull(current.absolutePath) : null;
+  if (!current.ok || current.absolutePath !== folder.absolutePath || after?.dev !== identity.dev || after.ino !== identity.ino) {
+    return readResult("denied");
+  }
+  return readResult("ok", { relativePath: folder.relativePath, entries, nextOffset }, truncated);
+}
+async function readProjectResource(input2) {
+  switch (input2.operation) {
+    case "git_status":
+      return readGitStatusGit({ ...input2, requireExactRoot: true, maxEntriesPerClass: 50 });
+    case "diff": {
+      const candidate = resolveProjectPreviewPath(input2.repoPath, input2.relativePath);
+      if (!candidate.ok && candidate.outcome !== "not_found") return readResult(candidate.outcome);
+      return readCurrentDiffGit({
+        ...input2,
+        relativePaths: [input2.relativePath],
+        requireExactRoot: true
+      });
+    }
+    case "read_file":
+      return readRepositoryFileGit({ ...input2, filesystemOnly: true });
+    case "list_directory":
+      return listDirectory(input2);
+    default:
+      return readResult("unavailable");
+  }
 }
 
 // ../packages/core/service/local-target/result.ts
@@ -150939,20 +150939,885 @@ var UnavailableProvider = class {
   }
 };
 
-// ../packages/core/service/project-resource-read-bindings.ts
-var import_node_path19 = __toESM(require("node:path"), 1);
+// ../packages/core/service/records.ts
+function asRecord(value2) {
+  return value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
+}
+function parseMetadataJson(json2) {
+  try {
+    return asRecord(JSON.parse(json2));
+  } catch {
+    return {};
+  }
+}
 
-// ../packages/core/service/execution-target-runners.ts
-var import_node_util2 = require("node:util");
+// ../packages/core/service/live-activity-jobs.ts
+var LIVE_ACTIVITY_DISPATCH_JOB_TYPE = "overlord.live_activity.dispatch.v1";
+var LIVE_ACTIVITY_START_JOB_TYPE = "overlord.live_activity.start.v1";
+async function enqueueLiveActivityDispatchJob({
+  db,
+  workspaceId: workspaceId2,
+  profileId,
+  now: now2 = nowIso()
+}) {
+  const result2 = await enqueueWorkerJob({
+    db,
+    workspaceId: workspaceId2,
+    type: LIVE_ACTIVITY_DISPATCH_JOB_TYPE,
+    dedupeBy: { field: "profileId", value: profileId },
+    payload: { profileId },
+    priority: 40,
+    maxAttempts: 5,
+    now: now2
+  });
+  return result2.enqueued;
+}
+async function enqueueLiveActivityRefreshForMission({
+  db,
+  workspaceId: workspaceId2,
+  missionId,
+  now: now2 = nowIso()
+}) {
+  const profileId = await missionOwnerProfileId({ db, workspaceId: workspaceId2, missionId });
+  return profileId ? enqueueLiveActivityDispatchJob({ db, workspaceId: workspaceId2, profileId, now: now2 }) : false;
+}
+async function enqueueLiveActivityStartJob({
+  db,
+  workspaceId: workspaceId2,
+  profileId,
+  missionId,
+  now: now2 = nowIso()
+}) {
+  const result2 = await enqueueWorkerJob({
+    db,
+    workspaceId: workspaceId2,
+    type: LIVE_ACTIVITY_START_JOB_TYPE,
+    dedupeBy: { field: "profileId", value: profileId },
+    payload: { profileId, missionId },
+    priority: 40,
+    maxAttempts: 5,
+    now: now2
+  });
+  return result2.enqueued;
+}
+async function enqueueLiveActivityStartForMission({
+  db,
+  workspaceId: workspaceId2,
+  missionId,
+  now: now2 = nowIso()
+}) {
+  const profileId = await missionOwnerProfileId({ db, workspaceId: workspaceId2, missionId });
+  if (!profileId) return false;
+  await enqueueLiveActivityDispatchJob({ db, workspaceId: workspaceId2, profileId, now: now2 });
+  return enqueueLiveActivityStartJob({ db, workspaceId: workspaceId2, profileId, missionId, now: now2 });
+}
+
+// ../packages/core/service/agent-session/pure/window.ts
+var AWAY_DECISION_WINDOW_SECONDS = 30 * 60;
+
+// ../packages/core/service/agent-session/credential.ts
+var import_node_crypto13 = require("node:crypto");
+var SESSION_CHANNEL_TOKEN_PREFIX = "osc_";
+var SESSION_CHANNEL_TOKEN_HASH_ALGORITHM = "sha256";
+var SESSION_CHANNEL_LEASE_SECONDS = 180;
+var SESSION_CHANNEL_ABSOLUTE_LIFETIME_SECONDS = 60 * 60 * 24;
+function hashSessionChannelToken(rawToken) {
+  return (0, import_node_crypto13.createHash)(SESSION_CHANNEL_TOKEN_HASH_ALGORITHM).update(rawToken).digest("hex");
+}
+function generateSessionChannelToken() {
+  const prefix = `${SESSION_CHANNEL_TOKEN_PREFIX}${(0, import_node_crypto13.randomBytes)(4).toString("hex")}`;
+  const secret = `${prefix}${(0, import_node_crypto13.randomBytes)(32).toString("base64url")}`;
+  return { secret, prefix, hash: hashSessionChannelToken(secret) };
+}
+function addSeconds(iso2, seconds2) {
+  return new Date(new Date(iso2).getTime() + seconds2 * 1e3).toISOString();
+}
+function renewedExpiry({
+  now: now2,
+  createdAt,
+  leaseSeconds = SESSION_CHANNEL_LEASE_SECONDS
+}) {
+  const ceiling = new Date(
+    new Date(createdAt).getTime() + SESSION_CHANNEL_ABSOLUTE_LIFETIME_SECONDS * 1e3
+  );
+  const renewed = new Date(new Date(now2).getTime() + leaseSeconds * 1e3);
+  return (renewed < ceiling ? renewed : ceiling).toISOString();
+}
+
+// ../packages/core/service/agent-session/requests.ts
+var WAITER_LEASE_SECONDS = 20;
+var MAX_REQUEST_SUMMARY_LENGTH = 2e3;
+var MAX_REQUEST_OPTIONS = 12;
+var AGENT_REQUEST_KINDS = vocabulary()([
+  "question",
+  "permission",
+  "choice",
+  "retry"
+]);
+var RELEASE_REASONS = [
+  "timeout",
+  "local_activity",
+  "policy",
+  "interrupt",
+  "channel_ended"
+];
+var APPLICATION_STATES = ["emitted", "applied", "not_applied", "unknown"];
+var REQUEST_COLUMNS = `
+  id, workspace_id, project_id, mission_id, objective_id, channel_id, session_id,
+  kind, native_request_id, native_call_id, summary, details_json, options_json,
+  allows_free_text, status, resolution_json, resolved_by_workspace_user_id, resolved_at,
+  expires_at, window_expires_at, window_basis, first_viewed_at, released_reason,
+  waiter_lease_id, waiter_lease_expires_at, application_state, application_observed_at,
+  created_at, updated_at, revision
+`;
+function boundedSummary(value2) {
+  const trimmed = value2.trim();
+  if (!trimmed) throw new ServiceError("Request summary is required", "invalid_request", 400);
+  return trimmed.length <= MAX_REQUEST_SUMMARY_LENGTH ? trimmed : `${trimmed.slice(0, MAX_REQUEST_SUMMARY_LENGTH - 1)}\u2026`;
+}
+function boundedOptions(options) {
+  if (!options || options.length === 0) return "[]";
+  if (options.length > MAX_REQUEST_OPTIONS) {
+    throw new ServiceError(
+      `A request may carry at most ${MAX_REQUEST_OPTIONS} options`,
+      "invalid_request",
+      400
+    );
+  }
+  return JSON.stringify(
+    options.map((option) => ({
+      optionId: String(option.optionId).slice(0, 64),
+      label: String(option.label).slice(0, 200),
+      kind: String(option.kind).slice(0, 64)
+    }))
+  );
+}
+function requestOptions(request) {
+  try {
+    const parsed = JSON.parse(request.options_json);
+    return Array.isArray(parsed) ? parsed.filter(
+      (option) => option !== null && typeof option === "object" && typeof option.optionId === "string" && typeof option.label === "string" && typeof option.kind === "string"
+    ) : [];
+  } catch {
+    return [];
+  }
+}
+async function getRequest2({
+  ctx,
+  requestId
+}) {
+  const row = await ctx.db.get(
+    `SELECT ${REQUEST_COLUMNS} FROM agent_requests
+       WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+    [requestId, ctx.workspace.id]
+  );
+  if (!row) throw new ServiceError("Request not found", "request_not_found", 404);
+  return row;
+}
+async function createRequest({
+  ctx,
+  channel,
+  kind,
+  summary,
+  details = {},
+  options = [],
+  allowsFreeText = false,
+  nativeRequestId = null,
+  nativeCallId = null,
+  sourceEventId = null,
+  windowExpiresAt = null,
+  windowBasis = null,
+  expiresAt = null
+}) {
+  if (nativeRequestId) {
+    const existing = await ctx.db.get(
+      `SELECT ${REQUEST_COLUMNS} FROM agent_requests
+         WHERE channel_id = ? AND native_request_id = ? AND deleted_at IS NULL`,
+      [channel.id, nativeRequestId]
+    );
+    if (existing) return existing;
+  }
+  const now2 = nowIso();
+  const id2 = newId();
+  await ctx.db.transaction(async (tx) => {
+    const txCtx = { ...ctx, db: tx };
+    await tx.run(
+      `INSERT INTO agent_requests (
+           id, workspace_id, project_id, mission_id, objective_id, channel_id, session_id,
+           source_event_id, kind, native_request_id, native_call_id,
+           summary, details_json, formatter_version, options_json, allows_free_text,
+           status, expires_at, window_expires_at, window_basis, application_state,
+           created_at, updated_at, revision
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'open', ?, ?, ?, 'pending', ?, ?, 1)`,
+      [
+        id2,
+        channel.workspace_id,
+        channel.project_id,
+        channel.mission_id,
+        channel.objective_id,
+        channel.id,
+        channel.session_id,
+        sourceEventId,
+        kind,
+        nativeRequestId,
+        nativeCallId,
+        boundedSummary(summary),
+        JSON.stringify(details ?? {}),
+        boundedOptions(options),
+        allowsFreeText ? 1 : 0,
+        expiresAt,
+        windowExpiresAt,
+        windowBasis,
+        now2,
+        now2
+      ]
+    );
+    await recordChange({
+      ctx: txCtx,
+      entityType: "agent_request",
+      entityId: id2,
+      operation: "insert",
+      entityRevision: 1,
+      projectId: channel.project_id,
+      missionId: channel.mission_id,
+      objectiveId: channel.objective_id
+    });
+  });
+  return await getRequest2({ ctx, requestId: id2 });
+}
+async function acquireWaiterLease({
+  ctx,
+  requestId,
+  leaseId = newId(),
+  leaseSeconds = WAITER_LEASE_SECONDS
+}) {
+  const now2 = nowIso();
+  const leaseExpiresAt = addSeconds(now2, leaseSeconds);
+  const updated = await ctx.db.run(
+    `UPDATE agent_requests
+        SET waiter_lease_id = ?, waiter_lease_expires_at = ?, updated_at = ?
+      WHERE id = ? AND workspace_id = ? AND status = 'open' AND deleted_at IS NULL
+        AND (
+          waiter_lease_id IS NULL
+          OR waiter_lease_id = ?
+          OR waiter_lease_expires_at IS NULL
+          OR waiter_lease_expires_at <= ?
+        )`,
+    [leaseId, leaseExpiresAt, now2, requestId, ctx.workspace.id, leaseId, now2]
+  );
+  if (updated.changes === 0) {
+    throw new ServiceError(
+      "Request is not open, or another waiter holds its lease",
+      "waiter_lease_unavailable",
+      409
+    );
+  }
+  return { leaseId, leaseExpiresAt, request: await getRequest2({ ctx, requestId }) };
+}
+async function releaseRequestToTerminal({
+  ctx,
+  requestId,
+  reason
+}) {
+  const now2 = nowIso();
+  const existing = await getRequest2({ ctx, requestId });
+  const released = await ctx.db.transaction(async (tx) => {
+    const txCtx = { ...ctx, db: tx };
+    const updated = await tx.run(
+      `UPDATE agent_requests
+          SET status = 'released_to_terminal', released_reason = ?,
+              waiter_lease_id = NULL, waiter_lease_expires_at = NULL,
+              updated_at = ?, revision = ?
+        WHERE id = ? AND status = 'open' AND revision = ?`,
+      [reason, now2, existing.revision + 1, requestId, existing.revision]
+    );
+    if (updated.changes === 0) return false;
+    await recordChange({
+      ctx: txCtx,
+      entityType: "agent_request",
+      entityId: requestId,
+      operation: "update",
+      entityRevision: existing.revision + 1,
+      projectId: existing.project_id,
+      missionId: existing.mission_id,
+      objectiveId: existing.objective_id,
+      changedFields: ["status", "released_reason"]
+    });
+    return true;
+  });
+  return { released, request: await getRequest2({ ctx, requestId }) };
+}
+async function markRequestResolvedElsewhere({
+  ctx,
+  requestId
+}) {
+  return releaseRequestToTerminal({ ctx, requestId, reason: "local_activity" }).then(
+    async (result2) => {
+      if (result2.released) {
+        await ctx.db.run(
+          `UPDATE agent_requests SET released_reason = 'resolved_elsewhere' WHERE id = ?`,
+          [requestId]
+        );
+        return { changed: true, request: await getRequest2({ ctx, requestId }) };
+      }
+      return { changed: false, request: result2.request };
+    }
+  );
+}
+async function resolveRequest({
+  ctx,
+  requestId,
+  resolution,
+  expectedRevision: expectedRevision2
+}) {
+  if (!ctx.actorWorkspaceUserId) {
+    throw new ServiceError(
+      "A request resolution requires an identified human actor",
+      "resolver_required",
+      403
+    );
+  }
+  return await ctx.db.transaction(async (tx) => {
+    const txCtx = { ...ctx, db: tx };
+    const existing = await getRequest2({ ctx: txCtx, requestId });
+    if (expectedRevision2 !== void 0 && expectedRevision2 !== existing.revision) {
+      throw new ServiceError("Request changed since it was read", "agent_request_conflict", 409);
+    }
+    const now2 = nowIso();
+    const isQuestion = existing.kind === "question" || existing.kind === "choice";
+    const updated = await tx.run(
+      `UPDATE agent_requests
+          SET status = 'resolved', resolution_json = ?, resolved_by_workspace_user_id = ?,
+              resolved_at = ?, waiter_lease_id = NULL, waiter_lease_expires_at = NULL,
+              application_state = CASE WHEN kind IN ('question', 'choice') THEN 'emitted' ELSE application_state END,
+              application_observed_at = CASE WHEN kind IN ('question', 'choice') THEN NULL ELSE application_observed_at END,
+              updated_at = ?, revision = ?
+        WHERE id = ? AND status = 'open' AND revision = ?`,
+      [
+        JSON.stringify(resolution),
+        ctx.actorWorkspaceUserId,
+        now2,
+        now2,
+        existing.revision + 1,
+        requestId,
+        existing.revision
+      ]
+    );
+    if (updated.changes === 0) {
+      return { resolved: false, request: await getRequest2({ ctx: txCtx, requestId }) };
+    }
+    await recordChange({
+      ctx: txCtx,
+      entityType: "agent_request",
+      entityId: requestId,
+      operation: "update",
+      entityRevision: existing.revision + 1,
+      projectId: existing.project_id,
+      missionId: existing.mission_id,
+      objectiveId: existing.objective_id,
+      changedFields: [
+        "status",
+        "resolution_json",
+        "resolved_by_workspace_user_id",
+        ...isQuestion ? ["application_state"] : []
+      ]
+    });
+    if (isQuestion && existing.mission_id && existing.project_id && existing.session_id) {
+      const details = parseMetadataJson(existing.details_json);
+      const optionId = typeof resolution.optionId === "string" ? resolution.optionId : null;
+      const options = parseOptions(existing.options_json);
+      const option = optionId ? options.find((candidate) => candidate.optionId === optionId) : null;
+      const text = typeof resolution.text === "string" ? resolution.text.trim() : "";
+      const answerEventId = newId();
+      await tx.run(
+        `INSERT INTO mission_events
+             (id, workspace_id, project_id, mission_id, objective_id, session_id,
+              type, phase, summary, payload_json, source, actor_workspace_user_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'answer', 'execute', ?, ?, ?, ?, ?)`,
+        [
+          answerEventId,
+          ctx.workspace.id,
+          existing.project_id,
+          existing.mission_id,
+          existing.objective_id,
+          existing.session_id,
+          (option?.label ?? text) || "Answer received",
+          JSON.stringify({
+            agentRequestId: existing.id,
+            ...optionId ? { optionId } : {},
+            ...typeof details.missionEventId === "string" ? { missionEventId: details.missionEventId } : {}
+          }),
+          ctx.source,
+          ctx.actorWorkspaceUserId,
+          now2
+        ]
+      );
+      await recordChange({
+        ctx: txCtx,
+        entityType: "mission_event",
+        entityId: answerEventId,
+        operation: "insert",
+        projectId: existing.project_id,
+        missionId: existing.mission_id,
+        objectiveId: existing.objective_id
+      });
+      await tx.run(
+        `UPDATE agent_sessions
+            SET phase = 'execute', updated_at = ?, revision = revision + 1
+          WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+        [now2, existing.session_id, ctx.workspace.id]
+      );
+      await tx.run(
+        `DELETE FROM mission_status_seen WHERE mission_id = ? AND status_id = 'blocking_question'`,
+        [existing.mission_id]
+      );
+      await enqueueWebhookEvent(txCtx, {
+        type: "mission.unblocked",
+        projectId: existing.project_id,
+        entity: {
+          missionId: existing.mission_id,
+          objectiveId: existing.objective_id,
+          sessionId: existing.session_id
+        }
+      });
+      await enqueueLiveActivityRefreshForMission({
+        db: tx,
+        workspaceId: ctx.workspace.id,
+        missionId: existing.mission_id,
+        now: now2
+      });
+    }
+    return { resolved: true, request: await getRequest2({ ctx: txCtx, requestId }) };
+  });
+}
+function parseOptions(value2) {
+  try {
+    const parsed = JSON.parse(value2);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+async function recordRequestApplication({
+  ctx,
+  requestId,
+  applicationState
+}) {
+  const now2 = nowIso();
+  await ctx.db.run(
+    `UPDATE agent_requests
+        SET application_state = ?, application_observed_at = ?, updated_at = ?
+      WHERE id = ? AND workspace_id = ?`,
+    [applicationState, now2, now2, requestId, ctx.workspace.id]
+  );
+}
+function dismissalTimestamp(value2) {
+  return value2 instanceof Date ? value2.toISOString() : String(value2);
+}
+async function readRequestDismissals({
+  db,
+  workspaceUserIds,
+  requests
+}) {
+  const result2 = /* @__PURE__ */ new Map();
+  if (workspaceUserIds.length === 0 || requests.length === 0) return result2;
+  const revisionById = new Map(requests.map((request) => [request.id, request.revision]));
+  const ids2 = [...revisionById.keys()];
+  const rows = await db.all(
+    `SELECT agent_request_id, dismissed_revision, dismissed_at FROM agent_request_dismissals
+      WHERE workspace_user_id IN (${workspaceUserIds.map(() => "?").join(", ")})
+        AND agent_request_id IN (${ids2.map(() => "?").join(", ")})`,
+    [...workspaceUserIds, ...ids2]
+  );
+  for (const row of rows) {
+    if (Number(row.dismissed_revision) !== revisionById.get(row.agent_request_id)) continue;
+    result2.set(row.agent_request_id, {
+      dismissedRevision: Number(row.dismissed_revision),
+      dismissedAt: dismissalTimestamp(row.dismissed_at)
+    });
+  }
+  return result2;
+}
+async function setRequestDismissal({
+  ctx,
+  requestId,
+  dismissed,
+  expectedRevision: expectedRevision2
+}) {
+  const workspaceUserId = ctx.actorWorkspaceUserId;
+  if (!workspaceUserId) {
+    throw new ServiceError(
+      "Dismissing a request requires an identified workspace member",
+      "actor_required",
+      403
+    );
+  }
+  return await ctx.db.transaction(async (tx) => {
+    const txCtx = { ...ctx, db: tx };
+    const request = await getRequest2({ ctx: txCtx, requestId });
+    const current = await tx.get(
+      `SELECT dismissed_revision FROM agent_request_dismissals
+        WHERE agent_request_id = ? AND workspace_user_id = ?`,
+      [requestId, workspaceUserId]
+    );
+    let changed = false;
+    if (dismissed) {
+      if (request.status !== "open") {
+        throw new ServiceError(
+          "Only an open request can be dismissed",
+          "agent_request_not_open",
+          409
+        );
+      }
+      if (expectedRevision2 !== void 0 && expectedRevision2 !== request.revision) {
+        throw new ServiceError("Request changed since it was read", "agent_request_conflict", 409);
+      }
+      if (!current || Number(current.dismissed_revision) !== request.revision) {
+        await tx.run(
+          `INSERT INTO agent_request_dismissals
+               (agent_request_id, workspace_user_id, dismissed_revision, dismissed_at)
+             VALUES (?, ?, ?, ?)
+             ON CONFLICT (agent_request_id, workspace_user_id)
+             DO UPDATE SET dismissed_revision = excluded.dismissed_revision,
+                           dismissed_at = excluded.dismissed_at`,
+          [requestId, workspaceUserId, request.revision, nowIso()]
+        );
+        changed = true;
+      }
+    } else if (current) {
+      await tx.run(
+        `DELETE FROM agent_request_dismissals
+          WHERE agent_request_id = ? AND workspace_user_id = ?`,
+        [requestId, workspaceUserId]
+      );
+      changed = Number(current.dismissed_revision) === request.revision;
+    }
+    if (changed) {
+      await recordChange({
+        ctx: txCtx,
+        entityType: "agent_request",
+        entityId: requestId,
+        operation: "update",
+        entityRevision: request.revision,
+        projectId: request.project_id,
+        missionId: request.mission_id,
+        objectiveId: request.objective_id,
+        changedFields: ["dismissal"]
+      });
+    }
+    const dismissals = await readRequestDismissals({
+      db: tx,
+      workspaceUserIds: [workspaceUserId],
+      requests: [request]
+    });
+    return { changed, request, dismissal: dismissals.get(requestId) ?? null };
+  });
+}
+
+// ../packages/core/service/agent-session/answer-delivery.ts
+var MAX_DELIVERY_FAILURE_MESSAGE_LENGTH = 300;
+var ANSWER_DELIVERY_DEADLINE_MS = 5 * 6e4;
+function boundedMessage(value2) {
+  if (typeof value2 !== "string") return null;
+  const trimmed = value2.trim();
+  if (!trimmed) return null;
+  return trimmed.length <= MAX_DELIVERY_FAILURE_MESSAGE_LENGTH ? trimmed : `${trimmed.slice(0, MAX_DELIVERY_FAILURE_MESSAGE_LENGTH - 1)}\u2026`;
+}
+function readAnswerDelivery(request) {
+  const raw = parseMetadataJson(request.details_json).delivery;
+  const record2 = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const attempt = typeof record2.attempt === "number" && Number.isInteger(record2.attempt) && record2.attempt >= 1 ? record2.attempt : 1;
+  return {
+    attempt,
+    failureCode: typeof record2.failureCode === "string" ? record2.failureCode : null,
+    failureMessage: boundedMessage(record2.failureMessage)
+  };
+}
+function detailsWithDelivery(request, record2) {
+  return JSON.stringify({ ...parseMetadataJson(request.details_json), delivery: record2 });
+}
+var OPERATION_ATTEMPT_SEPARATOR = ".";
+function answerOperationId(requestId, attempt) {
+  return attempt <= 1 ? requestId : `${requestId}${OPERATION_ATTEMPT_SEPARATOR}${attempt}`;
+}
+function parseAnswerOperationId(operationId) {
+  const value2 = operationId.trim();
+  if (!value2) return null;
+  const separator = value2.lastIndexOf(OPERATION_ATTEMPT_SEPARATOR);
+  if (separator === -1) return { requestId: value2, attempt: 1 };
+  const suffix = value2.slice(separator + 1);
+  if (!/^[1-9]\d{0,3}$/.test(suffix)) return null;
+  return { requestId: value2.slice(0, separator), attempt: Number(suffix) };
+}
+function failureCodeFromMessage(code, message2) {
+  if (code === "LATCH_SESSION_ABSENT") return "session_absent";
+  if (/gateway|latch serve|not reachable|token/i.test(message2)) return "gateway_unavailable";
+  if (/deadline/i.test(message2)) return "deadline_passed";
+  return "delivery_failed";
+}
+function answerDeliveryOutcomeFromResult(result2) {
+  if (result2.ok) {
+    const status = result2.value?.status;
+    const reason = boundedMessage(result2.value?.reason);
+    if (status === "accepted") return { state: "applied", failureCode: null, failureMessage: null };
+    if (status === "refused") {
+      return {
+        state: "not_applied",
+        failureCode: /exited|unknown conversation|no such session/i.test(reason ?? "") ? "session_ended" : /deadline/i.test(reason ?? "") ? "deadline_passed" : "latch_refused",
+        failureMessage: reason ?? "Latch did not accept the answer for this session."
+      };
+    }
+    return {
+      state: "unknown",
+      failureCode: "unconfirmed",
+      failureMessage: reason ?? "Latch did not confirm that the answer was delivered."
+    };
+  }
+  if (result2.code === "LOCAL_TARGET_TIMEOUT") return null;
+  const details = result2.details && typeof result2.details === "object" && !Array.isArray(result2.details) ? result2.details : {};
+  if (typeof details.status === "string") {
+    if (details.status === "cancelled") {
+      return {
+        state: "not_applied",
+        failureCode: "not_dispatched",
+        failureMessage: "The execution machine did not pick up the answer. Check that its runner is online."
+      };
+    }
+    return {
+      state: "unknown",
+      failureCode: "runner_lost",
+      failureMessage: "The execution machine took the answer and did not report back. It may have been delivered."
+    };
+  }
+  return {
+    state: "not_applied",
+    failureCode: failureCodeFromMessage(result2.code, result2.message),
+    failureMessage: boundedMessage(result2.message) ?? "The answer could not be delivered."
+  };
+}
+async function recordAnswerDeliveryOutcome({
+  ctx,
+  requestId,
+  attempt,
+  outcome
+}) {
+  if (outcome.state === "emitted") return { changed: false };
+  const row = await ctx.db.get(
+    `SELECT id, workspace_id, project_id, mission_id, objective_id, details_json, revision,
+            application_state, status
+       FROM agent_requests WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+    [requestId, ctx.workspace.id]
+  );
+  if (!row || row.status !== "resolved" || row.application_state !== "emitted") {
+    return { changed: false };
+  }
+  const current = readAnswerDelivery(row);
+  if (current.attempt !== attempt) return { changed: false };
+  const now2 = nowIso();
+  const updated = await ctx.db.run(
+    `UPDATE agent_requests
+        SET application_state = ?, application_observed_at = ?, details_json = ?, updated_at = ?
+      WHERE id = ? AND workspace_id = ? AND status = 'resolved'
+        AND application_state = 'emitted' AND revision = ?`,
+    [
+      outcome.state,
+      now2,
+      detailsWithDelivery(row, {
+        attempt,
+        failureCode: outcome.failureCode,
+        failureMessage: outcome.failureMessage
+      }),
+      now2,
+      requestId,
+      ctx.workspace.id,
+      row.revision
+    ]
+  );
+  if (updated.changes === 0) return { changed: false };
+  await recordChange({
+    ctx,
+    entityType: "agent_request",
+    entityId: requestId,
+    operation: "update",
+    entityRevision: row.revision,
+    projectId: row.project_id,
+    missionId: row.mission_id,
+    objectiveId: row.objective_id,
+    changedFields: ["application_state"]
+  });
+  return { changed: true };
+}
+async function recordAnswerDeliveryResult({
+  ctx,
+  operationId,
+  result: result2
+}) {
+  const parsed = parseAnswerOperationId(operationId);
+  const outcome = answerDeliveryOutcomeFromResult(result2);
+  if (!parsed || !outcome) return { changed: false };
+  return await recordAnswerDeliveryOutcome({
+    ctx,
+    requestId: parsed.requestId,
+    attempt: parsed.attempt,
+    outcome
+  });
+}
+async function beginAnswerRedelivery({
+  ctx,
+  requestId,
+  expectedAttempt,
+  confirmUnconfirmed = false
+}) {
+  const request = await getRequest2({ ctx, requestId });
+  if (request.kind !== "question" && request.kind !== "choice") {
+    throw new ServiceError("Only an answer can be redelivered", "request_not_deliverable", 409);
+  }
+  const current = readAnswerDelivery(request);
+  if (current.attempt !== expectedAttempt) {
+    throw new ServiceError(
+      "Delivery changed since it was read",
+      "agent_request_delivery_conflict",
+      409
+    );
+  }
+  if (request.status !== "resolved") {
+    throw new ServiceError("The request has no recorded answer", "request_not_deliverable", 409);
+  }
+  if (request.application_state === "unknown") {
+    if (!confirmUnconfirmed) {
+      throw new ServiceError(
+        "The previous delivery may have reached the agent. Check the session, then confirm.",
+        "delivery_confirmation_required",
+        409
+      );
+    }
+  } else if (request.application_state !== "not_applied") {
+    throw new ServiceError(
+      request.application_state === "applied" ? "The answer was already delivered" : "A delivery is already in progress",
+      "agent_request_delivery_conflict",
+      409
+    );
+  }
+  const attempt = current.attempt + 1;
+  if (attempt > 9999) {
+    throw new ServiceError("Too many delivery attempts", "request_not_deliverable", 409);
+  }
+  const now2 = nowIso();
+  const updated = await ctx.db.run(
+    `UPDATE agent_requests
+        SET application_state = 'emitted', application_observed_at = NULL, details_json = ?,
+            updated_at = ?, revision = ?
+      WHERE id = ? AND workspace_id = ? AND status = 'resolved'
+        AND application_state = ? AND revision = ?`,
+    [
+      detailsWithDelivery(request, { attempt, failureCode: null, failureMessage: null }),
+      now2,
+      request.revision + 1,
+      requestId,
+      ctx.workspace.id,
+      request.application_state,
+      request.revision
+    ]
+  );
+  if (updated.changes === 0) {
+    throw new ServiceError(
+      "Delivery changed since it was read",
+      "agent_request_delivery_conflict",
+      409
+    );
+  }
+  await recordChange({
+    ctx,
+    entityType: "agent_request",
+    entityId: requestId,
+    operation: "update",
+    entityRevision: request.revision + 1,
+    projectId: request.project_id,
+    missionId: request.mission_id,
+    objectiveId: request.objective_id,
+    changedFields: ["application_state"]
+  });
+  return {
+    request: await getRequest2({ ctx, requestId }),
+    attempt,
+    previousAttempt: current.attempt
+  };
+}
+function answerTextFromResolution(request) {
+  const resolution = request.resolution_json ? parseMetadataJson(request.resolution_json) : {};
+  const text = typeof resolution.text === "string" ? resolution.text.trim() : "";
+  if (text) return text;
+  const optionId = typeof resolution.optionId === "string" ? resolution.optionId.trim() : "";
+  if (optionId) {
+    try {
+      const options = JSON.parse(request.options_json);
+      if (Array.isArray(options)) {
+        const match = options.find(
+          (option) => option !== null && typeof option === "object" && option.optionId === optionId
+        );
+        if (typeof match?.label === "string" && match.label.trim()) return match.label.trim();
+      }
+    } catch {
+    }
+  }
+  return "Answer received";
+}
+
+// ../packages/core/service/local-target/types.ts
+var LOCAL_TARGET_ERROR_CODES = [
+  "LOCAL_TARGET_REQUIRED",
+  "LOCAL_TARGET_UNREACHABLE",
+  "RESOURCE_MISSING",
+  "NOT_GIT_REPOSITORY",
+  "PERMISSION_DENIED",
+  "GIT_COMMAND_FAILED",
+  "CAPABILITY_NOT_IMPLEMENTED",
+  "LOCAL_TARGET_TIMEOUT",
+  "LOCAL_TARGET_UNSUPPORTED",
+  "TARGET_OPERATION_FAILED",
+  "LATCH_SESSION_ABSENT",
+  "UNKNOWN"
+];
+function toLocalTargetErrorCode(value2) {
+  return typeof value2 === "string" && LOCAL_TARGET_ERROR_CODES.includes(value2) ? value2 : "UNKNOWN";
+}
+var LOCAL_TARGET_CAPABILITY_NAMES = [
+  "writeProjectMetadata",
+  "observeResource",
+  "readRepositoryTree",
+  "listBranches",
+  "prepareBranch",
+  "listWorktrees",
+  "removeWorktree",
+  "purgeMergedWorktrees",
+  "performBranchAction",
+  "readCurrentDiff",
+  "readGitStatus",
+  "readProjectResource",
+  "readRepositoryFile",
+  "searchRepositoryText",
+  "generateCommitMessageFromLocalDiff",
+  "launchAgent",
+  "discoverLatch",
+  "readLatchHostIdentity",
+  "inspectLatchSession",
+  "openLatchSession",
+  "stopLatchSession",
+  "sendLatchMessage",
+  "doctor"
+];
+function isQueueableCapabilityName(value2) {
+  return typeof value2 === "string" && value2 !== "launchAgent" && LOCAL_TARGET_CAPABILITY_NAMES.includes(value2);
+}
 
 // ../packages/core/service/execution-targets.ts
 var import_node_os9 = require("node:os");
 
 // ../packages/core/service/devices.ts
-var import_node_crypto13 = require("node:crypto");
+var import_node_crypto14 = require("node:crypto");
 var import_node_os8 = require("node:os");
 function deviceFingerprint() {
-  return (0, import_node_crypto13.createHash)("sha256").update(`${(0, import_node_os8.hostname)()}:${(0, import_node_os8.platform)()}`).digest("hex").slice(0, 32);
+  return (0, import_node_crypto14.createHash)("sha256").update(`${(0, import_node_os8.hostname)()}:${(0, import_node_os8.platform)()}`).digest("hex").slice(0, 32);
 }
 function callerDeviceFingerprint() {
   return deviceFingerprint();
@@ -151176,21 +152041,21 @@ async function ensureUserExecutionTargetPreference({
 function backendHostFingerprint() {
   return callerDeviceFingerprint();
 }
-function isBackendHostFingerprint(fingerprint) {
-  return fingerprint.trim() === backendHostFingerprint();
+function isBackendHostFingerprint(fingerprint2) {
+  return fingerprint2.trim() === backendHostFingerprint();
 }
 function resolveClientDevice(ctx) {
-  const fingerprint = ctx.clientDevice?.deviceFingerprint?.trim();
-  if (!fingerprint) return null;
+  const fingerprint2 = ctx.clientDevice?.deviceFingerprint?.trim();
+  if (!fingerprint2) return null;
   return {
-    deviceFingerprint: fingerprint,
+    deviceFingerprint: fingerprint2,
     deviceLabel: ctx.clientDevice?.deviceLabel,
     devicePlatform: ctx.clientDevice?.devicePlatform
   };
 }
 async function findDeviceExecutionTargetIdForFingerprint({
   ctx,
-  fingerprint
+  fingerprint: fingerprint2
 }) {
   const row = await ctx.db.get(
     `SELECT et.id AS execution_target_id
@@ -151203,7 +152068,7 @@ async function findDeviceExecutionTargetIdForFingerprint({
       WHERE d.workspace_id = ?
         AND d.fingerprint = ?
         AND d.deleted_at IS NULL`,
-    [ctx.workspace.id, fingerprint]
+    [ctx.workspace.id, fingerprint2]
   );
   return row?.execution_target_id ?? null;
 }
@@ -151227,7 +152092,7 @@ async function findActingDeviceExecutionTargetId({
 }
 async function findDeviceTargetForFingerprint({
   ctx,
-  fingerprint
+  fingerprint: fingerprint2
 }) {
   const row = await ctx.db.get(
     `SELECT d.id AS device_id, d.label AS device_label, d.fingerprint AS fingerprint,
@@ -151241,7 +152106,7 @@ async function findDeviceTargetForFingerprint({
       WHERE d.workspace_id = ?
         AND d.fingerprint = ?
         AND d.deleted_at IS NULL`,
-    [ctx.workspace.id, fingerprint]
+    [ctx.workspace.id, fingerprint2]
   );
   if (!row) return null;
   let userTargetId = null;
@@ -151293,7 +152158,7 @@ async function findActingDeviceTarget({
 }
 async function ensureDeviceTargetForFingerprint({
   ctx,
-  fingerprint,
+  fingerprint: fingerprint2,
   label,
   platformName
 }) {
@@ -151302,7 +152167,7 @@ async function ensureDeviceTargetForFingerprint({
   let device = await ctx.db.get(
     `SELECT id, label, fingerprint FROM devices
         WHERE workspace_id = ? AND fingerprint = ? AND deleted_at IS NULL`,
-    [ctx.workspace.id, fingerprint]
+    [ctx.workspace.id, fingerprint2]
   );
   if (device) {
     await ctx.db.run(
@@ -151315,7 +152180,7 @@ async function ensureDeviceTargetForFingerprint({
           WHERE workspace_id = ? AND fingerprint = ? AND deleted_at IS NOT NULL
           ORDER BY deleted_at DESC
           LIMIT 1`,
-      [ctx.workspace.id, fingerprint]
+      [ctx.workspace.id, fingerprint2]
     );
     if (tombstoned) {
       const revivedLabel = label.trim() || tombstoned.label;
@@ -151334,7 +152199,7 @@ async function ensureDeviceTargetForFingerprint({
         entityRevision: null,
         changedFields: ["deleted_at", "status", "label", "last_seen_at"]
       });
-      device = { id: tombstoned.id, label: revivedLabel, fingerprint };
+      device = { id: tombstoned.id, label: revivedLabel, fingerprint: fingerprint2 };
     } else {
       const id2 = newId();
       await ctx.db.run(
@@ -151342,7 +152207,7 @@ async function ensureDeviceTargetForFingerprint({
              (id, workspace_id, fingerprint, label, platform, status, last_seen_at,
               metadata_json, created_at, updated_at, revision)
            VALUES (?, ?, ?, ?, ?, 'active', ?, '{}', ?, ?, 1)`,
-        [id2, ctx.workspace.id, fingerprint, label, platformName, now2, now2, now2]
+        [id2, ctx.workspace.id, fingerprint2, label, platformName, now2, now2, now2]
       );
       await recordChange({
         ctx,
@@ -151351,7 +152216,7 @@ async function ensureDeviceTargetForFingerprint({
         operation: "insert",
         entityRevision: 1
       });
-      device = { id: id2, label, fingerprint };
+      device = { id: id2, label, fingerprint: fingerprint2 };
     }
   }
   const tombstonedTarget = await ctx.db.get(
@@ -151473,8 +152338,8 @@ async function ensureClientDeviceTarget({
   deviceLabel,
   devicePlatform
 }) {
-  const fingerprint = deviceFingerprint2.trim();
-  if (!fingerprint) {
+  const fingerprint2 = deviceFingerprint2.trim();
+  if (!fingerprint2) {
     throw new ServiceError("deviceFingerprint is required", "validation_error", 400);
   }
   if (isBrowserDevicePlatform(devicePlatform)) {
@@ -151486,7 +152351,7 @@ async function ensureClientDeviceTarget({
   }
   return ensureDeviceTargetForFingerprint({
     ctx,
-    fingerprint,
+    fingerprint: fingerprint2,
     label: deviceLabel?.trim() || (0, import_node_os9.hostname)(),
     platformName: devicePlatform?.trim() || (0, import_node_os9.platform)()
   });
@@ -151676,6 +152541,164 @@ async function executionTargetInWorkspace({
     throw new ServiceError("Execution target not found", "execution_target_not_found", 404);
   }
 }
+
+// ../packages/core/service/latch-provider-session.ts
+function parseMetadata(value2) {
+  if (!value2?.trim()) return {};
+  try {
+    const parsed = JSON.parse(value2);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+async function bindProviderSessionAgentSession({
+  ctx,
+  executionRequestId,
+  agentSessionId
+}) {
+  const row = await ctx.db.get(
+    `SELECT metadata_json FROM execution_requests WHERE id = ? AND deleted_at IS NULL`,
+    [executionRequestId]
+  );
+  if (!row) return;
+  const providerSession = providerSessionFromMetadata(parseMetadata(row.metadata_json));
+  if (!providerSession || providerSession.agentSessionId === agentSessionId) return;
+  await ctx.db.run(
+    `UPDATE execution_requests SET metadata_json = ?, updated_at = ?, revision = revision + 1
+      WHERE id = ? AND deleted_at IS NULL`,
+    [
+      mergeProviderSessionIntoMetadata({
+        metadataJson: row.metadata_json,
+        providerSession: { ...providerSession, agentSessionId }
+      }),
+      nowIso(),
+      executionRequestId
+    ]
+  );
+}
+async function resolveLatchSessionForAgentSession({
+  ctx,
+  sessionId
+}) {
+  const rows = await ctx.db.all(
+    `SELECT metadata_json, claimed_by_execution_target_id, execution_target_id
+       FROM execution_requests
+      WHERE workspace_id = ? AND launched_session_id = ? AND deleted_at IS NULL
+      ORDER BY updated_at DESC, created_at DESC`,
+    [ctx.workspace.id, sessionId]
+  );
+  for (const row of rows) {
+    const providerSession = providerSessionFromMetadata(parseMetadata(row.metadata_json));
+    const targetId = providerSession?.executionTargetId ?? row.claimed_by_execution_target_id ?? row.execution_target_id;
+    if (!providerSession || !targetId) continue;
+    return {
+      targetId,
+      providerSessionId: providerSession.providerSessionId,
+      lastObservedState: providerSession.lastObservedState
+    };
+  }
+  return null;
+}
+async function forgetLatchProviderSession({
+  ctx,
+  missionId,
+  executionRequestId,
+  providerSessionId,
+  backgroundObservation
+}) {
+  const sessionId = providerSessionId.trim();
+  if (!sessionId) {
+    throw new ServiceError("A Latch session id is required.", "validation_error");
+  }
+  return ctx.db.transaction(async (tx) => {
+    const rows = await tx.all(
+      executionRequestId ? `SELECT id, project_id, mission_id, objective_id, metadata_json, updated_at, revision,
+                  COALESCE(claimed_by_execution_target_id, execution_target_id) AS target_id
+             FROM execution_requests
+            WHERE id = ? AND mission_id = ? AND workspace_id = ? AND deleted_at IS NULL` : `SELECT id, project_id, mission_id, objective_id, metadata_json, updated_at, revision,
+                  COALESCE(claimed_by_execution_target_id, execution_target_id) AS target_id
+             FROM execution_requests
+            WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL
+            ORDER BY updated_at DESC, created_at DESC`,
+      executionRequestId ? [executionRequestId, missionId, ctx.workspace.id] : [missionId, ctx.workspace.id]
+    );
+    const row = rows.find((candidate) => {
+      const mapped2 = providerSessionFromMetadata(parseMetadata(candidate.metadata_json));
+      return mapped2?.providerSessionId === sessionId;
+    });
+    if (!row) return { forgotten: false, executionRequestId: executionRequestId ?? null };
+    const previous = parseMetadata(row.metadata_json);
+    const mapped = providerSessionFromMetadata(previous);
+    if (backgroundObservation && (!mapped || (mapped.executionTargetId ?? row.target_id) !== backgroundObservation.executionTargetId || mapped.lastObservedState === "exited" || mapped.lastObservedAt && mapped.lastObservedAt > backgroundObservation.startedAt || mapped.endRequestedAt && mapped.endRequestedAt > backgroundObservation.startedAt))
+      return { forgotten: false, executionRequestId: row.id };
+    const stripped = parseMetadata(
+      stripProviderSessionFromMetadata({ metadataJson: row.metadata_json })
+    );
+    if (mapped?.lastObservedState === "exited")
+      stripped.endedTerminalSession = {
+        ...mapped,
+        endedAt: mapped.endedAt ?? row.updated_at,
+        endReason: mapped.endReason ?? "unknown"
+      };
+    const metadataJson = JSON.stringify(stripped);
+    const revision3 = row.revision + 1;
+    const updated = await tx.run(
+      `UPDATE execution_requests SET metadata_json = ?, updated_at = ?, revision = ?
+        WHERE id = ? AND revision = ? AND deleted_at IS NULL`,
+      [metadataJson, nowIso(), revision3, row.id, row.revision]
+    );
+    if (updated.changes === 0) {
+      throw new ServiceError(
+        "Execution request changed while forgetting the Latch session",
+        "execution_request_conflict",
+        409
+      );
+    }
+    await recordChange({
+      ctx: { ...ctx, db: tx },
+      entityType: "execution_request",
+      entityId: row.id,
+      operation: "update",
+      entityRevision: revision3,
+      projectId: row.project_id,
+      missionId: row.mission_id,
+      objectiveId: row.objective_id,
+      changedFields: ["metadata_json"]
+    });
+    return { forgotten: true, executionRequestId: row.id };
+  });
+}
+async function forgetAbsentLatchProviderSessions({
+  ctx,
+  projectId,
+  executionTargetId,
+  providerSessionId
+}) {
+  const rows = await ctx.db.all(
+    `SELECT id, mission_id, metadata_json FROM execution_requests
+     WHERE workspace_id = ? AND project_id = ? AND mission_id IS NOT NULL
+       AND COALESCE(claimed_by_execution_target_id, execution_target_id) = ?
+       AND deleted_at IS NULL`,
+    [ctx.workspace.id, projectId, executionTargetId]
+  );
+  for (const row of rows) {
+    if (providerSessionFromMetadata(parseMetadata(row.metadata_json))?.providerSessionId !== providerSessionId)
+      continue;
+    await forgetLatchProviderSession({
+      ctx,
+      missionId: row.mission_id,
+      executionRequestId: row.id,
+      providerSessionId
+    });
+  }
+}
+
+// ../packages/core/service/project-resource-read-bindings.ts
+var import_node_path19 = __toESM(require("node:path"), 1);
+
+// ../packages/core/service/execution-target-runners.ts
+var import_node_util2 = require("node:util");
 
 // ../packages/core/service/agent-session/pure/redact.ts
 var SECRET_PATTERNS = [
@@ -152618,12 +153641,12 @@ async function enqueueRunQueueDispatchForWorkspace(db, workspaceId2) {
   for (const row of rows) await enqueueRunQueueDispatch(db, row.project_id, workspaceId2);
 }
 async function lockLiveRunQueues(db, projectId, queueIds) {
-  const ids = [...new Set(queueIds)];
+  const ids2 = [...new Set(queueIds)];
   const rows = await db.all(
     `SELECT id FROM run_queues
-      WHERE project_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => "?").join(", ")})
+      WHERE project_id = ? AND deleted_at IS NULL AND id IN (${ids2.map(() => "?").join(", ")})
       ORDER BY id${db.dialect === "postgres" ? " FOR UPDATE" : ""}`,
-    [projectId, ...ids]
+    [projectId, ...ids2]
   );
   return new Set(rows.map((row) => row.id));
 }
@@ -152936,15 +153959,15 @@ async function listRunnerRegistrations({
   executionTargetIds
 }) {
   const result2 = /* @__PURE__ */ new Map();
-  const ids = [...new Set(executionTargetIds.filter(Boolean))];
-  if (!ids.length) return result2;
+  const ids2 = [...new Set(executionTargetIds.filter(Boolean))];
+  if (!ids2.length) return result2;
   const rows = await ctx.db.all(
     `SELECT id, execution_target_id, runner_instance_id, relation, label, runner_version,
             supported_agents_json, health, last_heartbeat_at, last_error_code
        FROM execution_target_runner_registrations
-      WHERE workspace_id = ? AND deleted_at IS NULL AND execution_target_id IN (${ids.map(() => "?").join(", ")})
+      WHERE workspace_id = ? AND deleted_at IS NULL AND execution_target_id IN (${ids2.map(() => "?").join(", ")})
       ORDER BY last_heartbeat_at DESC, created_at ASC`,
-    [ctx.workspace.id, ...ids]
+    [ctx.workspace.id, ...ids2]
   );
   for (const row of rows) {
     let supportedAgents = [];
@@ -153010,18 +154033,6 @@ async function readRunnerLiveness({
     liveness.set(row.execution_target_id, entry);
   }
   return liveness;
-}
-
-// ../packages/core/service/records.ts
-function asRecord(value2) {
-  return value2 && typeof value2 === "object" && !Array.isArray(value2) ? value2 : {};
-}
-function parseMetadataJson(json2) {
-  try {
-    return asRecord(JSON.parse(json2));
-  } catch {
-    return {};
-  }
 }
 
 // ../packages/core/service/project-resource-read-bindings.ts
@@ -153160,1007 +154171,6 @@ async function resolveProjectResourceReadSource({
   }
   const descriptor = typeof row.descriptor_json === "string" ? parseMetadataJson(row.descriptor_json) : asRecord(row.descriptor_json);
   return typeof descriptor.path === "string" && (import_node_path19.default.posix.isAbsolute(descriptor.path) || import_node_path19.default.win32.isAbsolute(descriptor.path)) ? { resourceId: row.resource_id, repoPath: descriptor.path } : null;
-}
-
-// ../packages/core/service/live-activity-jobs.ts
-var LIVE_ACTIVITY_DISPATCH_JOB_TYPE = "overlord.live_activity.dispatch.v1";
-var LIVE_ACTIVITY_START_JOB_TYPE = "overlord.live_activity.start.v1";
-async function enqueueLiveActivityDispatchJob({
-  db,
-  workspaceId: workspaceId2,
-  profileId,
-  now: now2 = nowIso()
-}) {
-  const result2 = await enqueueWorkerJob({
-    db,
-    workspaceId: workspaceId2,
-    type: LIVE_ACTIVITY_DISPATCH_JOB_TYPE,
-    dedupeBy: { field: "profileId", value: profileId },
-    payload: { profileId },
-    priority: 40,
-    maxAttempts: 5,
-    now: now2
-  });
-  return result2.enqueued;
-}
-async function enqueueLiveActivityRefreshForMission({
-  db,
-  workspaceId: workspaceId2,
-  missionId,
-  now: now2 = nowIso()
-}) {
-  const profileId = await missionOwnerProfileId({ db, workspaceId: workspaceId2, missionId });
-  return profileId ? enqueueLiveActivityDispatchJob({ db, workspaceId: workspaceId2, profileId, now: now2 }) : false;
-}
-async function enqueueLiveActivityStartJob({
-  db,
-  workspaceId: workspaceId2,
-  profileId,
-  missionId,
-  now: now2 = nowIso()
-}) {
-  const result2 = await enqueueWorkerJob({
-    db,
-    workspaceId: workspaceId2,
-    type: LIVE_ACTIVITY_START_JOB_TYPE,
-    dedupeBy: { field: "profileId", value: profileId },
-    payload: { profileId, missionId },
-    priority: 40,
-    maxAttempts: 5,
-    now: now2
-  });
-  return result2.enqueued;
-}
-async function enqueueLiveActivityStartForMission({
-  db,
-  workspaceId: workspaceId2,
-  missionId,
-  now: now2 = nowIso()
-}) {
-  const profileId = await missionOwnerProfileId({ db, workspaceId: workspaceId2, missionId });
-  if (!profileId) return false;
-  await enqueueLiveActivityDispatchJob({ db, workspaceId: workspaceId2, profileId, now: now2 });
-  return enqueueLiveActivityStartJob({ db, workspaceId: workspaceId2, profileId, missionId, now: now2 });
-}
-
-// ../packages/core/service/agent-session/pure/window.ts
-var AWAY_DECISION_WINDOW_SECONDS = 30 * 60;
-
-// ../packages/core/service/agent-session/credential.ts
-var import_node_crypto14 = require("node:crypto");
-var SESSION_CHANNEL_TOKEN_PREFIX = "osc_";
-var SESSION_CHANNEL_TOKEN_HASH_ALGORITHM = "sha256";
-var SESSION_CHANNEL_LEASE_SECONDS = 180;
-var SESSION_CHANNEL_ABSOLUTE_LIFETIME_SECONDS = 60 * 60 * 24;
-function hashSessionChannelToken(rawToken) {
-  return (0, import_node_crypto14.createHash)(SESSION_CHANNEL_TOKEN_HASH_ALGORITHM).update(rawToken).digest("hex");
-}
-function generateSessionChannelToken() {
-  const prefix = `${SESSION_CHANNEL_TOKEN_PREFIX}${(0, import_node_crypto14.randomBytes)(4).toString("hex")}`;
-  const secret = `${prefix}${(0, import_node_crypto14.randomBytes)(32).toString("base64url")}`;
-  return { secret, prefix, hash: hashSessionChannelToken(secret) };
-}
-function addSeconds(iso2, seconds2) {
-  return new Date(new Date(iso2).getTime() + seconds2 * 1e3).toISOString();
-}
-function renewedExpiry({
-  now: now2,
-  createdAt,
-  leaseSeconds = SESSION_CHANNEL_LEASE_SECONDS
-}) {
-  const ceiling = new Date(
-    new Date(createdAt).getTime() + SESSION_CHANNEL_ABSOLUTE_LIFETIME_SECONDS * 1e3
-  );
-  const renewed = new Date(new Date(now2).getTime() + leaseSeconds * 1e3);
-  return (renewed < ceiling ? renewed : ceiling).toISOString();
-}
-
-// ../packages/core/service/agent-session/requests.ts
-var WAITER_LEASE_SECONDS = 20;
-var MAX_REQUEST_SUMMARY_LENGTH = 2e3;
-var MAX_REQUEST_OPTIONS = 12;
-var AGENT_REQUEST_KINDS = vocabulary()([
-  "question",
-  "permission",
-  "choice",
-  "retry"
-]);
-var RELEASE_REASONS = [
-  "timeout",
-  "local_activity",
-  "policy",
-  "interrupt",
-  "channel_ended"
-];
-var APPLICATION_STATES = ["emitted", "applied", "not_applied", "unknown"];
-var REQUEST_COLUMNS = `
-  id, workspace_id, project_id, mission_id, objective_id, channel_id, session_id,
-  kind, native_request_id, native_call_id, summary, details_json, options_json,
-  allows_free_text, status, resolution_json, resolved_by_workspace_user_id, resolved_at,
-  expires_at, window_expires_at, window_basis, first_viewed_at, released_reason,
-  waiter_lease_id, waiter_lease_expires_at, application_state, application_observed_at,
-  created_at, updated_at, revision
-`;
-function boundedSummary(value2) {
-  const trimmed = value2.trim();
-  if (!trimmed) throw new ServiceError("Request summary is required", "invalid_request", 400);
-  return trimmed.length <= MAX_REQUEST_SUMMARY_LENGTH ? trimmed : `${trimmed.slice(0, MAX_REQUEST_SUMMARY_LENGTH - 1)}\u2026`;
-}
-function boundedOptions(options) {
-  if (!options || options.length === 0) return "[]";
-  if (options.length > MAX_REQUEST_OPTIONS) {
-    throw new ServiceError(
-      `A request may carry at most ${MAX_REQUEST_OPTIONS} options`,
-      "invalid_request",
-      400
-    );
-  }
-  return JSON.stringify(
-    options.map((option) => ({
-      optionId: String(option.optionId).slice(0, 64),
-      label: String(option.label).slice(0, 200),
-      kind: String(option.kind).slice(0, 64)
-    }))
-  );
-}
-async function getRequest2({
-  ctx,
-  requestId
-}) {
-  const row = await ctx.db.get(
-    `SELECT ${REQUEST_COLUMNS} FROM agent_requests
-       WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-    [requestId, ctx.workspace.id]
-  );
-  if (!row) throw new ServiceError("Request not found", "request_not_found", 404);
-  return row;
-}
-async function createRequest({
-  ctx,
-  channel,
-  kind,
-  summary,
-  details = {},
-  options = [],
-  allowsFreeText = false,
-  nativeRequestId = null,
-  nativeCallId = null,
-  sourceEventId = null,
-  windowExpiresAt = null,
-  windowBasis = null,
-  expiresAt = null
-}) {
-  if (nativeRequestId) {
-    const existing = await ctx.db.get(
-      `SELECT ${REQUEST_COLUMNS} FROM agent_requests
-         WHERE channel_id = ? AND native_request_id = ? AND deleted_at IS NULL`,
-      [channel.id, nativeRequestId]
-    );
-    if (existing) return existing;
-  }
-  const now2 = nowIso();
-  const id2 = newId();
-  await ctx.db.transaction(async (tx) => {
-    const txCtx = { ...ctx, db: tx };
-    await tx.run(
-      `INSERT INTO agent_requests (
-           id, workspace_id, project_id, mission_id, objective_id, channel_id, session_id,
-           source_event_id, kind, native_request_id, native_call_id,
-           summary, details_json, formatter_version, options_json, allows_free_text,
-           status, expires_at, window_expires_at, window_basis, application_state,
-           created_at, updated_at, revision
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'open', ?, ?, ?, 'pending', ?, ?, 1)`,
-      [
-        id2,
-        channel.workspace_id,
-        channel.project_id,
-        channel.mission_id,
-        channel.objective_id,
-        channel.id,
-        channel.session_id,
-        sourceEventId,
-        kind,
-        nativeRequestId,
-        nativeCallId,
-        boundedSummary(summary),
-        JSON.stringify(details ?? {}),
-        boundedOptions(options),
-        allowsFreeText ? 1 : 0,
-        expiresAt,
-        windowExpiresAt,
-        windowBasis,
-        now2,
-        now2
-      ]
-    );
-    await recordChange({
-      ctx: txCtx,
-      entityType: "agent_request",
-      entityId: id2,
-      operation: "insert",
-      entityRevision: 1,
-      projectId: channel.project_id,
-      missionId: channel.mission_id,
-      objectiveId: channel.objective_id
-    });
-  });
-  return await getRequest2({ ctx, requestId: id2 });
-}
-async function acquireWaiterLease({
-  ctx,
-  requestId,
-  leaseId = newId(),
-  leaseSeconds = WAITER_LEASE_SECONDS
-}) {
-  const now2 = nowIso();
-  const leaseExpiresAt = addSeconds(now2, leaseSeconds);
-  const updated = await ctx.db.run(
-    `UPDATE agent_requests
-        SET waiter_lease_id = ?, waiter_lease_expires_at = ?, updated_at = ?
-      WHERE id = ? AND workspace_id = ? AND status = 'open' AND deleted_at IS NULL
-        AND (
-          waiter_lease_id IS NULL
-          OR waiter_lease_id = ?
-          OR waiter_lease_expires_at IS NULL
-          OR waiter_lease_expires_at <= ?
-        )`,
-    [leaseId, leaseExpiresAt, now2, requestId, ctx.workspace.id, leaseId, now2]
-  );
-  if (updated.changes === 0) {
-    throw new ServiceError(
-      "Request is not open, or another waiter holds its lease",
-      "waiter_lease_unavailable",
-      409
-    );
-  }
-  return { leaseId, leaseExpiresAt, request: await getRequest2({ ctx, requestId }) };
-}
-async function releaseRequestToTerminal({
-  ctx,
-  requestId,
-  reason
-}) {
-  const now2 = nowIso();
-  const existing = await getRequest2({ ctx, requestId });
-  const released = await ctx.db.transaction(async (tx) => {
-    const txCtx = { ...ctx, db: tx };
-    const updated = await tx.run(
-      `UPDATE agent_requests
-          SET status = 'released_to_terminal', released_reason = ?,
-              waiter_lease_id = NULL, waiter_lease_expires_at = NULL,
-              updated_at = ?, revision = ?
-        WHERE id = ? AND status = 'open' AND revision = ?`,
-      [reason, now2, existing.revision + 1, requestId, existing.revision]
-    );
-    if (updated.changes === 0) return false;
-    await recordChange({
-      ctx: txCtx,
-      entityType: "agent_request",
-      entityId: requestId,
-      operation: "update",
-      entityRevision: existing.revision + 1,
-      projectId: existing.project_id,
-      missionId: existing.mission_id,
-      objectiveId: existing.objective_id,
-      changedFields: ["status", "released_reason"]
-    });
-    return true;
-  });
-  return { released, request: await getRequest2({ ctx, requestId }) };
-}
-async function markRequestResolvedElsewhere({
-  ctx,
-  requestId
-}) {
-  return releaseRequestToTerminal({ ctx, requestId, reason: "local_activity" }).then(
-    async (result2) => {
-      if (result2.released) {
-        await ctx.db.run(
-          `UPDATE agent_requests SET released_reason = 'resolved_elsewhere' WHERE id = ?`,
-          [requestId]
-        );
-        return { changed: true, request: await getRequest2({ ctx, requestId }) };
-      }
-      return { changed: false, request: result2.request };
-    }
-  );
-}
-async function resolveRequest({
-  ctx,
-  requestId,
-  resolution,
-  expectedRevision: expectedRevision2
-}) {
-  if (!ctx.actorWorkspaceUserId) {
-    throw new ServiceError(
-      "A request resolution requires an identified human actor",
-      "resolver_required",
-      403
-    );
-  }
-  return await ctx.db.transaction(async (tx) => {
-    const txCtx = { ...ctx, db: tx };
-    const existing = await getRequest2({ ctx: txCtx, requestId });
-    if (expectedRevision2 !== void 0 && expectedRevision2 !== existing.revision) {
-      throw new ServiceError("Request changed since it was read", "agent_request_conflict", 409);
-    }
-    const now2 = nowIso();
-    const isQuestion = existing.kind === "question" || existing.kind === "choice";
-    const updated = await tx.run(
-      `UPDATE agent_requests
-          SET status = 'resolved', resolution_json = ?, resolved_by_workspace_user_id = ?,
-              resolved_at = ?, waiter_lease_id = NULL, waiter_lease_expires_at = NULL,
-              application_state = CASE WHEN kind IN ('question', 'choice') THEN 'emitted' ELSE application_state END,
-              application_observed_at = CASE WHEN kind IN ('question', 'choice') THEN NULL ELSE application_observed_at END,
-              updated_at = ?, revision = ?
-        WHERE id = ? AND status = 'open' AND revision = ?`,
-      [
-        JSON.stringify(resolution),
-        ctx.actorWorkspaceUserId,
-        now2,
-        now2,
-        existing.revision + 1,
-        requestId,
-        existing.revision
-      ]
-    );
-    if (updated.changes === 0) {
-      return { resolved: false, request: await getRequest2({ ctx: txCtx, requestId }) };
-    }
-    await recordChange({
-      ctx: txCtx,
-      entityType: "agent_request",
-      entityId: requestId,
-      operation: "update",
-      entityRevision: existing.revision + 1,
-      projectId: existing.project_id,
-      missionId: existing.mission_id,
-      objectiveId: existing.objective_id,
-      changedFields: [
-        "status",
-        "resolution_json",
-        "resolved_by_workspace_user_id",
-        ...isQuestion ? ["application_state"] : []
-      ]
-    });
-    if (isQuestion && existing.mission_id && existing.project_id && existing.session_id) {
-      const details = parseMetadataJson(existing.details_json);
-      const optionId = typeof resolution.optionId === "string" ? resolution.optionId : null;
-      const options = parseOptions(existing.options_json);
-      const option = optionId ? options.find((candidate) => candidate.optionId === optionId) : null;
-      const text = typeof resolution.text === "string" ? resolution.text.trim() : "";
-      const answerEventId = newId();
-      await tx.run(
-        `INSERT INTO mission_events
-             (id, workspace_id, project_id, mission_id, objective_id, session_id,
-              type, phase, summary, payload_json, source, actor_workspace_user_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'answer', 'execute', ?, ?, ?, ?, ?)`,
-        [
-          answerEventId,
-          ctx.workspace.id,
-          existing.project_id,
-          existing.mission_id,
-          existing.objective_id,
-          existing.session_id,
-          (option?.label ?? text) || "Answer received",
-          JSON.stringify({
-            agentRequestId: existing.id,
-            ...optionId ? { optionId } : {},
-            ...typeof details.missionEventId === "string" ? { missionEventId: details.missionEventId } : {}
-          }),
-          ctx.source,
-          ctx.actorWorkspaceUserId,
-          now2
-        ]
-      );
-      await recordChange({
-        ctx: txCtx,
-        entityType: "mission_event",
-        entityId: answerEventId,
-        operation: "insert",
-        projectId: existing.project_id,
-        missionId: existing.mission_id,
-        objectiveId: existing.objective_id
-      });
-      await tx.run(
-        `UPDATE agent_sessions
-            SET phase = 'execute', updated_at = ?, revision = revision + 1
-          WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-        [now2, existing.session_id, ctx.workspace.id]
-      );
-      await tx.run(
-        `DELETE FROM mission_status_seen WHERE mission_id = ? AND status_id = 'blocking_question'`,
-        [existing.mission_id]
-      );
-      await enqueueWebhookEvent(txCtx, {
-        type: "mission.unblocked",
-        projectId: existing.project_id,
-        entity: {
-          missionId: existing.mission_id,
-          objectiveId: existing.objective_id,
-          sessionId: existing.session_id
-        }
-      });
-      await enqueueLiveActivityRefreshForMission({
-        db: tx,
-        workspaceId: ctx.workspace.id,
-        missionId: existing.mission_id,
-        now: now2
-      });
-    }
-    return { resolved: true, request: await getRequest2({ ctx: txCtx, requestId }) };
-  });
-}
-function parseOptions(value2) {
-  try {
-    const parsed = JSON.parse(value2);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-async function recordRequestApplication({
-  ctx,
-  requestId,
-  applicationState
-}) {
-  const now2 = nowIso();
-  await ctx.db.run(
-    `UPDATE agent_requests
-        SET application_state = ?, application_observed_at = ?, updated_at = ?
-      WHERE id = ? AND workspace_id = ?`,
-    [applicationState, now2, now2, requestId, ctx.workspace.id]
-  );
-}
-function dismissalTimestamp(value2) {
-  return value2 instanceof Date ? value2.toISOString() : String(value2);
-}
-async function readRequestDismissals({
-  db,
-  workspaceUserIds,
-  requests
-}) {
-  const result2 = /* @__PURE__ */ new Map();
-  if (workspaceUserIds.length === 0 || requests.length === 0) return result2;
-  const revisionById = new Map(requests.map((request) => [request.id, request.revision]));
-  const ids = [...revisionById.keys()];
-  const rows = await db.all(
-    `SELECT agent_request_id, dismissed_revision, dismissed_at FROM agent_request_dismissals
-      WHERE workspace_user_id IN (${workspaceUserIds.map(() => "?").join(", ")})
-        AND agent_request_id IN (${ids.map(() => "?").join(", ")})`,
-    [...workspaceUserIds, ...ids]
-  );
-  for (const row of rows) {
-    if (Number(row.dismissed_revision) !== revisionById.get(row.agent_request_id)) continue;
-    result2.set(row.agent_request_id, {
-      dismissedRevision: Number(row.dismissed_revision),
-      dismissedAt: dismissalTimestamp(row.dismissed_at)
-    });
-  }
-  return result2;
-}
-async function setRequestDismissal({
-  ctx,
-  requestId,
-  dismissed,
-  expectedRevision: expectedRevision2
-}) {
-  const workspaceUserId = ctx.actorWorkspaceUserId;
-  if (!workspaceUserId) {
-    throw new ServiceError(
-      "Dismissing a request requires an identified workspace member",
-      "actor_required",
-      403
-    );
-  }
-  return await ctx.db.transaction(async (tx) => {
-    const txCtx = { ...ctx, db: tx };
-    const request = await getRequest2({ ctx: txCtx, requestId });
-    const current = await tx.get(
-      `SELECT dismissed_revision FROM agent_request_dismissals
-        WHERE agent_request_id = ? AND workspace_user_id = ?`,
-      [requestId, workspaceUserId]
-    );
-    let changed = false;
-    if (dismissed) {
-      if (request.status !== "open") {
-        throw new ServiceError(
-          "Only an open request can be dismissed",
-          "agent_request_not_open",
-          409
-        );
-      }
-      if (expectedRevision2 !== void 0 && expectedRevision2 !== request.revision) {
-        throw new ServiceError("Request changed since it was read", "agent_request_conflict", 409);
-      }
-      if (!current || Number(current.dismissed_revision) !== request.revision) {
-        await tx.run(
-          `INSERT INTO agent_request_dismissals
-               (agent_request_id, workspace_user_id, dismissed_revision, dismissed_at)
-             VALUES (?, ?, ?, ?)
-             ON CONFLICT (agent_request_id, workspace_user_id)
-             DO UPDATE SET dismissed_revision = excluded.dismissed_revision,
-                           dismissed_at = excluded.dismissed_at`,
-          [requestId, workspaceUserId, request.revision, nowIso()]
-        );
-        changed = true;
-      }
-    } else if (current) {
-      await tx.run(
-        `DELETE FROM agent_request_dismissals
-          WHERE agent_request_id = ? AND workspace_user_id = ?`,
-        [requestId, workspaceUserId]
-      );
-      changed = Number(current.dismissed_revision) === request.revision;
-    }
-    if (changed) {
-      await recordChange({
-        ctx: txCtx,
-        entityType: "agent_request",
-        entityId: requestId,
-        operation: "update",
-        entityRevision: request.revision,
-        projectId: request.project_id,
-        missionId: request.mission_id,
-        objectiveId: request.objective_id,
-        changedFields: ["dismissal"]
-      });
-    }
-    const dismissals = await readRequestDismissals({
-      db: tx,
-      workspaceUserIds: [workspaceUserId],
-      requests: [request]
-    });
-    return { changed, request, dismissal: dismissals.get(requestId) ?? null };
-  });
-}
-
-// ../packages/core/service/agent-session/answer-delivery.ts
-var MAX_DELIVERY_FAILURE_MESSAGE_LENGTH = 300;
-var ANSWER_DELIVERY_DEADLINE_MS = 5 * 6e4;
-function boundedMessage(value2) {
-  if (typeof value2 !== "string") return null;
-  const trimmed = value2.trim();
-  if (!trimmed) return null;
-  return trimmed.length <= MAX_DELIVERY_FAILURE_MESSAGE_LENGTH ? trimmed : `${trimmed.slice(0, MAX_DELIVERY_FAILURE_MESSAGE_LENGTH - 1)}\u2026`;
-}
-function readAnswerDelivery(request) {
-  const raw = parseMetadataJson(request.details_json).delivery;
-  const record2 = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
-  const attempt = typeof record2.attempt === "number" && Number.isInteger(record2.attempt) && record2.attempt >= 1 ? record2.attempt : 1;
-  return {
-    attempt,
-    failureCode: typeof record2.failureCode === "string" ? record2.failureCode : null,
-    failureMessage: boundedMessage(record2.failureMessage)
-  };
-}
-function detailsWithDelivery(request, record2) {
-  return JSON.stringify({ ...parseMetadataJson(request.details_json), delivery: record2 });
-}
-var OPERATION_ATTEMPT_SEPARATOR = ".";
-function answerOperationId(requestId, attempt) {
-  return attempt <= 1 ? requestId : `${requestId}${OPERATION_ATTEMPT_SEPARATOR}${attempt}`;
-}
-function parseAnswerOperationId(operationId) {
-  const value2 = operationId.trim();
-  if (!value2) return null;
-  const separator = value2.lastIndexOf(OPERATION_ATTEMPT_SEPARATOR);
-  if (separator === -1) return { requestId: value2, attempt: 1 };
-  const suffix = value2.slice(separator + 1);
-  if (!/^[1-9]\d{0,3}$/.test(suffix)) return null;
-  return { requestId: value2.slice(0, separator), attempt: Number(suffix) };
-}
-function failureCodeFromMessage(code, message2) {
-  if (code === "LATCH_SESSION_ABSENT") return "session_absent";
-  if (/gateway|latch serve|not reachable|token/i.test(message2)) return "gateway_unavailable";
-  if (/deadline/i.test(message2)) return "deadline_passed";
-  return "delivery_failed";
-}
-function answerDeliveryOutcomeFromResult(result2) {
-  if (result2.ok) {
-    const status = result2.value?.status;
-    const reason = boundedMessage(result2.value?.reason);
-    if (status === "accepted") return { state: "applied", failureCode: null, failureMessage: null };
-    if (status === "refused") {
-      return {
-        state: "not_applied",
-        failureCode: /exited|unknown conversation|no such session/i.test(reason ?? "") ? "session_ended" : /deadline/i.test(reason ?? "") ? "deadline_passed" : "latch_refused",
-        failureMessage: reason ?? "Latch did not accept the answer for this session."
-      };
-    }
-    return {
-      state: "unknown",
-      failureCode: "unconfirmed",
-      failureMessage: reason ?? "Latch did not confirm that the answer was delivered."
-    };
-  }
-  if (result2.code === "LOCAL_TARGET_TIMEOUT") return null;
-  const details = result2.details && typeof result2.details === "object" && !Array.isArray(result2.details) ? result2.details : {};
-  if (typeof details.status === "string") {
-    if (details.status === "cancelled") {
-      return {
-        state: "not_applied",
-        failureCode: "not_dispatched",
-        failureMessage: "The execution machine did not pick up the answer. Check that its runner is online."
-      };
-    }
-    return {
-      state: "unknown",
-      failureCode: "runner_lost",
-      failureMessage: "The execution machine took the answer and did not report back. It may have been delivered."
-    };
-  }
-  return {
-    state: "not_applied",
-    failureCode: failureCodeFromMessage(result2.code, result2.message),
-    failureMessage: boundedMessage(result2.message) ?? "The answer could not be delivered."
-  };
-}
-async function recordAnswerDeliveryOutcome({
-  ctx,
-  requestId,
-  attempt,
-  outcome
-}) {
-  if (outcome.state === "emitted") return { changed: false };
-  const row = await ctx.db.get(
-    `SELECT id, workspace_id, project_id, mission_id, objective_id, details_json, revision,
-            application_state, status
-       FROM agent_requests WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-    [requestId, ctx.workspace.id]
-  );
-  if (!row || row.status !== "resolved" || row.application_state !== "emitted") {
-    return { changed: false };
-  }
-  const current = readAnswerDelivery(row);
-  if (current.attempt !== attempt) return { changed: false };
-  const now2 = nowIso();
-  const updated = await ctx.db.run(
-    `UPDATE agent_requests
-        SET application_state = ?, application_observed_at = ?, details_json = ?, updated_at = ?
-      WHERE id = ? AND workspace_id = ? AND status = 'resolved'
-        AND application_state = 'emitted' AND revision = ?`,
-    [
-      outcome.state,
-      now2,
-      detailsWithDelivery(row, {
-        attempt,
-        failureCode: outcome.failureCode,
-        failureMessage: outcome.failureMessage
-      }),
-      now2,
-      requestId,
-      ctx.workspace.id,
-      row.revision
-    ]
-  );
-  if (updated.changes === 0) return { changed: false };
-  await recordChange({
-    ctx,
-    entityType: "agent_request",
-    entityId: requestId,
-    operation: "update",
-    entityRevision: row.revision,
-    projectId: row.project_id,
-    missionId: row.mission_id,
-    objectiveId: row.objective_id,
-    changedFields: ["application_state"]
-  });
-  return { changed: true };
-}
-async function recordAnswerDeliveryResult({
-  ctx,
-  operationId,
-  result: result2
-}) {
-  const parsed = parseAnswerOperationId(operationId);
-  const outcome = answerDeliveryOutcomeFromResult(result2);
-  if (!parsed || !outcome) return { changed: false };
-  return await recordAnswerDeliveryOutcome({
-    ctx,
-    requestId: parsed.requestId,
-    attempt: parsed.attempt,
-    outcome
-  });
-}
-async function beginAnswerRedelivery({
-  ctx,
-  requestId,
-  expectedAttempt,
-  confirmUnconfirmed = false
-}) {
-  const request = await getRequest2({ ctx, requestId });
-  if (request.kind !== "question" && request.kind !== "choice") {
-    throw new ServiceError("Only an answer can be redelivered", "request_not_deliverable", 409);
-  }
-  const current = readAnswerDelivery(request);
-  if (current.attempt !== expectedAttempt) {
-    throw new ServiceError(
-      "Delivery changed since it was read",
-      "agent_request_delivery_conflict",
-      409
-    );
-  }
-  if (request.status !== "resolved") {
-    throw new ServiceError("The request has no recorded answer", "request_not_deliverable", 409);
-  }
-  if (request.application_state === "unknown") {
-    if (!confirmUnconfirmed) {
-      throw new ServiceError(
-        "The previous delivery may have reached the agent. Check the session, then confirm.",
-        "delivery_confirmation_required",
-        409
-      );
-    }
-  } else if (request.application_state !== "not_applied") {
-    throw new ServiceError(
-      request.application_state === "applied" ? "The answer was already delivered" : "A delivery is already in progress",
-      "agent_request_delivery_conflict",
-      409
-    );
-  }
-  const attempt = current.attempt + 1;
-  if (attempt > 9999) {
-    throw new ServiceError("Too many delivery attempts", "request_not_deliverable", 409);
-  }
-  const now2 = nowIso();
-  const updated = await ctx.db.run(
-    `UPDATE agent_requests
-        SET application_state = 'emitted', application_observed_at = NULL, details_json = ?,
-            updated_at = ?, revision = ?
-      WHERE id = ? AND workspace_id = ? AND status = 'resolved'
-        AND application_state = ? AND revision = ?`,
-    [
-      detailsWithDelivery(request, { attempt, failureCode: null, failureMessage: null }),
-      now2,
-      request.revision + 1,
-      requestId,
-      ctx.workspace.id,
-      request.application_state,
-      request.revision
-    ]
-  );
-  if (updated.changes === 0) {
-    throw new ServiceError(
-      "Delivery changed since it was read",
-      "agent_request_delivery_conflict",
-      409
-    );
-  }
-  await recordChange({
-    ctx,
-    entityType: "agent_request",
-    entityId: requestId,
-    operation: "update",
-    entityRevision: request.revision + 1,
-    projectId: request.project_id,
-    missionId: request.mission_id,
-    objectiveId: request.objective_id,
-    changedFields: ["application_state"]
-  });
-  return {
-    request: await getRequest2({ ctx, requestId }),
-    attempt,
-    previousAttempt: current.attempt
-  };
-}
-function answerTextFromResolution(request) {
-  const resolution = request.resolution_json ? parseMetadataJson(request.resolution_json) : {};
-  const text = typeof resolution.text === "string" ? resolution.text.trim() : "";
-  if (text) return text;
-  const optionId = typeof resolution.optionId === "string" ? resolution.optionId.trim() : "";
-  if (optionId) {
-    try {
-      const options = JSON.parse(request.options_json);
-      if (Array.isArray(options)) {
-        const match = options.find(
-          (option) => option !== null && typeof option === "object" && option.optionId === optionId
-        );
-        if (typeof match?.label === "string" && match.label.trim()) return match.label.trim();
-      }
-    } catch {
-    }
-  }
-  return "Answer received";
-}
-
-// ../packages/core/service/local-target/types.ts
-var LOCAL_TARGET_ERROR_CODES = [
-  "LOCAL_TARGET_REQUIRED",
-  "LOCAL_TARGET_UNREACHABLE",
-  "RESOURCE_MISSING",
-  "NOT_GIT_REPOSITORY",
-  "PERMISSION_DENIED",
-  "GIT_COMMAND_FAILED",
-  "CAPABILITY_NOT_IMPLEMENTED",
-  "LOCAL_TARGET_TIMEOUT",
-  "LOCAL_TARGET_UNSUPPORTED",
-  "TARGET_OPERATION_FAILED",
-  "LATCH_SESSION_ABSENT",
-  "UNKNOWN"
-];
-function toLocalTargetErrorCode(value2) {
-  return typeof value2 === "string" && LOCAL_TARGET_ERROR_CODES.includes(value2) ? value2 : "UNKNOWN";
-}
-var LOCAL_TARGET_CAPABILITY_NAMES = [
-  "writeProjectMetadata",
-  "observeResource",
-  "readRepositoryTree",
-  "listBranches",
-  "prepareBranch",
-  "listWorktrees",
-  "removeWorktree",
-  "purgeMergedWorktrees",
-  "performBranchAction",
-  "readCurrentDiff",
-  "readGitStatus",
-  "readProjectResource",
-  "readRepositoryFile",
-  "searchRepositoryText",
-  "generateCommitMessageFromLocalDiff",
-  "launchAgent",
-  "discoverLatch",
-  "readLatchHostIdentity",
-  "inspectLatchSession",
-  "openLatchSession",
-  "stopLatchSession",
-  "sendLatchMessage",
-  "doctor"
-];
-function isQueueableCapabilityName(value2) {
-  return typeof value2 === "string" && value2 !== "launchAgent" && LOCAL_TARGET_CAPABILITY_NAMES.includes(value2);
-}
-
-// ../packages/core/service/latch-provider-session.ts
-function parseMetadata(value2) {
-  if (!value2?.trim()) return {};
-  try {
-    const parsed = JSON.parse(value2);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-async function bindProviderSessionAgentSession({
-  ctx,
-  executionRequestId,
-  agentSessionId
-}) {
-  const row = await ctx.db.get(
-    `SELECT metadata_json FROM execution_requests WHERE id = ? AND deleted_at IS NULL`,
-    [executionRequestId]
-  );
-  if (!row) return;
-  const providerSession = providerSessionFromMetadata(parseMetadata(row.metadata_json));
-  if (!providerSession || providerSession.agentSessionId === agentSessionId) return;
-  await ctx.db.run(
-    `UPDATE execution_requests SET metadata_json = ?, updated_at = ?, revision = revision + 1
-      WHERE id = ? AND deleted_at IS NULL`,
-    [
-      mergeProviderSessionIntoMetadata({
-        metadataJson: row.metadata_json,
-        providerSession: { ...providerSession, agentSessionId }
-      }),
-      nowIso(),
-      executionRequestId
-    ]
-  );
-}
-async function resolveLatchSessionForAgentSession({
-  ctx,
-  sessionId
-}) {
-  const rows = await ctx.db.all(
-    `SELECT metadata_json, claimed_by_execution_target_id, execution_target_id
-       FROM execution_requests
-      WHERE workspace_id = ? AND launched_session_id = ? AND deleted_at IS NULL
-      ORDER BY updated_at DESC, created_at DESC`,
-    [ctx.workspace.id, sessionId]
-  );
-  for (const row of rows) {
-    const providerSession = providerSessionFromMetadata(parseMetadata(row.metadata_json));
-    const targetId = providerSession?.executionTargetId ?? row.claimed_by_execution_target_id ?? row.execution_target_id;
-    if (!providerSession || !targetId) continue;
-    return {
-      targetId,
-      providerSessionId: providerSession.providerSessionId,
-      lastObservedState: providerSession.lastObservedState
-    };
-  }
-  return null;
-}
-async function forgetLatchProviderSession({
-  ctx,
-  missionId,
-  executionRequestId,
-  providerSessionId,
-  backgroundObservation
-}) {
-  const sessionId = providerSessionId.trim();
-  if (!sessionId) {
-    throw new ServiceError("A Latch session id is required.", "validation_error");
-  }
-  return ctx.db.transaction(async (tx) => {
-    const rows = await tx.all(
-      executionRequestId ? `SELECT id, project_id, mission_id, objective_id, metadata_json, updated_at, revision,
-                  COALESCE(claimed_by_execution_target_id, execution_target_id) AS target_id
-             FROM execution_requests
-            WHERE id = ? AND mission_id = ? AND workspace_id = ? AND deleted_at IS NULL` : `SELECT id, project_id, mission_id, objective_id, metadata_json, updated_at, revision,
-                  COALESCE(claimed_by_execution_target_id, execution_target_id) AS target_id
-             FROM execution_requests
-            WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL
-            ORDER BY updated_at DESC, created_at DESC`,
-      executionRequestId ? [executionRequestId, missionId, ctx.workspace.id] : [missionId, ctx.workspace.id]
-    );
-    const row = rows.find((candidate) => {
-      const mapped2 = providerSessionFromMetadata(parseMetadata(candidate.metadata_json));
-      return mapped2?.providerSessionId === sessionId;
-    });
-    if (!row) return { forgotten: false, executionRequestId: executionRequestId ?? null };
-    const previous = parseMetadata(row.metadata_json);
-    const mapped = providerSessionFromMetadata(previous);
-    if (backgroundObservation && (!mapped || (mapped.executionTargetId ?? row.target_id) !== backgroundObservation.executionTargetId || mapped.lastObservedState === "exited" || mapped.lastObservedAt && mapped.lastObservedAt > backgroundObservation.startedAt || mapped.endRequestedAt && mapped.endRequestedAt > backgroundObservation.startedAt))
-      return { forgotten: false, executionRequestId: row.id };
-    const stripped = parseMetadata(
-      stripProviderSessionFromMetadata({ metadataJson: row.metadata_json })
-    );
-    if (mapped?.lastObservedState === "exited")
-      stripped.endedTerminalSession = {
-        ...mapped,
-        endedAt: mapped.endedAt ?? row.updated_at,
-        endReason: mapped.endReason ?? "unknown"
-      };
-    const metadataJson = JSON.stringify(stripped);
-    const revision3 = row.revision + 1;
-    const updated = await tx.run(
-      `UPDATE execution_requests SET metadata_json = ?, updated_at = ?, revision = ?
-        WHERE id = ? AND revision = ? AND deleted_at IS NULL`,
-      [metadataJson, nowIso(), revision3, row.id, row.revision]
-    );
-    if (updated.changes === 0) {
-      throw new ServiceError(
-        "Execution request changed while forgetting the Latch session",
-        "execution_request_conflict",
-        409
-      );
-    }
-    await recordChange({
-      ctx: { ...ctx, db: tx },
-      entityType: "execution_request",
-      entityId: row.id,
-      operation: "update",
-      entityRevision: revision3,
-      projectId: row.project_id,
-      missionId: row.mission_id,
-      objectiveId: row.objective_id,
-      changedFields: ["metadata_json"]
-    });
-    return { forgotten: true, executionRequestId: row.id };
-  });
-}
-async function forgetAbsentLatchProviderSessions({
-  ctx,
-  projectId,
-  executionTargetId,
-  providerSessionId
-}) {
-  const rows = await ctx.db.all(
-    `SELECT id, mission_id, metadata_json FROM execution_requests
-     WHERE workspace_id = ? AND project_id = ? AND mission_id IS NOT NULL
-       AND COALESCE(claimed_by_execution_target_id, execution_target_id) = ?
-       AND deleted_at IS NULL`,
-    [ctx.workspace.id, projectId, executionTargetId]
-  );
-  for (const row of rows) {
-    if (providerSessionFromMetadata(parseMetadata(row.metadata_json))?.providerSessionId !== providerSessionId)
-      continue;
-    await forgetLatchProviderSession({
-      ctx,
-      missionId: row.mission_id,
-      executionRequestId: row.id,
-      providerSessionId
-    });
-  }
 }
 
 // ../packages/core/service/local-target-mutations.ts
@@ -157563,12 +157573,12 @@ async function findReceiptBySession(db, sessionId) {
   );
 }
 function assertReplayMatches(receipt, {
-  digest: digest6,
+  digest: digest7,
   missionId,
   sessionId
 }) {
   const sameScope = (missionId === void 0 || receipt.mission_id === missionId) && (sessionId === void 0 || receipt.session_id === sessionId);
-  if (!sameScope || receipt.request_digest !== digest6) {
+  if (!sameScope || receipt.request_digest !== digest7) {
     throw new ServiceError(
       "This operationId was already accepted with a different request. Retry with the original request, or use a new operationId for separate work.",
       DELIVERY_OPERATION_CONFLICT,
@@ -158044,11 +158054,11 @@ async function recordItemChange(db, item, operation2, entityRevision, changedFie
     ...attribution
   });
 }
-async function readItemsByIds(db, ids) {
-  if (ids.length === 0) return [];
+async function readItemsByIds(db, ids2) {
+  if (ids2.length === 0) return [];
   const rows = await db.all(
-    `SELECT ${ITEM_COLUMNS} FROM mission_items WHERE mission_items.id IN (${sqlPlaceholders(ids.length)})`,
-    ids
+    `SELECT ${ITEM_COLUMNS} FROM mission_items WHERE mission_items.id IN (${sqlPlaceholders(ids2.length)})`,
+    ids2
   );
   return rows.map(toMissionItem);
 }
@@ -158350,36 +158360,36 @@ async function repointMissionItemsProject(db, {
   now: now2 = nowIso()
 }) {
   return db.transaction(async (tx) => {
-    const ids = (await tx.all(
+    const ids2 = (await tx.all(
       `SELECT id FROM mission_items
           WHERE mission_id = ? AND workspace_id = ? AND project_id <> ?`,
       [missionId, workspaceId2, projectId]
     )).map((row) => row.id);
-    if (ids.length === 0) return 0;
+    if (ids2.length === 0) return 0;
     await tx.run(
       `UPDATE mission_items
           SET project_id = ?, updated_at = ?, revision = revision + 1
         WHERE mission_id = ? AND workspace_id = ? AND project_id <> ?`,
       [projectId, now2, missionId, workspaceId2, projectId]
     );
-    for (const item of await readItemsByIds(tx, ids)) {
+    for (const item of await readItemsByIds(tx, ids2)) {
       await recordItemChange(tx, item, "update", item.revision, ["project_id"], attribution);
     }
-    return ids.length;
+    return ids2.length;
   });
 }
 async function listDeliveryMissionItems(db, {
   deliveryIds,
   kinds = MISSION_ITEM_KINDS
 }) {
-  const ids = [...new Set(deliveryIds)];
-  if (ids.length === 0 || kinds.length === 0) return [];
+  const ids2 = [...new Set(deliveryIds)];
+  if (ids2.length === 0 || kinds.length === 0) return [];
   const rows = await db.all(
     `SELECT ${ITEM_COLUMNS} FROM mission_items
-      WHERE mission_items.delivery_id IN (${sqlPlaceholders(ids.length)})
+      WHERE mission_items.delivery_id IN (${sqlPlaceholders(ids2.length)})
         AND mission_items.kind IN (${sqlPlaceholders(kinds.length)})
       ORDER BY mission_items.delivery_id ASC, mission_items.kind ASC, mission_items.position ASC`,
-    [...ids, ...kinds]
+    [...ids2, ...kinds]
   );
   return rows.map(toMissionItem);
 }
@@ -159168,7 +159178,7 @@ async function publishDeliverySummary({
     publicationId,
     sessionKey
   });
-  const digest6 = publishDigest(preliminary.row.id, {
+  const digest7 = publishDigest(preliminary.row.id, {
     headline: narrative.headline,
     summary: narrative.summary,
     baseContentRevision: bases.content,
@@ -159185,7 +159195,7 @@ async function publishDeliverySummary({
     });
     const { row, mission } = bound2;
     if (row.published_at !== null) {
-      if (row.publish_operation_id === operationId && row.publish_request_digest === digest6) {
+      if (row.publish_operation_id === operationId && row.publish_request_digest === digest7) {
         return { replay: true, bound: bound2 };
       }
       throw new ServiceError(
@@ -159227,7 +159237,7 @@ async function publishDeliverySummary({
       model: bound2.sessionModel,
       evidenceRevision: Number(row.evidence_revision),
       publicationId: row.id,
-      publishOperation: { operationId, digest: digest6 },
+      publishOperation: { operationId, digest: digest7 },
       attribution: {
         actorWorkspaceUserId: ctx.actorWorkspaceUserId,
         actorTokenId: ctx.actorTokenId ?? null,
@@ -159763,16 +159773,16 @@ function isAgentLaunchConfigEmpty(config4) {
 }
 async function resolveClaimLaunchConfig({
   ctx,
-  snapshot,
+  snapshot: snapshot2,
   agentKey,
   claimingExecutionTargetId,
   objectiveId
 }) {
-  if (objectiveId === null) return snapshot;
-  if (!isAgentLaunchConfigEmpty(snapshot)) return snapshot;
+  if (objectiveId === null) return snapshot2;
+  if (!isAgentLaunchConfigEmpty(snapshot2)) return snapshot2;
   const key = agentKey?.trim();
   const targetId = claimingExecutionTargetId?.trim() || null;
-  if (!key || !targetId) return snapshot;
+  if (!key || !targetId) return snapshot2;
   const objective = await ctx.db.get(
     `SELECT project_id, resource_key, launch_config_json
        FROM objectives WHERE id = ? AND deleted_at IS NULL`,
@@ -161188,8 +161198,8 @@ var RetryMissionSet = class extends Error {
 };
 async function withMissionItemLocks(ctx, scope2, run) {
   const targets = async (db) => {
-    const ids = new Set(scope2.missionId ? [scope2.missionId] : []);
-    if (!projectAllowed(scope2.projectId, ctx.allowedProjectIds)) return [...ids];
+    const ids2 = new Set(scope2.missionId ? [scope2.missionId] : []);
+    if (!projectAllowed(scope2.projectId, ctx.allowedProjectIds)) return [...ids2];
     const predicates = [];
     const params = [ctx.workspace.id, scope2.projectId, scope2.projectId];
     if (scope2.itemIds.length) {
@@ -161211,9 +161221,9 @@ async function withMissionItemLocks(ctx, scope2, run) {
           AND (${predicates.join(" OR ")})`,
         params
       );
-      for (const row of rows) ids.add(row.mission_id);
+      for (const row of rows) ids2.add(row.mission_id);
     }
-    return [...ids].sort();
+    return [...ids2].sort();
   };
   for (; ; ) {
     try {
@@ -161942,8 +161952,8 @@ function limitExceeded(message2, details) {
     limits: REPORT_DRAFT_LIMITS
   });
 }
-function assertBatchReplayMatches(batch, digest6) {
-  if (batch.request_digest !== digest6) {
+function assertBatchReplayMatches(batch, digest7) {
+  if (batch.request_digest !== digest7) {
     throw new ServiceError(
       "This reportDraft.operationId was already accepted with a different request. Retry with the original request, or use a new operationId for a new batch.",
       REPORT_DRAFT_OPERATION_CONFLICT,
@@ -162205,7 +162215,7 @@ async function applyDraftOperations(tx, {
 async function insertDraftBatchReceipt(tx, {
   draft,
   operationId,
-  digest: digest6,
+  digest: digest7,
   eventId,
   operationCount,
   now: now2
@@ -162220,7 +162230,7 @@ async function insertDraftBatchReceipt(tx, {
       draft.id,
       draft.workspace_id,
       operationId,
-      digest6,
+      digest7,
       Number(draft.revision),
       eventId,
       operationCount,
@@ -164708,7 +164718,7 @@ async function updateSessionWithDraft({
   }
   assertUpdatePhaseAndType(phase, eventType);
   const declared = normalizeDeclaredPaths(declaredPaths);
-  const digest6 = reportDraftBatchDigest({
+  const digest7 = reportDraftBatchDigest({
     sessionId: session.id,
     summary,
     phase: phase ?? null,
@@ -164724,7 +164734,7 @@ async function updateSessionWithDraft({
     if (!draft) return void 0;
     const batch = await findDraftBatch(db, draft.id, operationId);
     if (!batch) return void 0;
-    assertBatchReplayMatches(batch, digest6);
+    assertBatchReplayMatches(batch, digest7);
     return replayedBatch(batch, draft);
   };
   const earlier = await replayFrom(ctx.db);
@@ -164790,7 +164800,7 @@ async function updateSessionWithDraft({
       await insertDraftBatchReceipt(tx, {
         draft: applied.draft,
         operationId,
-        digest: digest6,
+        digest: digest7,
         eventId,
         operationCount: write.operations.length,
         now: now2
@@ -165160,7 +165170,7 @@ async function deliverSession({
   }
   const declared = normalizeDeclaredPaths(declaredPaths);
   const normalizedArtifacts = validateProtocolArtifacts(artifacts);
-  const digest6 = finalizationRequestDigest("deliver", {
+  const digest7 = finalizationRequestDigest("deliver", {
     missionId: mission.id,
     objectiveId: session.objective_id,
     sessionId: session.id,
@@ -165181,7 +165191,7 @@ async function deliverSession({
   }) : Promise.resolve(void 0);
   const earlier = await findOwnReceipt(ctx.db);
   if (earlier) {
-    assertReplayMatches(earlier, { digest: digest6, missionId: mission.id, sessionId: session.id });
+    assertReplayMatches(earlier, { digest: digest7, missionId: mission.id, sessionId: session.id });
     return replayedDelivery(earlier);
   }
   if (session.ended_at) {
@@ -165234,7 +165244,7 @@ async function deliverSession({
         const concurrent = await findOwnReceipt(tx);
         if (concurrent) {
           assertReplayMatches(concurrent, {
-            digest: digest6,
+            digest: digest7,
             missionId: mission.id,
             sessionId: session.id
           });
@@ -165508,7 +165518,7 @@ async function deliverSession({
             sessionId: session.id,
             kind: "deliver",
             operationId: operationId ?? null,
-            digest: digest6,
+            digest: digest7,
             result: result2,
             acceptedAt: now2
           });
@@ -165520,7 +165530,7 @@ async function deliverSession({
     if (!isUniqueViolation(error64)) throw error64;
     const winner = await findOwnReceipt(ctx.db);
     if (winner) {
-      assertReplayMatches(winner, { digest: digest6, missionId: mission.id, sessionId: session.id });
+      assertReplayMatches(winner, { digest: digest7, missionId: mission.id, sessionId: session.id });
       return replayedDelivery(winner);
     }
     if (await findReceiptBySession(ctx.db, session.id)) {
@@ -165704,7 +165714,7 @@ async function recordWork({
     );
   }
   const resolvedProjectId = await resolveProjectId(ctx, projectId);
-  const digest6 = finalizationRequestDigest("record_work", {
+  const digest7 = finalizationRequestDigest("record_work", {
     projectId: resolvedProjectId,
     objective,
     title: title ?? null,
@@ -165722,7 +165732,7 @@ async function recordWork({
     operationId
   }) : Promise.resolve(void 0);
   const replay = async (receipt) => {
-    assertReplayMatches(receipt, { digest: digest6 });
+    assertReplayMatches(receipt, { digest: digest7 });
     try {
       await resolveMissionId(ctx, receipt.mission_id);
     } catch {
@@ -165905,7 +165915,7 @@ async function recordWork({
             sessionId: null,
             kind: "record_work",
             operationId: operationId ?? null,
-            digest: digest6,
+            digest: digest7,
             result: result2,
             acceptedAt: now2
           });
@@ -167361,14 +167371,14 @@ async function requireTokenOrganizationGrant({
   client = requireDatabaseClient()
 }) {
   if (getActiveTokenId() === null) return;
-  const snapshot = getAuthorizedWorkspacesContext();
-  if (snapshot && snapshot.organizationId !== organizationId) {
+  const snapshot2 = getAuthorizedWorkspacesContext();
+  if (snapshot2 && snapshot2.organizationId !== organizationId) {
     throw new ApiError(404, "Organization not found");
   }
   if (!tokenScopeAllows(getActiveTokenScopes(), permission)) {
     throw new ApiError(403, `Permission denied: ${permission}`);
   }
-  if (everyWorkspace && snapshot) {
+  if (everyWorkspace && snapshot2) {
     for (const workspaceId2 of await liveOrganizationWorkspaceIds(organizationId, client)) {
       if (!getAuthorizedWorkspace(workspaceId2)) {
         throw new ApiError(403, "Organization admin required");
@@ -167378,13 +167388,13 @@ async function requireTokenOrganizationGrant({
 }
 function tokenSnapshotAdmitsWorkspace(workspaceId2) {
   if (getActiveTokenId() === null) return true;
-  const snapshot = getAuthorizedWorkspacesContext();
-  return !snapshot || getAuthorizedWorkspace(workspaceId2) !== null;
+  const snapshot2 = getAuthorizedWorkspacesContext();
+  return !snapshot2 || getAuthorizedWorkspace(workspaceId2) !== null;
 }
 function tokenSnapshotAdmitsOrganization(organizationId) {
   if (getActiveTokenId() === null) return true;
-  const snapshot = getAuthorizedWorkspacesContext();
-  return !snapshot || snapshot.organizationId === organizationId;
+  const snapshot2 = getAuthorizedWorkspacesContext();
+  return !snapshot2 || snapshot2.organizationId === organizationId;
 }
 async function requireWorkspaceScope(args) {
   const workspaceUserId = await requireWorkspacePermission(args);
@@ -168104,7 +168114,7 @@ function projectTerminalSession(row, archived = false) {
   const metadata = parseMetadataJson(row.metadata_json ?? "");
   const providerSession = providerSessionFromMetadata(metadata) ?? (archived ? providerSessionFromMetadata({ providerSession: metadata.endedTerminalSession }) : null);
   if (!providerSession) return null;
-  const snapshot = launchSessionSnapshotFromMetadata(metadata);
+  const snapshot2 = launchSessionSnapshotFromMetadata(metadata);
   const state2 = providerSession.lastObservedState;
   const lastObservedState = state2 === "exited" || state2 === "stopping" || state2 === "lost" ? state2 : "running";
   const ended = lastObservedState === "exited";
@@ -168118,9 +168128,9 @@ function projectTerminalSession(row, archived = false) {
     executionTargetId: providerSession.executionTargetId,
     deviceLabel: row.device_label ?? row.target_label,
     agentSessionId: providerSession.agentSessionId,
-    executable: snapshot?.executionProvider.executable ?? "latch",
-    viewerKind: snapshot?.viewer.kind ?? "iterm",
-    viewerOpenAs: snapshot?.viewer.openAs ?? "window",
+    executable: snapshot2?.executionProvider.executable ?? "latch",
+    viewerKind: snapshot2?.viewer.kind ?? "iterm",
+    viewerOpenAs: snapshot2?.viewer.openAs ?? "window",
     // Older runner reports could omit the provider timestamp.
     createdAt: Number.isFinite(createdAt) ? new Date(createdAt).toISOString() : row.created_at,
     lastObservedState,
@@ -170608,9 +170618,9 @@ async function insertAttachmentRow(tx, written, scope2, createdByWorkspaceUserId
     created_at: now2
   };
 }
-async function tombstoneAttachmentRows(tx, ids) {
+async function tombstoneAttachmentRows(tx, ids2) {
   const now2 = nowIso();
-  for (const id2 of ids) {
+  for (const id2 of ids2) {
     await tx.run(
       `UPDATE attachments
           SET deleted_at = ?, upload_status = 'deleted', updated_at = ?,
@@ -173925,9 +173935,9 @@ async function searchMissions2({
   ).slice(0, limit2);
   const byWorkspace = /* @__PURE__ */ new Map();
   for (const hit of ranked) {
-    const ids = byWorkspace.get(hit.workspaceId) ?? [];
-    ids.push(hit.id);
-    byWorkspace.set(hit.workspaceId, ids);
+    const ids2 = byWorkspace.get(hit.workspaceId) ?? [];
+    ids2.push(hit.id);
+    byWorkspace.set(hit.workspaceId, ids2);
   }
   const dtosById = /* @__PURE__ */ new Map();
   await Promise.all(
@@ -177389,6 +177399,800 @@ var artifactSubcommands = {
   }
 };
 
+// ../packages/core/service/mission-run.ts
+var import_node_crypto28 = require("node:crypto");
+
+// ../packages/core/service/dispatch-queue-request.ts
+async function dispatchQueueRequest(ctx, objective, entryId, idempotencyKey, target, now2) {
+  const resolved = await resolveLaunchConfig({
+    ctx,
+    objectiveLaunchConfigJson: objective.launch_config_json,
+    executionTargetId: target.executionTargetId,
+    agentKey: objective.assigned_agent,
+    userConfigs: target.agentConfigs,
+    projectId: objective.project_id,
+    objectiveResourceKey: objective.resource_key
+  });
+  const request = await createExecutionRequest({
+    ctx,
+    missionId: objective.mission_id,
+    objectiveId: objective.id,
+    requestedAgent: objective.assigned_agent,
+    requestedModel: objective.model,
+    requestedReasoningEffort: objective.reasoning_effort,
+    launchFlags: { preCommand: resolved.config.preCommand, flags: resolved.config.flags },
+    requestedSource: "run_queue",
+    idempotencyKey,
+    executionTargetId: target.executionTargetId,
+    metadata: { launchConfigSource: resolved.source, runQueueEntryId: entryId },
+    eventSummary: `Queued ${objective.assigned_agent} execution from Run Queue.`,
+    eventPayload: { runQueueEntryId: entryId }
+  });
+  await markRunQueueEntryDispatched(ctx.db, entryId, now2, { executionRequestId: request.id });
+  return request.id;
+}
+
+// ../packages/core/service/mission-run.ts
+function conflict(message2) {
+  return new ServiceError(message2, "mission_run_conflict", 409);
+}
+async function roster(ctx, missionId, lock = false) {
+  return ctx.db.all(
+    `SELECT id,state,instruction_text,assigned_agent,model,reasoning_effort,resource_key,launch_config_json,mission_id,project_id FROM objectives WHERE mission_id=? AND workspace_id=? AND deleted_at IS NULL ORDER BY position,id ${lock && ctx.db.dialect === "postgres" ? "FOR UPDATE" : ""}`,
+    [missionId, ctx.workspace.id]
+  );
+}
+function fingerprint(row) {
+  return (0, import_node_crypto28.createHash)("sha256").update(
+    JSON.stringify([
+      row.instruction_text,
+      row.assigned_agent,
+      row.model,
+      row.reasoning_effort,
+      row.resource_key,
+      row.launch_config_json
+    ])
+  ).digest("hex");
+}
+function ids(value2, required2) {
+  if (!required2 && value2 === void 0) return [];
+  if (!Array.isArray(value2) || value2.length > 100 || required2 && !value2.length || !value2.every((id2) => typeof id2 === "string" && id2.trim()))
+    throw new ServiceError("Expected up to 100 objective references", "invalid_objectives");
+  return value2;
+}
+async function makePlan(ctx, mission, ordered, stops, parallelism) {
+  const rows = await roster(ctx, mission.id);
+  const { queues } = await listProjectRunQueues(ctx.db, mission.projectId);
+  const entries = queues.flatMap((queue) => queue.entries);
+  const cascades = /* @__PURE__ */ new Set();
+  const peers = /* @__PURE__ */ new Set();
+  const steps = ordered.map((objectiveId) => {
+    const index = rows.findIndex((o3) => o3.id === objectiveId);
+    const row = rows[index];
+    if (!row || !["draft", "submitted"].includes(row.state) || !row.instruction_text.trim())
+      throw conflict("Selected objective must be an unstarted objective with instructions");
+    const entry = entries.find((e5) => e5.objectiveId === row.id);
+    const queue = queues.find((q2) => q2.id === entry?.queueId);
+    if (queue && (!queue.paused || entry?.state !== "waiting" || entry.attemptCount > 0))
+      throw conflict("Selected queue entry must be paused, waiting and unattempted");
+    for (const peer of queue?.entries ?? [])
+      if (!ordered.includes(peer.objectiveId)) peers.add(peer.objectiveId);
+    if (!entry) {
+      for (const follower of rows.slice(index + 1))
+        if (!ordered.includes(follower.id) && ["draft", "submitted"].includes(follower.state) && follower.instruction_text.trim() && !entries.some((e5) => e5.objectiveId === follower.id))
+          cascades.add(follower.id);
+    }
+    return {
+      objectiveId,
+      agent: row.assigned_agent,
+      model: row.model,
+      reasoningEffort: row.reasoning_effort,
+      resourceKey: row.resource_key,
+      fingerprint: fingerprint(row),
+      entryId: entry?.id ?? null,
+      queueId: queue?.id ?? null,
+      reviewAfter: stops.includes(objectiveId)
+    };
+  });
+  const parallel = await missionAllowsParallelObjectives({ ctx, missionId: mission.id });
+  if (parallelism > 1 && !parallel) throw conflict("Mission permits one active objective");
+  const target = await resolveLaunchExecutionTarget({ ctx, projectId: mission.projectId });
+  return {
+    steps,
+    parallelism,
+    executionTargetId: target.executionTargetId,
+    suppressedCascade: [...cascades],
+    sharedQueuePeers: [...peers]
+  };
+}
+async function previewMissionRun(ctx, mission, objectives, reviews, parallelism) {
+  const resolve = async (refs) => Promise.all(
+    refs.map(async (ref) => (await resolveObjectiveRef({ ctx, ref, missionId: mission.id })).id)
+  );
+  const ordered = await resolve(ids(objectives, true));
+  const stops = await resolve(ids(reviews, false));
+  if (new Set(ordered).size !== ordered.length || stops.some((id2) => !ordered.includes(id2)))
+    throw new ServiceError(
+      "Select distinct objectives and review only selected objectives",
+      "invalid_objectives"
+    );
+  return ctx.db.transaction(async (db) => {
+    const plan = await makePlan({ ...ctx, db }, mission, ordered, stops, parallelism);
+    const runId = newId();
+    const progress = { requests: {}, approved: [], hold: null };
+    await db.run(
+      "INSERT INTO mission_runs (id,workspace_id,project_id,mission_id,actor_id,state,plan_json,progress_json) VALUES (?,?,?,?,?,'preview',?,?)",
+      [
+        runId,
+        ctx.workspace.id,
+        mission.projectId,
+        mission.id,
+        ctx.actorWorkspaceUserId,
+        JSON.stringify(plan),
+        JSON.stringify(progress)
+      ]
+    );
+    return { runId, state: "preview", plan, progress };
+  });
+}
+async function advance(ctx, run, plan, progress, approval) {
+  const rows = await roster(ctx, run.mission_id, true);
+  let active = await countActiveMissionObjectives({ ctx, missionId: run.mission_id });
+  const limit2 = await missionAllowsParallelObjectives({ ctx, missionId: run.mission_id }) ? plan.parallelism : 1;
+  let unfinished = false;
+  for (const step of plan.steps) {
+    const id2 = step.objectiveId;
+    const row = rows.find((o3) => o3.id === id2);
+    if (!row) return "objective_removed";
+    if (row.state === "complete") {
+      if (step.reviewAfter && !progress.approved.includes(id2)) {
+        if (unfinished || approval !== id2) return "review:" + id2;
+        progress.approved.push(id2);
+      }
+      continue;
+    }
+    unfinished = true;
+    if (progress.requests[id2]) {
+      if (["draft", "submitted"].includes(row.state)) return "launch_interrupted:" + id2;
+      const request = await ctx.db.get(
+        "SELECT status FROM execution_requests WHERE id=? AND deleted_at IS NULL",
+        [progress.requests[id2]]
+      );
+      if (!request || ["failed", "cleared", "expired", "cancelled"].includes(request.status))
+        return "launch_interrupted:" + id2;
+      if (step.reviewAfter) return "awaiting_delivery:" + id2;
+      continue;
+    }
+    if (fingerprint(row) !== step.fingerprint) return "objective_changed:" + id2;
+    if (!row.assigned_agent || isManualAgentKey(row.assigned_agent)) return "manual:" + id2;
+    if (active >= limit2) return "parallelism";
+    if (!["draft", "submitted"].includes(row.state)) return "objective_busy:" + id2;
+    const lock = ctx.db.dialect === "postgres" ? " FOR UPDATE" : "";
+    if (step.queueId) {
+      const queue = await ctx.db.get(
+        `SELECT paused FROM run_queues WHERE id=? AND deleted_at IS NULL${lock}`,
+        [step.queueId]
+      );
+      if (!queue?.paused) return "queue_changed:" + id2;
+      const busy = await ctx.db.get(
+        "SELECT id FROM run_queue_entries WHERE queue_id=? AND deleted_at IS NULL AND state IN ('dispatched','running')",
+        [step.queueId]
+      );
+      if (busy) return "queue_busy:" + id2;
+    }
+    const entry = await ctx.db.get(
+      `SELECT id,queue_id,state,attempt_count FROM run_queue_entries WHERE objective_id=? AND deleted_at IS NULL${lock}`,
+      [id2]
+    );
+    if ((entry?.id ?? null) !== step.entryId || entry && (entry.queue_id !== step.queueId || entry.state !== "waiting" || entry.attempt_count !== 0))
+      return "queue_changed:" + id2;
+    const target = await resolveLaunchExecutionTarget({
+      ctx,
+      projectId: run.project_id,
+      executionTargetId: plan.executionTargetId
+    });
+    if (target.executionTargetId !== plan.executionTargetId) return "target_changed:" + id2;
+    let entryId = entry?.id;
+    if (!entryId) {
+      const queue = await createRunQueue(
+        ctx.db,
+        run.project_id,
+        `Run ${run.id} \xB7 ${id2}`,
+        ctx.actorWorkspaceUserId
+      );
+      entryId = (await enqueueRunQueueEntry(ctx.db, run.project_id, id2, {
+        queueId: queue.id,
+        cascade: false,
+        actorId: ctx.actorWorkspaceUserId
+      })).id;
+    }
+    const now2 = nowIso();
+    await ctx.db.run(
+      `UPDATE objectives SET state='launching', ${OBJECTIVE_LAUNCHED_AT_ASSIGNMENT}, updated_at=?, revision=revision+1 WHERE id=?`,
+      [now2, now2, id2]
+    );
+    progress.requests[id2] = await dispatchQueueRequest(
+      ctx,
+      row,
+      entryId,
+      `run_queue:${entryId}:attempt:1`,
+      target,
+      now2
+    );
+    active++;
+    if (step.reviewAfter) return "awaiting_delivery:" + id2;
+  }
+  if (!unfinished) run.state = "complete";
+  return unfinished ? "awaiting_delivery" : null;
+}
+async function accessMissionRun(ctx, mission, runId, action, approval) {
+  return ctx.db.transaction(async (db) => {
+    const local = { ...ctx, db };
+    if (action !== "inspect") await lockMissionObjectiveQueue(db, mission.id);
+    const run = await db.get(
+      `SELECT r.* FROM mission_runs r JOIN missions m ON m.id=r.mission_id
+       AND m.project_id=r.project_id AND m.workspace_id=r.workspace_id AND m.deleted_at IS NULL
+       WHERE r.id=? AND r.workspace_id=? AND r.mission_id=? AND r.project_id=?`,
+      [runId, ctx.workspace.id, mission.id, mission.projectId]
+    );
+    if (!run) throw new ServiceError("Mission run not found", "run_not_found", 404);
+    const plan = JSON.parse(run.plan_json);
+    const progress = JSON.parse(run.progress_json);
+    if (action !== "inspect" && run.actor_id !== ctx.actorWorkspaceUserId)
+      throw new ServiceError("Run belongs to another operator", "forbidden", 403);
+    const previousState = run.state;
+    if (action === "start" && run.state === "preview") {
+      const current = await makePlan(
+        local,
+        mission,
+        plan.steps.map((s) => s.objectiveId),
+        plan.steps.filter((s) => s.reviewAfter).map((s) => s.objectiveId),
+        plan.parallelism
+      );
+      if (JSON.stringify(current) !== run.plan_json)
+        throw conflict("Preview changed. Preview again before starting.");
+      run.state = "running";
+    } else if (action === "start" || action === "inspect" || run.state === "complete")
+      return { runId, state: run.state, plan, progress };
+    if (run.state !== "running") throw conflict("Start the preview before resuming");
+    progress.hold = await advance(local, run, plan, progress, approval);
+    if (JSON.stringify(progress) !== run.progress_json || previousState !== run.state)
+      await db.run("UPDATE mission_runs SET state=?,progress_json=? WHERE id=?", [
+        run.state,
+        JSON.stringify(progress),
+        runId
+      ]);
+    return { runId, state: run.state, plan, progress };
+  });
+}
+
+// ../packages/core/service/mission-status.ts
+var import_node_crypto29 = require("node:crypto");
+var import_promises6 = require("node:timers/promises");
+
+// ../packages/core/service/agent-session/launch-channels.ts
+var CONTROL_PLANE_LAUNCH_KIND = "control_plane";
+var CONTROL_PLANE_LAUNCH_ADAPTERS = Object.freeze({
+  "codex-app-server": "codex"
+});
+var MINTABLE_OBJECTIVE_STATES = /* @__PURE__ */ new Set([
+  "draft",
+  "submitted",
+  "launching",
+  "executing",
+  "pending_delivery"
+]);
+async function mintControlPlaneLaunchChannel({
+  ctx,
+  objectiveId,
+  adapterKey,
+  adapterVersion = null,
+  executionRequestId = null,
+  executionTargetId = null
+}) {
+  const key = adapterKey.trim();
+  const agentIdentifier = CONTROL_PLANE_LAUNCH_ADAPTERS[key];
+  if (!agentIdentifier) {
+    throw new ServiceError(
+      `Adapter "${key}" does not take a launch channel`,
+      "adapter_not_control_plane",
+      400
+    );
+  }
+  const objective = await ctx.db.get(
+    `SELECT id, mission_id, project_id, state FROM objectives
+      WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+    [objectiveId, ctx.workspace.id]
+  );
+  if (!objective) throw new ServiceError("Objective not found", "objective_not_found", 404);
+  if (!MINTABLE_OBJECTIVE_STATES.has(objective.state)) {
+    throw new ServiceError(
+      `Objective is not launchable from state "${objective.state}"`,
+      "objective_not_launchable",
+      409
+    );
+  }
+  let requestId = null;
+  if (executionRequestId?.trim()) {
+    const request = await ctx.db.get(
+      `SELECT id FROM execution_requests
+        WHERE id = ? AND workspace_id = ? AND objective_id = ?`,
+      [executionRequestId.trim(), ctx.workspace.id, objective.id]
+    );
+    if (!request) {
+      throw new ServiceError("Execution request not found", "execution_request_not_found", 404);
+    }
+    requestId = request.id;
+  }
+  let targetId = null;
+  if (executionTargetId?.trim()) {
+    const target = await ctx.db.get(
+      `SELECT id FROM execution_targets WHERE id = ? AND workspace_id = ?`,
+      [executionTargetId.trim(), ctx.workspace.id]
+    );
+    targetId = target?.id ?? null;
+  }
+  const { bootstrap } = await createSessionChannel({
+    ctx,
+    missionId: objective.mission_id,
+    objectiveId: objective.id,
+    projectId: objective.project_id,
+    executionRequestId: requestId,
+    executionTargetId: targetId,
+    agentIdentifier,
+    adapterKey: key,
+    adapterVersion: adapterVersion?.trim() || null,
+    launchKind: CONTROL_PLANE_LAUNCH_KIND
+  });
+  return { ...bootstrap, adapterKey: key, agentIdentifier };
+}
+async function readChannelLifecycle({
+  ctx,
+  channel
+}) {
+  let objectiveState = null;
+  if (channel.objective_id) {
+    const objective = await ctx.db.get(
+      `SELECT state, deleted_at FROM objectives WHERE id = ? AND workspace_id = ?`,
+      [channel.objective_id, ctx.workspace.id]
+    );
+    objectiveState = !objective || objective.deleted_at !== null ? "deleted" : objective.state;
+  }
+  let deliveryState = null;
+  if (channel.session_id) {
+    const session = await ctx.db.get(
+      `SELECT delivery_state FROM agent_sessions WHERE id = ? AND workspace_id = ?`,
+      [channel.session_id, ctx.workspace.id]
+    );
+    deliveryState = session?.delivery_state ?? null;
+  }
+  return { objectiveState, deliveryState };
+}
+
+// ../packages/core/service/agent-session/request-delivery.ts
+async function answerRoute(ctx, request) {
+  if (!request.session_id || !request.project_id) {
+    return { ok: false, reason: "no_latch_session", sessionState: null };
+  }
+  const latch = await resolveLatchSessionForAgentSession({ ctx, sessionId: request.session_id });
+  if (!latch) return { ok: false, reason: "no_latch_session", sessionState: null };
+  if (["exited", "unavailable"].includes(latch.lastObservedState)) {
+    return { ok: false, reason: "latch_session_exited", sessionState: latch.lastObservedState };
+  }
+  const selection = await getProjectExecutionTargetSelection({
+    ctx,
+    projectId: request.project_id
+  });
+  const target = selection.eligibleTargets.find(
+    (candidate) => candidate.executionTargetId === latch.targetId
+  );
+  if (!target?.reachable) {
+    return { ok: false, reason: "target_offline", sessionState: latch.lastObservedState };
+  }
+  return { ok: true, latch, target };
+}
+var ROUTE_FAILURE_MESSAGES = {
+  no_latch_session: "This question has no terminal session that can receive an answer.",
+  latch_session_exited: "The terminal session has ended, so it cannot receive an answer. Restart the objective to continue.",
+  target_offline: "The execution machine is offline. Bring its runner back online, then send the answer again."
+};
+async function answerDeliveryStage(ctx, request, attempt) {
+  if (request.status !== "resolved") return null;
+  if (request.kind !== "question" && request.kind !== "choice") return null;
+  switch (request.application_state) {
+    case "applied":
+      return "confirmed";
+    case "unknown":
+      return "unconfirmed";
+    case "not_applied":
+      return "failed";
+    case "emitted": {
+      const job = await ctx.db.get(
+        `SELECT status FROM execution_requests
+          WHERE workspace_id = ? AND idempotency_key = ? AND deleted_at IS NULL`,
+        [ctx.workspace.id, answerOperationId(request.id, attempt)]
+      );
+      if (!job) return "recorded";
+      return job.status === "queued" ? "queued" : "dispatched";
+    }
+    default:
+      return null;
+  }
+}
+var LIVE_CHANNEL_STATES = /* @__PURE__ */ new Set(["preparing", "online", "degraded"]);
+async function controlPlaneChannelFor(ctx, request) {
+  if (!request.channel_id) return null;
+  const channel = await ctx.db.get(
+    `SELECT id, state, launch_kind, created_by_workspace_user_id
+       FROM agent_session_channels
+      WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+    [request.channel_id, ctx.workspace.id]
+  );
+  if (!channel || channel.launch_kind !== CONTROL_PLANE_LAUNCH_KIND) return null;
+  return {
+    id: channel.id,
+    state: channel.state,
+    createdByWorkspaceUserId: channel.created_by_workspace_user_id
+  };
+}
+function mayAnswerControlPlaneRequest(ctx, request, channel) {
+  if (request.kind !== "permission") return true;
+  return channel.createdByWorkspaceUserId !== null && channel.createdByWorkspaceUserId === ctx.actorWorkspaceUserId;
+}
+function controlPlaneDelivery(ctx, request, channel, state2) {
+  const base = {
+    state: state2,
+    observedAt: request.application_observed_at,
+    stage: controlPlaneStage(request),
+    attempt: null,
+    failureCode: null,
+    failureMessage: null,
+    canRedeliver: false,
+    confirmationRequired: false,
+    sessionState: channel.state
+  };
+  if (request.status !== "open") return { mode: "read_only", reason: "request_closed", ...base };
+  if (!LIVE_CHANNEL_STATES.has(channel.state)) {
+    return { mode: "read_only", reason: "channel_ended", ...base };
+  }
+  if (!mayAnswerControlPlaneRequest(ctx, request, channel)) {
+    return { mode: "read_only", reason: "not_session_owner", ...base };
+  }
+  return { mode: "control_plane", reason: null, ...base };
+}
+function controlPlaneStage(request) {
+  if (request.status !== "resolved") return null;
+  if (!request.application_observed_at) return "recorded";
+  switch (request.application_state) {
+    case "emitted":
+    case "applied":
+      return "confirmed";
+    case "not_applied":
+      return "failed";
+    case "unknown":
+      return "unconfirmed";
+    default:
+      return "recorded";
+  }
+}
+async function requestDelivery(ctx, request) {
+  const state2 = APPLICATION_STATES.includes(request.application_state) ? request.application_state : null;
+  const controlPlane = await controlPlaneChannelFor(ctx, request);
+  if (controlPlane) return controlPlaneDelivery(ctx, request, controlPlane, state2);
+  const record2 = readAnswerDelivery(request);
+  const stage = await answerDeliveryStage(ctx, request, record2.attempt);
+  const base = {
+    state: state2,
+    observedAt: request.application_observed_at,
+    stage,
+    attempt: stage === null ? null : record2.attempt,
+    failureCode: stage === "failed" || stage === "unconfirmed" ? record2.failureCode : null,
+    failureMessage: stage === "failed" || stage === "unconfirmed" ? record2.failureMessage : null,
+    canRedeliver: false,
+    confirmationRequired: stage === "unconfirmed",
+    sessionState: null
+  };
+  if (request.status !== "open") {
+    if (stage !== "failed" && stage !== "unconfirmed") {
+      return { mode: "read_only", reason: "request_closed", ...base };
+    }
+    const route2 = await answerRoute(ctx, request);
+    return {
+      mode: "read_only",
+      reason: "request_closed",
+      ...base,
+      canRedeliver: route2.ok,
+      sessionState: route2.ok ? route2.latch.lastObservedState : route2.sessionState,
+      ...route2.ok || stage !== "failed" ? {} : {
+        failureCode: route2.reason === "latch_session_exited" ? "session_ended" : base.failureCode,
+        failureMessage: route2.reason === "latch_session_exited" ? ROUTE_FAILURE_MESSAGES.latch_session_exited : base.failureMessage
+      }
+    };
+  }
+  const route = await answerRoute(ctx, request);
+  if (!route.ok) {
+    return { mode: "read_only", reason: route.reason, ...base, sessionState: route.sessionState };
+  }
+  return { mode: "latch", reason: null, ...base, sessionState: route.latch.lastObservedState };
+}
+
+// ../packages/core/service/mission-status.ts
+var cursorLifetime = 864e5;
+function digest4(value2) {
+  return (0, import_node_crypto29.createHash)("sha256").update(JSON.stringify(value2)).digest("base64url");
+}
+function decodeCursor2(cursor3, scope2) {
+  if (cursor3.length <= 512 && /^[A-Za-z0-9_-]+$/.test(cursor3)) {
+    try {
+      const [version4, owner, expires, hash2] = JSON.parse(
+        Buffer.from(cursor3, "base64url").toString()
+      );
+      if (version4 === 1 && owner === scope2 && Number.isSafeInteger(expires) && expires <= Date.now() + cursorLifetime && typeof hash2 === "string" && /^[\w-]{43}$/.test(hash2)) {
+        return { expires, hash: hash2 };
+      }
+    } catch {
+    }
+  }
+  throw new ServiceError(
+    "Invalid mission status cursor. Read mission-status again.",
+    "invalid_cursor"
+  );
+}
+function pendingDecision(request, delivery, controls, path30) {
+  const { id: id2, kind, summary, revision: revision3 } = request;
+  const question = kind === "question" || kind === "choice";
+  const deliverable = delivery.mode !== "read_only";
+  const terminal2 = !question && (delivery.mode === "latch" || delivery.reason === "no_latch_session" || delivery.reason === "target_offline");
+  const options = question ? requestOptions(request) : [];
+  const allowsFreeText = request.allows_free_text === 1;
+  const expectedInput = allowsFreeText || options.length > 0;
+  const canAnswer = question && deliverable && controls.answer && expectedInput;
+  let reason;
+  if (terminal2) reason = "native_only";
+  else if (delivery.reason) reason = delivery.reason;
+  else if (!question) reason = "human_decision_required";
+  else if (!controls.answer) reason = "session_attach_required";
+  else reason = expectedInput ? "answer_required" : "no_answer_options";
+  return {
+    id: id2,
+    kind,
+    summary,
+    windowExpiresAt: request.window_expires_at,
+    reason,
+    actor: !question ? "session_owner" : delivery.reason === "target_offline" ? "runner" : "human",
+    actions: canAnswer ? [
+      {
+        action: "resolve_request",
+        method: "POST",
+        path: `/api/agent-requests/${encodeURIComponent(id2)}/resolve`,
+        expectedRevision: revision3,
+        allowsFreeText,
+        options: options.map(({ optionId, label }) => ({ optionId, label }))
+      }
+    ] : [],
+    humanRoute: {
+      surface: terminal2 || delivery.reason === "no_latch_session" ? "worker_terminal" : "mission",
+      path: path30,
+      requestId: id2
+    }
+  };
+}
+function recordedAnswer(request, delivery, controls, path30) {
+  const { stage, state: state2, attempt, failureCode, confirmationRequired, observedAt } = delivery;
+  return {
+    requestId: request.id,
+    resolvedAt: request.resolved_at,
+    stage,
+    state: state2,
+    attempt,
+    failureCode,
+    failureMessage: delivery.failureMessage?.slice(0, 500) ?? null,
+    observedAt,
+    actions: delivery.canRedeliver && controls.answer && !confirmationRequired ? [
+      {
+        action: "redeliver_answer",
+        method: "POST",
+        path: `/api/agent-requests/${encodeURIComponent(request.id)}/redeliver`,
+        expectedAttempt: attempt
+      }
+    ] : [],
+    humanRoute: stage === "failed" || stage === "unconfirmed" ? { surface: "mission", path: path30, requestId: request.id } : null
+  };
+}
+async function snapshot(ctx, missionId, controls) {
+  const mission = await getMissionSummary({ ctx, missionId });
+  const rows = await ctx.db.all(
+    `SELECT o.id, o.display_key, o.title, o.position, o.state, o.assigned_agent,
+      qe.id entry_id, q.id queue_id, q.name queue_name, q.paused queue_paused, qe.state queue_state,
+      qe.blocked_reason, qe.waiting_reason, qe.waiting_on_objective_id,
+      (SELECT COUNT(*) FROM run_queue_entries ahead WHERE ahead.queue_id=q.id AND ahead.deleted_at IS NULL
+        AND (ahead.position < qe.position OR (ahead.position=qe.position AND ahead.id <= qe.id))) queue_position,
+      r.id request_id, r.status request_status, r.last_error request_error, r.requested_agent, r.execution_target_id target_id,
+      s.id worker_id, s.agent_identifier agent, s.phase, s.started_at,
+      e.id progress_id, e.type progress_type, e.summary progress_summary, e.created_at progress_at,
+      d.id delivery_id, d.summary delivery_summary, d.delivered_at
+    FROM objectives o
+    LEFT JOIN run_queue_entries qe ON qe.objective_id=o.id AND qe.workspace_id=o.workspace_id
+      AND qe.mission_id=o.mission_id AND qe.deleted_at IS NULL
+    LEFT JOIN run_queues q ON q.id=qe.queue_id AND q.workspace_id=o.workspace_id AND q.deleted_at IS NULL
+    LEFT JOIN execution_requests r ON r.id = (SELECT id FROM execution_requests
+      WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1)
+    LEFT JOIN agent_sessions s ON s.id = (SELECT id FROM agent_sessions
+      WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND ended_at IS NULL AND deleted_at IS NULL ORDER BY started_at DESC, id DESC LIMIT 1)
+    LEFT JOIN mission_events e ON e.id = (SELECT id FROM mission_events
+      WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND type IN (${UPDATE_EVENT_TYPES.map(() => "?").join(",")})
+      ORDER BY created_at DESC, id DESC LIMIT 1)
+    LEFT JOIN deliveries d ON d.id = (SELECT id FROM deliveries
+      WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND deleted_at IS NULL ORDER BY delivered_at DESC, id DESC LIMIT 1)
+    WHERE o.mission_id=? AND o.workspace_id=? AND o.deleted_at IS NULL ORDER BY o.position, o.id`,
+    [...UPDATE_EVENT_TYPES, mission.id, ctx.workspace.id]
+  );
+  const requests = await ctx.db.all(
+    `SELECT ${REQUEST_COLUMNS} FROM agent_requests
+     WHERE workspace_id=? AND mission_id=? AND deleted_at IS NULL AND objective_id IS NOT NULL
+       AND (status='open' OR (status='resolved' AND (
+         session_id IN (SELECT id FROM agent_sessions WHERE workspace_id=? AND mission_id=?
+           AND ended_at IS NULL AND deleted_at IS NULL)
+         OR id IN (SELECT ranked.id FROM (
+           SELECT id, ROW_NUMBER() OVER (
+             PARTITION BY objective_id ORDER BY resolved_at DESC, id DESC
+           ) AS answer_rank
+           FROM agent_requests WHERE workspace_id=? AND mission_id=? AND deleted_at IS NULL
+             AND status='resolved'
+         ) ranked WHERE ranked.answer_rank=1)
+       )))
+     ORDER BY created_at, id`,
+    [ctx.workspace.id, mission.id, ctx.workspace.id, mission.id, ctx.workspace.id, mission.id]
+  );
+  const route = `/projects/${encodeURIComponent(mission.projectId)}/missions/${encodeURIComponent(mission.id)}`;
+  const decisionsByObjective = /* @__PURE__ */ new Map();
+  const answersByObjective = /* @__PURE__ */ new Map();
+  for (const request of requests) {
+    const objectiveId = request.objective_id;
+    const delivery = await requestDelivery(ctx, request);
+    if (request.status === "open") {
+      const group4 = decisionsByObjective.get(objectiveId) ?? [];
+      group4.push(pendingDecision(request, delivery, controls, route));
+      decisionsByObjective.set(objectiveId, group4);
+    } else if (delivery.stage) {
+      const group4 = answersByObjective.get(objectiveId) ?? [];
+      group4.push(recordedAnswer(request, delivery, controls, route));
+      answersByObjective.set(objectiveId, group4);
+    }
+  }
+  return {
+    mission,
+    objectives: rows.map((row) => {
+      const { id: id2, title, state: state2, position } = row;
+      const displayId = formatObjectiveDisplayId({
+        missionDisplayId: mission.displayId,
+        displayKey: row.display_key
+      });
+      const humanRoute = { surface: "mission", path: route };
+      const blockers = [];
+      if (row.queue_id && ["waiting", "blocked"].includes(row.queue_state)) {
+        const reason = row.waiting_reason ?? row.blocked_reason ?? (row.queue_paused ? "queue_paused" : "queue_turn");
+        const automatic = !row.queue_paused && row.queue_state === "waiting";
+        const canRetry = controls.retryQueue && !row.queue_paused && row.queue_state === "blocked" && /^(dispatch_failed|request_failed)(:|$)/.test(reason);
+        blockers.push({
+          kind: "queue",
+          reason,
+          actor: automatic ? reason === "resource_disconnected" ? "runner" : "queue" : "human",
+          actions: canRetry ? [
+            {
+              action: "retry_queue_entry",
+              command: "retry-queue-entry",
+              flags: { "--project-id": mission.projectId, "--entry": row.entry_id },
+              tool: "overlord_manage_run_queue",
+              arguments: {
+                action: "retry_entry",
+                projectId: mission.projectId,
+                entry: row.entry_id
+              }
+            }
+          ] : [],
+          humanRoute: automatic ? null : humanRoute
+        });
+      }
+      if (row.request_id && ["failed", "expired"].includes(row.request_status) && !row.worker_id && state2 !== "complete") {
+        const retry = blockers.find((blocker) => blocker.kind === "queue");
+        const automatic = row.waiting_reason === "retry_pending" && !row.queue_paused;
+        const agent = row.assigned_agent ?? row.requested_agent;
+        const canRelaunch = controls.retryQueue && !row.queue_id && agent && !isManualAgentKey(agent) && LAUNCHABLE_OBJECTIVE_STATES2.some((launchable) => launchable === state2);
+        blockers.push({
+          kind: "launch",
+          reason: row.request_error?.slice(0, 500) || row.request_status,
+          actor: automatic ? "queue" : "human",
+          actions: canRelaunch ? [
+            {
+              action: "launch_objective",
+              command: "launch-objective",
+              flags: { "--objective-id": id2, "--agent": agent },
+              tool: "overlord_launch_objective",
+              arguments: { objectiveId: id2, agent }
+            }
+          ] : retry?.actions ?? [],
+          humanRoute: automatic ? null : humanRoute
+        });
+      } else if (row.request_id && ["queued", "claimed", "launching", "launched"].includes(row.request_status) && !row.worker_id && state2 !== "complete") {
+        blockers.push({
+          kind: "launch",
+          reason: row.request_status === "queued" ? "awaiting_runner" : row.request_status === "launched" ? "awaiting_worker_attach" : "awaiting_launch",
+          actor: row.request_status === "launched" ? "worker" : "runner",
+          actions: [],
+          humanRoute: null
+        });
+      }
+      return {
+        id: id2,
+        displayId,
+        title,
+        state: state2,
+        position,
+        assignedAgent: row.assigned_agent,
+        queue: row.queue_id ? {
+          id: row.queue_id,
+          name: row.queue_name,
+          paused: Boolean(row.queue_paused),
+          position: Number(row.queue_position),
+          state: row.queue_state,
+          blockedReason: row.blocked_reason,
+          waitingReason: row.waiting_reason,
+          waitingOnObjectiveId: row.waiting_on_objective_id
+        } : null,
+        executionRequest: row.request_id ? { id: row.request_id, status: row.request_status, executionTargetId: row.target_id } : null,
+        worker: row.worker_id ? {
+          sessionId: row.worker_id,
+          agent: row.agent,
+          phase: row.phase,
+          startedAt: row.started_at
+        } : null,
+        lastProgress: row.progress_id ? {
+          id: row.progress_id,
+          type: row.progress_type,
+          summary: row.progress_summary,
+          createdAt: row.progress_at
+        } : null,
+        blockers,
+        pendingDecisions: decisionsByObjective.get(id2) ?? [],
+        answerDeliveries: answersByObjective.get(id2) ?? [],
+        delivery: row.delivery_id ? { id: row.delivery_id, summary: row.delivery_summary, deliveredAt: row.delivered_at } : null
+      };
+    })
+  };
+}
+async function readMissionStatus(ctx, missionId, controls, cursor3, waitMs = 0) {
+  const deadline = performance.now() + waitMs;
+  if (waitMs && !cursor3) throw new ServiceError("Waiting requires a cursor", "invalid_input");
+  let missionRef = missionId;
+  for (; ; ) {
+    const view = await ctx.db.transaction(async (db) => {
+      if (db.dialect === "postgres")
+        await db.exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY");
+      return snapshot({ ...ctx, db }, missionRef, controls);
+    });
+    missionRef = view.mission.id;
+    const scope2 = digest4([ctx.workspace.id, view.mission.id]);
+    const previous = cursor3 === void 0 ? void 0 : decodeCursor2(cursor3, scope2);
+    if (previous && previous.expires <= Date.now()) {
+      return { status: "cursor_expired" };
+    }
+    const hash2 = digest4(view);
+    if (!previous || previous.hash !== hash2) {
+      return {
+        status: previous ? "changed" : "snapshot",
+        cursor: Buffer.from(JSON.stringify([1, scope2, Date.now() + cursorLifetime, hash2])).toString(
+          "base64url"
+        ),
+        ...view
+      };
+    }
+    const remaining = deadline - performance.now();
+    if (remaining <= 0) return { status: "timeout", cursor: cursor3 };
+    await (0, import_promises6.setTimeout)(Math.min(remaining, 750));
+  }
+}
+
 // protocol/delivery-payload.ts
 var MISSION_SUMMARY_FILE_FLAG = "--mission-summary-file";
 var RETIRED_SHARED_CHANGE_TRACKING_FLAGS = [
@@ -177960,6 +178764,81 @@ var missionSubcommands = {
       return warnings.length > 0 ? { ...attached, warnings } : attached;
     }
   },
+  "mission-run": {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: "denied",
+    handler: async (ctx, body) => {
+      const mission = await resolveMissionId(ctx, missionRefFlag(body));
+      const action = requireFlag(body, "--action");
+      for (const permission of [
+        PERMISSIONS.PROJECT_READ,
+        PERMISSIONS.OBJECTIVE_READ,
+        PERMISSIONS.EXECUTION_REQUEST_READ
+      ])
+        await requireProjectPermission({ projectId: mission.projectId, permission });
+      if (action !== "inspect")
+        for (const permission of [PERMISSIONS.EXECUTION_REQUEST_CREATE, PERMISSIONS.PROJECT_UPDATE])
+          await requireProjectPermission({ projectId: mission.projectId, permission });
+      if (action !== "resume" && hasFlag(body, "--approve-review"))
+        throw new ApiError(400, "Only resume can approve a review");
+      if (action === "preview" && hasFlag(body, "--run-id"))
+        throw new ApiError(400, "Preview creates a new run id");
+      if (action !== "preview" && [
+        "--parallelism",
+        "--objectives-json",
+        "--objectives-file",
+        "--reviews-json",
+        "--reviews-file"
+      ].some((flag) => hasFlag(body, flag)))
+        throw new ApiError(400, "Run scope can only be set during preview");
+      if (action === "preview")
+        return previewMissionRun(
+          ctx,
+          mission,
+          parseJsonInput(body, "--objectives-json", "--objectives-file"),
+          parseJsonInput(body, "--reviews-json", "--reviews-file"),
+          integerFlag(body, "--parallelism", { min: 1, max: 100 }) ?? 1
+        );
+      if (action !== "start" && action !== "inspect" && action !== "resume")
+        throw new ApiError(400, "Invalid mission-run action");
+      return accessMissionRun(
+        ctx,
+        mission,
+        requireFlag(body, "--run-id"),
+        action,
+        strFlag(body, "--approve-review")
+      );
+    }
+  },
+  "mission-status": {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: "denied",
+    handler: async (ctx, body) => {
+      for (const permission of [
+        PERMISSIONS.OBJECTIVE_READ,
+        PERMISSIONS.SESSION_READ,
+        PERMISSIONS.EVENT_READ,
+        PERMISSIONS.EXECUTION_REQUEST_READ
+      ]) {
+        await requireWorkspacePermission({ workspaceId: ctx.workspace.id, permission });
+      }
+      for (const name2 of ["--cursor", "--wait-ms"]) {
+        if (hasFlag(body, name2)) requireFlag(body, name2);
+      }
+      const scope2 = { workspaceId: ctx.workspace.id, workspaceUserId: ctx.actorWorkspaceUserId };
+      const [answer, retryQueue] = await Promise.all([
+        actorCan(PERMISSIONS.SESSION_ATTACH, scope2),
+        actorCan(PERMISSIONS.EXECUTION_REQUEST_CREATE, scope2)
+      ]);
+      return readMissionStatus(
+        ctx,
+        missionRefFlag(body),
+        { answer, retryQueue },
+        strFlag(body, "--cursor"),
+        integerFlag(body, "--wait-ms", { min: 0, max: 5e3 })
+      );
+    }
+  },
   "load-context": {
     permission: PERMISSIONS.MISSION_READ,
     projectAutomation: "admitted",
@@ -178179,7 +179058,7 @@ var missionSubcommands = {
 };
 
 // workspaces.ts
-var import_node_crypto28 = require("node:crypto");
+var import_node_crypto30 = require("node:crypto");
 
 // sql-studio/sql-studio.ts
 var import_node_child_process8 = require("node:child_process");
@@ -184576,9 +185455,9 @@ var INVITATION_HASH_ALGORITHM = "sha256";
 var INVITATION_TTL_DAYS = 14;
 var WORKSPACE_ROLE_KEYS = /* @__PURE__ */ new Set(["ADMIN", "MANAGER", "MEMBER"]);
 function generateInvitationSecret() {
-  const prefix = `${INVITATION_TOKEN_SCHEME}_${(0, import_node_crypto28.randomBytes)(4).toString("hex")}`;
-  const secret = `${prefix}${(0, import_node_crypto28.randomBytes)(24).toString("hex")}`;
-  const hash2 = (0, import_node_crypto28.createHash)(INVITATION_HASH_ALGORITHM).update(secret).digest("hex");
+  const prefix = `${INVITATION_TOKEN_SCHEME}_${(0, import_node_crypto30.randomBytes)(4).toString("hex")}`;
+  const secret = `${prefix}${(0, import_node_crypto30.randomBytes)(24).toString("hex")}`;
+  const hash2 = (0, import_node_crypto30.createHash)(INVITATION_HASH_ALGORITHM).update(secret).digest("hex");
   return { secret, prefix, hash: hash2 };
 }
 var INVITATION_COLUMNS = "id, workspace_id, email, role_key, token_prefix, status, invited_by_workspace_user_id, expires_at, created_at, revision";
@@ -184748,7 +185627,7 @@ async function acceptWorkspaceInvitation(body) {
   if (!rawToken) throw new ApiError(400, "Invitation token is required");
   const profileId = getActiveProfileId();
   if (!profileId) throw new ApiError(401, "Authentication required");
-  const tokenHash = (0, import_node_crypto28.createHash)(INVITATION_HASH_ALGORITHM).update(rawToken).digest("hex");
+  const tokenHash = (0, import_node_crypto30.createHash)(INVITATION_HASH_ALGORITHM).update(rawToken).digest("hex");
   const client = requireDatabaseClient();
   const outcome = await client.transaction(async (tx) => {
     const invitation = await tx.get(
@@ -186049,7 +186928,7 @@ function compactSearchResponse(value2) {
 }
 
 // ../mcp/tasks.ts
-var import_node_crypto29 = require("node:crypto");
+var import_node_crypto31 = require("node:crypto");
 var McpTaskError = class extends Error {
   code;
   constructor(code, message2) {
@@ -186091,7 +186970,7 @@ var McpTaskStore = class {
   constructor(options = {}) {
     this.limits = { ...DEFAULT_MCP_TASK_LIMITS, ...options.limits };
     this.now = options.now ?? Date.now;
-    this.newId = options.newId ?? import_node_crypto29.randomUUID;
+    this.newId = options.newId ?? import_node_crypto31.randomUUID;
     this.onSettled = options.onSettled;
   }
   /**
@@ -186547,6 +187426,34 @@ function overlordMcpToolDefinitions({ defaultAgent }) {
         offset: { type: "integer", minimum: 0 }
       }, ["sessionKey"]),
       outputSchema: protocolOutputSchema("Shape version 1: projectId, excludedMissionId, total, items, limit, offset, nextOffset, truncated, scanTruncated, ledger {paths, captureGap}."),
+      annotations: readOnly
+    },
+    {
+      name: "overlord_mission_run",
+      title: "Coordinate a bounded mission run",
+      description: "Use this to preview ordered objective IDs, worker and target assignments, queue effects and review stops. Start the accepted preview by runId. Inspect from a fresh chat or resume the named review with approveReview.",
+      inputSchema: objectSchema({
+        missionId: stringProperty("Mission UUID or display id."),
+        action: { type: "string", enum: ["preview", "start", "inspect", "resume"] },
+        objectiveIds: { type: "array", maxItems: 100, items: { type: "string" } },
+        reviewAfter: { type: "array", maxItems: 100, items: { type: "string" } },
+        parallelism: { type: "integer", minimum: 1, maximum: 100 },
+        runId: stringProperty("Durable preview/run UUID."),
+        approveReview: stringProperty("Objective UUID of the completed review stop.")
+      }, ["missionId", "action"]),
+      outputSchema: protocolOutputSchema("Run ID, state, accepted plan and progress with execution request IDs and hold."),
+      annotations: writeAction
+    },
+    {
+      name: "overlord_mission_status",
+      title: "Read or wait for mission status",
+      description: "Use this to read every objective, including queue and launch blockers, responsible actors, available actions, human decision routes and worker answer delivery. Hand native approvals to a person. Reuse the cursor to check for changes or wait up to five seconds. On cursor_expired, read again without a cursor.",
+      inputSchema: objectSchema({
+        missionId: stringProperty("Mission UUID or display id."),
+        cursor: stringProperty("Opaque cursor from a previous read of this mission."),
+        waitMs: { type: "integer", minimum: 0, maximum: 5e3 }
+      }, ["missionId"]),
+      outputSchema: protocolOutputSchema("snapshot or changed with mission, objectives and cursor; timeout with cursor; or cursor_expired."),
       annotations: readOnly
     },
     {
@@ -187505,6 +188412,26 @@ var toolHandlers = {
       ...args.offset !== void 0 ? { "--offset": String(args.offset) } : {}
     })
   ),
+  overlord_mission_run: (args) => runProtocolSubcommand(
+    "mission-run",
+    protocolBody({
+      "--mission-id": requiredString2(args, "missionId"),
+      "--action": requiredString2(args, "action"),
+      ...args.objectiveIds !== void 0 ? { "--objectives-json": JSON.stringify(args.objectiveIds) } : {},
+      ...args.reviewAfter !== void 0 ? { "--reviews-json": JSON.stringify(args.reviewAfter) } : {},
+      ...args.parallelism !== void 0 ? { "--parallelism": String(args.parallelism) } : {},
+      ...args.runId !== void 0 ? { "--run-id": requiredString2(args, "runId") } : {},
+      ...args.approveReview !== void 0 ? { "--approve-review": requiredString2(args, "approveReview") } : {}
+    })
+  ),
+  overlord_mission_status: (args) => runProtocolSubcommand(
+    "mission-status",
+    protocolBody({
+      "--mission-id": requiredString2(args, "missionId"),
+      ...args.cursor !== void 0 ? { "--cursor": requiredString2(args, "cursor") } : {},
+      ...args.waitMs !== void 0 ? { "--wait-ms": String(args.waitMs) } : {}
+    })
+  ),
   overlord_mission_items: (args) => runProtocolSubcommand(
     "mission-items",
     protocolBody({
@@ -187773,7 +188700,7 @@ async function dispatchMcpRequest(request) {
       case "initialize":
         return success2(request.id, {
           protocolVersion: MCP_PROTOCOL_VERSION,
-          serverInfo: { name: "overlord", version: "0.3.84" },
+          serverInfo: { name: "overlord", version: "0.3.88" },
           instructions: "Overlord manages explicit user-authorized work. Resolve project identity before creating work, use read tools before writes, and call session lifecycle tools only when the user explicitly asks to begin, update, or deliver mission work.",
           capabilities: {
             tools: {},
@@ -187856,7 +188783,7 @@ async function handleMcpPost(req, res, next) {
 }
 
 // ../packages/core/service/chat/conversations.ts
-var import_node_crypto33 = require("node:crypto");
+var import_node_crypto35 = require("node:crypto");
 
 // ../packages/core/service/chat/performance.ts
 var import_node_async_hooks3 = require("node:async_hooks");
@@ -188001,7 +188928,7 @@ var UNCERTAIN_WRITE_RESULT = {
 };
 
 // ../packages/core/service/chat/proposals.ts
-var import_node_crypto32 = require("node:crypto");
+var import_node_crypto34 = require("node:crypto");
 
 // ../packages/core/service/chat/access.ts
 var ChatAccess = class {
@@ -188122,11 +189049,11 @@ function assignmentCatalogProjection(value2) {
 }
 
 // ../packages/core/service/chat/runs.ts
-var import_node_crypto31 = require("node:crypto");
+var import_node_crypto33 = require("node:crypto");
 var import_node_util4 = require("node:util");
 
 // ../packages/core/service/chat/store.ts
-var import_node_crypto30 = require("node:crypto");
+var import_node_crypto32 = require("node:crypto");
 var import_node_util3 = require("node:util");
 var ChatError = class extends ServiceError {
   /**
@@ -188320,7 +189247,7 @@ var ChatStore = class _ChatStore {
     await this.db.run(
       `INSERT INTO chat_events (id, thread_id, seq, kind, run_id, attempt_id, fence, payload_json, dependency_set_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
-        (0, import_node_crypto30.randomUUID)(),
+        (0, import_node_crypto32.randomUUID)(),
         threadId,
         t.last_event_seq,
         payload.kind,
@@ -188385,7 +189312,7 @@ var ChatStore = class _ChatStore {
    * identity is compared without it; every other locator must match exactly.
    */
   async registerSources(owner, threadId, sources) {
-    const ids = [];
+    const ids2 = [];
     const identity = (l3) => l3.kind === "knowledgebase" ? { ...l3, path: null } : l3;
     for (const source of sources) {
       requiredText(source.scopeKey, 1e3);
@@ -188397,7 +189324,7 @@ var ChatStore = class _ChatStore {
       await this.db.run(
         `INSERT INTO chat_source_refs (id, thread_id, source_kind, scope_key, connection_id, locator_json, access_state, access_checked_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'unknown', ?, ?, ?) ON CONFLICT (thread_id, scope_key) DO NOTHING`,
         [
-          (0, import_node_crypto30.randomUUID)(),
+          (0, import_node_crypto32.randomUUID)(),
           threadId,
           source.locator.kind,
           source.scopeKey,
@@ -188414,9 +189341,9 @@ var ChatStore = class _ChatStore {
       );
       if (!(0, import_node_util3.isDeepStrictEqual)(identity(JSON.parse(row.locator_json)), identity(source.locator)))
         throw new ChatError("invalid_request");
-      ids.push(row.id);
+      ids2.push(row.id);
     }
-    return ids;
+    return ids2;
   }
   async checkSources(threadId, onlyIds) {
     return chatSpan("source.authorization", () => this.checkSourcesMeasured(threadId, onlyIds));
@@ -188559,8 +189486,8 @@ var ChatStore = class _ChatStore {
       ))
         union2.add(row.source_ref_id);
     }
-    const ids = [...union2].sort();
-    for (const id3 of ids) {
+    const ids2 = [...union2].sort();
+    for (const id3 of ids2) {
       const source = await this.db.get(
         "SELECT * FROM chat_source_refs WHERE id = ? AND thread_id = ?",
         [id3, threadId]
@@ -188569,19 +189496,19 @@ var ChatStore = class _ChatStore {
         throw new ChatError("source_access_lost");
     }
     const authorizationRevision = (await this.thread(threadId)).authorization_revision;
-    const digest6 = (0, import_node_crypto30.createHash)("sha256").update(JSON.stringify({ ids, authorizationRevision })).digest("hex");
+    const digest7 = (0, import_node_crypto32.createHash)("sha256").update(JSON.stringify({ ids: ids2, authorizationRevision })).digest("hex");
     const old = await this.db.get(
       "SELECT id, invalidated_at FROM chat_dependency_sets WHERE thread_id = ? AND digest = ?",
-      [threadId, digest6]
+      [threadId, digest7]
     );
     if (old?.invalidated_at) throw new ChatError("source_access_lost");
     if (old) return old.id;
-    const id2 = (0, import_node_crypto30.randomUUID)();
+    const id2 = (0, import_node_crypto32.randomUUID)();
     await this.db.run(
       "INSERT INTO chat_dependency_sets (id, thread_id, digest, created_at) VALUES (?, ?, ?, ?)",
-      [id2, threadId, digest6, this.timestamp()]
+      [id2, threadId, digest7, this.timestamp()]
     );
-    for (const sourceId of ids)
+    for (const sourceId of ids2)
       await this.db.run(
         "INSERT INTO chat_dependency_set_members (dependency_set_id, source_ref_id) VALUES (?, ?)",
         [id2, sourceId]
@@ -188664,7 +189591,7 @@ var ChatStore = class _ChatStore {
     await this.db.run(
       `INSERT INTO chat_notifications (id, owner_profile_id, organization_id, thread_id, run_id, question_id, type, transition_key, event_seq, state, due_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?) ON CONFLICT (owner_profile_id, thread_id, run_id, type, transition_key) DO NOTHING`,
       [
-        (0, import_node_crypto30.randomUUID)(),
+        (0, import_node_crypto32.randomUUID)(),
         t.owner_profile_id,
         t.organization_id,
         t.id,
@@ -188817,7 +189744,7 @@ var ChatRuns = class _ChatRuns extends ChatStore {
             );
           }
         }
-        const id2 = (0, import_node_crypto31.randomUUID)(), fence = r5.current_fence + 1, now2 = s.timestamp();
+        const id2 = (0, import_node_crypto33.randomUUID)(), fence = r5.current_fence + 1, now2 = s.timestamp();
         await tx.run(
           "UPDATE chat_runs SET state = 'running', current_fence = ?, active_attempt_id = ?, updated_at = ?, revision = revision + 1 WHERE id = ?",
           [fence, id2, now2, r5.id]
@@ -189075,7 +190002,7 @@ var ChatRuns = class _ChatRuns extends ChatStore {
         requiredText(req.providerCallId, 200);
         const args = JSON.stringify(req.arguments);
         if (Buffer.byteLength(args) > 64 * 1024) throw new ChatError("limit_exceeded");
-        const callId = (0, import_node_crypto31.randomUUID)();
+        const callId = (0, import_node_crypto33.randomUUID)();
         await s.db.run(
           `INSERT INTO chat_tool_calls (id, run_id, attempt_id, operation_id, turn_index, call_order, provider_call_id, tool_id, policy_version, arguments_json, state, requested_fence, writer_fence, dependency_set_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 'requested', ?, ?, ?, ?, ?)`,
           [
@@ -189245,8 +190172,8 @@ var ChatRuns = class _ChatRuns extends ChatStore {
         [messageId, a5.runId]
       );
       if (messageId && !old) throw new ChatError("invalid_request");
-      const id2 = old ? old.id : (0, import_node_crypto31.randomUUID)();
-      const blocks = old ? JSON.parse(old.blocks_json) : [{ id: (0, import_node_crypto31.randomUUID)(), kind: "text", text: "", evidenceIds: [], fallbackText: "" }];
+      const id2 = old ? old.id : (0, import_node_crypto33.randomUUID)();
+      const blocks = old ? JSON.parse(old.blocks_json) : [{ id: (0, import_node_crypto33.randomUUID)(), kind: "text", text: "", evidenceIds: [], fallbackText: "" }];
       const block = blocks[0];
       if (!block || block.kind !== "text") throw new ChatError("invalid_request");
       if (block.text.length + text.length > s.limits.messageMaxChars)
@@ -189297,7 +190224,7 @@ var ChatRuns = class _ChatRuns extends ChatStore {
         "SELECT COUNT(*) AS n FROM chat_questions WHERE run_id = ?",
         [a5.runId]
       );
-      const id2 = (0, import_node_crypto31.randomUUID)(), now2 = s.timestamp();
+      const id2 = (0, import_node_crypto33.randomUUID)(), now2 = s.timestamp();
       await s.db.run(
         `INSERT INTO chat_questions (id, thread_id, run_id, ordinal, state, prompt, options_json, allow_free_text, dependency_set_id, created_at, updated_at) VALUES (?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)`,
         [
@@ -189357,17 +190284,17 @@ var ChatRuns = class _ChatRuns extends ChatStore {
       if (!sources.length) return { evidence: [], unverified: false };
       const t = await s.thread(a5.threadId);
       const owner = { profileId: t.owner_profile_id, organizationId: t.organization_id };
-      const ids = await s.registerSources(owner, a5.threadId, sources);
-      await s.checkSources(a5.threadId, ids);
+      const ids2 = await s.registerSources(owner, a5.threadId, sources);
+      await s.checkSources(a5.threadId, ids2);
       const states = await s.db.all(
-        `SELECT id, access_state FROM chat_source_refs WHERE thread_id = ? AND id IN (${ids.map(() => "?").join(", ")})`,
-        [a5.threadId, ...ids]
+        `SELECT id, access_state FROM chat_source_refs WHERE thread_id = ? AND id IN (${ids2.map(() => "?").join(", ")})`,
+        [a5.threadId, ...ids2]
       );
       if (states.some((r5) => r5.access_state !== "authorized"))
         return { evidence: [], unverified: true };
       const set2 = await s.dependencySet(
         a5.threadId,
-        ids,
+        ids2,
         call.dependency_set_id ? [call.dependency_set_id] : []
       );
       await s.db.run(
@@ -189380,7 +190307,7 @@ var ChatRuns = class _ChatRuns extends ChatStore {
       );
       const evidence = [];
       for (const [i5, source] of sources.entries()) {
-        const evidenceId = (0, import_node_crypto31.randomUUID)();
+        const evidenceId = (0, import_node_crypto33.randomUUID)();
         await s.db.run(
           `INSERT INTO chat_evidence (id, thread_id, run_id, tool_call_id, source_ref_id, label, excerpt, excerpt_truncated, source_revision, observed_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
@@ -189388,7 +190315,7 @@ var ChatRuns = class _ChatRuns extends ChatStore {
             a5.threadId,
             a5.runId,
             call.id,
-            ids[i5],
+            ids2[i5],
             requiredText(source.label.slice(0, 300), 300),
             source.excerpt?.slice(0, 2e3) ?? null,
             bindBool(s.db.dialect, source.truncated),
@@ -189438,7 +190365,7 @@ var ChatRuns = class _ChatRuns extends ChatStore {
       }));
       const others = blocks.filter((b5) => b5.kind !== "evidence");
       others.push({
-        id: (0, import_node_crypto31.randomUUID)(),
+        id: (0, import_node_crypto33.randomUUID)(),
         kind: "evidence",
         evidence,
         fallbackText: `Sources: ${evidence.map((e5) => e5.label).join("; ")}`.slice(0, 4e3)
@@ -189481,7 +190408,7 @@ var ChatRuns = class _ChatRuns extends ChatStore {
       if (regressed) throw new ChatError("invalid_request");
       await s.db.run(
         "INSERT INTO chat_thread_summaries (id, thread_id, summary_revision, summary_json, covers_through_message_id, dependency_set_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        [(0, import_node_crypto31.randomUUID)(), a5.threadId, Number(last?.n ?? 0) + 1, json2, latest.id, deps, s.timestamp()]
+        [(0, import_node_crypto33.randomUUID)(), a5.threadId, Number(last?.n ?? 0) + 1, json2, latest.id, deps, s.timestamp()]
       );
     });
   }
@@ -189790,7 +190717,7 @@ var ChatProposals = class _ChatProposals extends ChatStore {
       await runs.assertLease(a5);
       const destinationSet = await s.dependencySet(a5.threadId, sourceIds);
       const dependencySetId = await s.generationDependencies(a5.threadId, destinationSet);
-      const id2 = body.proposalId ?? (0, import_node_crypto32.randomUUID)();
+      const id2 = body.proposalId ?? (0, import_node_crypto34.randomUUID)();
       let next = 1;
       if (body.proposalId) {
         const old = await tx.get(
@@ -189833,10 +190760,10 @@ var ChatProposals = class _ChatProposals extends ChatStore {
         id: a5.id,
         fence: a5.fence
       });
-      const messageId = (0, import_node_crypto32.randomUUID)();
+      const messageId = (0, import_node_crypto34.randomUUID)();
       const blocks = [
         {
-          id: (0, import_node_crypto32.randomUUID)(),
+          id: (0, import_node_crypto34.randomUUID)(),
           kind: "proposal",
           proposalId: id2,
           revision: next,
@@ -189948,7 +190875,7 @@ var ChatProposals = class _ChatProposals extends ChatStore {
           [scope2.project.id]
         );
       }
-      const receiptId = (0, import_node_crypto32.randomUUID)();
+      const receiptId = (0, import_node_crypto34.randomUUID)();
       for (const [i5, m3] of missions.entries()) {
         const scope2 = scopes[i5];
         await s.destination(owner, m3.projectId);
@@ -190014,7 +190941,7 @@ var ChatProposals = class _ChatProposals extends ChatStore {
               expected,
               owner.profileId,
               key,
-              (0, import_node_crypto32.createHash)("sha256").update(JSON.stringify({ id: id2, expected })).digest("hex"),
+              (0, import_node_crypto34.createHash)("sha256").update(JSON.stringify({ id: id2, expected })).digest("hex"),
               thread.authorization_revision,
               s.timestamp()
             ]
@@ -190094,7 +191021,7 @@ var Conversations = class _Conversations extends ChatStore {
     if (message2 !== void 0 && (!message2 || typeof message2 !== "object" || Array.isArray(message2)))
       throw new ChatError("invalid_request");
     return this.db.transaction(async (tx) => {
-      const s = new _Conversations(tx, this.options), id2 = (0, import_node_crypto33.randomUUID)(), now2 = s.timestamp();
+      const s = new _Conversations(tx, this.options), id2 = (0, import_node_crypto35.randomUUID)(), now2 = s.timestamp();
       await s.access(owner);
       await tx.run(
         "INSERT INTO chat_threads (id, owner_profile_id, organization_id, last_activity_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
@@ -190210,10 +191137,10 @@ var Conversations = class _Conversations extends ChatStore {
       if (Number(count?.n) >= this.limits.concurrentRunsPerOwner)
         throw new ChatError("limit_exceeded");
     }
-    const messageId = (0, import_node_crypto33.randomUUID)(), runId = active?.id ?? (0, import_node_crypto33.randomUUID)(), now2 = this.timestamp();
+    const messageId = (0, import_node_crypto35.randomUUID)(), runId = active?.id ?? (0, import_node_crypto35.randomUUID)(), now2 = this.timestamp();
     const messageCreatedAt = await this.createdAt("chat_messages", id2);
     const blocks = [
-      { id: (0, import_node_crypto33.randomUUID)(), kind: "text", text: body.text, fallbackText: body.text, evidenceIds: [] }
+      { id: (0, import_node_crypto35.randomUUID)(), kind: "text", text: body.text, fallbackText: body.text, evidenceIds: [] }
     ];
     await this.db.run(
       `INSERT INTO chat_messages (id, thread_id, role, state, blocks_json, answers_question_id, client_request_id, created_at, updated_at) VALUES (?, ?, 'user', 'complete', ?, ?, ?, ?, ?)`,
@@ -190338,7 +191265,7 @@ var Conversations = class _Conversations extends ChatStore {
       );
       if (Number(count?.n) >= s.limits.concurrentRunsPerOwner)
         throw new ChatError("limit_exceeded");
-      const newId2 = (0, import_node_crypto33.randomUUID)();
+      const newId2 = (0, import_node_crypto35.randomUUID)();
       const inheritedGrant = storedKnowledgebaseWrite(r5.knowledgebase_write_json);
       await s.db.run(
         `INSERT INTO chat_runs (id, thread_id, trigger_message_id, continued_from_run_id, state, limits_json, knowledgebase_write_json, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
@@ -190449,9 +191376,9 @@ var Conversations = class _Conversations extends ChatStore {
   /** Internal seam for context gateways: source identities and inherited dependency union. */
   async sources(owner, threadId, sources, inherited = []) {
     return this.transaction(owner, threadId, async (s) => {
-      const ids = await s.registerSources(owner, threadId, sources);
+      const ids2 = await s.registerSources(owner, threadId, sources);
       await s.checkSources(threadId);
-      return s.dependencySet(threadId, ids, inherited);
+      return s.dependencySet(threadId, ids2, inherited);
     });
   }
 };
@@ -190507,7 +191434,7 @@ async function postExecutionTargetObservations({
 }
 
 // ../packages/core/service/repository-reads.ts
-var import_node_crypto34 = require("node:crypto");
+var import_node_crypto36 = require("node:crypto");
 function invalid3(message2) {
   throw new ServiceError(message2, "invalid_request", 400);
 }
@@ -190693,9 +191620,9 @@ var defaultProviderFactory = ({ target, queue }) => new RunnerQueueProvider(
   queue
 );
 function repositoryReadIdempotencyKey(actorWorkspaceUserId, operationId) {
-  const digest6 = (0, import_node_crypto34.createHash)("sha256").update(`${actorWorkspaceUserId}
+  const digest7 = (0, import_node_crypto36.createHash)("sha256").update(`${actorWorkspaceUserId}
 ${operationId}`).digest("hex").slice(0, 48);
-  return `repository-read:${digest6}`;
+  return `repository-read:${digest7}`;
 }
 function stableJson(value2) {
   if (Array.isArray(value2)) return `[${value2.map(stableJson).join(",")}]`;
@@ -192123,15 +193050,15 @@ function liveModelsFromBody(body) {
   if (body.models.length > MAX_LIVE_MODELS) {
     throw new ApiError(400, `models must have at most ${MAX_LIVE_MODELS} entries`);
   }
-  const ids = /* @__PURE__ */ new Set();
+  const ids2 = /* @__PURE__ */ new Set();
   const models = body.models.map((model) => {
     if (!model || typeof model !== "object" || Array.isArray(model)) {
       throw new ApiError(400, "Each model must be an object");
     }
     const id2 = liveText(model.id, "Model id");
     if (!id2) throw new ApiError(400, "Model id is required");
-    if (ids.has(id2)) throw new ApiError(400, `Duplicate model id ${id2}`);
-    ids.add(id2);
+    if (ids2.has(id2)) throw new ApiError(400, `Duplicate model id ${id2}`);
+    ids2.add(id2);
     const reasoningOptions = Array.isArray(model.reasoningOptions) ? Array.from(
       new Set(
         model.reasoningOptions.map((option) => typeof option === "string" ? option.trim() : "").filter((option) => option.length > 0 && option.length <= MAX_LIVE_TEXT)
@@ -192225,10 +193152,10 @@ function classifyGeminiError(error64) {
 }
 
 // chat/gemini-runtime.ts
-var import_node_crypto38 = require("node:crypto");
+var import_node_crypto40 = require("node:crypto");
 
 // chat-worker.ts
-var import_node_crypto35 = require("node:crypto");
+var import_node_crypto37 = require("node:crypto");
 var ChatRuntimeFailure = class extends Error {
   constructor(failureCode) {
     super(failureCode);
@@ -192259,7 +193186,7 @@ var ChatWorker = class extends PollLoop {
   concurrency;
   lastRetentionAt = 0;
   active = /* @__PURE__ */ new Map();
-  id = (0, import_node_crypto35.randomUUID)();
+  id = (0, import_node_crypto37.randomUUID)();
   async stop() {
     const pass2 = super.stop();
     for (const job of this.active.values()) job.controller.abort();
@@ -192334,7 +193261,7 @@ var ChatWorker = class extends PollLoop {
 };
 
 // chat/gemini-diagnostics.ts
-var import_node_crypto36 = require("node:crypto");
+var import_node_crypto38 = require("node:crypto");
 var RunMetrics = class extends ChatPerformance {
   providerRounds = 0;
   providerRequests = 0;
@@ -192423,7 +193350,7 @@ function instrumentGeminiClient(client, hooks) {
   const { record: record2, metrics } = hooks;
   return {
     async stream(request) {
-      const exchangeId = (0, import_node_crypto36.randomUUID)();
+      const exchangeId = (0, import_node_crypto38.randomUUID)();
       if (metrics) metrics.providerRequests++;
       const started = metrics ? performance.now() : 0;
       const contentBytes = hooks.contentBytes(request);
@@ -192486,7 +193413,7 @@ function instrumentGeminiClient(client, hooks) {
       }
     },
     async generate(request) {
-      const exchangeId = (0, import_node_crypto36.randomUUID)();
+      const exchangeId = (0, import_node_crypto38.randomUUID)();
       if (metrics) metrics.summaryRounds++;
       const cached3 = hooks.staticUseFor(request);
       await record2("provider.request", {
@@ -192649,7 +193576,7 @@ ${text}`;
 }
 
 // chat/tool-manifest.ts
-var import_node_crypto37 = require("node:crypto");
+var import_node_crypto39 = require("node:crypto");
 var RELEVANCE_POLICY_VERSION = "expandable-families-v1";
 var TOOL_FAMILIES = ["status", "repository", "knowledgebase", "feature"];
 var EXPAND_CAPABILITIES_TOOL = "expand_capabilities";
@@ -192699,7 +193626,7 @@ function toolFamilies(d5) {
 function common(d5) {
   return !toolFamilies(d5).length || /^kb_.*_list_workspaces$/.test(d5.name);
 }
-function digest4(value2) {
+function digest5(value2) {
   const canonical = (v) => {
     if (Array.isArray(v)) return v.map(canonical);
     if (v && typeof v === "object")
@@ -192708,7 +193635,7 @@ function digest4(value2) {
       );
     return v;
   };
-  return (0, import_node_crypto37.createHash)("sha256").update(JSON.stringify(canonical(value2))).digest("hex");
+  return (0, import_node_crypto39.createHash)("sha256").update(JSON.stringify(canonical(value2))).digest("hex");
 }
 function createToolManifest(catalog, families) {
   const value2 = {
@@ -192719,7 +193646,7 @@ function createToolManifest(catalog, families) {
       EXPANSION_DECLARATION
     ]
   };
-  return { ...value2, id: digest4(value2) };
+  return { ...value2, id: digest5(value2) };
 }
 function validToolManifest(value2) {
   if (!value2 || typeof value2 !== "object") return false;
@@ -192728,7 +193655,7 @@ function validToolManifest(value2) {
     (d5) => d5 && typeof d5.name === "string" && typeof d5.description === "string" && d5.parameters && typeof d5.parameters === "object" && (d5.effect === void 0 || d5.effect === "read" || d5.effect === "write")
   ) || new Set(v.declarations.map((d5) => d5.name)).size !== v.declarations.length)
     return false;
-  return v.id === digest4({ policy: v.policy, families: v.families, declarations: v.declarations });
+  return v.id === digest5({ policy: v.policy, families: v.families, declarations: v.declarations });
 }
 function expandedFamilies(current, requested) {
   const list2 = Array.isArray(requested) ? requested : [];
@@ -192776,7 +193703,7 @@ var GeminiChatRuntime = class {
       provider: "gemini",
       model,
       checkpointVersion: GEMINI_CHECKPOINT_VERSION,
-      configDigest: (0, import_node_crypto38.createHash)("sha256").update(
+      configDigest: (0, import_node_crypto40.createHash)("sha256").update(
         JSON.stringify({
           model,
           SYSTEM_PROMPT_VERSION,
@@ -193655,10 +194582,10 @@ function chatLimitsFromEnv(env3) {
 }
 
 // connections/keyring.ts
-var import_node_crypto40 = require("node:crypto");
+var import_node_crypto42 = require("node:crypto");
 
 // connections/crypto.ts
-var import_node_crypto39 = require("node:crypto");
+var import_node_crypto41 = require("node:crypto");
 var SecretEnvelopeError = class extends Error {
   constructor() {
     super("The stored secret cannot be decrypted.");
@@ -193675,8 +194602,8 @@ function sealSecret({
   key,
   aad
 }) {
-  const nonce = (0, import_node_crypto39.randomBytes)(12);
-  const cipher = (0, import_node_crypto39.createCipheriv)("aes-256-gcm", key, nonce);
+  const nonce = (0, import_node_crypto41.randomBytes)(12);
+  const cipher = (0, import_node_crypto41.createCipheriv)("aes-256-gcm", key, nonce);
   cipher.setAAD(Buffer.from(aad, "utf8"));
   const ciphertext = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
   const tag2 = cipher.getAuthTag();
@@ -193692,7 +194619,7 @@ function openSecret({
     throw new SecretEnvelopeError();
   }
   try {
-    const decipher = (0, import_node_crypto39.createDecipheriv)("aes-256-gcm", key, Buffer.from(nonceText, "base64url"));
+    const decipher = (0, import_node_crypto41.createDecipheriv)("aes-256-gcm", key, Buffer.from(nonceText, "base64url"));
     decipher.setAAD(Buffer.from(aad, "utf8"));
     decipher.setAuthTag(Buffer.from(tagText, "base64url"));
     return Buffer.concat([
@@ -193704,7 +194631,7 @@ function openSecret({
   }
 }
 function hashSecret(value2) {
-  return (0, import_node_crypto39.createHash)("sha256").update(value2).digest("hex");
+  return (0, import_node_crypto41.createHash)("sha256").update(value2).digest("hex");
 }
 
 // connections/keyring.ts
@@ -193723,7 +194650,7 @@ function platformKeyFromSecret(secret) {
   const trimmed = secret?.trim();
   if (!trimmed || trimmed.length < MIN_PLATFORM_SECRET_LENGTH) return null;
   const key = Buffer.from(
-    (0, import_node_crypto40.hkdfSync)(
+    (0, import_node_crypto42.hkdfSync)(
       "sha256",
       Buffer.from(trimmed, "utf8"),
       Buffer.from("overlord:account-connections", "utf8"),
@@ -193731,8 +194658,8 @@ function platformKeyFromSecret(secret) {
       32
     )
   );
-  const fingerprint = (0, import_node_crypto40.createHash)("sha256").update("overlord:account-connections:platform-key-id:v1:").update(key).digest("hex").slice(0, 16);
-  return { id: `${PLATFORM_KEY_ID_PREFIX}${fingerprint}`, key };
+  const fingerprint2 = (0, import_node_crypto42.createHash)("sha256").update("overlord:account-connections:platform-key-id:v1:").update(key).digest("hex").slice(0, 16);
+  return { id: `${PLATFORM_KEY_ID_PREFIX}${fingerprint2}`, key };
 }
 function keyRingFromEnv(env3) {
   const currentKey = decodeEncryptionKey(env3.ACCOUNT_CONNECTIONS_ENCRYPTION_KEY);
@@ -194323,7 +195250,7 @@ function validateJson(value2, at, depth, budget) {
 }
 
 // connections/service.ts
-var import_node_crypto43 = require("node:crypto");
+var import_node_crypto45 = require("node:crypto");
 
 // connections/credential-rows.ts
 var REFRESH_LEASE_MS = 15e3;
@@ -194456,7 +195383,7 @@ async function refreshLeased(db, row, lockOwner, options) {
 }
 
 // connections/oauth.ts
-var import_node_crypto41 = require("node:crypto");
+var import_node_crypto43 = require("node:crypto");
 var OAuthError = class extends Error {
   constructor(code) {
     super(code);
@@ -194470,8 +195397,8 @@ var METADATA_BYTES = 64 * 1024;
 var TOKEN_BYTES = 64 * 1024;
 var TIMEOUT_MS = 1e4;
 function pkcePair() {
-  const verifier = (0, import_node_crypto41.randomBytes)(32).toString("base64url");
-  return { verifier, challenge: (0, import_node_crypto41.createHash)("sha256").update(verifier).digest("base64url") };
+  const verifier = (0, import_node_crypto43.randomBytes)(32).toString("base64url");
+  return { verifier, challenge: (0, import_node_crypto43.createHash)("sha256").update(verifier).digest("base64url") };
 }
 function sameResource(a5, b5) {
   return a5.replace(/\/+$/, "") === b5.replace(/\/+$/, "");
@@ -194626,7 +195553,7 @@ var KnowledgebaseOAuth = class {
 };
 
 // connections/oauth-flow.ts
-var import_node_crypto42 = require("node:crypto");
+var import_node_crypto44 = require("node:crypto");
 
 // connections/authorizations.ts
 var AUTHORIZATION_TTL_MS = 10 * 60 * 1e3;
@@ -194681,16 +195608,16 @@ async function consumeAuthorization(tx, options) {
 
 // connections/oauth-flow.ts
 async function beginConnectionOAuth(db, options) {
-  const state2 = (0, import_node_crypto42.randomBytes)(32).toString("base64url");
+  const state2 = (0, import_node_crypto44.randomBytes)(32).toString("base64url");
   const { verifier, challenge } = pkcePair();
   const authorizeUrl = await options.authorizeUrl(state2, challenge);
-  const authorizationId = (0, import_node_crypto42.randomUUID)();
+  const authorizationId = (0, import_node_crypto44.randomUUID)();
   const expiresAt = options.timestamp(AUTHORIZATION_TTL_MS);
   const connectionId = await db.transaction(async (tx) => {
     const now2 = options.timestamp();
     let row = await options.findLiveRow(tx);
     if (!row) {
-      const id2 = (0, import_node_crypto42.randomUUID)();
+      const id2 = (0, import_node_crypto44.randomUUID)();
       await options.insertPendingRow(tx, id2, now2);
       row = await tx.get("SELECT * FROM account_connections WHERE id = ?", [id2]);
     }
@@ -194808,7 +195735,7 @@ var AccountConnections = class {
   }
   db;
   options;
-  lockOwner = (0, import_node_crypto43.randomUUID)();
+  lockOwner = (0, import_node_crypto45.randomUUID)();
   now() {
     return this.options.now?.() ?? Date.now();
   }
@@ -195620,7 +196547,7 @@ function provenance(text, connectionId, workspace2, maxSources) {
 }
 
 // connections/profile.ts
-var import_node_crypto44 = require("node:crypto");
+var import_node_crypto46 = require("node:crypto");
 var ProviderOAuthError = class extends Error {
   constructor(code) {
     super(code);
@@ -195654,7 +196581,7 @@ var ProfileConnections = class {
   db;
   ring;
   options;
-  lockOwner = (0, import_node_crypto44.randomUUID)();
+  lockOwner = (0, import_node_crypto46.randomUUID)();
   adapters;
   provider(provider) {
     return this.adapters.get(provider) ?? null;
@@ -195788,7 +196715,7 @@ var ProfileConnections = class {
       );
       return connectionDto(await this.row(profileId, existing.id));
     }
-    const id2 = (0, import_node_crypto44.randomUUID)();
+    const id2 = (0, import_node_crypto46.randomUUID)();
     const draft = { id: id2, owner_profile_id: profileId, organization_id: null, provider };
     await this.db.run(
       `INSERT INTO account_connections (id, owner_profile_id, organization_id, provider, server_url, state, credential_kind, credential_format, credential_ciphertext, credential_key_id, credential_revision, external_account_id, external_account_label, external_account_avatar_url, last_validated_at, connected_at, created_at, updated_at, revision) VALUES (?, ?, NULL, ?, ?, 'connected', 'api_key', 'connection-v1', ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, 1)`,
@@ -196477,7 +197404,7 @@ function createProfileConnectionCallbackHandler(options) {
 }
 
 // ../packages/core/service/end-latch-session.ts
-var import_node_crypto45 = require("node:crypto");
+var import_node_crypto47 = require("node:crypto");
 
 // ../packages/core/service/current-objective-attempt.ts
 var activeObjectiveAttemptSql = "o.state IN ('launching', 'executing', 'pending_delivery')";
@@ -196504,7 +197431,7 @@ async function endLatchSession({
   if (!row || !mapping) throw new ServiceError("Terminal session not found", "not_found", 404);
   const now2 = nowIso();
   const scope2 = "api.mission.terminal-session.end";
-  const requestHash = (0, import_node_crypto45.createHash)("sha256").update(JSON.stringify({ missionId, executionRequestId })).digest("hex");
+  const requestHash = (0, import_node_crypto47.createHash)("sha256").update(JSON.stringify({ missionId, executionRequestId })).digest("hex");
   await db.run(
     `INSERT INTO idempotency_keys
       (id, workspace_id, scope, key, request_hash, status, actor_workspace_user_id,
@@ -196618,10 +197545,10 @@ async function endLatchSession({
       }
     }
   });
-  const snapshot = launchSessionSnapshotFromMetadata(parseMetadataJson(row.metadata_json));
+  const snapshot2 = launchSessionSnapshotFromMetadata(parseMetadataJson(row.metadata_json));
   const input2 = {
     providerSessionId: mapping.providerSessionId,
-    executable: snapshot?.executionProvider?.executable ?? "latch"
+    executable: snapshot2?.executionProvider?.executable ?? "latch"
   };
   const inspectionProvider = resolveDefaultLocalTargetProvider({
     target: { executionTargetId: target.executionTargetId, type: target.type, reachable: true },
@@ -196676,7 +197603,7 @@ var STALE_QUEUE_STATUSES = ["queued", "claimed", "launching"];
 async function listBackendHostExecutionTargets({
   ctx
 }) {
-  const fingerprint = backendHostFingerprint();
+  const fingerprint2 = backendHostFingerprint();
   const rows = await ctx.db.all(
     `SELECT et.id AS execution_target_id,
             et.label AS target_label,
@@ -196690,7 +197617,7 @@ async function listBackendHostExecutionTargets({
       WHERE et.workspace_id = ?
         AND et.deleted_at IS NULL
         AND d.fingerprint = ?`,
-    [ctx.workspace.id, fingerprint]
+    [ctx.workspace.id, fingerprint2]
   );
   return rows.map((row) => ({
     executionTargetId: row.execution_target_id,
@@ -196719,12 +197646,12 @@ async function countQueuedRequestsForTargets({
 async function loadExecutionTargetMigrationDiagnostics({
   ctx
 }) {
-  const fingerprint = backendHostFingerprint();
+  const fingerprint2 = backendHostFingerprint();
   const hostedBackend = !isCoLocatedBackend(ctx.db);
   if (!hostedBackend) {
     return {
       hostedBackend: false,
-      backendHostFingerprint: fingerprint,
+      backendHostFingerprint: fingerprint2,
       staleBackendHostTargets: [],
       staleQueuedExecutionRequestCount: 0
     };
@@ -196736,7 +197663,7 @@ async function loadExecutionTargetMigrationDiagnostics({
   });
   return {
     hostedBackend: true,
-    backendHostFingerprint: fingerprint,
+    backendHostFingerprint: fingerprint2,
     staleBackendHostTargets,
     staleQueuedExecutionRequestCount
   };
@@ -197027,105 +197954,6 @@ async function markInputFailed({
     [errorCode.slice(0, 64), now2, inputId, ctx.workspace.id]
   );
   return { failed: updated.changes > 0 };
-}
-
-// ../packages/core/service/agent-session/launch-channels.ts
-var CONTROL_PLANE_LAUNCH_KIND = "control_plane";
-var CONTROL_PLANE_LAUNCH_ADAPTERS = Object.freeze({
-  "codex-app-server": "codex"
-});
-var MINTABLE_OBJECTIVE_STATES = /* @__PURE__ */ new Set([
-  "draft",
-  "submitted",
-  "launching",
-  "executing",
-  "pending_delivery"
-]);
-async function mintControlPlaneLaunchChannel({
-  ctx,
-  objectiveId,
-  adapterKey,
-  adapterVersion = null,
-  executionRequestId = null,
-  executionTargetId = null
-}) {
-  const key = adapterKey.trim();
-  const agentIdentifier = CONTROL_PLANE_LAUNCH_ADAPTERS[key];
-  if (!agentIdentifier) {
-    throw new ServiceError(
-      `Adapter "${key}" does not take a launch channel`,
-      "adapter_not_control_plane",
-      400
-    );
-  }
-  const objective = await ctx.db.get(
-    `SELECT id, mission_id, project_id, state FROM objectives
-      WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-    [objectiveId, ctx.workspace.id]
-  );
-  if (!objective) throw new ServiceError("Objective not found", "objective_not_found", 404);
-  if (!MINTABLE_OBJECTIVE_STATES.has(objective.state)) {
-    throw new ServiceError(
-      `Objective is not launchable from state "${objective.state}"`,
-      "objective_not_launchable",
-      409
-    );
-  }
-  let requestId = null;
-  if (executionRequestId?.trim()) {
-    const request = await ctx.db.get(
-      `SELECT id FROM execution_requests
-        WHERE id = ? AND workspace_id = ? AND objective_id = ?`,
-      [executionRequestId.trim(), ctx.workspace.id, objective.id]
-    );
-    if (!request) {
-      throw new ServiceError("Execution request not found", "execution_request_not_found", 404);
-    }
-    requestId = request.id;
-  }
-  let targetId = null;
-  if (executionTargetId?.trim()) {
-    const target = await ctx.db.get(
-      `SELECT id FROM execution_targets WHERE id = ? AND workspace_id = ?`,
-      [executionTargetId.trim(), ctx.workspace.id]
-    );
-    targetId = target?.id ?? null;
-  }
-  const { bootstrap } = await createSessionChannel({
-    ctx,
-    missionId: objective.mission_id,
-    objectiveId: objective.id,
-    projectId: objective.project_id,
-    executionRequestId: requestId,
-    executionTargetId: targetId,
-    agentIdentifier,
-    adapterKey: key,
-    adapterVersion: adapterVersion?.trim() || null,
-    launchKind: CONTROL_PLANE_LAUNCH_KIND
-  });
-  return { ...bootstrap, adapterKey: key, agentIdentifier };
-}
-async function readChannelLifecycle({
-  ctx,
-  channel
-}) {
-  let objectiveState = null;
-  if (channel.objective_id) {
-    const objective = await ctx.db.get(
-      `SELECT state, deleted_at FROM objectives WHERE id = ? AND workspace_id = ?`,
-      [channel.objective_id, ctx.workspace.id]
-    );
-    objectiveState = !objective || objective.deleted_at !== null ? "deleted" : objective.state;
-  }
-  let deliveryState = null;
-  if (channel.session_id) {
-    const session = await ctx.db.get(
-      `SELECT delivery_state FROM agent_sessions WHERE id = ? AND workspace_id = ?`,
-      [channel.session_id, ctx.workspace.id]
-    );
-    deliveryState = session?.delivery_state ?? null;
-  }
-  return { objectiveState, deliveryState };
 }
 
 // execution/launch-channels.ts
@@ -198310,13 +199138,13 @@ var MAX_BATCH = 1e3;
 async function eraseEverhourActorEvidence(db, actorId) {
   if (actorId === ERASED_EVERHOUR_ACTOR) return;
   const insertion = db.dialect === "postgres" ? `INSERT INTO ext_everhour_connection_attribution (connection_id, actor_workspace_user_id)` : `INSERT OR IGNORE INTO ext_everhour_connection_attribution (connection_id, actor_workspace_user_id)`;
-  const conflict = db.dialect === "postgres" ? " ON CONFLICT DO NOTHING" : "";
+  const conflict2 = db.dialect === "postgres" ? " ON CONFLICT DO NOTHING" : "";
   await db.run(
     `${insertion}
     SELECT connection_id, ? FROM ext_everhour_connection_attribution WHERE actor_workspace_user_id = ?
     UNION
     SELECT entity_id, ? FROM entity_changes WHERE entity_type = 'everhour:workspace_connection'
-      AND operation IN ('insert', 'update') AND actor_workspace_user_id = ?${conflict}`,
+      AND operation IN ('insert', 'update') AND actor_workspace_user_id = ?${conflict2}`,
     [ERASED_EVERHOUR_ACTOR, actorId, ERASED_EVERHOUR_ACTOR, actorId]
   );
   await db.run(
@@ -198350,12 +199178,12 @@ async function pruneChangeFeedBatch(db, options = {}) {
     }
     if (boundary === floor) return { deleted: 0, retainedThrough: floor };
     const insertion = tx.dialect === "postgres" ? `INSERT INTO ext_everhour_connection_attribution (connection_id, actor_workspace_user_id)` : `INSERT OR IGNORE INTO ext_everhour_connection_attribution (connection_id, actor_workspace_user_id)`;
-    const conflict = tx.dialect === "postgres" ? " ON CONFLICT DO NOTHING" : "";
+    const conflict2 = tx.dialect === "postgres" ? " ON CONFLICT DO NOTHING" : "";
     await tx.run(
       `${insertion}
       SELECT DISTINCT entity_id, actor_workspace_user_id FROM entity_changes
       WHERE seq > ? AND seq <= ? AND entity_type = 'everhour:workspace_connection'
-        AND operation IN ('insert', 'update') AND actor_workspace_user_id IS NOT NULL${conflict}`,
+        AND operation IN ('insert', 'update') AND actor_workspace_user_id IS NOT NULL${conflict2}`,
       [floor, boundary]
     );
     const deleted = await tx.run(`DELETE FROM entity_changes WHERE seq > ? AND seq <= ?`, [
@@ -201458,151 +202286,6 @@ function requestDto(request) {
   };
 }
 var answerDeliveryTiming = { waitMs: 25e3 };
-async function answerRoute(ctx, request) {
-  if (!request.session_id || !request.project_id) {
-    return { ok: false, reason: "no_latch_session", sessionState: null };
-  }
-  const latch = await resolveLatchSessionForAgentSession({ ctx, sessionId: request.session_id });
-  if (!latch) return { ok: false, reason: "no_latch_session", sessionState: null };
-  if (["exited", "unavailable"].includes(latch.lastObservedState)) {
-    return { ok: false, reason: "latch_session_exited", sessionState: latch.lastObservedState };
-  }
-  const selection = await getProjectExecutionTargetSelection({
-    ctx,
-    projectId: request.project_id
-  });
-  const target = selection.eligibleTargets.find(
-    (candidate) => candidate.executionTargetId === latch.targetId
-  );
-  if (!target?.reachable) {
-    return { ok: false, reason: "target_offline", sessionState: latch.lastObservedState };
-  }
-  return { ok: true, latch, target };
-}
-var ROUTE_FAILURE_MESSAGES = {
-  no_latch_session: "This question has no terminal session that can receive an answer.",
-  latch_session_exited: "The terminal session has ended, so it cannot receive an answer. Restart the objective to continue.",
-  target_offline: "The execution machine is offline. Bring its runner back online, then send the answer again."
-};
-async function answerDeliveryStage(ctx, request, attempt) {
-  if (request.status !== "resolved") return null;
-  if (request.kind !== "question" && request.kind !== "choice") return null;
-  switch (request.application_state) {
-    case "applied":
-      return "confirmed";
-    case "unknown":
-      return "unconfirmed";
-    case "not_applied":
-      return "failed";
-    case "emitted": {
-      const job = await ctx.db.get(
-        `SELECT status FROM execution_requests
-          WHERE workspace_id = ? AND idempotency_key = ? AND deleted_at IS NULL`,
-        [ctx.workspace.id, answerOperationId(request.id, attempt)]
-      );
-      if (!job) return "recorded";
-      return job.status === "queued" ? "queued" : "dispatched";
-    }
-    default:
-      return null;
-  }
-}
-var LIVE_CHANNEL_STATES = /* @__PURE__ */ new Set(["preparing", "online", "degraded"]);
-async function controlPlaneChannelFor(ctx, request) {
-  if (!request.channel_id) return null;
-  const channel = await ctx.db.get(
-    `SELECT id, state, launch_kind, created_by_workspace_user_id
-       FROM agent_session_channels
-      WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-    [request.channel_id, ctx.workspace.id]
-  );
-  if (!channel || channel.launch_kind !== CONTROL_PLANE_LAUNCH_KIND) return null;
-  return {
-    id: channel.id,
-    state: channel.state,
-    createdByWorkspaceUserId: channel.created_by_workspace_user_id
-  };
-}
-function mayAnswerControlPlaneRequest(ctx, request, channel) {
-  if (request.kind !== "permission") return true;
-  return channel.createdByWorkspaceUserId !== null && channel.createdByWorkspaceUserId === ctx.actorWorkspaceUserId;
-}
-function controlPlaneDelivery(ctx, request, channel, state2) {
-  const base = {
-    state: state2,
-    observedAt: request.application_observed_at,
-    stage: controlPlaneStage(request),
-    attempt: null,
-    failureCode: null,
-    failureMessage: null,
-    canRedeliver: false,
-    confirmationRequired: false,
-    sessionState: channel.state
-  };
-  if (request.status !== "open") return { mode: "read_only", reason: "request_closed", ...base };
-  if (!LIVE_CHANNEL_STATES.has(channel.state)) {
-    return { mode: "read_only", reason: "channel_ended", ...base };
-  }
-  if (!mayAnswerControlPlaneRequest(ctx, request, channel)) {
-    return { mode: "read_only", reason: "not_session_owner", ...base };
-  }
-  return { mode: "control_plane", reason: null, ...base };
-}
-function controlPlaneStage(request) {
-  if (request.status !== "resolved") return null;
-  if (!request.application_observed_at) return "recorded";
-  switch (request.application_state) {
-    case "emitted":
-    case "applied":
-      return "confirmed";
-    case "not_applied":
-      return "failed";
-    case "unknown":
-      return "unconfirmed";
-    default:
-      return "recorded";
-  }
-}
-async function requestDelivery(ctx, request) {
-  const state2 = APPLICATION_STATES.includes(request.application_state) ? request.application_state : null;
-  const controlPlane = await controlPlaneChannelFor(ctx, request);
-  if (controlPlane) return controlPlaneDelivery(ctx, request, controlPlane, state2);
-  const record2 = readAnswerDelivery(request);
-  const stage = await answerDeliveryStage(ctx, request, record2.attempt);
-  const base = {
-    state: state2,
-    observedAt: request.application_observed_at,
-    stage,
-    attempt: stage === null ? null : record2.attempt,
-    failureCode: stage === "failed" || stage === "unconfirmed" ? record2.failureCode : null,
-    failureMessage: stage === "failed" || stage === "unconfirmed" ? record2.failureMessage : null,
-    canRedeliver: false,
-    confirmationRequired: stage === "unconfirmed",
-    sessionState: null
-  };
-  if (request.status !== "open") {
-    if (stage !== "failed" && stage !== "unconfirmed") {
-      return { mode: "read_only", reason: "request_closed", ...base };
-    }
-    const route2 = await answerRoute(ctx, request);
-    return {
-      mode: "read_only",
-      reason: "request_closed",
-      ...base,
-      canRedeliver: route2.ok,
-      sessionState: route2.ok ? route2.latch.lastObservedState : route2.sessionState,
-      ...route2.ok || stage !== "failed" ? {} : {
-        failureCode: route2.reason === "latch_session_exited" ? "session_ended" : base.failureCode,
-        failureMessage: route2.reason === "latch_session_exited" ? ROUTE_FAILURE_MESSAGES.latch_session_exited : base.failureMessage
-      }
-    };
-  }
-  const route = await answerRoute(ctx, request);
-  if (!route.ok) {
-    return { mode: "read_only", reason: route.reason, ...base, sessionState: route.sessionState };
-  }
-  return { mode: "latch", reason: null, ...base, sessionState: route.latch.lastObservedState };
-}
 function dismissalDto(request, dismissals) {
   const dismissal = dismissals.get(request.id);
   return {
@@ -201629,16 +202312,6 @@ async function humanRequestDtos(ctx, requests) {
     requests
   });
   return await Promise.all(requests.map((request) => humanRequestDto(ctx, request, dismissals)));
-}
-function requestOptions(request) {
-  try {
-    const parsed = JSON.parse(request.options_json);
-    return Array.isArray(parsed) ? parsed.filter(
-      (option) => option !== null && typeof option === "object" && typeof option.optionId === "string" && typeof option.label === "string" && typeof option.kind === "string"
-    ) : [];
-  } catch {
-    return [];
-  }
 }
 function validateQuestionResolution({
   request,
@@ -202865,7 +203538,7 @@ var ChangeFeedRetentionWorker = class extends PollLoop {
 
 // chat.ts
 var import_express6 = __toESM(require_express2(), 1);
-var import_promises6 = require("node:timers/promises");
+var import_promises7 = require("node:timers/promises");
 
 // ../packages/core/service/chat/notifications.ts
 var PLATFORMS = ["ios", "web", "desktop"];
@@ -203067,9 +203740,9 @@ var ChatNotifications = class _ChatNotifications extends ChatStore {
     const message2 = error64.slice(0, 500);
     if (row.attempt_count >= row.max_attempts)
       return this.finalize(row, workerId, "state = 'failed', last_error = ?", [message2]);
-    const delay2 = RETRY_BACKOFF_MS[Math.min(row.attempt_count - 1, RETRY_BACKOFF_MS.length - 1)] ?? 5e3;
+    const delay3 = RETRY_BACKOFF_MS[Math.min(row.attempt_count - 1, RETRY_BACKOFF_MS.length - 1)] ?? 5e3;
     return this.finalize(row, workerId, "state = 'pending', due_at = ?, last_error = ?", [
-      new Date(this.now() + delay2).toISOString(),
+      new Date(this.now() + delay3).toISOString(),
       message2
     ]);
   }
@@ -203253,7 +203926,7 @@ function createChatRouter(options) {
           heartbeatAt = Date.now();
         }
         if (!page.hasMore)
-          await (0, import_promises6.setTimeout)(options.streamPollMs ?? 500, void 0, { signal: controller.signal });
+          await (0, import_promises7.setTimeout)(options.streamPollMs ?? 500, void 0, { signal: controller.signal });
         page = await service.events(caller, id2, after);
       }
     })().catch(async (error64) => {
@@ -203265,9 +203938,9 @@ function createChatRouter(options) {
         res.status(e5?.status ?? 500).json({ error: e5?.message ?? "Chat request failed", ...e5 ? { code: e5.code } : {} });
       } else {
         if (error64 instanceof ChatError && error64.code === "snapshot_required") {
-          const snapshot = await options.service().snapshot(owner(), req.params.id).catch(() => null);
+          const snapshot2 = await options.service().snapshot(owner(), req.params.id).catch(() => null);
           res.write(
-            `data: ${JSON.stringify({ type: "snapshot_required", retainedFromSeq: snapshot?.retainedFromSeq ?? 1 })}
+            `data: ${JSON.stringify({ type: "snapshot_required", retainedFromSeq: snapshot2?.retainedFromSeq ?? 1 })}
 
 `
           );
@@ -203280,7 +203953,7 @@ function createChatRouter(options) {
 }
 
 // chat-notification-dispatcher.ts
-var import_node_crypto47 = require("node:crypto");
+var import_node_crypto49 = require("node:crypto");
 
 // ../packages/core/service/push-notification-jobs.ts
 var PUSH_NOTIFICATION_DISPATCH_JOB_TYPE = "overlord.push_notification.dispatch.v1";
@@ -203295,7 +203968,7 @@ function isPushNotificationMode(value2) {
 }
 
 // apns-client.ts
-var import_node_crypto46 = require("node:crypto");
+var import_node_crypto48 = require("node:crypto");
 var import_node_http2 = __toESM(require("node:http2"), 1);
 var SANDBOX_HOST = "https://api.sandbox.push.apple.com";
 var PRODUCTION_HOST = "https://api.push.apple.com";
@@ -203324,7 +203997,7 @@ function apnsJwt(config4) {
   const signingInput = `${b64url(JSON.stringify({ alg: "ES256", kid: config4.keyId }))}.${b64url(
     JSON.stringify({ iss: config4.teamId, iat: now2 })
   )}`;
-  const signer = (0, import_node_crypto46.createSign)("SHA256");
+  const signer = (0, import_node_crypto48.createSign)("SHA256");
   signer.update(signingInput);
   signer.end();
   const signature = signer.sign({ key: config4.privateKey, dsaEncoding: "ieee-p1363" });
@@ -203922,7 +204595,7 @@ var ChatNotificationDispatcher = class extends PollLoop {
   db;
   options;
   send;
-  workerId = `chat-notifications:${(0, import_node_crypto47.randomUUID)()}`;
+  workerId = `chat-notifications:${(0, import_node_crypto49.randomUUID)()}`;
   /** One claim/deliver pass. Returns how many candidates it processed. */
   async tick() {
     return await this.poll() ?? 0;
@@ -204558,7 +205231,7 @@ function boundComposeText(value2, maxChars) {
 var deliveryComposeWorker = new DeliveryComposeWorker();
 
 // desktop-oauth-handoff.ts
-var import_node_crypto48 = require("node:crypto");
+var import_node_crypto50 = require("node:crypto");
 var HANDOFF_TTL_MS = 6e4;
 var TICKET_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
 var handoffs = /* @__PURE__ */ new Map();
@@ -204569,7 +205242,7 @@ function discardExpiredHandoffs(now2 = Date.now()) {
 }
 function createOAuthHandoff(sessionToken, audience) {
   discardExpiredHandoffs();
-  const ticket = (0, import_node_crypto48.randomBytes)(32).toString("base64url");
+  const ticket = (0, import_node_crypto50.randomBytes)(32).toString("base64url");
   handoffs.set(ticket, { audience, sessionToken, expiresAt: Date.now() + HANDOFF_TTL_MS });
   return ticket;
 }
@@ -204615,7 +205288,7 @@ function beginDesktopGitHubOAuth(auth2, authBaseUrl2) {
 }
 
 // live-activities.ts
-var import_node_crypto49 = require("node:crypto");
+var import_node_crypto51 = require("node:crypto");
 var MAX_RUNNING = 2;
 var COMPLETION_HOLD_MS = 30 * 60 * 1e3;
 var START_TOKEN_MAX_LENGTH = 512;
@@ -204928,7 +205601,7 @@ async function buildLiveActivityContentState(db, profileId, now2 = /* @__PURE__ 
   };
 }
 function liveActivityContentHash(state2) {
-  return (0, import_node_crypto49.createHash)("sha256").update(
+  return (0, import_node_crypto51.createHash)("sha256").update(
     JSON.stringify(
       state2 && {
         running: state2.running,
@@ -205454,11 +206127,11 @@ async function markMissionSummarySeen(missionRef, body) {
 }
 
 // native-github-oauth.ts
-var import_node_crypto50 = require("node:crypto");
+var import_node_crypto52 = require("node:crypto");
 var FLOW_TTL_MS = 10 * 6e4;
 var RECOVERY_TTL_MS = 6e4;
 var MAX_FLOWS = 256;
-var digest5 = (value2) => (0, import_node_crypto50.createHash)("sha256").update(value2).digest("hex");
+var digest6 = (value2) => (0, import_node_crypto52.createHash)("sha256").update(value2).digest("hex");
 function cookieValue(request, name2) {
   const values = (request.headers.get("cookie") ?? "").split(";").map((value2) => value2.trim()).filter((value2) => value2.startsWith(`${name2}=`));
   return values.length === 1 ? values[0].slice(name2.length + 1) : void 0;
@@ -205494,7 +206167,7 @@ function createNativeGitHubOAuth(auth2, baseUrl, options = {}) {
   };
   const errorResponse = (request, error64) => {
     const marker = cookieValue(request, cookieName);
-    const flow = marker ? flows.get(digest5(marker)) : void 0;
+    const flow = marker ? flows.get(digest6(marker)) : void 0;
     const headers = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
     if (flow) {
       headers.set("Location", `overlord://auth/callback?error=${nativeOAuthErrorCode(error64)}`);
@@ -205527,20 +206200,20 @@ function createNativeGitHubOAuth(auth2, baseUrl, options = {}) {
         if (typeof payload.url !== "string") throw new Error("Missing GitHub authorization URL");
         const state2 = new URL(payload.url).searchParams.get("state");
         if (!state2) throw new Error("Missing GitHub OAuth state");
-        const marker = (0, import_node_crypto50.randomBytes)(32).toString("base64url");
+        const marker = (0, import_node_crypto52.randomBytes)(32).toString("base64url");
         const stateCookie = response.headers.getSetCookie().map((value2) => /^((?:__Secure-)?better-auth\.state)=([^;]+)/.exec(value2)).find(Boolean);
         const flow = {
           expiresAt: now2() + FLOW_TTL_MS,
-          stateHash: digest5(state2),
+          stateHash: digest6(state2),
           stateCookieName: stateCookie?.[1],
-          stateCookieHash: stateCookie ? digest5(stateCookie[2]) : void 0
+          stateCookieHash: stateCookie ? digest6(stateCookie[2]) : void 0
         };
         if (flows.size >= MAX_FLOWS)
           return new Response("Too many sign-ins are open. Try again shortly.", {
             status: 503,
             headers: { "Cache-Control": "no-store" }
           });
-        flows.set(digest5(marker), flow);
+        flows.set(digest6(marker), flow);
         const headers = new Headers({
           Location: payload.url,
           "Cache-Control": "no-store",
@@ -205559,11 +206232,11 @@ function createNativeGitHubOAuth(auth2, baseUrl, options = {}) {
       }
       if (request.method === "GET" && url2.pathname === "/api/auth/callback/github") {
         const marker = cookieValue(request, cookieName);
-        const flow = marker ? flows.get(digest5(marker)) : void 0;
+        const flow = marker ? flows.get(digest6(marker)) : void 0;
         const state2 = url2.searchParams.get("state");
         const stateCookie = flow?.stateCookieName ? cookieValue(request, flow.stateCookieName) : void 0;
-        if (flow && state2 && digest5(state2) === flow.stateHash && stateCookie && digest5(stateCookie) === flow.stateCookieHash) {
-          const callbackHash = digest5(url2.search);
+        if (flow && state2 && digest6(state2) === flow.stateHash && stateCookie && digest6(stateCookie) === flow.stateCookieHash) {
+          const callbackHash = digest6(url2.search);
           if (flow.callbackHash !== void 0 && flow.callbackHash !== callbackHash)
             return errorResponse(request, "state_mismatch");
           if (flow.callbackHash !== void 0 && !flow.response)
@@ -205639,9 +206312,9 @@ async function activeNotificationProfileId(db) {
 }
 async function readableNotificationWorkspaceIds(db, profileId) {
   const readable = [];
-  const snapshot = getAuthorizedWorkspacesContext();
+  const snapshot2 = getAuthorizedWorkspacesContext();
   for (const workspaceId2 of await getResourceLookupWorkspaceIds(db)) {
-    const workspaceUserId = snapshot ? getAuthorizedWorkspace(workspaceId2)?.workspaceUserId : await findActiveMembershipId(workspaceId2, profileId, db);
+    const workspaceUserId = snapshot2 ? getAuthorizedWorkspace(workspaceId2)?.workspaceUserId : await findActiveMembershipId(workspaceId2, profileId, db);
     if (workspaceUserId && await actorCan(PERMISSIONS.MISSION_READ, { workspaceId: workspaceId2, workspaceUserId })) {
       readable.push(workspaceId2);
     }
@@ -205827,7 +206500,7 @@ var NotificationDispatcher = class extends WorkerJobPoller {
 var notificationDispatcher = new NotificationDispatcher();
 
 // oauth.ts
-var import_node_crypto51 = require("node:crypto");
+var import_node_crypto53 = require("node:crypto");
 var CLIENT_ID_PREFIX = "ovlc_";
 var AUTH_CODE_PREFIX = "ovla_";
 var AUTH_CODE_TTL_MS = 5 * 60 * 1e3;
@@ -205861,12 +206534,12 @@ function oauthSigningSecret() {
   return process.env.OVERLORD_OAUTH_SIGNING_SECRET?.trim() || process.env.BETTER_AUTH_SECRET?.trim() || "overlord-local-oauth-development-secret";
 }
 function signPayload(payload) {
-  return (0, import_node_crypto51.createHmac)("sha256", oauthSigningSecret()).update(payload).digest("base64url");
+  return (0, import_node_crypto53.createHmac)("sha256", oauthSigningSecret()).update(payload).digest("base64url");
 }
 function fixedTimeEqual(a5, b5) {
   const left = Buffer.from(a5);
   const right = Buffer.from(b5);
-  return left.length === right.length && (0, import_node_crypto51.timingSafeEqual)(left, right);
+  return left.length === right.length && (0, import_node_crypto53.timingSafeEqual)(left, right);
 }
 function jsonError(res, status, error64, description) {
   res.status(status).json({ error: error64, error_description: description });
@@ -206187,7 +206860,7 @@ async function handleOAuthApprove(req, res) {
       issuanceWorkspaceUserId: consent.issuanceWorkspace.workspaceUserId
     }
   );
-  const code = `${AUTH_CODE_PREFIX}${(0, import_node_crypto51.randomBytes)(32).toString("base64url")}`;
+  const code = `${AUTH_CODE_PREFIX}${(0, import_node_crypto53.randomBytes)(32).toString("base64url")}`;
   authorizationCodes.set(code, {
     clientId: parsed.clientId,
     redirectUri: parsed.redirectUri,
@@ -206231,7 +206904,7 @@ async function handleOAuthToken(req, res) {
     jsonError(res, 400, "invalid_target", "OAuth resource does not match the authorization code.");
     return;
   }
-  const challenge = (0, import_node_crypto51.createHash)("sha256").update(codeVerifier).digest("base64url");
+  const challenge = (0, import_node_crypto53.createHash)("sha256").update(codeVerifier).digest("base64url");
   if (!codeVerifier || challenge !== entry.codeChallenge) {
     await revokeOrphanedAccessToken(entry.accessToken);
     jsonError(res, 400, "invalid_grant", "PKCE verification failed.");
@@ -206546,19 +207219,19 @@ function parseTranscriptRead(query) {
   if (typeof rawLimit !== "string" || !/^[1-9]\d{0,2}$/.test(rawLimit)) invalid4();
   const limit2 = Number(rawLimit);
   if (limit2 > 100) invalid4();
-  let ids = null;
+  let ids2 = null;
   if (query.ids !== void 0) {
     if (typeof query.ids !== "string" || query.ids.length > 3699 || query.limit !== void 0)
       invalid4();
-    ids = query.ids.split(",");
-    if (ids.length > 100 || ids.some((id2) => !UUID3.test(id2)) || new Set(ids).size !== ids.length)
+    ids2 = query.ids.split(",");
+    if (ids2.length > 100 || ids2.some((id2) => !UUID3.test(id2)) || new Set(ids2).size !== ids2.length)
       invalid4();
   }
   return {
     limit: limit2,
     before: query.before === void 0 ? null : decode4(query.before),
     after: query.after === void 0 ? null : decode4(query.after),
-    ids
+    ids: ids2
   };
 }
 async function readObjectiveTranscript({
@@ -206732,47 +207405,6 @@ function projectAutomationRouteGuard(req, res, next) {
   res.status(404).json({ error: "Not found" });
 }
 
-// report-drafts.ts
-async function listObjectiveReportDraftsForOperator(objectiveRef) {
-  const db = requireDatabaseClient();
-  const { objectiveId, workspaceId: workspaceId2 } = await requireObjectivePermission({
-    objectiveId: objectiveRef,
-    permission: PERMISSIONS.MISSION_READ,
-    db
-  });
-  const drafts = await listObjectiveReportDrafts(db, { workspaceId: workspaceId2, objectiveId, limit: 20 });
-  return { objectiveId, drafts };
-}
-
-// repository-reads.ts
-async function postProjectRepositoryRead({
-  projectId,
-  body,
-  signal
-}) {
-  const request = parseRepositoryReadRequest(body);
-  if (request.projectId !== projectId) {
-    throw new ServiceError("projectId must match the project in the path.", "invalid_request", 400);
-  }
-  const scope2 = await requireProjectPermission({
-    projectId,
-    permission: PERMISSIONS.PROJECT_READ
-  });
-  const ctx = await buildWebappServiceContextForWorkspace(
-    scope2.workspaceId,
-    void 0,
-    scope2.workspaceUserId
-  );
-  return performRepositoryRead({
-    ctx,
-    request,
-    // The route's concurrency scope is the caller; a chat run passes its run id.
-    scopeKey: `user:${scope2.workspaceUserId}`,
-    signal: signal ?? null,
-    queueOptions: { createCompletionListener: createCompletionListenerFactory() }
-  });
-}
-
 // project-resource-reads.ts
 async function projectReadContext(projectId) {
   const { workspaceId: workspaceId2, workspaceUserId } = await requireProjectPermission({
@@ -206918,6 +207550,47 @@ async function postProjectResourceRead({
   }
 }
 
+// report-drafts.ts
+async function listObjectiveReportDraftsForOperator(objectiveRef) {
+  const db = requireDatabaseClient();
+  const { objectiveId, workspaceId: workspaceId2 } = await requireObjectivePermission({
+    objectiveId: objectiveRef,
+    permission: PERMISSIONS.MISSION_READ,
+    db
+  });
+  const drafts = await listObjectiveReportDrafts(db, { workspaceId: workspaceId2, objectiveId, limit: 20 });
+  return { objectiveId, drafts };
+}
+
+// repository-reads.ts
+async function postProjectRepositoryRead({
+  projectId,
+  body,
+  signal
+}) {
+  const request = parseRepositoryReadRequest(body);
+  if (request.projectId !== projectId) {
+    throw new ServiceError("projectId must match the project in the path.", "invalid_request", 400);
+  }
+  const scope2 = await requireProjectPermission({
+    projectId,
+    permission: PERMISSIONS.PROJECT_READ
+  });
+  const ctx = await buildWebappServiceContextForWorkspace(
+    scope2.workspaceId,
+    void 0,
+    scope2.workspaceUserId
+  );
+  return performRepositoryRead({
+    ctx,
+    request,
+    // The route's concurrency scope is the caller; a chat run passes its run id.
+    scopeKey: `user:${scope2.workspaceUserId}`,
+    signal: signal ?? null,
+    queueOptions: { createCompletionListener: createCompletionListenerFactory() }
+  });
+}
+
 // run-queue.ts
 async function projectForQueue(db, queueId) {
   const row = await db.get(
@@ -207043,6 +207716,21 @@ function entryHoldIsUnchanged(entry, next) {
   return entry.state === next.state && (entry.waiting_reason ?? null) === next.waitingReason && (entry.waiting_on_objective_id ?? null) === next.waitingOnObjectiveId && (entry.blocked_reason ?? null) === next.blockedReason;
 }
 async function dispatchProjectRunQueues(db, projectId) {
+  const runs = await db.all(
+    "SELECT id,workspace_id,mission_id,actor_id FROM mission_runs WHERE project_id=? AND state='running'",
+    [projectId]
+  );
+  for (const run of runs) {
+    try {
+      const ctx = await buildWebappServiceContextForWorkspace(run.workspace_id, db, run.actor_id);
+      await accessMissionRun(ctx, { id: run.mission_id, projectId }, run.id, "tick");
+    } catch (error64) {
+      console.error("[run-queue-dispatcher] bounded run held", {
+        runId: run.id,
+        detail: sanitizeDispatchFailure(error64)
+      });
+    }
+  }
   await retireEmptyRunQueues(db, projectId);
   const queues = await db.all(
     "SELECT id, paused, position FROM run_queues WHERE project_id = ? AND deleted_at IS NULL ORDER BY position",
@@ -207149,6 +207837,19 @@ async function dispatchProjectRunQueues(db, projectId) {
           tx,
           entry.enqueued_by_workspace_user_id
         );
+        const lock = tx.dialect === "postgres" ? " FOR UPDATE" : "";
+        await lockMissionObjectiveQueue(tx, entry.mission_id);
+        const liveQueue = await tx.get(
+          `SELECT paused FROM run_queues WHERE id=? AND deleted_at IS NULL${lock}`,
+          [entry.queue_id]
+        );
+        if (!liveQueue || liveQueue.paused) return;
+        const liveEntry = await tx.get(
+          `SELECT state,attempt_count FROM run_queue_entries WHERE id=? AND queue_id=? AND deleted_at IS NULL${lock}`,
+          [entry.id, entry.queue_id]
+        );
+        if (!liveEntry || liveEntry.state !== entry.state || liveEntry.attempt_count !== entry.attempt_count)
+          return;
         if (objective.state === "launching")
           await resetWedgedLaunchingObjective(tx, objective.id, now2);
         await tx.run(
@@ -207156,31 +207857,7 @@ async function dispatchProjectRunQueues(db, projectId) {
           [now2, now2, objective.id]
         );
         const target = await resolveLaunchExecutionTarget({ ctx, projectId: objective.project_id });
-        const resolved = await resolveLaunchConfig({
-          ctx,
-          objectiveLaunchConfigJson: objective.launch_config_json,
-          executionTargetId: target.executionTargetId,
-          agentKey: objective.assigned_agent,
-          userConfigs: target.agentConfigs,
-          projectId: objective.project_id,
-          objectiveResourceKey: objective.resource_key
-        });
-        const request = await createExecutionRequest({
-          ctx,
-          missionId: objective.mission_id,
-          objectiveId: objective.id,
-          requestedAgent: objective.assigned_agent,
-          requestedModel: objective.model,
-          requestedReasoningEffort: objective.reasoning_effort,
-          launchFlags: { preCommand: resolved.config.preCommand, flags: resolved.config.flags },
-          requestedSource: "run_queue",
-          idempotencyKey: action.idempotencyKey,
-          executionTargetId: target.executionTargetId,
-          metadata: { launchConfigSource: resolved.source, runQueueEntryId: entry.id },
-          eventSummary: `Queued ${objective.assigned_agent} execution from Run Queue.`,
-          eventPayload: { runQueueEntryId: entry.id }
-        });
-        await markRunQueueEntryDispatched(tx, entry.id, now2, { executionRequestId: request.id });
+        await dispatchQueueRequest(ctx, objective, entry.id, action.idempotencyKey, target, now2);
       });
     } catch (error64) {
       const detail = sanitizeDispatchFailure(error64);
@@ -207216,7 +207893,7 @@ var RunQueueDispatchWorker = class extends WorkerJobPoller {
   async enqueueSweep() {
     const db = this.databaseClient();
     const projects = await db.all(
-      `SELECT DISTINCT e.project_id, e.workspace_id FROM run_queue_entries e JOIN run_queues q ON q.id = e.queue_id WHERE e.deleted_at IS NULL AND q.deleted_at IS NULL AND q.paused = ?`,
+      `SELECT DISTINCT e.project_id, e.workspace_id FROM run_queue_entries e JOIN run_queues q ON q.id = e.queue_id WHERE e.deleted_at IS NULL AND q.deleted_at IS NULL AND q.paused = ? UNION SELECT project_id,workspace_id FROM mission_runs WHERE state='running'`,
       [db.dialect === "postgres" ? false : 0]
     );
     for (const project of projects)
@@ -207239,7 +207916,7 @@ var RunQueueDispatchWorker = class extends WorkerJobPoller {
 var runQueueDispatchWorker = new RunQueueDispatchWorker();
 
 // ../packages/core/service/terminal-observation-probes.ts
-var import_node_crypto52 = require("node:crypto");
+var import_node_crypto54 = require("node:crypto");
 async function inspectTerminalInBackground({
   ctx,
   projectId,
@@ -207275,7 +207952,7 @@ async function inspectTerminalInBackground({
     );
     if (!anchor2) return null;
     const executable = launchSessionSnapshotFromMetadata(metadata)?.executionProvider.executable ?? "latch";
-    const backgroundProbeKey = (0, import_node_crypto52.createHash)("sha256").update(
+    const backgroundProbeKey = (0, import_node_crypto54.createHash)("sha256").update(
       JSON.stringify([
         ctx.workspace.id,
         projectId,
@@ -207457,12 +208134,12 @@ var TerminalSessionObserver = class extends PollLoop {
 var terminalSessionObserver = new TerminalSessionObserver();
 
 // webhook-security.ts
-var import_node_crypto53 = require("node:crypto");
-var import_promises7 = __toESM(require("node:dns/promises"), 1);
+var import_node_crypto55 = require("node:crypto");
+var import_promises8 = __toESM(require("node:dns/promises"), 1);
 var import_node_net = require("node:net");
 function signWebhookPayload(secret, rawBody) {
   const timestamp2 = Math.floor(Date.now() / 1e3);
-  const signature = (0, import_node_crypto53.createHmac)("sha256", secret).update(`${timestamp2}.${rawBody}`).digest("hex");
+  const signature = (0, import_node_crypto55.createHmac)("sha256", secret).update(`${timestamp2}.${rawBody}`).digest("hex");
   return { header: `t=${timestamp2},v1=${signature}`, timestamp: timestamp2 };
 }
 function internalHostPatterns() {
@@ -207541,7 +208218,7 @@ async function assertPublicWebhookTarget(url2) {
   assertNotPrivateAddressLiteral(url2);
   const hostname5 = urlHostAddress(url2);
   if ((0, import_node_net.isIP)(hostname5)) return;
-  const records = await import_promises7.default.lookup(hostname5, { all: true });
+  const records = await import_promises8.default.lookup(hostname5, { all: true });
   for (const record2 of records) {
     if (record2.family === 4 && isPrivateIPv4(record2.address)) {
       throw new ApiError(
@@ -207799,7 +208476,7 @@ async function recordSubscriptionFailure(client, subscriptionId, currentConsecut
 var webhookDispatcher = new WebhookDispatcher();
 
 // webhooks.ts
-var import_node_crypto54 = require("node:crypto");
+var import_node_crypto56 = require("node:crypto");
 var WEBHOOK_SECRET_SCHEME = "whsec";
 var SUBSCRIPTION_COLUMNS = "id, workspace_id, project_id, name, endpoint_url, secret, event_types_json, payload_mode, created_by_workspace_user_id, enabled, disabled_reason, consecutive_failures, last_success_at, last_failure_at, created_at, updated_at, revision";
 function parseEventTypes(json2) {
@@ -207832,7 +208509,7 @@ function toSubscriptionDto(row) {
   };
 }
 function generateWebhookSecret() {
-  return { secret: `${WEBHOOK_SECRET_SCHEME}_${(0, import_node_crypto54.randomBytes)(24).toString("hex")}` };
+  return { secret: `${WEBHOOK_SECRET_SCHEME}_${(0, import_node_crypto56.randomBytes)(24).toString("hex")}` };
 }
 function normalizeEventTypes(input2) {
   if (!Array.isArray(input2) || input2.length === 0) {
@@ -208241,15 +208918,15 @@ function toDto2(workspace2, organizationId) {
 async function getAuthorizedWorkspaceDiscovery() {
   const profileId = await resolveActiveProfileId();
   if (!profileId) throw new ApiError(401, "Authentication required");
-  const snapshot = getAuthorizedWorkspacesContext();
+  const snapshot2 = getAuthorizedWorkspacesContext();
   const organizations = await listOrganizationsForUser(profileId);
-  if (snapshot?.organizationId) {
+  if (snapshot2?.organizationId) {
     return {
-      organizationId: snapshot.organizationId,
+      organizationId: snapshot2.organizationId,
       organizations: organizations.filter(
-        (organization) => organization.id === snapshot.organizationId
+        (organization) => organization.id === snapshot2.organizationId
       ),
-      workspaces: snapshot.workspaces.map((workspace2) => toDto2(workspace2, snapshot.organizationId)),
+      workspaces: snapshot2.workspaces.map((workspace2) => toDto2(workspace2, snapshot2.organizationId)),
       selectionRequired: false
     };
   }
