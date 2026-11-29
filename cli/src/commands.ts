@@ -678,6 +678,7 @@ const PROTOCOL_FILE_FLAGS = [
   '--payload-file',
   '--artifacts-file',
   '--objectives-file',
+  '--reviews-file',
   '--changes-file',
   '--declared-paths-file',
   '--mission-summary-file',

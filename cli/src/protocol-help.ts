@@ -10,6 +10,8 @@ export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'capture-change',
   'changes',
   'project-items',
+  'mission-run',
+  'mission-status',
   'mission-items',
   'close-items',
   'connect',
@@ -146,6 +148,8 @@ Subcommands:
   changes                Local-only: sync and read this checkout's evidence for one objective
                          (synced + pending paths, capture/sync warnings); never arbitrate peers
   project-items         Discover ranked project open items (default 20); requires a live session
+  mission-run           Preview, start, inspect or resume an explicit mission run
+  mission-status        Read all objectives or wait for a change from a saved cursor
   mission-items         Page full open-item detail (--limit 1..200 --offset 0); requires a session
   close-items           Close verified same-project items (--close-items-json or --close-items-file); requires a session
   objective-changes      Read the objective's synchronized evidence across sessions and devices
@@ -338,6 +342,20 @@ project-items:
   Ranks accepted open items against the live objective ledger plus --path. Drafts excluded.
   scanTruncated signals the 2,000-row bound; ledger.captureGap suggests passing --path.
   Restart paging after concurrent writes. Verify before closing.
+
+mission-run:
+  Purpose:
+    Preview an ordered scope, accept it once, and recover its requests and review stops.
+    --objectives-file <path|-> and --reviews-file <path|-> accept JSON arrays of objective references.
+  --mission-id <ref> --action preview --objectives-json <ordered refs> [--parallelism <1..100>] [--reviews-json <refs>]
+  --mission-id <ref> --action start|inspect|resume --run-id <preview id> [--approve-review <objective UUID>]
+
+mission-status:
+  Purpose:
+    Read the ordered objective roster, blockers, human decision routes and answer delivery.
+    Wait for a change using a saved cursor.
+  --mission-id <ref> [--cursor <cursor>] [--wait-ms <0..5000>]
+  Save the returned cursor to resume. On cursor_expired, repeat without the cursor.
 
 mission-items:
   Purpose:

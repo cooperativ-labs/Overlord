@@ -18,6 +18,7 @@ const harness = await createIntegrationTestDb('ovld-answer-delivery-');
 const dbModule = await import('./db.ts');
 const client = dbModule.requireDatabaseClient();
 const { createProject, createProjectResource, createMission } = await import('./repository.ts');
+const { runProtocolSubcommand } = await import('./protocol.ts');
 const { launchObjective } = await import('./execution/launch.ts');
 const { answerDeliveryTiming, createAgentRequestHumanRouter } =
   await import('./agent-session-routes.ts');
@@ -413,6 +414,18 @@ test('a refused delivery is failed, and a guarded redelivery sends the same answ
     assert.equal(gateway.received.length, 0, 'a refused answer was never sent');
     assert.equal((await deliveryChanges(f.requestId)).length >= 2, true);
 
+    const status = (await runProtocolSubcommand('mission-status', {
+      flags: { '--mission-id': f.mission.id }
+    })) as { objectives: Array<{ answerDeliveries: unknown[] }> };
+    const [observation] = status.objectives[0]!.answerDeliveries;
+    assert.partialDeepStrictEqual(observation, {
+      requestId: f.requestId,
+      stage: 'failed',
+      failureCode: 'latch_refused',
+      actions: [{ action: 'redeliver_answer', expectedAttempt: 1 }]
+    });
+    assert.doesNotMatch(JSON.stringify(observation), /Use the staging bucket/);
+
     const stale = await post(`${f.requestId}/redeliver`, { expectedAttempt: 2 });
     assert.equal(stale.status, 409);
     assert.equal(stale.json.code, 'agent_request_delivery_conflict');
@@ -553,6 +566,15 @@ test('a job a runner holds is dispatched, then unconfirmed if the runner never r
     assert.equal(result.json.request!.delivery.stage, 'dispatched');
     assert.equal(result.json.request!.delivery.state, 'emitted');
     assert.equal(result.json.request!.delivery.canRedeliver, false);
+    const status = (await runProtocolSubcommand('mission-status', {
+      flags: { '--mission-id': f.mission.id }
+    })) as { objectives: Array<{ answerDeliveries: unknown[] }> };
+    assert.partialDeepStrictEqual(status.objectives[0]!.answerDeliveries[0], {
+      requestId: f.requestId,
+      stage: 'dispatched',
+      state: 'emitted',
+      actions: []
+    });
     const inFlight = await post(`${f.requestId}/redeliver`, { expectedAttempt: 1 });
     assert.equal(inFlight.status, 409, 'no second attempt while one is in flight');
 

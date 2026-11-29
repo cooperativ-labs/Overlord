@@ -1155,6 +1155,17 @@ export interface MissionItems {
   workspace_id: string;
 }
 
+export interface MissionRuns {
+  actor_id: string | null;
+  id: string | null;
+  mission_id: string;
+  plan_json: string;
+  progress_json: string;
+  project_id: string;
+  state: string;
+  workspace_id: string;
+}
+
 export interface Missions {
   active_branch: string | null;
   allow_parallel_objectives: Generated<number>;
@@ -1988,6 +1999,7 @@ export interface DB {
   mission_branch_observations: MissionBranchObservations;
   mission_events: MissionEvents;
   mission_items: MissionItems;
+  mission_runs: MissionRuns;
   mission_sequences: MissionSequences;
   mission_status_seen: MissionStatusSeen;
   mission_summaries: MissionSummaries;

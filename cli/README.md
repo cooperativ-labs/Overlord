@@ -150,7 +150,7 @@ ovld user-token create --label "Feedback importer" \
 
 Repeat `--project` to select more projects. The token can read those projects
 and create missions with initial objectives using `ovld protocol create
---project-id <project-id> --objectives-json '[{"objective":"..."}]'` or
+--project-id <project-id> --objectives-json '[{"instructions":"..."}]'` or
 `POST /api/missions`. The project default status applies when `statusId` is
 omitted, and the mission is unassigned unless `assignedWorkspaceUserId` is
 supplied. The token label appears as **Created via token** on its missions and

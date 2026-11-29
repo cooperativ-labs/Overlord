@@ -5,6 +5,21 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.12.0] - 2026-11-28
+
+Contract impact: minor. Coordinator status includes actionable queue and launch blockers,
+human routes for decisions, and worker answer delivery observations (ADR 0114).
+
+## [182.11.0] - 2026-11-28
+
+Contract impact: minor. CLI and MCP coordinators can preview, start, inspect and resume
+bounded mission runs using the existing Run Queue and runner path (ADR 0113).
+
+## [182.10.0] - 2026-11-28
+
+Contract impact: minor. Coordinator CLI and MCP callers can read the full mission roster
+and resume bounded status waits with a scoped 24-hour cursor (ADR 0112).
+
 ## [182.9.0] - 2026-11-27
 
 Contract impact: minor. The project web header opens read-only Git and Files

@@ -188,6 +188,10 @@ import {
 } from './organizations.ts';
 import { type PollLoop, stopOnTermination } from './poll-loop.ts';
 import { projectAutomationRouteGuard } from './project-automation-routes.ts';
+import {
+  getProjectResourceReadCatalog,
+  postProjectResourceRead
+} from './project-resource-reads.ts';
 import { runProtocolSubcommand } from './protocol.ts';
 import { pushNotificationDispatcher } from './push-notification-dispatcher.ts';
 import {
@@ -287,10 +291,6 @@ import {
   upsertMissionSharedContext
 } from './repository.ts';
 import { postProjectRepositoryRead } from './repository-reads.ts';
-import {
-  getProjectResourceReadCatalog,
-  postProjectResourceRead
-} from './project-resource-reads.ts';
 import {
   deleteRunQueueEntry,
   getProjectRunQueues,

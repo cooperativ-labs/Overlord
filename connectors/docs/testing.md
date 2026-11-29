@@ -184,3 +184,43 @@ connectors/
     core-extends.test.ts    # E
     admission.test.ts       # F
 ```
+
+## Coordinator walkthrough
+
+The same walkthrough runs separately for each coordinator path against a test
+database. It selects two objectives for a CSV export check, assigns a Claude
+worker to report the header and a Codex worker to report the row count, and
+leaves a third objective idle.
+
+| Coordinator | Tool path exercised | Client evidence |
+| --- | --- | --- |
+| Claude | MCP stdio frames to the rendered Claude shim in mission-tool mode, then the repository CLI and local protocol HTTP endpoint | The test driver supplies the tool calls. Claude Code's plugin registers this shim in hooks mode. Its normal shell path uses the same CLI. |
+| ChatGPT | MCP JSON-RPC over HTTP to the hosted `/mcp` handler in the test server | The test driver supplies the tool calls under a fixture workspace identity. |
+
+Both paths assert that the full roster and selected briefs are readable, the
+preview lists the workers and review stop in order, starting again preserves the
+same execution request, and a cursor returns an unchanged timeout before
+dispatch. The first request is visible before worker attachment. Once attached,
+the worker's question identifies the terminal handoff and exposes no coordinator
+answer action. After the first delivery, the saved run ID and cursor recover the
+review stop through fresh calls. Review approval releases the second objective.
+The final check matches the two reported CSV values and delivery IDs against
+the original briefs and verifies the third objective stayed idle.
+
+The fixture drives worker attachment, the terminal handoff, approval and
+delivery. It uses synthetic CSV evidence and calls the queue sweep directly.
+The walkthrough covers the connector, CLI, hosted handler and persisted
+lifecycle. Native Claude and ChatGPT conversations, hosted OAuth, actual runner
+process launch and a person's terminal interaction require live evidence.
+
+Run from the repository root:
+
+```bash
+node --import tsx --test backend/mission-status.postgres-conformance.test.ts \
+  backend/mission-run.postgres-conformance.test.ts
+```
+
+The default run covers SQLite. Set `TEST_DATABASE_URL` to an isolated Postgres
+test instance to repeat the checks there. The assembled CLI adapter test
+`cli/test/connector-core-render.test.ts` reads the packaged manifests, renders
+managed Markdown and checks the authoring examples with the protocol parsers.

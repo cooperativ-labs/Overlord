@@ -4002,3 +4002,12 @@ moving outside project scope may remove rows. Accepted source reports and finali
 receipts remain immutable. Every target summary/publication field, including evidence
 basis and freshness, remains byte-identical through close, link and restore actions.
 
+
+### `mission_runs`
+
+One durable coordinator preview per UUID, scoped to workspace, project, mission and
+creating operator. Immutable plan JSON captures the ordered objectives, worker and
+target constraints, parallelism, review stops and queue effects. Mutable progress
+records accepted request IDs, review releases and the current hold. State advances
+from preview to running to complete. Run progress and execution requests commit
+atomically under the mission lock. Runners consume ordinary execution requests.

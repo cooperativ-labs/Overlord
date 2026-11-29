@@ -791,7 +791,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "codec": "codex-app-server",
     "integrationShape": "controlPlane",
     "capabilityTier": 3,
-    "descriptorDigest": "a36249e0aa02f150fe0d50fbf05d743c8a282ef821d3febcb7d509afa97359fb",
+    "descriptorDigest": "acd97be5360cf98463cdea8d7d2522722274c015176b6f1d8d068b98cfdda39a",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Codex app server",
@@ -1690,7 +1690,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
   }
 ];
 
-export const HARNESS_CATALOG_DIGEST = '4437fb4989a27af5a260febaead1e8a6f3a05059d31a96422edda7177fe9fc14';
+export const HARNESS_CATALOG_DIGEST = '55b92e5634ee92fccb6de8960bb8e74924f5ed83d981ba59992139cb1553f770';
 
 export function findHarnessDescriptor(adapter: string): HarnessDescriptor | undefined {
   return HARNESS_DESCRIPTORS.find(entry => entry.adapter === adapter);

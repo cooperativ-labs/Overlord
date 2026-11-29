@@ -99,7 +99,7 @@ export type AgentRequestRow = {
   revision: number;
 };
 
-const REQUEST_COLUMNS = `
+export const REQUEST_COLUMNS = `
   id, workspace_id, project_id, mission_id, objective_id, channel_id, session_id,
   kind, native_request_id, native_call_id, summary, details_json, options_json,
   allows_free_text, status, resolution_json, resolved_by_workspace_user_id, resolved_at,
@@ -138,6 +138,24 @@ function boundedOptions(options: AgentRequestOption[] | null | undefined): strin
       kind: String(option.kind).slice(0, 64)
     }))
   );
+}
+
+export function requestOptions(request: AgentRequestRow): AgentRequestOption[] {
+  try {
+    const parsed = JSON.parse(request.options_json) as unknown;
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (option): option is AgentRequestOption =>
+            option !== null &&
+            typeof option === 'object' &&
+            typeof (option as { optionId?: unknown }).optionId === 'string' &&
+            typeof (option as { label?: unknown }).label === 'string' &&
+            typeof (option as { kind?: unknown }).kind === 'string'
+        )
+      : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function getRequest({

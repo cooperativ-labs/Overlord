@@ -1,6 +1,6 @@
 ---
 name: overlord-mission
-description: Use for chat-started Overlord work, when the user refers to an Overlord mission, ticket or objective and asks to create, find, inspect, discuss, connect or attach. Not needed in a session that Overlord launched, where the attach response carries the instructions.
+description: Use for chat-started Overlord work, when the user refers to an Overlord mission, ticket or objective and asks to create, find, inspect, coordinate, discuss, connect or attach. Not needed in a session that Overlord launched, where the attach response carries the instructions.
 ---
 
 <!-- @connector-core -->
@@ -24,11 +24,11 @@ description: Use for chat-started Overlord work, when the user refers to an Over
 
 ## Cursor Command Mapping
 
-- Create draft mission: `/create` or `ovld protocol create --agent cursor --objectives-json '[{"objective":"..."}]'`
-- Create and execute immediately: `/prompt` or `ovld protocol prompt --agent cursor --objectives-json '[{"objective":"..."}]'`
+- Create draft mission: `/create` or `ovld protocol create --project-id <project-id> --agent cursor --objectives-json '[{"instructions":"..."}]'`
+- Create and execute immediately: `/prompt` or `ovld protocol prompt --project-id <project-id> --agent cursor --objectives-json '[{"instructions":"..."}]'`
 - Load context without a session: `/load` or `ovld protocol load-context --mission-id <mission_id>`
 - Submit a draft objective for discussion: `/discuss-objective` or `ovld protocol discuss-objective --mission-id <mission_id>`
 - Connect this session: `/connect` or `ovld protocol connect --mission-id <mission_id>`
 - Attach for execution: `/attach` or `ovld protocol attach --mission-id <mission_id>`
 - Resume delivered work for follow-up execution: `ovld protocol resume-follow-up --mission-id <mission_id>`
-- Add ordered follow-up objectives: `/add-objectives` or `ovld protocol add-objectives --mission-id <mission_id> --objectives-json '[{"objective":"..."}]'`
+- Add ordered follow-up objectives: `/add-objectives` or `ovld protocol add-objectives --mission-id <mission_id> --objectives-json '[{"instructions":"..."}]'`

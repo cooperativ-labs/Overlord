@@ -20,6 +20,8 @@ const { runProtocolSubcommand, SUBCOMMAND_PERMISSIONS } = await import('./protoc
 // ./protocol/<group>.ts. Moving a handler between groups must not change it.
 const EXPECTED_PERMISSIONS = {
   'project-items': PERMISSIONS.MISSION_READ,
+  'mission-run': PERMISSIONS.MISSION_READ,
+  'mission-status': PERMISSIONS.MISSION_READ,
   'mission-items': PERMISSIONS.MISSION_READ,
   'close-items': PERMISSIONS.EVENT_CREATE,
   attach: PERMISSIONS.SESSION_ATTACH,

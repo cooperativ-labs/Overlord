@@ -230,9 +230,9 @@ Overlord mission per independently landable refactor — objectives ordered as t
 sequenced steps:
 
 ```bash
-ovld protocol create --agent claude-code --objectives-json '[
-  {"title":"Extract mission read paths from repository.ts","objective":"Refactor F1 from planning/refactor-reviews/YYYY-MM-DD-backend.md: ..."},
-  {"title":"Update call sites and tests","objective":"..."}
+ovld protocol create --project-id <project-id> --agent claude-code --objectives-json '[
+  {"title":"Extract mission read paths from repository.ts","instructions":"Refactor F1 from planning/refactor-reviews/YYYY-MM-DD-backend.md: ..."},
+  {"title":"Update call sites and tests","instructions":"..."}
 ]'
 ```
 

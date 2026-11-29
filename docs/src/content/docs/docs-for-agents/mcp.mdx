@@ -14,8 +14,9 @@ follows workspace permissions and the mission lifecycle.
   This is the **backend-hosted** MCP surface, intentionally not a CLI shim. Local connector MCP
   scripts for Codex, Cursor, and Antigravity continue to use [`ovld
   protocol`](/docs-for-agents/agent-protocol/) for checkout-local workflows — but they advertise the
-  **same canonical tool names and input contract** as the hosted registry. Claude Code ships no
-  local MCP shim; it reaches this hosted MCP server directly.
+  **same canonical tool names and input contract** as the hosted registry. The Claude Code plugin
+  registers its local shim in hooks mode. Use the CLI or a separate MCP connection to coordinate
+  from Claude Code.
 </Aside>
 
 ## Endpoints
@@ -247,6 +248,29 @@ Required: `artifactId` and `expectedRevision`, plus at least one of `label`,
 scope comes from `missionId` or an objective display id, not both. Use it
 when a later objective must revise a plan artifact created earlier instead of
 delivering a duplicate.
+
+## Coordinate a bounded mission run
+
+From Claude or ChatGPT with the hosted connection, use these tools to oversee
+work assigned to other agents. Each worker follows its own attach instructions.
+
+1. Read the ordered roster with `overlord_mission_status` and the selected briefs
+   with `overlord_load_mission_context` using their objective display IDs.
+2. Preview with `overlord_mission_run` using `action: "preview"`, `missionId`,
+   ordered `objectiveIds`, optional `parallelism` and `reviewAfter`. Check the
+   planned assignments, targets and queue effects. Start the accepted scope
+   with `action: "start"` and its `runId`. Reuse that ID on an uncertain start.
+3. Wait with `overlord_mission_status`, the latest `cursor` and `waitMs` up to
+   5000. Keep the cursor on timeout, or read without it on expiry. Follow each
+   blocker's actor, available actions and human route. A native approval goes
+   to the person identified by that route.
+4. Share the mission ID, run ID, cursor and any pending decision when handing
+   off. In a fresh authorized chat, use `action: "inspect"` with the same run ID
+   and resume waiting with the cursor. At a review stop, compare the delivery
+   with the brief. Once approved, use `action: "resume"` with the completed
+   objective UUID in `approveReview`.
+5. Verify the selected objectives against the original briefs using
+   `overlord_list_deliveries`. Report pending work and missing evidence.
 
 ## Boundaries
 

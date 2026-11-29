@@ -180,10 +180,10 @@ objective:
 ovld create "Add a user-facing error message when the upload fails"
 
 # Multi-objective mission (plan then implement)
-ovld create "Refactor the auth middleware" \
+ovld create --title "Refactor the auth middleware" \
   --objectives-json '[
-    {"objective": "Draft a plan for the auth middleware refactor"},
-    {"objective": "Implement the refactor per the plan"}
+    {"instructions": "Draft a plan for the auth middleware refactor"},
+    {"instructions": "Implement the refactor per the plan"}
   ]'
 ```
 

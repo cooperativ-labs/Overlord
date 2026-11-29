@@ -556,6 +556,46 @@ export function overlordMcpToolDefinitions({
       annotations: readOnly
     },
     {
+      name: 'overlord_mission_run',
+      title: 'Coordinate a bounded mission run',
+      description:
+        'Use this to preview ordered objective IDs, worker and target assignments, queue effects and review stops. Start the accepted preview by runId. Inspect from a fresh chat or resume the named review with approveReview.',
+      inputSchema: objectSchema(
+        {
+          missionId: stringProperty('Mission UUID or display id.'),
+          action: { type: 'string', enum: ['preview', 'start', 'inspect', 'resume'] },
+          objectiveIds: { type: 'array', maxItems: 100, items: { type: 'string' } },
+          reviewAfter: { type: 'array', maxItems: 100, items: { type: 'string' } },
+          parallelism: { type: 'integer', minimum: 1, maximum: 100 },
+          runId: stringProperty('Durable preview/run UUID.'),
+          approveReview: stringProperty('Objective UUID of the completed review stop.')
+        },
+        ['missionId', 'action']
+      ),
+      outputSchema: protocolOutputSchema(
+        'Run ID, state, accepted plan and progress with execution request IDs and hold.'
+      ),
+      annotations: writeAction
+    },
+    {
+      name: 'overlord_mission_status',
+      title: 'Read or wait for mission status',
+      description:
+        'Use this to read every objective, including queue and launch blockers, responsible actors, available actions, human decision routes and worker answer delivery. Hand native approvals to a person. Reuse the cursor to check for changes or wait up to five seconds. On cursor_expired, read again without a cursor.',
+      inputSchema: objectSchema(
+        {
+          missionId: stringProperty('Mission UUID or display id.'),
+          cursor: stringProperty('Opaque cursor from a previous read of this mission.'),
+          waitMs: { type: 'integer', minimum: 0, maximum: 5000 }
+        },
+        ['missionId']
+      ),
+      outputSchema: protocolOutputSchema(
+        'snapshot or changed with mission, objectives and cursor; timeout with cursor; or cursor_expired.'
+      ),
+      annotations: readOnly
+    },
+    {
       name: 'overlord_mission_items',
       title: 'Read full mission items',
       description:

@@ -26,11 +26,11 @@ import {
   completeLocalTargetMutationRequest,
   parseLocalTargetMutation
 } from './local-target-mutations.ts';
-import { createProject } from './projects.ts';
 import {
   listProjectResourceReadCatalog,
   resolveProjectResourceReadSource
 } from './project-resource-read-bindings.ts';
+import { createProject } from './projects.ts';
 import { parseRepositoryReadRequest, performRepositoryRead } from './repository-reads.ts';
 import { seedServiceOperator } from './test-helpers.ts';
 import { newId, nowIso } from './util.ts';

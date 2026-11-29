@@ -86,7 +86,7 @@ identical across the CLI (`--payload-file -`) and the hosted MCP tool
 Stream the envelope on stdin with a single-quoted heredoc (safe for backticks/`$vars`):
 
 ```bash
-ovld protocol record-work --payload-file - <<'EOF'
+ovld protocol record-work --project-id <project-id> --payload-file - <<'EOF'
 {
   "objective": "Add a CSV export button to the reports page.",
   "summary": "Added a CSV export control and the serializer behind it.",
@@ -95,8 +95,8 @@ ovld protocol record-work --payload-file - <<'EOF'
 EOF
 ```
 
-- Project resolution: matches the current directory to a project resource. Pass
-  `--project-id <id-or-name>` when running outside a linked checkout or to be explicit.
+- Pass the required `--project-id <id-or-name>`. Run `ovld protocol discover-project`
+  first when the project is known only from the checkout.
 - The command prints the new mission (and `MISSION_ID`); report it back to the user.
 - Inline `--*-json` flags are capped (~8 KB) — prefer `--payload-file -` on stdin.
 

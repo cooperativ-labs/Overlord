@@ -7,11 +7,6 @@
 // CAPABILITY_NOT_IMPLEMENTED failure (never throw), so a partially-migrated
 // provider is still safe to hand to any caller.
 
-import {
-  readProjectResource,
-  type ProjectResourceReadInput,
-  type ProjectResourceReadValue
-} from './project-resource-read.ts';
 import { existsSync } from 'node:fs';
 
 import {
@@ -36,6 +31,11 @@ import { readCurrentDiffGit } from './current-diff-git.ts';
 import { runLocalTargetDoctorChecks } from './doctor-checks.ts';
 import { runGit } from './git-run.ts';
 import { writeProjectJson } from './project-metadata.ts';
+import {
+  type ProjectResourceReadInput,
+  type ProjectResourceReadValue,
+  readProjectResource
+} from './project-resource-read.ts';
 import { normalizeRepositoryRelativePath } from './repository-paths.ts';
 import {
   readGitStatusGit,

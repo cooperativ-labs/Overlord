@@ -69,7 +69,7 @@ ovld prompt "Investigate intermittent sign-in failures"
 
 # Add ordered follow-up objectives to an existing mission
 ovld protocol add-objectives --mission-id <mission-id> \
-  --objectives-json '[{"objective":"Implement the retry"},{"objective":"Add tests"}]'
+  --objectives-json '[{"instructions":"Implement the retry"},{"instructions":"Add tests"}]'
 
 # Launch a specific objective by its display id (queues a runner; does not attach)
 ovld protocol launch-objective --objective-id coo:312.k7xm --agent claude

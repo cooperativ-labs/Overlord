@@ -1180,3 +1180,44 @@ test('project item MCP catalog and local flags preserve discovery filters', asyn
   assert.ok(argv.includes('--include-own-mission'));
   assert.equal(flagValue(argv, '--path'), 'backend/services/retry.ts,cli/src/retry.ts');
 });
+
+test('local coordinator forwards a saved status cursor and wait budget to the CLI', async () => {
+  const result = await callLocalShimTool('overlord_mission_status', {
+    missionId: 'coo:42',
+    cursor: 'saved-cursor',
+    waitMs: 350
+  });
+  assert.deepEqual(result.structuredContent.argv, [
+    'protocol',
+    'mission-status',
+    '--mission-id',
+    'coo:42',
+    '--cursor',
+    'saved-cursor',
+    '--wait-ms',
+    '350'
+  ]);
+});
+
+test('local connector preserves bounded-run selection and saved run identity', async () => {
+  const preview = await callLocalShimTool('overlord_mission_run', {
+    action: 'preview',
+    missionId: 'coo:42',
+    objectiveIds: ['first', 'second'],
+    reviewAfter: ['first'],
+    parallelism: 2
+  });
+  assert.equal(
+    flagValue(preview.structuredContent.argv, '--objectives-json'),
+    '["first","second"]'
+  );
+  assert.equal(flagValue(preview.structuredContent.argv, '--reviews-json'), '["first"]');
+  const resume = await callLocalShimTool('overlord_mission_run', {
+    action: 'resume',
+    missionId: 'coo:42',
+    runId: 'saved-run',
+    approveReview: 'first'
+  });
+  assert.equal(flagValue(resume.structuredContent.argv, '--run-id'), 'saved-run');
+  assert.equal(flagValue(resume.structuredContent.argv, '--approve-review'), 'first');
+});

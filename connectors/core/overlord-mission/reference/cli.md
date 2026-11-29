@@ -182,7 +182,7 @@ When creating missions from within a repository:
 - Use `create --unassigned-to-project` only when the user deliberately requests an account-owned inbox capture.
 - Create multiple missions when each prompt represents a different feature or goal.
 - Add objectives to the same mission when each prompt is a sequential step toward the same feature or goal; use `ovld protocol add-objectives --mission-id <mission_id> --objectives-json '[{"instructions":"..."}]'`.
-- `create` and `prompt` require `--objectives-json` or `--objectives-file` with an ordered array of `{ "instructions": "...", "title": "...", "summary": "...", "autoAdvance": true }` objects. A single objective is just an array with one item. `--auto-advance` / `--no-auto-advance` map each opted-in item to authoritative Run Queue membership (default off).
+- `create` and `prompt` accept `--objective-instructions` or `--objective-instructions-file` for one objective and `--objective-summary` or `--objective-summary-file` for its optional overview. All three authoring commands (`create`, `prompt`, `add-objectives`) accept `--objectives-json` or `--objectives-file` with an ordered array of `{ "instructions": "...", "title": "...", "summary": "...", "autoAdvance": true }` objects. An array can also contain a single item. `--auto-advance` / `--no-auto-advance` map each opted-in item to authoritative Run Queue membership (default off).
 - `add-objectives` uses the same per-item `autoAdvance` field and `--auto-advance` / `--no-auto-advance` mapping.
 - Every objective item on `create`, `prompt`, and `add-objectives` also takes optional `"agent"` and `"model"` (a model requires an agent), and `--objective-agent <id>` / `--objective-model <id>` set the default for items that name no `agent` of their own. Assign the agent on the objectives you are already creating rather than appending a second objective just to name one. `--objective-agent` is distinct from `--agent`, which records creation provenance (and, on `prompt`, the attaching agent).
 - Each item carries `"instructions"` (required): the complete brief the executing agent receives, usually the LONG text. Optional `"summary"` is a short overview for people, usually the SHORT text, never sent to the agent: one to three prose paragraphs in Simplified Technical English style that open with the goal and close with the done-when sentence (about 120 words), with no headings or numbered steps. Omit it and Overlord writes one for long (280+ characters) agent-written objectives. With `--objective-instructions <text>` (or `--objective-instructions-file <path|->`), use `--objective-summary <text>` or `--objective-summary-file <path|->` (rejected with `--objectives-json`). The old names `--objective`, `--objective-description` and item keys `objective` / `description` are refused. A summary that looks swapped with its instructions (3x as long and 400+ characters, or a weaker signal) is stored and returns an `objective_fields_swapped` warning naming both fields; fix it with `update-objective`. Style issues come back as advisory `warnings` (`{ code, message, rule?, excerpt?, suggestion? }`, code `summary_style`, `summary_suppressed` or `objective_fields_swapped`) on the matching created objective; the text is stored as written.
@@ -203,6 +203,13 @@ ovld protocol create --agent <agent-identifier> \
 
 ```bash
 ovld protocol prompt --project-id <project-id> --agent <agent-identifier> --objectives-json '[{"instructions":"Implement feature X"}]'
+
+# Read a single brief and its optional overview from files.
+ovld protocol create --project-id <project-id> \
+  --objective-instructions-file <brief-file> --objective-summary-file <overview-file>
+
+# Read the ordered array of objective items from a file.
+ovld protocol add-objectives --mission-id 1:899 --objectives-file <objectives-file>
 ```
 
 ```bash
@@ -210,11 +217,13 @@ ovld protocol add-objectives --mission-id 1:899 --objectives-json '[{"instructio
 ```
 
 ```bash
-ovld protocol update-objective --objective-id <objective-uuid> --auto-advance
+ovld protocol update-objective --objective-id coo:756.k7xm --auto-advance
+ovld protocol update-objective --objective-id coo:756.k7xm \
+  --instruction-text-file <brief-file> --summary-file <overview-file>
 ```
 
 ```bash
-ovld protocol update-objective --objective-id <objective-uuid> --summary-file - <<'EOF'
+ovld protocol update-objective --objective-id coo:756.k7xm --summary-file - <<'EOF'
 Add retry with backoff to the sync worker. ... The work is done when the retry test passes.
 EOF
 ```
@@ -228,7 +237,7 @@ Declared evidence, lands it in review, and runs the Gemini delivery summary. An 
 without a `baseContentRevision`.
 
 ```bash
-ovld protocol record-work --payload-file - <<'EOF'
+ovld protocol record-work --project-id <project-id> --payload-file - <<'EOF'
 {
   "objective": "Add a CSV export button to the reports page.",
   "summary": "Added a CSV export control and the serializer behind it.",
@@ -296,3 +305,24 @@ When you need a project ID for a protocol command and the mission prompt did not
 3. As a last resort, try `workingDirectory` / `working_directory` resolution. If a device fingerprint is available, include `deviceFingerprint` / `device_fingerprint`.
 
 A checkout may be linked to more than one project. Default mission association to the `isPrimary: true` project — that is whichever project most recently set this resource as primary. `ovld protocol discover-project` returns that project plus additive `linkedProjects`. Only ask the user which linked project to use when you need a different one than that default or the canonical primary entry is missing.
+
+### Coordinate a bounded run
+
+Use these commands from a coordinator chat. The example selects two objectives,
+runs one at a time and stops to review the first. The preview reports the
+assignments and queue effects. Use the run ID it returns after reviewing the scope.
+
+```bash
+ovld protocol mission-status --mission-id "$MISSION_ID"
+ovld protocol mission-run --mission-id "$MISSION_ID" --action preview \
+  --objectives-json '["coo:756.k7xm","coo:756.p4jt"]' \
+  --reviews-json '["coo:756.k7xm"]' --parallelism 1
+ovld protocol mission-run --mission-id "$MISSION_ID" --action start --run-id "$RUN_ID"
+ovld protocol mission-status --mission-id "$MISSION_ID" --cursor "$CURSOR" --wait-ms 5000
+ovld protocol mission-run --mission-id "$MISSION_ID" --action inspect --run-id "$RUN_ID"
+ovld protocol load-context --objective-id coo:756.k7xm
+ovld protocol list-deliveries --mission-id "$MISSION_ID"
+# After review approval, use the stopped objective's UUID from the run plan.
+ovld protocol mission-run --mission-id "$MISSION_ID" --action resume \
+  --run-id "$RUN_ID" --approve-review "$REVIEW_OBJECTIVE_UUID"
+```

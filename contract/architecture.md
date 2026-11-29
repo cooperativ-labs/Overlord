@@ -857,6 +857,9 @@ Depends on:
 
 ### 12. MCP Server
 
+Hosted and connector MCP expose coordinator mission snapshots and cursor waits through
+`overlord_mission_status`, delegating to the protocol service (ADR 0112).
+
 **Stable identifier**: `mcp`
 **Reference spec**: [`mcp/README.md`](../mcp/README.md)
 
@@ -956,6 +959,7 @@ Specified in [protocol.md](protocol.md).
 - **Endpoints**: `GET /api/runner/status`, `POST /api/runner/claim`, `POST /api/runner/clear`, `POST /api/runner/requests/:id/launching`, `POST /api/runner/requests/:id/launched` (additive optional `providerSession` body), `POST /api/runner/requests/:id/failed`, and `POST /api/missions/:id/branch-prepared`
 - **Claiming**: Backend performs an atomic compare-and-set claim on `execution_requests`; verifies launchable state
 - **Run Queue boundary**: project Run Queues are upstream planning state and are invisible to runners and virtual-target gateways. A dispatcher resolves target/config at dispatch and creates an ordinary `execution_requests` row with additive open `requested_source = run_queue` and an entry-scoped idempotency key; claiming and all runner DTO/state semantics remain unchanged. A serial mission (`allowParallelObjectives = false`) has at most one dispatched/running Run Queue entry across all queues in the project; a parallel mission has no such limit. Entry `blocked` means a human must act and `waiting` means eligible or held on a self-clearing condition (`waitingReason`); the dispatcher re-evaluates both states every tick, so no queue mutation is needed to release a hold whose cause is gone.
+- Bounded mission runs (ADR 0113) use the same dispatcher and requests. Only accepted entries may launch, without unpausing a shared queue. The saved order, concurrency limit, manual barriers and review stops govern subsequent dispatch.
 - Enqueueing an already executing or pending-delivery objective records it as a running entry without launching it again. When that operation creates its mission queue, the queue is resumed so subsequently queued work can follow its delivery; an existing queue retains its pause state. The existing enqueue authorization and response shape apply to all queue surfaces.
 - **Long poll**: On Postgres, an otherwise-empty `POST /api/runner/claim` waits up to 25 seconds on a dedicated (non-pooled) `LISTEN` connection for queue notifications, then retries the same scoped atomic claim. After LISTEN is armed, the handler flushes HTTP status and headers with no body bytes until the final `{ request, longPoll }` JSON, so proxies and client header timeouts do not see 25 seconds of silence. Connecting the LISTEN client is bounded (~3 seconds); a connect failure or timeout returns an empty claim with `longPoll: false` so the runner uses its jittered fallback instead of hanging. Its additive `longPoll` response flag is `true` when the wait capability was used; the runner immediately reconnects after an empty long-poll response. Notifications are wake hints only and never replace authorization or claiming. SQLite returns immediately with `longPoll: false` and retains the portable fallback cadence.
 - **Side effects**: Backend claim and state transitions append `mission_events` and `entity_changes` in the same transaction

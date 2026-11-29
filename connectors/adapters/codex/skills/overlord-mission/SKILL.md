@@ -1,6 +1,6 @@
 ---
 name: overlord-mission
-description: Use for chat-started Overlord work, when the user refers to an Overlord mission, ticket or objective and asks to create, find, inspect, discuss, connect or attach. Not needed in a session that Overlord launched, where the attach response carries the instructions.
+description: Use for chat-started Overlord work, when the user refers to an Overlord mission, ticket or objective and asks to create, find, inspect, coordinate, discuss, connect or attach. Not needed in a session that Overlord launched, where the attach response carries the instructions.
 ---
 
 <!-- @connector-core -->
@@ -15,13 +15,17 @@ description: Use for chat-started Overlord work, when the user refers to an Over
 - Authentication: use shared `ovld auth` credentials, Overlord-launched environment variables, or `Overlord_USER_TOKEN` / `OVLD_USER_TOKEN`.
 - Do not create or rely on a repository-local `AGENTS.md` for Overlord itself.
 
+### Coordinating from chat
+
+Use the installed Overlord MCP bridge or the matching `ovld protocol` commands to coordinate. Carry the mission ID, run ID and cursor into a new chat to resume monitoring. Use `resume-follow-up` only for a worker reopening delivered work.
+
 ## Codex Command Mapping
 
-- Create draft mission: `ovld protocol create --agent codex --objectives-json '[{"objective":"..."}]'`
-- Create and execute immediately: `ovld protocol prompt --agent codex --objectives-json '[{"objective":"..."}]'`
+- Create draft mission: `ovld protocol create --project-id <project-id> --agent codex --objectives-json '[{"instructions":"..."}]'`
+- Create and execute immediately: `ovld protocol prompt --project-id <project-id> --agent codex --objectives-json '[{"instructions":"..."}]'`
 - Load context without a session: `ovld protocol load-context --mission-id <mission_id>`
 - Submit a draft objective for discussion: `ovld protocol discuss-objective --mission-id <mission_id>`
 - Connect this session: `ovld protocol connect --mission-id <mission_id>`
 - Attach for execution: `ovld protocol attach --mission-id <mission_id>`
 - Resume delivered work for follow-up execution: `ovld protocol resume-follow-up --mission-id <mission_id>`
-- Add ordered follow-up objectives: `ovld protocol add-objectives --mission-id <mission_id> --objectives-json '[{"objective":"..."}]'`
+- Add ordered follow-up objectives: `ovld protocol add-objectives --mission-id <mission_id> --objectives-json '[{"instructions":"..."}]'`

@@ -706,6 +706,34 @@ const toolHandlers: Record<string, ToolHandler> = {
         ...(args.offset !== undefined ? { '--offset': String(args.offset) } : {})
       })
     ),
+  overlord_mission_run: args =>
+    runProtocolSubcommand(
+      'mission-run',
+      protocolBody({
+        '--mission-id': requiredString(args, 'missionId'),
+        '--action': requiredString(args, 'action'),
+        ...(args.objectiveIds !== undefined
+          ? { '--objectives-json': JSON.stringify(args.objectiveIds) }
+          : {}),
+        ...(args.reviewAfter !== undefined
+          ? { '--reviews-json': JSON.stringify(args.reviewAfter) }
+          : {}),
+        ...(args.parallelism !== undefined ? { '--parallelism': String(args.parallelism) } : {}),
+        ...(args.runId !== undefined ? { '--run-id': requiredString(args, 'runId') } : {}),
+        ...(args.approveReview !== undefined
+          ? { '--approve-review': requiredString(args, 'approveReview') }
+          : {})
+      })
+    ),
+  overlord_mission_status: args =>
+    runProtocolSubcommand(
+      'mission-status',
+      protocolBody({
+        '--mission-id': requiredString(args, 'missionId'),
+        ...(args.cursor !== undefined ? { '--cursor': requiredString(args, 'cursor') } : {}),
+        ...(args.waitMs !== undefined ? { '--wait-ms': String(args.waitMs) } : {})
+      })
+    ),
   overlord_mission_items: args =>
     runProtocolSubcommand(
       'mission-items',
@@ -1033,7 +1061,7 @@ export async function dispatchMcpRequest(
       case 'initialize':
         return success(request.id, {
           protocolVersion: MCP_PROTOCOL_VERSION,
-          serverInfo: { name: 'overlord', version: '0.3.84' },
+          serverInfo: { name: 'overlord', version: '0.3.88' },
           instructions:
             'Overlord manages explicit user-authorized work. Resolve project identity before creating work, use read tools before writes, and call session lifecycle tools only when the user explicitly asks to begin, update, or deliver mission work.',
           capabilities: {

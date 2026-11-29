@@ -6,12 +6,10 @@
   "assert": {
     "mustContain": [
       "if (controlPlane) {\n        return await resolveControlPlaneRequest({",
-      "if (request.kind !== 'permission') return true;",
-      "channel.createdByWorkspaceUserId === ctx.actorWorkspaceUserId",
       "'Only the member who launched this session can answer its approvals',",
       "'An approval is answered with one of its options only',",
       "'This answer is applied by the session supervisor and cannot be sent again',",
-      "return { mode: 'control_plane', reason: null, ...base };"
+      "if (!mayAnswerControlPlaneRequest(ctx, request, channel)) {"
     ]
   }
 }

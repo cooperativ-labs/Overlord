@@ -13,13 +13,14 @@
 // Payload types are defined natively here (not as REST DTOs from
 // `@overlord/contract`) to keep the boundary clean; the backend in-process
 // provider adapts between these payloads and its DTOs.
+import type { LocalTargetErrorCode, TargetObservationState } from '@overlord/contract';
+
+import type { LatchHostIdentityInput, LatchHostIdentityResult } from '../latch-host-identity.ts';
+
 import type {
   ProjectResourceReadInput,
   ProjectResourceReadValue
 } from './project-resource-read.ts';
-import type { LocalTargetErrorCode, TargetObservationState } from '@overlord/contract';
-
-import type { LatchHostIdentityInput, LatchHostIdentityResult } from '../latch-host-identity.ts';
 
 // REST DTOs generated from contract/api/openapi.yaml (ADR 0006).
 export type { LocalTargetErrorCode, TargetObservationState } from '@overlord/contract';

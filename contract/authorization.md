@@ -266,3 +266,8 @@ The backend rechecks authorization and the exact source before returning
 results. Only the target owner's registered native runner, operating as that
 target's device, can claim and complete the job. Pairing credentials confer no
 authority on these routes.
+
+Bounded coordinator runs deny project automation tokens. All actions authorize mission,
+project, objective and execution-request reads. Preview, start and resume additionally
+require execution-request creation and project update for queue creation. Only the
+creating operator may start or resume a preview. The run UUID grants no permissions.

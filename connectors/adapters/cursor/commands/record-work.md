@@ -10,7 +10,7 @@ Synthesize from the current conversation:
 
 If text was provided after `/record-work`, treat it as additional context for the summary.
 
-Run `ovld protocol record-work --payload-file -` and stream a single JSON object `{ "objective": "...", "summary": "...", "title": "...", "declaredPaths": [...], "artifacts": [...], "missionSummary": { "headline": "...", "summary": "..." } }` on stdin via a single-quoted heredoc.
+Resolve the intended project with `ovld protocol discover-project`. Run `ovld protocol record-work --project-id <project-id> --payload-file -` and stream a single JSON object `{ "objective": "...", "summary": "...", "title": "...", "declaredPaths": [...], "artifacts": [...], "missionSummary": { "headline": "...", "summary": "..." } }` on stdin via a single-quoted heredoc.
 
 After the command succeeds, report the new MISSION_ID.
 

@@ -1,13 +1,28 @@
 ---
 name: overlord-mission
-description: Use for chat-started Overlord work, when the user refers to an Overlord mission, ticket or objective and asks to create, find, inspect, discuss, connect or attach. Not needed in a session that Overlord launched, where the attach response carries the instructions.
+description: Use for chat-started Overlord work, when the user refers to an Overlord mission, ticket or objective and asks to create, find, inspect, coordinate, discuss, connect or attach. Not needed in a session that Overlord launched, where the attach response carries the instructions.
 ---
 
 # Overlord Mission
 
-Use this core when the user, in chat, refers to an Overlord mission, ticket or objective and asks to create, find, inspect, discuss, connect or attach. Treat **ticket** as a user-facing synonym for **mission**. There is no separate `overlord-ticket` skill.
+Use this core when the user, in chat, refers to an Overlord mission, ticket or objective and asks to create, find, inspect, coordinate, discuss, connect or attach. Treat **ticket** as a user-facing synonym for **mission**. There is no separate `overlord-ticket` skill.
 
 Connector adapters may add harness-specific commands, hooks, MCP tools, or launch flags, but they must not replace these rules.
+
+## Coordinate a Mission From Chat
+
+When the user asks you to oversee work by other agents, stay in the coordinator
+chat. Use the mission status and bounded run tools. Worker launch and attach
+happen in the assigned worker session, which follows its own attach response.
+
+1. Inspect the full objective roster with `ovld protocol mission-status --mission-id <mission-id>` or `overlord_mission_status`. Read each selected objective's brief with `load-context --objective-id <objective-display-id>` or `overlord_load_mission_context`.
+2. Preview only the objectives the user asked to run, in order. Check their workers, models, resources and targets, parallelism, review stops, suppressed cascades and shared-queue peers. Start the accepted preview by its run ID. If the preview is stale, show the updated scope before dispatch. Retry an uncertain start with the same run ID.
+3. Save the mission ID, run ID and latest status cursor. Wait with that cursor for up to five seconds per call. Keep the cursor on timeout and continue waiting while the user wants monitoring. On expiry, read again without a cursor. A queued request or a launch awaiting attachment is still waiting for a worker.
+4. Read each blocker's reason, actor, available actions and human route. Let queue and runner waits clear on their own. Use an advertised action only through an available interface and within the user's authorization. Route native approvals and terminal-only questions to the named person and surface. Watch answer delivery through worker application or failure when available.
+5. In a fresh authorized chat, inspect the same run ID and reuse the saved cursor. At a review stop, compare the delivery with the brief and obtain the review decision before resuming with the completed objective's UUID. Manual work needs external completion.
+6. Verify each selected objective's delivery against its brief using the status roster, objective context and delivery list. Report missing evidence and any pending review or manual work.
+
+See [CLI commands](reference/cli.md#coordinate-a-bounded-run) and [MCP tools](reference/mcp.md#coordinate-a-bounded-run) for the command mapping.
 
 ## After You Attach
 
@@ -42,11 +57,11 @@ ovld protocol add-objectives --mission-id <mission_id> --objectives-json '[{"ins
 
 ## Objective Submission vs Execution
 
-Discussing or otherwise opening a mission from within a chat should cause the draft objective to be marked **submitted** — this signals the mission is in active discussion with an agent, but not yet being executed. Only an explicit order to execute (e.g. "execute this", "do this", "start working on it") should cause you to **attach** to the mission and trigger execution.
+Discussing or otherwise opening a mission from within a chat should cause the draft objective to be marked **submitted** — this signals the mission is in active discussion with an agent, but not yet being executed. Only an explicit order to execute (e.g. "execute this", "do this", "start working on it") should trigger execution. Attach when this chat is the worker. Use the bounded run workflow when this chat coordinates other workers.
 
 - **Discussing / opening a mission** → `ovld protocol discuss-objective --mission-id $MISSION_ID` (draft → submitted, no session). Add `--objective-id <objective_id>` when the mission holds more than one draft and you mean a specific one.
 - **Creating a mission** via `ovld protocol create` keeps the objective in `draft` state.
-- **Explicitly ordered to execute** → `ovld protocol attach --mission-id $MISSION_ID` (draft/submitted → executing, session begins).
+- **This chat is explicitly ordered to execute as the worker** → `ovld protocol attach --mission-id $MISSION_ID` (draft/submitted → executing, session begins).
 
 Do not attach to a mission just because it was mentioned or opened in conversation. Only attach when the user clearly asks you to execute the work.
 
@@ -59,7 +74,7 @@ Use this when the conversation starts normally and the user asks the agent to cr
    - Creation never infers a project. If the user explicitly asks to capture work outside every project, use `--unassigned-to-project`; otherwise resolve a project first with `ovld protocol discover-project` and pass its id.
    - Pass multiple items in `--objectives-json` when creating ordered steps for the same feature or goal.
    - If the user wants to **add more objectives to an existing mission** (not create a new mission), use `ovld protocol add-objectives --mission-id <mission_id> --objectives-json '[{"instructions":"..."}]'` instead.
-2. Default to `create` for new missions. Only use `ovld protocol prompt --agent <agent-identifier> --objectives-json '[{"instructions":"..."}]'` when the user explicitly asks to create and execute immediately.
+2. Default to `create` for new missions. Only use `ovld protocol prompt --project-id <project-id> --agent <agent-identifier> --objectives-json '[{"instructions":"..."}]'` when the user explicitly asks to create and execute immediately.
    `prompt` creates the mission in `execute` status and attaches immediately.
 3. If the user already has a mission ID and only wants to inspect it, run `ovld protocol load-context --mission-id <mission_id>`. To read one specific objective's context — the only way to read context on a mission running objectives in parallel — add `--objective-id <objective_id>` (or pass it alone).
    When you open or discuss an existing mission that has a draft objective, submit it with `ovld protocol discuss-objective --mission-id <mission_id>`.
@@ -108,7 +123,7 @@ When creating missions from within a repository:
 - Use `create --unassigned-to-project` only when the user deliberately requests an account-owned inbox capture.
 - Create multiple missions when each prompt represents a different feature or goal.
 - Add objectives to the same mission when each prompt is a sequential step toward the same feature or goal; use `ovld protocol add-objectives --mission-id <mission_id> --objectives-json '[{"instructions":"..."}]'`.
-- `create` and `prompt` require `--objectives-json` or `--objectives-file` with an ordered array of `{ "instructions": "...", "title": "...", "summary": "...", "autoAdvance": true }` objects. A single objective is just an array with one item. `--auto-advance` / `--no-auto-advance` set the default when an item omits `autoAdvance` (default off).
+- `create` and `prompt` accept `--objective-instructions` or `--objective-instructions-file` for one objective and `--objective-summary` or `--objective-summary-file` for its optional overview. All three authoring commands (`create`, `prompt`, `add-objectives`) accept `--objectives-json` or `--objectives-file` with an ordered array of `{ "instructions": "...", "title": "...", "summary": "...", "autoAdvance": true }` objects. An array can also contain a single item. `--auto-advance` / `--no-auto-advance` set the default when an item omits `autoAdvance` (default off).
 - `add-objectives` uses the same per-item `autoAdvance` field and `--auto-advance` / `--no-auto-advance` default.
 - **Assign the agent on the objectives you are already creating.** Every objective item on `create`, `prompt`, and `add-objectives` takes optional `"agent"` (and `"model"`, which requires an agent), and `--objective-agent <id>` / `--objective-model <id>` set the default for items that name no `agent` of their own. Never create a mission and then append a second objective just to name an agent — that leaves a duplicate objective behind. Note this is **not** `--agent`, which records who created the mission (and, on `prompt`, which agent attaches).
 - To change auto-advance on an existing objective: `ovld protocol update-objective --objective-id <id> --auto-advance` or `--no-auto-advance`.
@@ -135,7 +150,7 @@ ovld protocol add-objectives --mission-id 1:899 --objectives-json '[{"instructio
 ```
 
 ```bash
-ovld protocol update-objective --objective-id <objective-uuid> --auto-advance
+ovld protocol update-objective --objective-id coo:756.k7xm --auto-advance
 ```
 
 To inspect project resolution explicitly:

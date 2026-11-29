@@ -1,6 +1,6 @@
 ---
 name: overlord-mission
-description: Use for chat-started Overlord work, when the user refers to an Overlord mission, ticket or objective and asks to create, find, inspect, discuss, connect or attach. Not needed in a session that Overlord launched, where the attach response carries the instructions.
+description: Use for chat-started Overlord work, when the user refers to an Overlord mission, ticket or objective and asks to create, find, inspect, coordinate, discuss, connect or attach. Not needed in a session that Overlord launched, where the attach response carries the instructions.
 ---
 
 <!-- @connector-core -->
@@ -16,8 +16,8 @@ description: Use for chat-started Overlord work, when the user refers to an Over
 
 ## PI Command Mapping
 
-- Create draft mission: `ovld protocol create --agent pi --objectives-json '[{"objective":"..."}]'`
-- Create and execute immediately: `ovld protocol prompt --agent pi --objectives-json '[{"objective":"..."}]'`
+- Create draft mission: `ovld protocol create --project-id <project-id> --agent pi --objectives-json '[{"instructions":"..."}]'`
+- Create and execute immediately: `ovld protocol prompt --project-id <project-id> --agent pi --objectives-json '[{"instructions":"..."}]'`
 - Load context without a session: `ovld protocol load-context --mission-id <mission_id>`
 - Attach for execution: `ovld protocol attach --mission-id <mission_id>`
 - Resume delivered work for follow-up execution: `ovld protocol resume-follow-up --mission-id <mission_id>`

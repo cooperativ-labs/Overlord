@@ -10,24 +10,24 @@
 // an ordinary `LocalTargetCapabilities` instance and never branch on whether
 // the target happens to be this machine.
 
-import {
-  type ProjectResourceReadInput,
-  type ProjectResourceReadValue
-} from './project-resource-read.ts';
 import type { ServiceContext } from '../context.ts';
 import { ServiceError } from '../errors.ts';
-import { PROJECT_RESOURCE_READ_JOB_KEY } from '../project-resource-read-bindings.ts';
 import {
   cancelQueuedLocalTargetMutation,
-  createLocalTargetMutationRequest,
   clearProjectResourceReadJob,
+  createLocalTargetMutationRequest,
   LOCAL_TARGET_MUTATION_READ_TIMEOUT_MS,
   LOCAL_TARGET_MUTATION_WRITE_TIMEOUT_MS,
   type LocalTargetMutationCompletionListenerFactory,
   type LocalTargetMutationKind,
   waitForLocalTargetMutationResult
 } from '../local-target-mutations.ts';
+import { PROJECT_RESOURCE_READ_JOB_KEY } from '../project-resource-read-bindings.ts';
 
+import {
+  type ProjectResourceReadInput,
+  type ProjectResourceReadValue
+} from './project-resource-read.ts';
 import { fail } from './result.ts';
 import type {
   BranchListResult,

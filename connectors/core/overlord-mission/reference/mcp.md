@@ -20,3 +20,22 @@
 - Run Queue MCP stays a thin Protocol surface: `overlord_list_run_queues` reads compact/full state; `overlord_reorder_run_queue` atomically replaces one queue's complete entry order; and `overlord_queue_objective` accepts `objectiveId`, optional `queue` / `after` / `front` / `position`, and `remove`. `overlord_manage_run_queue` creates, updates, deletes, and reorders queue definitions. Entry operations use `execution_request:create`; definition operations use `project:update`, so they require a full-scope token. Instruction text remains editable only in `draft` or `future` state. The routes are `POST /api/protocol/run-queue`, `reorder-run-queue`, `queue-objective`, `dequeue-objective`, `create-run-queue`, `update-run-queue`, `delete-run-queue`, `reorder-project-run-queues`, and `update-objective`.
 - Objective attachment tools follow the `<verb>_<noun>` MCP naming: `list_attachments`, `prepare_attachment_upload`, `finalize_attachment_upload`, `get_attachment_download_url`, `upload_attachment_file`. CLI commands use `attachment-*`. `mission_id` / `missionId` is optional for attachment calls when the objective or attachment id lets the server derive mission scope.
 - "Artifacts" may be published mid-turn with `add-artifact` / `overlord_add_artifact`, revised with `update-artifact` / `overlord_update_artifact`, or attached at `deliver` time (next_steps, test_results, migration, decision, note, url) — not user-uploaded files. Files attached by users live on objectives via the attachment tools above.
+
+## Coordinate a bounded run
+
+These mission tools use the same arguments in the local connector and hosted MCP.
+
+- `overlord_mission_status({ missionId })` gives the full roster and a cursor. Repeat
+  with `{ missionId, cursor, waitMs: 5000 }` to wait for a change. Follow the
+  reported blocker actor, actions and human route. Use the mission or worker
+  terminal for a native approval.
+- `overlord_mission_run({ missionId, action: "preview", objectiveIds, reviewAfter, parallelism })`
+  previews an ordered scope. Check assignments, targets, queue effects and review stops.
+  Dispatch the accepted preview using `{ missionId, action: "start", runId }`.
+- For a handoff, share the mission ID, run ID, latest cursor and any pending decision.
+  In a fresh chat, use `{ missionId, action: "inspect", runId }` and resume status
+  waits with the cursor. After review approval, use
+  `{ missionId, action: "resume", runId, approveReview: objectiveUuid }`.
+- Compare the full brief in `overlord_load_mission_context({ objectiveId })` using
+  an objective display ID with the matching evidence in
+  `overlord_list_deliveries({ missionId })`. Report any unverified acceptance criteria.

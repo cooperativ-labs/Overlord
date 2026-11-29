@@ -6,7 +6,7 @@
 
 **Harness version verified** `0.171.0` · **range** `>=0.170.0` · **scheme** `semver`
 
-**Descriptor digest** `a36249e0aa02f150fe0d50fbf05d743c8a282ef821d3febcb7d509afa97359fb`
+**Descriptor digest** `acd97be5360cf98463cdea8d7d2522722274c015176b6f1d8d068b98cfdda39a`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -67,7 +67,7 @@ Overlord objective app-server threads use a separate control-plane path from pai
 | `observe.toolResult` | ✅ supported | `item/completed:commandExecution` | fixtures: `fixtures/normalize-command-completed.json` |
 | `observe.fileEdit` | ✅ supported | `item/completed:fileChange` | fixtures: `fixtures/normalize-file-change-completed.json`, `fixtures/normalize-file-change-declined.json`, `fixtures/mutation-window-evidence.json`, `fixtures/normalize-child-file-change.json`, `fixtures/replay-child-thread.json` |
 | `observe.sessionLifecycle` | ✅ supported | `thread/started` | fixtures: `fixtures/normalize-thread-started.json`, `fixtures/normalize-turn-interrupted.json`, `fixtures/normalize-subagent-started.json`, `fixtures/normalize-fork-started.json` |
-| `decide.shell` | ✅ supported | `item/commandExecution/requestApproval` | fixtures: `fixtures/replay-command-approval.json`, `fixtures/human-answers-control-plane-cards.json` |
+| `decide.shell` | ✅ supported | `item/commandExecution/requestApproval` | fixtures: `fixtures/replay-command-approval.json`, `fixtures/human-answers-control-plane-cards.json`, `fixtures/control-plane-delivery-projection.json` |
 | `decide.mcp` | ❓ unverified | `mcpServer/elicitation/request` | tracked as `coo-1325-codex-mcp-elicitation-frames` |
 | `decide.fileWrite` | ✅ supported | `item/fileChange/requestApproval` | fixtures: `fixtures/replay-patch-approval.json`, `fixtures/replay-child-thread.json` |
 | `decide.anyTool` | ⛔ unsupported | `approvalPolicy` | Codex gates by sandbox and approval policy, not per tool: web search, dynamic tools and in-sandbox reads are never routed to a client for approval, so there is no request to answer for an arbitrary tool. (evidence: `planning/feature-plans/codex-app-server-control-plane.md#33-approvals-and-questions`) |

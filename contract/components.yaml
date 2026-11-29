@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '182.9.0'
+contractVersion: '182.12.0'
 
 components:
   protocol:
@@ -436,6 +436,8 @@ components:
       - 'hosted overlord_delete_missions and overlord_delete_objectives require confirm: true, carry destructive safety annotations, and forward bulk UUID/display-id lists only through Protocol; agents must obtain affirmative user confirmation after showing the resolved targets before invoking either tool'
       - 'hosted overlord_queue_objective forwards queue/add/remove intent to Protocol queue-objective or dequeue-objective; it does not access queue tables directly'
       - 'overlord_changes (contract v165) forwards to Protocol objective-changes and returns ObjectiveFileChangesDto (scope server_objective); read-only, no attach, never includes unsynchronized local evidence. update/deliver/record-work tools accept declaredPaths string arrays and no longer publish changeRationales or changedFiles'
+      - 'overlord_mission_run exposes bounded queue dispatch, review and recovery via mission-run (ADR 0113)'
+      - 'overlord_mission_status delegates coordinator snapshots and bounded cursor waits to mission-status (ADR 0112)'
       - 'overlord_list_deliveries, overlord_launch_objective, and overlord_reorder_objectives forward to Protocol list-deliveries, launch-objective, and reorder-objectives; list-deliveries returns the MissionDeliveriesDto page envelope, launch preserves execution-request queue semantics, and reorder requires the complete draft/submitted set (ADR 0056)'
       - 'overlord_search_missions exact-reference mode (contract v155): reference + projectId (+ workspaceId, limit, cursor) forwards Protocol search --reference unchanged and uncompacted; ranked filters are forwarded so Protocol rejects them; hosted MCP and local shim aligned'
       - "read-only overlord_list_project_statuses tool forwarding to Protocol statuses, returning one project's ordered board columns; overlord_search_missions.status remains a status TYPE filter and rejects project-defined status names"

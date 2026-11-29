@@ -1,0 +1,14 @@
+{
+  "fixtureVersion": 1,
+  "kind": "source-guard",
+  "description": "The shared control-plane delivery projection uses live channel state and enforces session ownership for permissions.",
+  "path": "packages/core/service/agent-session/request-delivery.ts",
+  "assert": {
+    "mustContain": [
+      "if (request.kind !== 'permission') return true;",
+      "channel.createdByWorkspaceUserId === ctx.actorWorkspaceUserId",
+      "return { mode: 'control_plane', reason: null, ...base };",
+      "if (!LIVE_CHANNEL_STATES.has(channel.state)) {"
+    ]
+  }
+}

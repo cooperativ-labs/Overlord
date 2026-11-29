@@ -6,6 +6,12 @@ import path from 'node:path';
 import test from 'node:test';
 
 import {
+  objectiveInputs,
+  objectiveUpdateFromFlags,
+  parseObjectiveArrayInput
+} from '../../backend/protocol/objective-input.ts';
+import { parseArgs } from '../dist/args.js';
+import {
   CONNECTOR_ADAPTER_KEY_PLACEHOLDER,
   CONNECTOR_CORE_CAPTURE_CHANGE_HOOK_PATHS,
   CONNECTOR_CORE_CAPTURE_CHANGE_HOOK_SOURCE,
@@ -19,7 +25,11 @@ import {
   renderConnectorSkill,
   resolveManagedFileContents
 } from '../dist/connector-core-render.js';
-import { readConnectorManifest, setupConnector } from '../dist/connectors.js';
+import {
+  listAvailableConnectors,
+  readConnectorManifest,
+  setupConnector
+} from '../dist/connectors.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
@@ -95,6 +105,73 @@ test('connectors install one mission skill that recognizes ticket terminology', 
     assert.match(skill, /ticket.*synonym.*mission/i);
     assert.doesNotMatch(skill, /name:\s*overlord-ticket/i);
   }
+});
+
+test('shipped adapter authoring examples conform to the protocol parsers', async () => {
+  const checked = new Set<string>();
+  for (const adapterKey of listAvailableConnectors()) {
+    const manifest = readConnectorManifest(adapterKey);
+    for (const relativePath of manifest.connector.managedFiles.filter(file =>
+      file.endsWith('.md')
+    )) {
+      const document = resolveManagedFileContents({
+        sourceDir: path.join(repoRoot, 'cli', 'dist', 'connectors', 'adapters', adapterKey),
+        relativePath,
+        adapterKey
+      }).toString('utf8');
+      const examples = document
+        .replace(/\\\n\s*/g, ' ')
+        .matchAll(
+          /\bovld protocol (create|prompt|add-objectives|update-objective)(?=\s)([^\x60\n]*)/g
+        );
+      for (const [, command, example] of examples) {
+        const argv = [...example!.matchAll(/'([^']*)'|"([^"]*)"|([^\s]+)/g)].map(
+          ([, single, double, bare]) => single ?? double ?? bare!
+        );
+        const parsed = parseArgs(argv);
+        const flags = Object.fromEntries(parsed.flags);
+        const label = `${adapterKey}/${relativePath}: ${command}${example}`;
+        assert.doesNotMatch(
+          Object.keys(flags).join(' '),
+          /(?:^| )--(?:objective|objective-file|objective-description(?:-file)?|description(?:-file|-request)?)(?= |$)/,
+          label
+        );
+        const fileInputs = Object.fromEntries(
+          Object.keys(flags)
+            .filter(flag => flag.endsWith('-file'))
+            .map(flag => [
+              flag,
+              flag === '--objectives-file' ? '[{"instructions":"Worker brief"}]' : 'Example text'
+            ])
+        );
+        const body = { flags, fileInputs, positional: parsed.positional };
+        if (command === 'update-objective') {
+          assert.ok(flags['--objective-id'], label);
+          await objectiveUpdateFromFlags(body, async () => ({ instructionText: 'Original brief' }));
+        } else if (command === 'add-objectives') {
+          assert.ok(flags['--mission-id'], label);
+          assert.ok(parseObjectiveArrayInput(body)?.length, label);
+        } else {
+          // Command prefixes in prose explain where user-provided flags go.
+          if (
+            !flags['--objectives-json'] &&
+            !flags['--objectives-file'] &&
+            !flags['--objective-instructions'] &&
+            !flags['--objective-instructions-file'] &&
+            !parsed.positional.length
+          )
+            continue;
+          assert.ok(
+            flags['--project-id'] || (command === 'create' && flags['--unassigned-to-project']),
+            label
+          );
+          assert.ok(objectiveInputs(body).length, label);
+        }
+        checked.add(command!);
+      }
+    }
+  }
+  assert.deepEqual([...checked].sort(), ['add-objectives', 'create', 'prompt', 'update-objective']);
 });
 
 const MCP_SHIM_ADAPTERS = ['claude', 'codex', 'cursor', 'antigravity'] as const;

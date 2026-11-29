@@ -672,3 +672,73 @@ never receives closes.
 Compact attach adds only `missionSummary.otherMissionOpenItems`, an exact count
 of other missions' accepted live open items. Only a positive count adds discovery
 guidance, in the connection method's CLI or MCP vocabulary. Lists stay out of attach.
+
+### Coordinator mission status (ADR 0112)
+
+`mission-status --mission-id <ref>` reads a mission and its entire ordered objective roster in
+one consistent snapshot. No attached session or active objective is required. Each objective
+has its identity, position, title, state, assignment, Run Queue position/state/pause and
+waiting or blocking reason, latest execution request, live worker attachment, latest protocol
+progress event, open decisions and latest delivery. Missing singular observations are null.
+Heartbeat times and private launch, session and decision payloads are omitted.
+
+The initial response is `{status:"snapshot",mission,objectives,cursor}`. Save the opaque cursor
+for this mission. A later call with `--cursor` compares the snapshot immediately and optionally
+waits `--wait-ms 0..5000` (default 0). A different projection returns `changed` with a full fresh
+snapshot and cursor. An unchanged projection returns only `status:"timeout"` and the same cursor.
+This observes current state and coalesces intermediate transitions. Cursors last 24 hours.
+On `{status:"cursor_expired"}` read a fresh snapshot. A malformed or wrong-mission cursor
+raises `invalid_cursor`. Every call requires the mission, objective, execution request, session
+and event read permissions in the owning workspace. Project automation is excluded.
+Hosted and connector MCP expose the same operation as `overlord_mission_status(missionId,cursor?,waitMs?)`.
+
+### Coordinator blockers and answer delivery (ADR 0114)
+
+The status projection additively includes `blockers` and `answerDeliveries` on each
+objective. A queue or launch blocker reports `kind`, `reason`, `actor`, `actions`
+and `humanRoute`. A self-clearing wait reports `queue`, `runner` or `worker` as its actor,
+with an empty action list. Failure reasons use existing queue or launch observations.
+Actions point to existing operations and remain subject to their normal authorization,
+validation and concurrency checks.
+
+Each `pendingDecisions` item also reports `reason`, `actor`, `actions` and
+`humanRoute`. Coordinator actions use the requesting member's live workspace roles
+and credential scope. A question or choice can advertise `resolve_request` only while the
+current request delivery projection supports an answer and the caller has `session:attach`.
+The action includes the existing REST route, expected revision, and reduced option labels
+and ids. A native permission prompt is a human decision: coordinators receive no approval
+action. A control-plane permission prompt points to the mission for the launching member;
+a terminal-only decision or a question without a Latch session points to the worker's terminal via the mission. Controls that the
+worker cannot receive are omitted. A human route gives the mission path and, where applicable,
+the request id for correlation. It conveys no credentials or authority.
+
+`answerDeliveries` observes recorded resolutions for attached workers and the latest
+resolved request per objective. Each observation includes the request id, resolution time,
+delivery stage, application state, attempt, observation time and available failure detail.
+The stage uses the same delivery projection as the request REST read. The resolution text
+is omitted. A failed Latch answer may advertise its existing compare-and-set redelivery
+operation to an authorized caller while the worker remains reachable. Unconfirmed delivery
+requires a human check. Native control-plane confirmation reflects the supervisor's report.
+A cursor detects these observable changes without making the status read a write.
+
+### Bounded mission runs
+
+`mission-run --mission-id <ref> --action preview --objectives-json <ordered refs>`
+persists an immutable preview of 1–100 distinct objectives in one mission. Optional
+`--reviews-json` names selected objectives to stop after and `--parallelism` defaults
+to one, bounded by mission policy. Both JSON flags accept file variants. The response
+includes the run UUID, worker, model, resource and execution target (null means any
+eligible target), suppressed queue cascades and other entries sharing selected queues.
+Preview has no dispatch side effects. Start with `--action start --run-id <uuid>`.
+A stale preview conflicts. Repeating an accepted start returns its saved progress.
+Inspect with the same mission and run IDs in any new authorized session. Resume
+with `--action resume`; pass `--approve-review <objective UUID>` to release that
+completed review stop. Manual/unassigned objectives wait for external completion.
+Each response includes runId, state, plan and progress with request IDs and hold.
+
+An accepted run launches exact entries in order, at most one per shared queue at a
+time. Existing entries must be waiting and unattempted in paused queues. Unqueued
+agent objectives get a paused queue on dispatch. Runs never unpause queues or cascade
+membership. The queue sweep advances running plans. Queue membership, worker, brief
+and target changes that invalidate a pending step hold dispatch. Existing direct
+user operations and independently running queues retain their own authority.

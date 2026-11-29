@@ -1,7 +1,13 @@
 import { PERMISSIONS } from '@overlord/auth';
 
 import { listObjectiveFileChanges } from '../../packages/core/service/changes.ts';
-import { resolveProjectId, type ServiceContext } from '../../packages/core/service/context.ts';
+import {
+  resolveMissionId,
+  resolveProjectId,
+  type ServiceContext
+} from '../../packages/core/service/context.ts';
+import { accessMissionRun, previewMissionRun } from '../../packages/core/service/mission-run.ts';
+import { readMissionStatus } from '../../packages/core/service/mission-status.ts';
 import {
   type ObjectiveBriefWarning,
   objectiveSummaryPlacementWarnings,
@@ -20,7 +26,7 @@ import { getActiveTokenProjectIds, requireDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { launchObjective } from '../execution/launch.ts';
 import { resolveObjectiveIdForRest } from '../objective-ref.ts';
-import { requireProjectPermission } from '../rbac.ts';
+import { actorCan, requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
 import {
   createInboxItem,
   deleteMissions,
@@ -44,6 +50,8 @@ import {
   boolFlag,
   connectionMethodFlag,
   externalSessionId,
+  hasFlag,
+  integerFlag,
   missionRefFlag,
   objectiveRefFlag,
   parseJsonArrayInput,
@@ -214,6 +222,85 @@ export const missionSubcommands: SubcommandTable = {
           : []
       );
       return warnings.length > 0 ? { ...attached, warnings } : attached;
+    }
+  },
+
+  'mission-run': {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: 'denied',
+    handler: async (ctx, body) => {
+      const mission = await resolveMissionId(ctx, missionRefFlag(body));
+      const action = requireFlag(body, '--action');
+      for (const permission of [
+        PERMISSIONS.PROJECT_READ,
+        PERMISSIONS.OBJECTIVE_READ,
+        PERMISSIONS.EXECUTION_REQUEST_READ
+      ])
+        await requireProjectPermission({ projectId: mission.projectId, permission });
+      if (action !== 'inspect')
+        for (const permission of [PERMISSIONS.EXECUTION_REQUEST_CREATE, PERMISSIONS.PROJECT_UPDATE])
+          await requireProjectPermission({ projectId: mission.projectId, permission });
+      if (action !== 'resume' && hasFlag(body, '--approve-review'))
+        throw new ApiError(400, 'Only resume can approve a review');
+      if (action === 'preview' && hasFlag(body, '--run-id'))
+        throw new ApiError(400, 'Preview creates a new run id');
+      if (
+        action !== 'preview' &&
+        [
+          '--parallelism',
+          '--objectives-json',
+          '--objectives-file',
+          '--reviews-json',
+          '--reviews-file'
+        ].some(flag => hasFlag(body, flag))
+      )
+        throw new ApiError(400, 'Run scope can only be set during preview');
+      if (action === 'preview')
+        return previewMissionRun(
+          ctx,
+          mission,
+          parseJsonInput(body, '--objectives-json', '--objectives-file'),
+          parseJsonInput(body, '--reviews-json', '--reviews-file'),
+          integerFlag(body, '--parallelism', { min: 1, max: 100 }) ?? 1
+        );
+      if (action !== 'start' && action !== 'inspect' && action !== 'resume')
+        throw new ApiError(400, 'Invalid mission-run action');
+      return accessMissionRun(
+        ctx,
+        mission,
+        requireFlag(body, '--run-id'),
+        action,
+        strFlag(body, '--approve-review')
+      );
+    }
+  },
+  'mission-status': {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: 'denied',
+    handler: async (ctx, body) => {
+      for (const permission of [
+        PERMISSIONS.OBJECTIVE_READ,
+        PERMISSIONS.SESSION_READ,
+        PERMISSIONS.EVENT_READ,
+        PERMISSIONS.EXECUTION_REQUEST_READ
+      ]) {
+        await requireWorkspacePermission({ workspaceId: ctx.workspace.id, permission });
+      }
+      for (const name of ['--cursor', '--wait-ms']) {
+        if (hasFlag(body, name)) requireFlag(body, name);
+      }
+      const scope = { workspaceId: ctx.workspace.id, workspaceUserId: ctx.actorWorkspaceUserId };
+      const [answer, retryQueue] = await Promise.all([
+        actorCan(PERMISSIONS.SESSION_ATTACH, scope),
+        actorCan(PERMISSIONS.EXECUTION_REQUEST_CREATE, scope)
+      ]);
+      return readMissionStatus(
+        ctx,
+        missionRefFlag(body),
+        { answer, retryQueue },
+        strFlag(body, '--cursor'),
+        integerFlag(body, '--wait-ms', { min: 0, max: 5000 })
+      );
     }
   },
 

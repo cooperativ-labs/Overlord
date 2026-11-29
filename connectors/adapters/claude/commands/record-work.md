@@ -17,7 +17,7 @@ Synthesize from the current conversation:
 If `$ARGUMENTS` is non-empty, treat it as additional context to weave into the summary.
 
 Run:
-`ovld protocol record-work --payload-file -`
+`ovld protocol record-work --project-id <project-id> --payload-file -`
 
 and stream a single JSON object on stdin via a single-quoted heredoc (`<<'EOF'`):
 
@@ -29,5 +29,5 @@ After the command succeeds, report the new `MISSION_ID`.
 
 Rules:
 - Do NOT use this for in-progress work. Use `/prompt` for that.
-- If project resolution fails, re-run with `--project-id <id-or-name>`.
+- Resolve the intended project with `ovld protocol discover-project` before running the command.
 - The exact submission format is documented in `skills/overlord-mission/reference/record-work.md`.

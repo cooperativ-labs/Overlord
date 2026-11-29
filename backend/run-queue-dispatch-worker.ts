@@ -3,18 +3,16 @@ import { OBJECTIVE_LAUNCHED_AT_ASSIGNMENT } from '@overlord/core/service/objecti
 import type { DatabaseClient } from '@overlord/database';
 
 import { sanitizeDispatchFailure } from '../packages/core/service/dispatch-diagnostics.ts';
-import { createExecutionRequest } from '../packages/core/service/execution-requests.ts';
+import { dispatchQueueRequest } from '../packages/core/service/dispatch-queue-request.ts';
+import { accessMissionRun } from '../packages/core/service/mission-run.ts';
 import { findSiblingLockHolders } from '../packages/core/service/objective-parallelism.ts';
-import {
-  resolveLaunchConfig,
-  resolveLaunchExecutionTarget
-} from '../packages/core/service/project-execution-target.ts';
+import { lockMissionObjectiveQueue } from '../packages/core/service/objective-queue.ts';
+import { resolveLaunchExecutionTarget } from '../packages/core/service/project-execution-target.ts';
 import {
   blockRunQueueEntry,
   dropRunQueueEntry,
   enqueueRunQueueDispatch,
   holdRunQueueEntry,
-  markRunQueueEntryDispatched,
   markRunQueueEntryRunning,
   recordRunQueueDispatchFailure,
   resetWedgedLaunchingObjective,
@@ -109,6 +107,26 @@ export async function dispatchProjectRunQueues(
   db: DatabaseClient,
   projectId: string
 ): Promise<void> {
+  const runs = await db.all<{
+    id: string;
+    workspace_id: string;
+    mission_id: string;
+    actor_id: string | null;
+  }>(
+    "SELECT id,workspace_id,mission_id,actor_id FROM mission_runs WHERE project_id=? AND state='running'",
+    [projectId]
+  );
+  for (const run of runs) {
+    try {
+      const ctx = await buildWebappServiceContextForWorkspace(run.workspace_id, db, run.actor_id);
+      await accessMissionRun(ctx, { id: run.mission_id, projectId }, run.id, 'tick');
+    } catch (error) {
+      console.error('[run-queue-dispatcher] bounded run held', {
+        runId: run.id,
+        detail: sanitizeDispatchFailure(error)
+      });
+    }
+  }
   // Entries finish outside the queue service (delivery, the drop action below),
   // so every tick retires queues that were used and now hold nothing.
   await retireEmptyRunQueues(db, projectId);
@@ -241,6 +259,24 @@ export async function dispatchProjectRunQueues(
           tx,
           entry.enqueued_by_workspace_user_id
         );
+        // Queue planning and dispatch can be separated by a move, pause, or bounded launch.
+        const lock = tx.dialect === 'postgres' ? ' FOR UPDATE' : '';
+        await lockMissionObjectiveQueue(tx, entry.mission_id);
+        const liveQueue = await tx.get<{ paused: boolean | number }>(
+          `SELECT paused FROM run_queues WHERE id=? AND deleted_at IS NULL${lock}`,
+          [entry.queue_id]
+        );
+        if (!liveQueue || liveQueue.paused) return;
+        const liveEntry = await tx.get<{ state: string; attempt_count: number }>(
+          `SELECT state,attempt_count FROM run_queue_entries WHERE id=? AND queue_id=? AND deleted_at IS NULL${lock}`,
+          [entry.id, entry.queue_id]
+        );
+        if (
+          !liveEntry ||
+          liveEntry.state !== entry.state ||
+          liveEntry.attempt_count !== entry.attempt_count
+        )
+          return;
         // A retry of an objective wedged in `launching` — its launch died before
         // the runner attached, and `expireStaleExecutionRequests` already retired
         // the request. Without this reset the `state IN ('draft','submitted')`
@@ -253,31 +289,7 @@ export async function dispatchProjectRunQueues(
           [now, now, objective.id]
         );
         const target = await resolveLaunchExecutionTarget({ ctx, projectId: objective.project_id });
-        const resolved = await resolveLaunchConfig({
-          ctx,
-          objectiveLaunchConfigJson: objective.launch_config_json,
-          executionTargetId: target.executionTargetId,
-          agentKey: objective.assigned_agent!,
-          userConfigs: target.agentConfigs,
-          projectId: objective.project_id,
-          objectiveResourceKey: objective.resource_key
-        });
-        const request = await createExecutionRequest({
-          ctx,
-          missionId: objective.mission_id,
-          objectiveId: objective.id,
-          requestedAgent: objective.assigned_agent,
-          requestedModel: objective.model,
-          requestedReasoningEffort: objective.reasoning_effort,
-          launchFlags: { preCommand: resolved.config.preCommand, flags: resolved.config.flags },
-          requestedSource: 'run_queue',
-          idempotencyKey: action.idempotencyKey,
-          executionTargetId: target.executionTargetId,
-          metadata: { launchConfigSource: resolved.source, runQueueEntryId: entry.id },
-          eventSummary: `Queued ${objective.assigned_agent} execution from Run Queue.`,
-          eventPayload: { runQueueEntryId: entry.id }
-        });
-        await markRunQueueEntryDispatched(tx, entry.id, now, { executionRequestId: request.id });
+        await dispatchQueueRequest(ctx, objective, entry.id, action.idempotencyKey, target, now);
       });
     } catch (error) {
       // Keep the real cause. `dispatch_failed` alone told the user nothing about
@@ -326,7 +338,7 @@ class RunQueueDispatchWorker extends WorkerJobPoller {
   private async enqueueSweep(): Promise<void> {
     const db = this.databaseClient();
     const projects = await db.all<{ project_id: string; workspace_id: string }>(
-      `SELECT DISTINCT e.project_id, e.workspace_id FROM run_queue_entries e JOIN run_queues q ON q.id = e.queue_id WHERE e.deleted_at IS NULL AND q.deleted_at IS NULL AND q.paused = ?`,
+      `SELECT DISTINCT e.project_id, e.workspace_id FROM run_queue_entries e JOIN run_queues q ON q.id = e.queue_id WHERE e.deleted_at IS NULL AND q.deleted_at IS NULL AND q.paused = ? UNION SELECT project_id,workspace_id FROM mission_runs WHERE state='running'`,
       [db.dialect === 'postgres' ? false : 0]
     );
     for (const project of projects)

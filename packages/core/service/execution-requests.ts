@@ -2,8 +2,8 @@ import {
   type AgentLaunchFlagDto,
   formatAgentLaunchFlagText,
   type ObjectiveState,
-  PROJECT_RESOURCE_READ_CAPABILITY,
-  parseObjectiveRef
+  parseObjectiveRef,
+  PROJECT_RESOURCE_READ_CAPABILITY
 } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 
@@ -34,9 +34,9 @@ import { resolveLaunchSessionForExecutionTarget } from './project-execution-targ
 import {
   PROJECT_RESOURCE_READ_JOB_KEY,
   PROJECT_RESOURCE_READ_TIMEOUT_MS,
+  type ProjectResourceReadSource,
   READ_PROJECT_RESOURCE,
-  resolveProjectResourceReadSource,
-  type ProjectResourceReadSource
+  resolveProjectResourceReadSource
 } from './project-resource-read-bindings.ts';
 import { resolveObjectiveWorkingDirectory } from './projects.js';
 import { asRecord, parseMetadataJson } from './records.js';

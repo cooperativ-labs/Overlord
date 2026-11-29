@@ -26,8 +26,9 @@ third-party network or iframe requests.
 
 The endpoint is intentionally backend-hosted, not a CLI shim. Local connector
 MCP scripts for Codex, Cursor, and Antigravity continue to use `ovld protocol`
-for checkout-local workflows. Claude Code ships no local MCP shim; it reaches
-this hosted MCP server directly.
+for checkout-local workflows. The Claude Code plugin registers its local shim
+in hooks mode. Claude Code can coordinate via the CLI or a separate MCP
+connection. Claude web chats use a hosted MCP connection.
 
 ## Authentication
 
@@ -245,3 +246,32 @@ MCP handlers call existing service/protocol functions and rely on their RBAC
 checks. They must not write database tables directly. Hosted MCP intentionally
 does not expose local filesystem inspection, runner queue claiming, execution
 target mutation, or branch actions.
+
+## Coordinate from ChatGPT or Claude
+
+In a chat connected to hosted Overlord MCP, have the coordinator use these tools.
+Overlord launches workers in their configured harnesses, where each worker
+follows its own attach response.
+
+1. Call `overlord_mission_status({ missionId })` for the full roster. Read the
+   briefs for the intended objectives using `overlord_load_mission_context` and
+   their objective display IDs.
+2. Call `overlord_mission_run` with `action: "preview"`, `missionId`, ordered
+   `objectiveIds`, optional `parallelism` and `reviewAfter`. Review assignments,
+   models, resources, targets, suppressed cascades and shared-queue peers. Start
+   the accepted scope with `action: "start"` and the returned `runId`. Reuse
+   that ID if the start response is lost. If the preview is stale, preview again.
+3. Pass the latest `cursor` to `overlord_mission_status` with `waitMs` up to
+   5000. Keep the cursor on timeout. On `cursor_expired`, read without it. Check
+   execution requests and worker attachment separately. For blockers, follow the
+   reported actor, available actions and human route. Let self-clearing waits
+   advance. Send native approvals to the responsible person. If an action has
+   no matching connected tool, hand it off through its reported route. Check
+   answer delivery for application or failure where supported.
+4. Save the mission ID, run ID, cursor and pending review or decision for a
+   handoff. In a fresh authorized chat, inspect with `action: "inspect"` and
+   the same `runId`. At a review stop, use `overlord_list_deliveries` and
+   the worker brief to check the outcome. Once approved, resume with
+   `action: "resume"` and the completed objective UUID in `approveReview`.
+5. Compare each selected objective's delivery and verification evidence with
+   its brief. Report any missing evidence or pending manual work.

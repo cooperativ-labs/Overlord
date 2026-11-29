@@ -118,7 +118,10 @@ capabilities:
   decide.shell:
     status: supported
     native: item/commandExecution/requestApproval
-    fixtures: [fixtures/replay-command-approval.json, fixtures/human-answers-control-plane-cards.json]
+    fixtures:
+      - fixtures/replay-command-approval.json
+      - fixtures/human-answers-control-plane-cards.json
+      - fixtures/control-plane-delivery-projection.json
     notes: >-
       The card is answered in Overlord (web, mobile, `ovld`) by the member who launched the
       session (ADR 0094), or in the attached TUI, whichever is first. Verified live on 0.171.0:

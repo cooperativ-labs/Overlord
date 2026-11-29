@@ -30,13 +30,13 @@ import {
   parseExecutionProviderSession
 } from '../../packages/core/service/latch-launch.ts';
 import type { CapabilityResult } from '../../packages/core/service/local-target/types.ts';
-import { READ_PROJECT_RESOURCE } from '../../packages/core/service/project-resource-read-bindings.ts';
 import {
   completeLocalTargetMutationRequest,
   parseLocalTargetMutation
 } from '../../packages/core/service/local-target-mutations.ts';
 import { upsertMissionBranchObservationTx } from '../../packages/core/service/mission-branch-observations.ts';
 import { resolveClaimLaunchConfig } from '../../packages/core/service/project-execution-target.ts';
+import { READ_PROJECT_RESOURCE } from '../../packages/core/service/project-resource-read-bindings.ts';
 import { parseMetadataJson } from '../../packages/core/service/records.ts';
 import type { BranchAutomationAction } from '../branch-planning.ts';
 import { recordRunnerBranchEvent } from '../branching/branch-activity.ts';

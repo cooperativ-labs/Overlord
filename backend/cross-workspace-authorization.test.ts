@@ -92,6 +92,23 @@ describe('organization-bounded resource addressing', () => {
     });
   });
 
+  it('rejects a saved coordinator cursor when the owning workspace is outside consent', async () => {
+    const { runProtocolSubcommand } = await import('./protocol.ts');
+    const flags = { '--mission-id': fixture.mission.id };
+    const snapshot = (await withAuthorized([workspaceA, workspaceB], () =>
+      runProtocolSubcommand('mission-status', { flags })
+    )) as { cursor: string };
+    assert.ok(snapshot.cursor);
+    await withAuthorized([workspaceA], () =>
+      assert.rejects(
+        runProtocolSubcommand('mission-status', {
+          flags: { ...flags, '--cursor': snapshot.cursor }
+        }),
+        { status: 404 }
+      )
+    );
+  });
+
   it('returns not found instead of leaking labels when consent excludes the owning workspace', async () => {
     await withAuthorized([workspaceA], async () => {
       await assert.rejects(

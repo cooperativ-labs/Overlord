@@ -148,3 +148,6 @@ record and the index disagree.
 - [0109 — Bind project resource sources to verified Latch hosts](0109-project-resource-latch-host.md)
 - [0110 — Link explicit Latch shared roots to project sources](0110-project-resource-latch-shared-roots.md)
 - [0111 — Project Git and Files through registered runners](0111-project-registered-runner-reads.md)
+- [0112 — Coordinator mission status](0112-coordinator-mission-status.md)
+- [0113 — Bounded mission runs](0113-bounded-mission-runs.md)
+- [0114 — Coordinator blockers and answer delivery](0114-coordinator-blockers.md)

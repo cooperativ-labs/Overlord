@@ -2,11 +2,12 @@ Create a draft Overlord mission.
 
 Use the text after `/create` as the objective unless raw flags are present.
 
-If it already contains flags such as `--title`, `--priority`, `--project-id`, `--assigned-to`, or `--for-human`, pass those flags through after:
+If the input contains flags such as `--title`, `--priority`, `--project-id`, `--assigned-to`, or `--for-human`, pass those flags through after:
 `ovld protocol create --agent cursor`
+If the flags omit project selection, resolve the intended project with `ovld protocol discover-project` and add `--project-id <project-id>`. For deliberate inbox capture, use `--unassigned-to-project` instead.
 
-Otherwise, treat the input as the objective text and run:
-`ovld protocol create --agent cursor --objectives-json '[{"objective":"<objective>"}]'`
+For plain text, resolve the intended project and save the worker brief to a file. Then run:
+`ovld protocol create --project-id <project-id> --agent cursor --objective-instructions-file <brief-file>`
 
 When the user names an agent for the work, assign it on the objective itself — add `"agent":"<id>"` (and optional `"model"`) to the objectives item, or pass `--objective-agent <id>` / `--objective-model <id>`. Never create the mission and then append a second objective just to name an agent.
 

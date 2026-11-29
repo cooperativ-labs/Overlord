@@ -1,4 +1,4 @@
-contractVersion: "182.9.0"
+contractVersion: "182.12.0"
 componentType: connector
 componentKey: codex-app-server
 label: "Codex app-server Connector"
@@ -14,7 +14,7 @@ connector:
   harnessCapabilities:
     path: connectors/adapters/codex-app-server/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "a36249e0aa02f150fe0d50fbf05d743c8a282ef821d3febcb7d509afa97359fb"
+    digest: "acd97be5360cf98463cdea8d7d2522722274c015176b6f1d8d068b98cfdda39a"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.ovld/codex-app-server"
   managedFiles:

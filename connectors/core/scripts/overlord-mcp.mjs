@@ -745,6 +745,90 @@ const tools = [
     }
   },
   {
+    name: 'overlord_mission_run',
+    title: 'Coordinate a bounded mission run',
+    description:
+      'Use this to preview ordered objective IDs, worker and target assignments, queue effects and review stops. Start the accepted preview by runId. Inspect from a fresh chat or resume the named review with approveReview.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        missionId: {
+          type: 'string',
+          description: 'Mission UUID or display id.'
+        },
+        action: {
+          type: 'string',
+          enum: ['preview', 'start', 'inspect', 'resume']
+        },
+        objectiveIds: {
+          type: 'array',
+          maxItems: 100,
+          items: {
+            type: 'string'
+          }
+        },
+        reviewAfter: {
+          type: 'array',
+          maxItems: 100,
+          items: {
+            type: 'string'
+          }
+        },
+        parallelism: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100
+        },
+        runId: {
+          type: 'string',
+          description: 'Durable preview/run UUID.'
+        },
+        approveReview: {
+          type: 'string',
+          description: 'Objective UUID of the completed review stop.'
+        }
+      },
+      required: ['missionId', 'action'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_mission_status',
+    title: 'Read or wait for mission status',
+    description:
+      'Use this to read every objective, including queue and launch blockers, responsible actors, available actions, human decision routes and worker answer delivery. Hand native approvals to a person. Reuse the cursor to check for changes or wait up to five seconds. On cursor_expired, read again without a cursor.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        missionId: {
+          type: 'string',
+          description: 'Mission UUID or display id.'
+        },
+        cursor: {
+          type: 'string',
+          description: 'Opaque cursor from a previous read of this mission.'
+        },
+        waitMs: {
+          type: 'integer',
+          minimum: 0,
+          maximum: 5000
+        }
+      },
+      required: ['missionId'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
     name: 'overlord_mission_items',
     title: 'Read full mission items',
     description:
@@ -2221,6 +2305,29 @@ async function callOverlordTool(name, args) {
       ...(args.offset !== undefined ? { offset: String(args.offset) } : {})
     });
   }
+  if (name === 'overlord_mission_run')
+    return runProtocol('mission-run', {
+      'mission-id': requiredString(args, 'missionId'),
+      action: requiredString(args, 'action'),
+      ...(args.objectiveIds !== undefined
+        ? { 'objectives-json': JSON.stringify(args.objectiveIds) }
+        : {}),
+      ...(args.reviewAfter !== undefined
+        ? { 'reviews-json': JSON.stringify(args.reviewAfter) }
+        : {}),
+      ...(args.parallelism !== undefined ? { parallelism: String(args.parallelism) } : {}),
+      ...(args.runId !== undefined ? { 'run-id': requiredString(args, 'runId') } : {}),
+      ...(args.approveReview !== undefined
+        ? { 'approve-review': requiredString(args, 'approveReview') }
+        : {})
+    });
+  if (name === 'overlord_mission_status') {
+    return runProtocol('mission-status', {
+      'mission-id': requiredString(args, 'missionId'),
+      ...(args.cursor !== undefined ? { cursor: requiredString(args, 'cursor') } : {}),
+      ...(args.waitMs !== undefined ? { 'wait-ms': String(args.waitMs) } : {})
+    });
+  }
   if (name === 'overlord_mission_items') {
     return runProtocol('mission-items', {
       ...missionScopeFlags(args),
@@ -3183,7 +3290,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.84' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.88' }
       }
     });
     return;

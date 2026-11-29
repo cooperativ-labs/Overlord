@@ -74,6 +74,22 @@ sessionLifecycle:
       - '--kind is comma-separated risk,human_action,suggestion. --query is a case-insensitive substring over text and suggestion change/location/doneWhen, at most 200 characters; never id lookup. --path is comma-separated repo-relative ranking paths (at most 200, each at most 1000 characters).'
       - 'Scan at most 2000 newest-delivery open rows before filtering and ranking. Full path strong, directory prefix of at least two segments medium, non-generic basename weak; matched then newest (project-item-match-vectors.json). Explicit paths augment the live objective ledger, not a mandatory path filter.'
       - 'Response: responseShapeVersion 1, projectId, excludedMissionId (null when including own), total (filtered scanned rows), items, limit (default 20, 1..100), offset (default 0), nextOffset, truncated, scanTruncated, ledger {paths: number, captureGap: boolean}. Each item has id, kind, mission {displayId,title}, objective display id, text (at most 240 characters), optional textTruncated true and location (at most 240), blocking boolean or null, reportedAt and match {paths (at most five), strength: strong|medium|weak|none}. Restart paging after writes.'
+  mission-run:
+    description: Preview and coordinate a bounded ordered mission run.
+    requiredFlags: [--action]
+    optionalFlags: [--mission-id, --objective-id, --objectives-json, --objectives-file, --reviews-json, --reviews-file, --parallelism, --run-id, --approve-review]
+    responseShapeVersion: 1
+    sideEffects: [persist-run, dispatch-accepted-queue-entries]
+  mission-status:
+    description: Read mission lifecycle state or resume a bounded wait from a prior snapshot.
+    requiredFlags: []
+    optionalFlags: [--mission-id, --objective-id, --cursor, --wait-ms]
+    responseShapeVersion: 1
+    sideEffects: []
+    notes:
+      - 'Snapshot fields: mission (MissionSummary), objectives in position order with id, displayId, title, state, position, assignedAgent, queue, executionRequest, worker, lastProgress, blockers, pendingDecisions, answerDeliveries and delivery. The cursor is scoped to the workspace and mission and lasts 24 hours.'
+      - 'Mission reference required. Without a cursor returns snapshot, mission, ordered objectives and cursor. With cursor and optional wait-ms (0..5000), returns changed with the same fields, timeout with cursor, or cursor_expired.'
+      - 'Blockers and pending decisions include reason, responsible actor, authorized actions and a nullable human route. Answer delivery reports the observed lifecycle without exposing the recorded answer. Native approval is a human decision.'
   mission-items:
     requiredFlags: [--session-key]
     optionalFlags: [--mission-id, --objective-id, --limit, --offset]
