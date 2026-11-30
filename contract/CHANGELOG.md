@@ -5,6 +5,15 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.13.0] - 2026-11-30
+
+Contract impact: minor. `GET /api/agent-requests` and `GET /api/agent-session-inputs`
+resolve their mission through the same resolver as every other mission route. A mission
+display id that matches missions in more than one of the caller's workspaces now answers
+409 instead of an arbitrary one of them; `getAgentRequests` documents the 409, which
+`getAgentSessionInputs` already did. Every other status and error code is unchanged.
+OpenAPI `info.version` 7.9.0.
+
 ## [182.12.0] - 2026-11-28
 
 Contract impact: minor. Coordinator status includes actionable queue and launch blockers,

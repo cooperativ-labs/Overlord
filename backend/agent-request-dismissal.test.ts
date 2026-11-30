@@ -13,7 +13,7 @@ const dbModule = await import('./db.ts');
 const client = dbModule.requireDatabaseClient();
 
 const { createAgentRequestHumanRouter, setAgentRequestDismissal } =
-  await import('./agent-session-routes.ts');
+  await import('./agent-request-routes.ts');
 const { createSessionChannel } = await import('../packages/core/service/agent-session/channels.ts');
 const {
   createRequest,

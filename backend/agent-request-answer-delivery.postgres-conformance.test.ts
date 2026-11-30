@@ -16,7 +16,7 @@ after(() => rmSync(ambientDirectory, { recursive: true, force: true }));
 const { bindWebappDatabaseClient, conformanceAdapters, createConformanceDatabase } =
   await import('./test-helpers.ts');
 const dbModule = await import('./db.ts');
-const { createAgentRequestHumanRouter } = await import('./agent-session-routes.ts');
+const { createAgentRequestHumanRouter } = await import('./agent-request-routes.ts');
 const {
   beginAnswerRedelivery,
   getRequest,

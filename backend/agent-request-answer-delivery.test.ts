@@ -21,7 +21,7 @@ const { createProject, createProjectResource, createMission } = await import('./
 const { runProtocolSubcommand } = await import('./protocol.ts');
 const { launchObjective } = await import('./execution/launch.ts');
 const { answerDeliveryTiming, createAgentRequestHumanRouter } =
-  await import('./agent-session-routes.ts');
+  await import('./agent-request-routes.ts');
 const { createIsolatedCheckout } = await import('../packages/core/service/test-checkout.ts');
 const { ensureCallerDeviceTarget } = await import('../packages/core/service/execution-targets.ts');
 const { recordRunnerHeartbeat } =

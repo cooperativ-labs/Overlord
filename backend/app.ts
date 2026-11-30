@@ -110,13 +110,13 @@ import {
   reportAgentLiveModels,
   updateAgentCatalog
 } from './agent-catalog.ts';
+import { createAgentRequestHumanRouter } from './agent-request-routes.ts';
+import { createAgentSessionChannelRouter } from './agent-session-channel-routes.ts';
 import {
   AGENT_REQUEST_HUMAN_ROUTE_PREFIX,
   AGENT_SESSION_CHANNEL_ROUTE_PREFIX,
   AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX,
   agentSessionRoutesOwnJsonBody,
-  createAgentRequestHumanRouter,
-  createAgentSessionChannelRouter,
   createAgentSessionInputHumanRouter,
   prepareMissionSessionChannel
 } from './agent-session-routes.ts';

@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 7.8.0
+  version: 7.9.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 182.12.0
+  x-overlord-contract-version: 182.13.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -8768,8 +8768,9 @@ paths:
       description: >-
         With `missionId` (or an objective display id in `objectiveId`, which names its mission): the
         mission's requests, optionally only the objective's. The mission is resolved by UUID or display id
-        among the caller's active memberships (404 `mission_not_found`) and `session:read` is required in
-        its workspace (403 without it). An objective UUID without `missionId` answers 400 `invalid_input`.
+        among the caller's active memberships (404 `mission_not_found`; a display id that matches missions
+        in more than one of them answers 409) and `session:read` is required in its workspace (403 without
+        it). An objective UUID without `missionId` answers 400 `invalid_input`.
         Without either: the requests of every workspace where the caller holds `session:read`, silently
         skipping the others. Without `status`, `limit` or `cursor`: newest first, at most 200, and no
         `page` member (unchanged legacy shape). With any of `status`, `limit` or `cursor` the read is paged
@@ -8827,6 +8828,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
   "/api/agent-requests/{id}/resolve":
     parameters:
@@ -9029,7 +9031,8 @@ paths:
       description: >-
         `missionId` (or an objective display id in `objectiveId`) is required (400 `invalid_input`). The
         mission is resolved by UUID or display id among the caller's active memberships (404
-        `mission_not_found`; a caller with no membership gets an empty result) and `session:read` is
+        `mission_not_found`; a caller with no membership gets an empty result; a display id that matches
+        missions in more than one of them answers 409) and `session:read` is
         required in its workspace. Lists the mission's (or objective's) inputs except `queued` and
         `leased` ones, with a snapshot of its most recent channel, live or not, for clients to gate their
         controls on.

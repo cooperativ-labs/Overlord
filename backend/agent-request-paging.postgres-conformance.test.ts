@@ -17,8 +17,9 @@ const { bindWebappDatabaseClient, conformanceAdapters, createConformanceDatabase
   await import('./test-helpers.ts');
 const dbModule = await import('./db.ts');
 
-const { createAgentRequestHumanRouter, decodeAgentRequestCursor, parseAgentRequestPageQuery } =
-  await import('./agent-session-routes.ts');
+const { createAgentRequestHumanRouter } = await import('./agent-request-routes.ts');
+const { decodeAgentRequestCursor, parseAgentRequestPageQuery } =
+  await import('./agent-request-paging.ts');
 const { createSessionChannel } = await import('../packages/core/service/agent-session/channels.ts');
 const { createRequest } = await import('../packages/core/service/agent-session/requests.ts');
 const { insertObjective } = await import('../packages/core/service/missions.ts');

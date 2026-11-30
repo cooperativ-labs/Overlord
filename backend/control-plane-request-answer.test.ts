@@ -12,7 +12,7 @@ const harness = await createIntegrationTestDb('overlord-control-plane-request-an
 const dbModule = await import('./db.ts');
 const client = dbModule.requireDatabaseClient();
 
-const { createAgentRequestHumanRouter } = await import('./agent-session-routes.ts');
+const { createAgentRequestHumanRouter } = await import('./agent-request-routes.ts');
 const { createSessionChannel, endChannel } =
   await import('../packages/core/service/agent-session/channels.ts');
 const { mintControlPlaneLaunchChannel } =

@@ -141,7 +141,7 @@ for (const adapter of conformanceAdapters()) {
     const { handleMcpPost } = await import('../mcp/server.ts');
     const { buildWebappServiceContextForWorkspace, setActiveTokenAuth, withRequestContextAsync } =
       await import('./db.ts');
-    const { createAgentRequestHumanRouter } = await import('./agent-session-routes.ts');
+    const { createAgentRequestHumanRouter } = await import('./agent-request-routes.ts');
     const { createRequest, recordRequestApplication, mintControlPlaneLaunchChannel, getChannel } =
       await import('../packages/core/service/agent-session/index.ts');
     const { holdRunQueueEntry } = await import('../packages/core/service/run-queue.ts');

@@ -124,16 +124,20 @@ export async function requireWorkspacePermission({
   permission,
   db = requireDatabaseClient(),
   notFoundMessage = 'Workspace not found',
+  notFoundCode,
   deniedMessage
 }: {
   workspaceId: string;
   permission: Permission | readonly Permission[];
   db?: DatabaseClient;
   notFoundMessage?: string;
+  /** Machine-readable `code` carried on the 404, when the route documents one. */
+  notFoundCode?: string;
   deniedMessage?: string;
 }): Promise<string> {
   const permissions: readonly Permission[] =
     typeof permission === 'string' ? [permission] : permission;
+  const notFound = () => new ApiError(404, notFoundMessage, undefined, notFoundCode);
   const denied = () =>
     new ApiError(403, deniedMessage ?? `Permission denied: ${permissions.join(' | ')}`);
   const canAny = async (workspaceUserId: string): Promise<boolean> => {
@@ -145,7 +149,7 @@ export async function requireWorkspacePermission({
 
   const authorized = getAuthorizedWorkspace(workspaceId);
   if (getAuthorizedWorkspacesContext()) {
-    if (!authorized) throw new ApiError(404, notFoundMessage);
+    if (!authorized) throw notFound();
     if (!(await canAny(authorized.workspaceUserId))) throw denied();
     setResolvedWorkspaceId(workspaceId);
     return authorized.workspaceUserId;
@@ -153,7 +157,7 @@ export async function requireWorkspacePermission({
   const profileId = await resolveActiveProfileId(db);
   if (!profileId) throw new ApiError(401, 'Authentication required');
   const membershipId = await findActiveMembershipId(workspaceId, profileId, db);
-  if (!membershipId) throw new ApiError(404, notFoundMessage);
+  if (!membershipId) throw notFound();
   if (!(await canAny(membershipId))) throw denied();
   setResolvedWorkspaceId(workspaceId);
   return membershipId;
@@ -327,6 +331,7 @@ export async function requireWorkspaceScope(args: {
   permission: Permission;
   db?: DatabaseClient;
   notFoundMessage?: string;
+  notFoundCode?: string;
 }): Promise<AuthorizedWorkspaceScope> {
   const workspaceUserId = await requireWorkspacePermission(args);
   return { workspaceId: args.workspaceId, workspaceUserId };
@@ -362,16 +367,20 @@ export async function requireProjectPermission({
 }
 
 /** Resolve a mission's owning workspace and authorize it there, independent of
- * the caller's active workspace. */
+ * the caller's active workspace. Every "not found" answer is the same 404
+ * 'Mission not found', carrying `notFoundCode` when the route documents one. */
 export async function requireMissionPermission({
   missionRef,
   permission,
-  db = requireDatabaseClient()
+  db = requireDatabaseClient(),
+  notFoundCode
 }: {
   missionRef: string;
   permission: Permission;
   db?: DatabaseClient;
+  notFoundCode?: string;
 }): Promise<AuthorizedWorkspaceScope & { missionId: string }> {
+  const notFound = () => new ApiError(404, 'Mission not found', undefined, notFoundCode);
   const mission = (await db.get(
     `SELECT id, workspace_id, project_id FROM missions WHERE id = ? AND deleted_at IS NULL`,
     [missionRef]
@@ -379,9 +388,7 @@ export async function requireMissionPermission({
   let resolved = mission;
   if (!resolved) {
     const workspaceIds = await getResourceLookupWorkspaceIds(db);
-    if (workspaceIds.length === 0) {
-      throw new ApiError(404, 'Mission not found');
-    }
+    if (workspaceIds.length === 0) throw notFound();
     const rows = await db.all<{ id: string; workspace_id: string; project_id: string }>(
       `SELECT id, workspace_id, project_id FROM missions
         WHERE display_id = ?
@@ -397,14 +404,14 @@ export async function requireMissionPermission({
     }
     resolved = visibleRows[0];
   }
-  if (!resolved) throw new ApiError(404, 'Mission not found');
-  if (!projectAllowed(resolved.project_id, getActiveTokenProjectIds()))
-    throw new ApiError(404, 'Mission not found');
+  if (!resolved) throw notFound();
+  if (!projectAllowed(resolved.project_id, getActiveTokenProjectIds())) throw notFound();
   const scope = await requireWorkspaceScope({
     workspaceId: resolved.workspace_id,
     permission,
     db,
-    notFoundMessage: 'Mission not found'
+    notFoundMessage: 'Mission not found',
+    notFoundCode
   });
   return { ...scope, missionId: resolved.id };
 }
