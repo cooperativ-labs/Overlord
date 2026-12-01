@@ -48,7 +48,7 @@ var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: tru
 var require_main = __commonJS({
   "../node_modules/dotenv/lib/main.js"(exports2, module2) {
     var fs2 = require("fs");
-    var path30 = require("path");
+    var path35 = require("path");
     var os7 = require("os");
     var crypto2 = require("crypto");
     var TIPS = [
@@ -187,7 +187,7 @@ var require_main = __commonJS({
           possibleVaultPath = options.path.endsWith(".vault") ? options.path : `${options.path}.vault`;
         }
       } else {
-        possibleVaultPath = path30.resolve(process.cwd(), ".env.vault");
+        possibleVaultPath = path35.resolve(process.cwd(), ".env.vault");
       }
       if (fs2.existsSync(possibleVaultPath)) {
         return possibleVaultPath;
@@ -195,7 +195,7 @@ var require_main = __commonJS({
       return null;
     }
     function _resolveHome(envPath) {
-      return envPath[0] === "~" ? path30.join(os7.homedir(), envPath.slice(1)) : envPath;
+      return envPath[0] === "~" ? path35.join(os7.homedir(), envPath.slice(1)) : envPath;
     }
     function _configVault(options) {
       const debug = parseBoolean2(process.env.DOTENV_CONFIG_DEBUG || options && options.debug);
@@ -212,7 +212,7 @@ var require_main = __commonJS({
       return { parsed };
     }
     function configDotenv(options) {
-      const dotenvPath = path30.resolve(process.cwd(), ".env");
+      const dotenvPath = path35.resolve(process.cwd(), ".env");
       let encoding = "utf8";
       let processEnv = process.env;
       if (options && options.processEnv != null) {
@@ -240,13 +240,13 @@ var require_main = __commonJS({
       }
       let lastError;
       const parsedAll = {};
-      for (const path31 of optionPaths) {
+      for (const path36 of optionPaths) {
         try {
-          const parsed = DotenvModule.parse(fs2.readFileSync(path31, { encoding }));
+          const parsed = DotenvModule.parse(fs2.readFileSync(path36, { encoding }));
           DotenvModule.populate(parsedAll, parsed, options);
         } catch (e5) {
           if (debug) {
-            _debug(`failed to load ${path31} ${e5.message}`);
+            _debug(`failed to load ${path36} ${e5.message}`);
           }
           lastError = e5;
         }
@@ -259,7 +259,7 @@ var require_main = __commonJS({
         const shortPaths = [];
         for (const filePath of optionPaths) {
           try {
-            const relative = path30.relative(process.cwd(), filePath);
+            const relative = path35.relative(process.cwd(), filePath);
             shortPaths.push(relative);
           } catch (e5) {
             if (debug) {
@@ -585,10 +585,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema2) {
   return mergeDefs(schema2._zod.def);
 }
-function getElementAtPath(obj2, path30) {
-  if (!path30)
+function getElementAtPath(obj2, path35) {
+  if (!path35)
     return obj2;
-  return path30.reduce((acc, key) => acc?.[key], obj2);
+  return path35.reduce((acc, key) => acc?.[key], obj2);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -847,11 +847,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path30, issues) {
+function prefixIssues(path35, issues) {
   return issues.map((iss) => {
     var _a8;
     (_a8 = iss).path ?? (_a8.path = []);
-    iss.path.unshift(path30);
+    iss.path.unshift(path35);
     return iss;
   });
 }
@@ -1384,16 +1384,16 @@ function flattenError(error64, mapper = (issue2) => issue2.message) {
 }
 function formatError(error64, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error65, path30 = []) => {
+  const processError = (error65, path35 = []) => {
     for (const issue2 of error65.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path30, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path35, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path35, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path35, ...issue2.path]);
       } else {
-        const fullpath = [...path30, ...issue2.path];
+        const fullpath = [...path35, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -1432,17 +1432,17 @@ function formatError(error64, mapper = (issue2) => issue2.message) {
 }
 function treeifyError(error64, mapper = (issue2) => issue2.message) {
   const result2 = { errors: [] };
-  const processError = (error65, path30 = []) => {
+  const processError = (error65, path35 = []) => {
     var _a8;
     for (const issue2 of error65.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path30, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path35, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path35, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path30, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path35, ...issue2.path]);
       } else {
-        const fullpath = [...path30, ...issue2.path];
+        const fullpath = [...path35, ...issue2.path];
         if (fullpath.length === 0) {
           result2.errors.push(mapper(issue2));
           continue;
@@ -1481,8 +1481,8 @@ function treeifyError(error64, mapper = (issue2) => issue2.message) {
 }
 function toDotPath(_path) {
   const segs = [];
-  const path30 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
-  for (const seg of path30) {
+  const path35 = _path.map((seg) => typeof seg === "object" ? seg.key : seg);
+  for (const seg of path35) {
     if (typeof seg === "number")
       segs.push(`[${seg}]`);
     else if (typeof seg === "symbol")
@@ -10759,8 +10759,8 @@ var init_pt = __esm({
           case "not_multiple_of":
             return `N\xFAmero inv\xE1lido: deve ser m\xFAltiplo de ${issue2.divisor}`;
           case "unrecognized_keys": {
-            const plural2 = issue2.keys.length > 1 ? "s" : "";
-            return `Chave${plural2} inv\xE1lida${plural2}: ${joinValues(issue2.keys, ", ")}`;
+            const plural5 = issue2.keys.length > 1 ? "s" : "";
+            return `Chave${plural5} inv\xE1lida${plural5}: ${joinValues(issue2.keys, ", ")}`;
           }
           case "invalid_key":
             return `Entrada inv\xE1lida n${translateOriginWithArticle(issue2.origin, "definite")}`;
@@ -10910,8 +10910,8 @@ var init_pt_BR = __esm({
           case "not_multiple_of":
             return `N\xFAmero inv\xE1lido: deve ser m\xFAltiplo de ${issue2.divisor}`;
           case "unrecognized_keys": {
-            const plural2 = issue2.keys.length > 1 ? "s" : "";
-            return `Chave${plural2} inv\xE1lida${plural2}: ${joinValues(issue2.keys, ", ")}`;
+            const plural5 = issue2.keys.length > 1 ? "s" : "";
+            return `Chave${plural5} inv\xE1lida${plural5}: ${joinValues(issue2.keys, ", ")}`;
           }
           case "invalid_key":
             return `Entrada inv\xE1lida n${translateOriginWithArticle(issue2.origin, "definite")}`;
@@ -19514,13 +19514,13 @@ function resolveRef(ref, ctx) {
   if (!ref.startsWith("#")) {
     throw new Error("External $ref is not supported, only local refs (#/...) are allowed");
   }
-  const path30 = ref.slice(1).split("/").filter(Boolean);
-  if (path30.length === 0) {
+  const path35 = ref.slice(1).split("/").filter(Boolean);
+  if (path35.length === 0) {
     return ctx.rootSchema;
   }
   const defsKey = ctx.version === "draft-2020-12" ? "$defs" : "definitions";
-  if (path30[0] === defsKey) {
-    const key = path30[1] === void 0 ? void 0 : decodeJSONPointerSegment(path30[1]);
+  if (path35[0] === defsKey) {
+    const key = path35[1] === void 0 ? void 0 : decodeJSONPointerSegment(path35[1]);
     if (!key || !ctx.defs[key]) {
       throw new Error(`Reference not found: ${ref}`);
     }
@@ -24132,7 +24132,7 @@ var require_split2 = __commonJS({
 var require_helper = __commonJS({
   "../node_modules/pgpass/lib/helper.js"(exports2, module2) {
     "use strict";
-    var path30 = require("path");
+    var path35 = require("path");
     var Stream = require("stream").Stream;
     var split2 = require_split2();
     var util = require("util");
@@ -24171,7 +24171,7 @@ var require_helper = __commonJS({
     };
     module2.exports.getFileName = function(rawEnv) {
       var env3 = rawEnv || process.env;
-      var file2 = env3.PGPASSFILE || (isWin ? path30.join(env3.APPDATA || "./", "postgresql", "pgpass.conf") : path30.join(env3.HOME || "./", ".pgpass"));
+      var file2 = env3.PGPASSFILE || (isWin ? path35.join(env3.APPDATA || "./", "postgresql", "pgpass.conf") : path35.join(env3.HOME || "./", ".pgpass"));
       return file2;
     };
     module2.exports.usePgPass = function(stats, fname) {
@@ -24303,7 +24303,7 @@ var require_helper = __commonJS({
 var require_lib = __commonJS({
   "../node_modules/pgpass/lib/index.js"(exports2, module2) {
     "use strict";
-    var path30 = require("path");
+    var path35 = require("path");
     var fs2 = require("fs");
     var helper = require_helper();
     module2.exports = function(connInfo, cb) {
@@ -50814,9 +50814,9 @@ var require_ms = __commonJS({
       return ms + "ms";
     }
     function fmtLong(ms) {
-      return plural2(ms, d5, "day") || plural2(ms, h5, "hour") || plural2(ms, m3, "minute") || plural2(ms, s, "second") || ms + " ms";
+      return plural5(ms, d5, "day") || plural5(ms, h5, "hour") || plural5(ms, m3, "minute") || plural5(ms, s, "second") || ms + " ms";
     }
-    function plural2(ms, n3, name2) {
+    function plural5(ms, n3, name2) {
       if (ms < n3) {
         return;
       }
@@ -63890,11 +63890,11 @@ var require_mime_types = __commonJS({
       }
       return exts[0];
     }
-    function lookup(path30) {
-      if (!path30 || typeof path30 !== "string") {
+    function lookup(path35) {
+      if (!path35 || typeof path35 !== "string") {
         return false;
       }
-      var extension2 = extname("x." + path30).toLowerCase().substr(1);
+      var extension2 = extname("x." + path35).toLowerCase().substr(1);
       if (!extension2) {
         return false;
       }
@@ -67221,9 +67221,9 @@ var require_ms2 = __commonJS({
       return ms + "ms";
     }
     function fmtLong(ms) {
-      return plural2(ms, d5, "day") || plural2(ms, h5, "hour") || plural2(ms, m3, "minute") || plural2(ms, s, "second") || ms + " ms";
+      return plural5(ms, d5, "day") || plural5(ms, h5, "hour") || plural5(ms, m3, "minute") || plural5(ms, s, "second") || ms + " ms";
     }
-    function plural2(ms, n3, name2) {
+    function plural5(ms, n3, name2) {
       if (ms < n3) {
         return;
       }
@@ -67940,9 +67940,9 @@ var require_ms3 = __commonJS({
       return ms + "ms";
     }
     function fmtLong(ms) {
-      return plural2(ms, d5, "day") || plural2(ms, h5, "hour") || plural2(ms, m3, "minute") || plural2(ms, s, "second") || ms + " ms";
+      return plural5(ms, d5, "day") || plural5(ms, h5, "hour") || plural5(ms, m3, "minute") || plural5(ms, s, "second") || ms + " ms";
     }
-    function plural2(ms, n3, name2) {
+    function plural5(ms, n3, name2) {
       if (ms < n3) {
         return;
       }
@@ -68317,7 +68317,7 @@ var require_path_to_regexp = __commonJS({
   "../node_modules/path-to-regexp/index.js"(exports2, module2) {
     module2.exports = pathToRegexp;
     var MATCHING_GROUP_REGEXP = /\\.|\((?:\?<(.*?)>)?(?!\?)/g;
-    function pathToRegexp(path30, keys, options) {
+    function pathToRegexp(path35, keys, options) {
       options = options || {};
       keys = keys || [];
       var strict = options.strict;
@@ -68331,8 +68331,8 @@ var require_path_to_regexp = __commonJS({
       var pos = 0;
       var backtrack = "";
       var m3;
-      if (path30 instanceof RegExp) {
-        while (m3 = MATCHING_GROUP_REGEXP.exec(path30.source)) {
+      if (path35 instanceof RegExp) {
+        while (m3 = MATCHING_GROUP_REGEXP.exec(path35.source)) {
           if (m3[0][0] === "\\") continue;
           keys.push({
             name: m3[1] || name2++,
@@ -68340,18 +68340,18 @@ var require_path_to_regexp = __commonJS({
             offset: m3.index
           });
         }
-        return path30;
+        return path35;
       }
-      if (Array.isArray(path30)) {
-        path30 = path30.map(function(value2) {
+      if (Array.isArray(path35)) {
+        path35 = path35.map(function(value2) {
           return pathToRegexp(value2, keys, options).source;
         });
-        return new RegExp(path30.join("|"), flags);
+        return new RegExp(path35.join("|"), flags);
       }
-      if (typeof path30 !== "string") {
+      if (typeof path35 !== "string") {
         throw new TypeError("path must be a string, array of strings, or regular expression");
       }
-      path30 = path30.replace(
+      path35 = path35.replace(
         /\\.|(\/)?(\.)?:(\w+)(\(.*?\))?(\*)?(\?)?|[.*]|\/\(/g,
         function(match, slash, format2, key, capture, star, optional2, offset) {
           if (match[0] === "\\") {
@@ -68368,7 +68368,7 @@ var require_path_to_regexp = __commonJS({
           if (slash || format2) {
             backtrack = "";
           } else {
-            backtrack += path30.slice(pos, offset);
+            backtrack += path35.slice(pos, offset);
           }
           pos = offset + match.length;
           if (match === "*") {
@@ -68398,7 +68398,7 @@ var require_path_to_regexp = __commonJS({
           return result2;
         }
       );
-      while (m3 = MATCHING_GROUP_REGEXP.exec(path30)) {
+      while (m3 = MATCHING_GROUP_REGEXP.exec(path35)) {
         if (m3[0][0] === "\\") continue;
         if (keysOffset + i5 === keys.length || keys[keysOffset + i5].offset > m3.index) {
           keys.splice(keysOffset + i5, 0, {
@@ -68410,13 +68410,13 @@ var require_path_to_regexp = __commonJS({
         }
         i5++;
       }
-      path30 += strict ? "" : path30[path30.length - 1] === "/" ? "?" : "/?";
+      path35 += strict ? "" : path35[path35.length - 1] === "/" ? "?" : "/?";
       if (end) {
-        path30 += "$";
-      } else if (path30[path30.length - 1] !== "/") {
-        path30 += lookahead ? "(?=/|$)" : "(?:/|$)";
+        path35 += "$";
+      } else if (path35[path35.length - 1] !== "/") {
+        path35 += lookahead ? "(?=/|$)" : "(?:/|$)";
       }
-      return new RegExp("^" + path30, flags);
+      return new RegExp("^" + path35, flags);
     }
   }
 });
@@ -68429,19 +68429,19 @@ var require_layer = __commonJS({
     var debug = require_src3()("express:router:layer");
     var hasOwnProperty = Object.prototype.hasOwnProperty;
     module2.exports = Layer;
-    function Layer(path30, options, fn) {
+    function Layer(path35, options, fn) {
       if (!(this instanceof Layer)) {
-        return new Layer(path30, options, fn);
+        return new Layer(path35, options, fn);
       }
-      debug("new %o", path30);
+      debug("new %o", path35);
       var opts = options || {};
       this.handle = fn;
       this.name = fn.name || "<anonymous>";
       this.params = void 0;
       this.path = void 0;
-      this.regexp = pathRegexp(path30, this.keys = [], opts);
-      this.regexp.fast_star = path30 === "*";
-      this.regexp.fast_slash = path30 === "/" && opts.end === false;
+      this.regexp = pathRegexp(path35, this.keys = [], opts);
+      this.regexp.fast_star = path35 === "*";
+      this.regexp.fast_slash = path35 === "/" && opts.end === false;
     }
     Layer.prototype.handle_error = function handle_error(error64, req, res, next) {
       var fn = this.handle;
@@ -68465,20 +68465,20 @@ var require_layer = __commonJS({
         next(err);
       }
     };
-    Layer.prototype.match = function match(path30) {
+    Layer.prototype.match = function match(path35) {
       var match2;
-      if (path30 != null) {
+      if (path35 != null) {
         if (this.regexp.fast_slash) {
           this.params = {};
           this.path = "";
           return true;
         }
         if (this.regexp.fast_star) {
-          this.params = { "0": decode_param(path30) };
-          this.path = path30;
+          this.params = { "0": decode_param(path35) };
+          this.path = path35;
           return true;
         }
-        match2 = this.regexp.exec(path30);
+        match2 = this.regexp.exec(path35);
       }
       if (!match2) {
         this.params = void 0;
@@ -68571,10 +68571,10 @@ var require_route = __commonJS({
     var slice = Array.prototype.slice;
     var toString = Object.prototype.toString;
     module2.exports = Route;
-    function Route(path30) {
-      this.path = path30;
+    function Route(path35) {
+      this.path = path35;
       this.stack = [];
-      debug("new %o", path30);
+      debug("new %o", path35);
       this.methods = {};
     }
     Route.prototype._handles_method = function _handles_method(method) {
@@ -68786,8 +68786,8 @@ var require_router = __commonJS({
         if (++sync > 100) {
           return setImmediate(next, err);
         }
-        var path30 = getPathname(req);
-        if (path30 == null) {
+        var path35 = getPathname(req);
+        if (path35 == null) {
           return done(layerError);
         }
         var layer;
@@ -68795,7 +68795,7 @@ var require_router = __commonJS({
         var route;
         while (match !== true && idx < stack.length) {
           layer = stack[idx++];
-          match = matchLayer(layer, path30);
+          match = matchLayer(layer, path35);
           route = layer.route;
           if (typeof match !== "boolean") {
             layerError = layerError || match;
@@ -68833,18 +68833,18 @@ var require_router = __commonJS({
           } else if (route) {
             layer.handle_request(req, res, next);
           } else {
-            trim_prefix(layer, layerError, layerPath, path30);
+            trim_prefix(layer, layerError, layerPath, path35);
           }
           sync = 0;
         });
       }
-      function trim_prefix(layer, layerError, layerPath, path30) {
+      function trim_prefix(layer, layerError, layerPath, path35) {
         if (layerPath.length !== 0) {
-          if (layerPath !== path30.slice(0, layerPath.length)) {
+          if (layerPath !== path35.slice(0, layerPath.length)) {
             next(layerError);
             return;
           }
-          var c5 = path30[layerPath.length];
+          var c5 = path35[layerPath.length];
           if (c5 && c5 !== "/" && c5 !== ".") return next(layerError);
           debug("trim prefix (%s) from url %s", layerPath, req.url);
           removed = layerPath;
@@ -68922,7 +68922,7 @@ var require_router = __commonJS({
     };
     proto.use = function use(fn) {
       var offset = 0;
-      var path30 = "/";
+      var path35 = "/";
       if (typeof fn !== "function") {
         var arg = fn;
         while (Array.isArray(arg) && arg.length !== 0) {
@@ -68930,7 +68930,7 @@ var require_router = __commonJS({
         }
         if (typeof arg !== "function") {
           offset = 1;
-          path30 = fn;
+          path35 = fn;
         }
       }
       var callbacks = flatten(slice.call(arguments, offset));
@@ -68942,8 +68942,8 @@ var require_router = __commonJS({
         if (typeof fn !== "function") {
           throw new TypeError("Router.use() requires a middleware function but got a " + gettype(fn));
         }
-        debug("use %o %s", path30, fn.name || "<anonymous>");
-        var layer = new Layer(path30, {
+        debug("use %o %s", path35, fn.name || "<anonymous>");
+        var layer = new Layer(path35, {
           sensitive: this.caseSensitive,
           strict: false,
           end: false
@@ -68953,9 +68953,9 @@ var require_router = __commonJS({
       }
       return this;
     };
-    proto.route = function route(path30) {
-      var route2 = new Route(path30);
-      var layer = new Layer(path30, {
+    proto.route = function route(path35) {
+      var route2 = new Route(path35);
+      var layer = new Layer(path35, {
         sensitive: this.caseSensitive,
         strict: this.strict,
         end: true
@@ -68965,8 +68965,8 @@ var require_router = __commonJS({
       return route2;
     };
     methods2.concat("all").forEach(function(method) {
-      proto[method] = function(path30) {
-        var route = this.route(path30);
+      proto[method] = function(path35) {
+        var route = this.route(path35);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
       };
@@ -69002,9 +69002,9 @@ var require_router = __commonJS({
       }
       return toString.call(obj2).replace(objectRegExp, "$1");
     }
-    function matchLayer(layer, path30) {
+    function matchLayer(layer, path35) {
       try {
-        return layer.match(path30);
+        return layer.match(path35);
       } catch (err) {
         return err;
       }
@@ -69122,13 +69122,13 @@ var require_view = __commonJS({
   "../node_modules/express/lib/view.js"(exports2, module2) {
     "use strict";
     var debug = require_src3()("express:view");
-    var path30 = require("path");
+    var path35 = require("path");
     var fs2 = require("fs");
-    var dirname = path30.dirname;
-    var basename = path30.basename;
-    var extname = path30.extname;
-    var join6 = path30.join;
-    var resolve = path30.resolve;
+    var dirname = path35.dirname;
+    var basename = path35.basename;
+    var extname = path35.extname;
+    var join6 = path35.join;
+    var resolve = path35.resolve;
     module2.exports = View;
     function View(name2, options) {
       var opts = options || {};
@@ -69157,17 +69157,17 @@ var require_view = __commonJS({
       this.path = this.lookup(fileName);
     }
     View.prototype.lookup = function lookup(name2) {
-      var path31;
+      var path36;
       var roots = [].concat(this.root);
       debug('lookup "%s"', name2);
-      for (var i5 = 0; i5 < roots.length && !path31; i5++) {
+      for (var i5 = 0; i5 < roots.length && !path36; i5++) {
         var root5 = roots[i5];
         var loc = resolve(root5, name2);
         var dir = dirname(loc);
         var file2 = basename(loc);
-        path31 = this.resolve(dir, file2);
+        path36 = this.resolve(dir, file2);
       }
-      return path31;
+      return path36;
     };
     View.prototype.render = function render2(options, callback) {
       debug('render "%s"', this.path);
@@ -69175,21 +69175,21 @@ var require_view = __commonJS({
     };
     View.prototype.resolve = function resolve2(dir, file2) {
       var ext = this.ext;
-      var path31 = join6(dir, file2);
-      var stat2 = tryStat(path31);
+      var path36 = join6(dir, file2);
+      var stat2 = tryStat(path36);
       if (stat2 && stat2.isFile()) {
-        return path31;
+        return path36;
       }
-      path31 = join6(dir, basename(file2, ext), "index" + ext);
-      stat2 = tryStat(path31);
+      path36 = join6(dir, basename(file2, ext), "index" + ext);
+      stat2 = tryStat(path36);
       if (stat2 && stat2.isFile()) {
-        return path31;
+        return path36;
       }
     };
-    function tryStat(path31) {
-      debug('stat "%s"', path31);
+    function tryStat(path36) {
+      debug('stat "%s"', path36);
       try {
-        return fs2.statSync(path31);
+        return fs2.statSync(path36);
       } catch (e5) {
         return void 0;
       }
@@ -69506,9 +69506,9 @@ var require_ms4 = __commonJS({
       return ms + "ms";
     }
     function fmtLong(ms) {
-      return plural2(ms, d5, "day") || plural2(ms, h5, "hour") || plural2(ms, m3, "minute") || plural2(ms, s, "second") || ms + " ms";
+      return plural5(ms, d5, "day") || plural5(ms, h5, "hour") || plural5(ms, m3, "minute") || plural5(ms, s, "second") || ms + " ms";
     }
-    function plural2(ms, n3, name2) {
+    function plural5(ms, n3, name2) {
       if (ms < n3) {
         return;
       }
@@ -69967,7 +69967,7 @@ var require_types = __commonJS({
 // ../node_modules/mime/mime.js
 var require_mime = __commonJS({
   "../node_modules/mime/mime.js"(exports2, module2) {
-    var path30 = require("path");
+    var path35 = require("path");
     var fs2 = require("fs");
     function Mime() {
       this.types = /* @__PURE__ */ Object.create(null);
@@ -69997,8 +69997,8 @@ var require_mime = __commonJS({
       this.define(map6);
       this._loading = null;
     };
-    Mime.prototype.lookup = function(path31, fallback2) {
-      var ext = path31.replace(/^.*[\.\/\\]/, "").toLowerCase();
+    Mime.prototype.lookup = function(path36, fallback2) {
+      var ext = path36.replace(/^.*[\.\/\\]/, "").toLowerCase();
       return this.types[ext] || fallback2 || this.default_type;
     };
     Mime.prototype.extension = function(mimeType) {
@@ -70114,20 +70114,20 @@ var require_ms5 = __commonJS({
     function fmtLong(ms) {
       var msAbs = Math.abs(ms);
       if (msAbs >= d5) {
-        return plural2(ms, msAbs, d5, "day");
+        return plural5(ms, msAbs, d5, "day");
       }
       if (msAbs >= h5) {
-        return plural2(ms, msAbs, h5, "hour");
+        return plural5(ms, msAbs, h5, "hour");
       }
       if (msAbs >= m3) {
-        return plural2(ms, msAbs, m3, "minute");
+        return plural5(ms, msAbs, m3, "minute");
       }
       if (msAbs >= s) {
-        return plural2(ms, msAbs, s, "second");
+        return plural5(ms, msAbs, s, "second");
       }
       return ms + " ms";
     }
-    function plural2(ms, msAbs, n3, name2) {
+    function plural5(ms, msAbs, n3, name2) {
       var isPlural = msAbs >= n3 * 1.5;
       return Math.round(ms / n3) + " " + name2 + (isPlural ? "s" : "");
     }
@@ -70232,28 +70232,28 @@ var require_send = __commonJS({
     var ms = require_ms5();
     var onFinished = require_on_finished();
     var parseRange = require_range_parser();
-    var path30 = require("path");
+    var path35 = require("path");
     var statuses = require_statuses();
     var Stream = require("stream");
     var util = require("util");
-    var extname = path30.extname;
-    var join6 = path30.join;
-    var normalize2 = path30.normalize;
-    var resolve = path30.resolve;
-    var sep3 = path30.sep;
+    var extname = path35.extname;
+    var join6 = path35.join;
+    var normalize2 = path35.normalize;
+    var resolve = path35.resolve;
+    var sep3 = path35.sep;
     var BYTES_RANGE_REGEXP = /^ *bytes=/;
     var MAX_MAXAGE = 60 * 60 * 24 * 365 * 1e3;
     var UP_PATH_REGEXP = /(?:^|[\\/])\.\.(?:[\\/]|$)/;
     module2.exports = send;
     module2.exports.mime = mime;
-    function send(req, path31, options) {
-      return new SendStream(req, path31, options);
+    function send(req, path36, options) {
+      return new SendStream(req, path36, options);
     }
-    function SendStream(req, path31, options) {
+    function SendStream(req, path36, options) {
       Stream.call(this);
       var opts = options || {};
       this.options = opts;
-      this.path = path31;
+      this.path = path36;
       this.req = req;
       this._acceptRanges = opts.acceptRanges !== void 0 ? Boolean(opts.acceptRanges) : true;
       this._cacheControl = opts.cacheControl !== void 0 ? Boolean(opts.cacheControl) : true;
@@ -70299,8 +70299,8 @@ var require_send = __commonJS({
       this._index = index2;
       return this;
     }, "send.index: pass index as option");
-    SendStream.prototype.root = function root5(path31) {
-      this._root = resolve(String(path31));
+    SendStream.prototype.root = function root5(path36) {
+      this._root = resolve(String(path36));
       debug("root %s", this._root);
       return this;
     };
@@ -70413,10 +70413,10 @@ var require_send = __commonJS({
       var lastModified = this.res.getHeader("Last-Modified");
       return parseHttpDate(lastModified) <= parseHttpDate(ifRange);
     };
-    SendStream.prototype.redirect = function redirect(path31) {
+    SendStream.prototype.redirect = function redirect(path36) {
       var res = this.res;
       if (hasListeners(this, "directory")) {
-        this.emit("directory", res, path31);
+        this.emit("directory", res, path36);
         return;
       }
       if (this.hasTrailingSlash()) {
@@ -70436,42 +70436,42 @@ var require_send = __commonJS({
     SendStream.prototype.pipe = function pipe2(res) {
       var root5 = this._root;
       this.res = res;
-      var path31 = decode5(this.path);
-      if (path31 === -1) {
+      var path36 = decode5(this.path);
+      if (path36 === -1) {
         this.error(400);
         return res;
       }
-      if (~path31.indexOf("\0")) {
+      if (~path36.indexOf("\0")) {
         this.error(400);
         return res;
       }
       var parts;
       if (root5 !== null) {
-        if (path31) {
-          path31 = normalize2("." + sep3 + path31);
+        if (path36) {
+          path36 = normalize2("." + sep3 + path36);
         }
-        if (UP_PATH_REGEXP.test(path31)) {
-          debug('malicious path "%s"', path31);
+        if (UP_PATH_REGEXP.test(path36)) {
+          debug('malicious path "%s"', path36);
           this.error(403);
           return res;
         }
-        parts = path31.split(sep3);
-        path31 = normalize2(join6(root5, path31));
+        parts = path36.split(sep3);
+        path36 = normalize2(join6(root5, path36));
       } else {
-        if (UP_PATH_REGEXP.test(path31)) {
-          debug('malicious path "%s"', path31);
+        if (UP_PATH_REGEXP.test(path36)) {
+          debug('malicious path "%s"', path36);
           this.error(403);
           return res;
         }
-        parts = normalize2(path31).split(sep3);
-        path31 = resolve(path31);
+        parts = normalize2(path36).split(sep3);
+        path36 = resolve(path36);
       }
       if (containsDotFile(parts)) {
         var access = this._dotfiles;
         if (access === void 0) {
           access = parts[parts.length - 1][0] === "." ? this._hidden ? "allow" : "ignore" : "allow";
         }
-        debug('%s dotfile "%s"', access, path31);
+        debug('%s dotfile "%s"', access, path36);
         switch (access) {
           case "allow":
             break;
@@ -70485,13 +70485,13 @@ var require_send = __commonJS({
         }
       }
       if (this._index.length && this.hasTrailingSlash()) {
-        this.sendIndex(path31);
+        this.sendIndex(path36);
         return res;
       }
-      this.sendFile(path31);
+      this.sendFile(path36);
       return res;
     };
-    SendStream.prototype.send = function send2(path31, stat2) {
+    SendStream.prototype.send = function send2(path36, stat2) {
       var len = stat2.size;
       var options = this.options;
       var opts = {};
@@ -70503,9 +70503,9 @@ var require_send = __commonJS({
         this.headersAlreadySent();
         return;
       }
-      debug('pipe "%s"', path31);
-      this.setHeader(path31, stat2);
-      this.type(path31);
+      debug('pipe "%s"', path36);
+      this.setHeader(path36, stat2);
+      this.type(path36);
       if (this.isConditionalGET()) {
         if (this.isPreconditionFailure()) {
           this.error(412);
@@ -70554,26 +70554,26 @@ var require_send = __commonJS({
         res.end();
         return;
       }
-      this.stream(path31, opts);
+      this.stream(path36, opts);
     };
-    SendStream.prototype.sendFile = function sendFile(path31) {
+    SendStream.prototype.sendFile = function sendFile(path36) {
       var i5 = 0;
       var self = this;
-      debug('stat "%s"', path31);
-      fs2.stat(path31, function onstat(err, stat2) {
-        if (err && err.code === "ENOENT" && !extname(path31) && path31[path31.length - 1] !== sep3) {
+      debug('stat "%s"', path36);
+      fs2.stat(path36, function onstat(err, stat2) {
+        if (err && err.code === "ENOENT" && !extname(path36) && path36[path36.length - 1] !== sep3) {
           return next(err);
         }
         if (err) return self.onStatError(err);
-        if (stat2.isDirectory()) return self.redirect(path31);
-        self.emit("file", path31, stat2);
-        self.send(path31, stat2);
+        if (stat2.isDirectory()) return self.redirect(path36);
+        self.emit("file", path36, stat2);
+        self.send(path36, stat2);
       });
       function next(err) {
         if (self._extensions.length <= i5) {
           return err ? self.onStatError(err) : self.error(404);
         }
-        var p3 = path31 + "." + self._extensions[i5++];
+        var p3 = path36 + "." + self._extensions[i5++];
         debug('stat "%s"', p3);
         fs2.stat(p3, function(err2, stat2) {
           if (err2) return next(err2);
@@ -70583,7 +70583,7 @@ var require_send = __commonJS({
         });
       }
     };
-    SendStream.prototype.sendIndex = function sendIndex(path31) {
+    SendStream.prototype.sendIndex = function sendIndex(path36) {
       var i5 = -1;
       var self = this;
       function next(err) {
@@ -70591,7 +70591,7 @@ var require_send = __commonJS({
           if (err) return self.onStatError(err);
           return self.error(404);
         }
-        var p3 = join6(path31, self._index[i5]);
+        var p3 = join6(path36, self._index[i5]);
         debug('stat "%s"', p3);
         fs2.stat(p3, function(err2, stat2) {
           if (err2) return next(err2);
@@ -70602,10 +70602,10 @@ var require_send = __commonJS({
       }
       next();
     };
-    SendStream.prototype.stream = function stream(path31, options) {
+    SendStream.prototype.stream = function stream(path36, options) {
       var self = this;
       var res = this.res;
-      var stream2 = fs2.createReadStream(path31, options);
+      var stream2 = fs2.createReadStream(path36, options);
       this.emit("stream", stream2);
       stream2.pipe(res);
       function cleanup() {
@@ -70620,10 +70620,10 @@ var require_send = __commonJS({
         self.emit("end");
       });
     };
-    SendStream.prototype.type = function type(path31) {
+    SendStream.prototype.type = function type(path36) {
       var res = this.res;
       if (res.getHeader("Content-Type")) return;
-      var type2 = mime.lookup(path31);
+      var type2 = mime.lookup(path36);
       if (!type2) {
         debug("no content-type");
         return;
@@ -70632,9 +70632,9 @@ var require_send = __commonJS({
       debug("content-type %s", type2);
       res.setHeader("Content-Type", type2 + (charset ? "; charset=" + charset : ""));
     };
-    SendStream.prototype.setHeader = function setHeader(path31, stat2) {
+    SendStream.prototype.setHeader = function setHeader(path36, stat2) {
       var res = this.res;
-      this.emit("headers", res, path31, stat2);
+      this.emit("headers", res, path36, stat2);
       if (this._acceptRanges && !res.getHeader("Accept-Ranges")) {
         debug("accept ranges");
         res.setHeader("Accept-Ranges", "bytes");
@@ -70693,9 +70693,9 @@ var require_send = __commonJS({
       }
       return err instanceof Error ? createError(status, err, { expose: false }) : createError(status, err);
     }
-    function decode5(path31) {
+    function decode5(path36) {
       try {
-        return decodeURIComponent(path31);
+        return decodeURIComponent(path36);
       } catch (err) {
         return -1;
       }
@@ -71604,10 +71604,10 @@ var require_utils4 = __commonJS({
     var querystring = require("querystring");
     exports2.etag = createETagGenerator({ weak: false });
     exports2.wetag = createETagGenerator({ weak: true });
-    exports2.isAbsolute = function(path30) {
-      if ("/" === path30[0]) return true;
-      if (":" === path30[1] && ("\\" === path30[2] || "/" === path30[2])) return true;
-      if ("\\\\" === path30.substring(0, 2)) return true;
+    exports2.isAbsolute = function(path35) {
+      if ("/" === path35[0]) return true;
+      if (":" === path35[1] && ("\\" === path35[2] || "/" === path35[2])) return true;
+      if ("\\\\" === path35.substring(0, 2)) return true;
     };
     exports2.flatten = deprecate2.function(
       flatten,
@@ -71819,7 +71819,7 @@ var require_application = __commonJS({
     };
     app2.use = function use(fn) {
       var offset = 0;
-      var path30 = "/";
+      var path35 = "/";
       if (typeof fn !== "function") {
         var arg = fn;
         while (Array.isArray(arg) && arg.length !== 0) {
@@ -71827,7 +71827,7 @@ var require_application = __commonJS({
         }
         if (typeof arg !== "function") {
           offset = 1;
-          path30 = fn;
+          path35 = fn;
         }
       }
       var fns = flatten(slice.call(arguments, offset));
@@ -71838,12 +71838,12 @@ var require_application = __commonJS({
       var router2 = this._router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router2.use(path30, fn2);
+          return router2.use(path35, fn2);
         }
-        debug(".use app under %s", path30);
-        fn2.mountpath = path30;
+        debug(".use app under %s", path35);
+        fn2.mountpath = path35;
         fn2.parent = this;
-        router2.use(path30, function mounted_app(req, res, next) {
+        router2.use(path35, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             setPrototypeOf(req, orig.request);
@@ -71855,9 +71855,9 @@ var require_application = __commonJS({
       }, this);
       return this;
     };
-    app2.route = function route(path30) {
+    app2.route = function route(path35) {
       this.lazyrouter();
-      return this._router.route(path30);
+      return this._router.route(path35);
     };
     app2.engine = function engine(ext, fn) {
       if (typeof fn !== "function") {
@@ -71908,7 +71908,7 @@ var require_application = __commonJS({
       }
       return this;
     };
-    app2.path = function path30() {
+    app2.path = function path35() {
       return this.parent ? this.parent.path() + this.mountpath : "";
     };
     app2.enabled = function enabled(setting) {
@@ -71924,19 +71924,19 @@ var require_application = __commonJS({
       return this.set(setting, false);
     };
     methods2.forEach(function(method) {
-      app2[method] = function(path30) {
+      app2[method] = function(path35) {
         if (method === "get" && arguments.length === 1) {
-          return this.set(path30);
+          return this.set(path35);
         }
         this.lazyrouter();
-        var route = this._router.route(path30);
+        var route = this._router.route(path35);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
       };
     });
-    app2.all = function all(path30) {
+    app2.all = function all(path35) {
       this.lazyrouter();
-      var route = this._router.route(path30);
+      var route = this._router.route(path35);
       var args = slice.call(arguments, 1);
       for (var i5 = 0; i5 < methods2.length; i5++) {
         route[methods2[i5]].apply(route, args);
@@ -72554,11 +72554,11 @@ var require_mime_types2 = __commonJS({
       }
       return exts[0];
     }
-    function lookup(path30) {
-      if (!path30 || typeof path30 !== "string") {
+    function lookup(path35) {
+      if (!path35 || typeof path35 !== "string") {
         return false;
       }
-      var extension2 = extname("x." + path30).toLowerCase().substr(1);
+      var extension2 = extname("x." + path35).toLowerCase().substr(1);
       if (!extension2) {
         return false;
       }
@@ -72785,7 +72785,7 @@ var require_request = __commonJS({
       var subdomains2 = !isIP2(hostname5) ? hostname5.split(".").reverse() : [hostname5];
       return subdomains2.slice(offset);
     });
-    defineGetter(req, "path", function path30() {
+    defineGetter(req, "path", function path35() {
       return parse6(this).pathname;
     });
     defineGetter(req, "hostname", function hostname5() {
@@ -73034,7 +73034,7 @@ var require_response = __commonJS({
     var http = require("http");
     var isAbsolute2 = require_utils4().isAbsolute;
     var onFinished = require_on_finished();
-    var path30 = require("path");
+    var path35 = require("path");
     var statuses = require_statuses();
     var merge3 = require_utils_merge();
     var sign2 = require_cookie_signature().sign;
@@ -73043,9 +73043,9 @@ var require_response = __commonJS({
     var setCharset = require_utils4().setCharset;
     var cookie = require_cookie();
     var send = require_send();
-    var extname = path30.extname;
+    var extname = path35.extname;
     var mime = send.mime;
-    var resolve = path30.resolve;
+    var resolve = path35.resolve;
     var vary = require_vary();
     var res = Object.create(http.ServerResponse.prototype);
     module2.exports = res;
@@ -73222,26 +73222,26 @@ var require_response = __commonJS({
       this.type("txt");
       return this.send(body);
     };
-    res.sendFile = function sendFile(path31, options, callback) {
+    res.sendFile = function sendFile(path36, options, callback) {
       var done = callback;
       var req = this.req;
       var res2 = this;
       var next = req.next;
       var opts = options || {};
-      if (!path31) {
+      if (!path36) {
         throw new TypeError("path argument is required to res.sendFile");
       }
-      if (typeof path31 !== "string") {
+      if (typeof path36 !== "string") {
         throw new TypeError("path must be a string to res.sendFile");
       }
       if (typeof options === "function") {
         done = options;
         opts = {};
       }
-      if (!opts.root && !isAbsolute2(path31)) {
+      if (!opts.root && !isAbsolute2(path36)) {
         throw new TypeError("path must be absolute or specify root to res.sendFile");
       }
-      var pathname = encodeURI(path31);
+      var pathname = encodeURI(path36);
       var file2 = send(req, pathname, opts);
       sendfile(res2, file2, opts, function(err) {
         if (done) return done(err);
@@ -73251,7 +73251,7 @@ var require_response = __commonJS({
         }
       });
     };
-    res.sendfile = function(path31, options, callback) {
+    res.sendfile = function(path36, options, callback) {
       var done = callback;
       var req = this.req;
       var res2 = this;
@@ -73261,7 +73261,7 @@ var require_response = __commonJS({
         done = options;
         opts = {};
       }
-      var file2 = send(req, path31, opts);
+      var file2 = send(req, path36, opts);
       sendfile(res2, file2, opts, function(err) {
         if (done) return done(err);
         if (err && err.code === "EISDIR") return next();
@@ -73274,7 +73274,7 @@ var require_response = __commonJS({
       res.sendfile,
       "res.sendfile: Use res.sendFile instead"
     );
-    res.download = function download(path31, filename, options, callback) {
+    res.download = function download(path36, filename, options, callback) {
       var done = callback;
       var name2 = filename;
       var opts = options || null;
@@ -73291,7 +73291,7 @@ var require_response = __commonJS({
         opts = filename;
       }
       var headers = {
-        "Content-Disposition": contentDisposition(name2 || path31)
+        "Content-Disposition": contentDisposition(name2 || path36)
       };
       if (opts && opts.headers) {
         var keys = Object.keys(opts.headers);
@@ -73304,7 +73304,7 @@ var require_response = __commonJS({
       }
       opts = Object.create(opts);
       opts.headers = headers;
-      var fullPath = !opts.root ? resolve(path31) : path31;
+      var fullPath = !opts.root ? resolve(path36) : path36;
       return this.sendFile(fullPath, opts, done);
     };
     res.contentType = res.type = function contentType(type) {
@@ -73605,11 +73605,11 @@ var require_serve_static = __commonJS({
         }
         var forwardError = !fallthrough;
         var originalUrl = parseUrl2.original(req);
-        var path30 = parseUrl2(req).pathname;
-        if (path30 === "/" && originalUrl.pathname.substr(-1) !== "/") {
-          path30 = "";
+        var path35 = parseUrl2(req).pathname;
+        if (path35 === "/" && originalUrl.pathname.substr(-1) !== "/") {
+          path35 = "";
         }
-        var stream = send(req, path30, opts);
+        var stream = send(req, path35, opts);
         stream.on("directory", onDirectory);
         if (setHeaders) {
           stream.on("headers", setHeaders);
@@ -75169,8 +75169,8 @@ var init_NormalizedSchema = __esm({
       }
       getName(withNamespace = false) {
         const { name: name2 } = this;
-        const short = !withNamespace && name2 && name2.includes("#");
-        return short ? name2.split("#")[1] : name2 || void 0;
+        const short2 = !withNamespace && name2 && name2.includes("#");
+        return short2 ? name2.split("#")[1] : name2 || void 0;
       }
       getMemberName() {
         return this.memberName;
@@ -77136,10 +77136,10 @@ var init_hex_encoding = __esm({
 });
 
 // ../node_modules/@smithy/core/dist-es/submodules/serde/util-body-length/calculateBodyLength.js
-var import_node_fs17, calculateBodyLength;
+var import_node_fs21, calculateBodyLength;
 var init_calculateBodyLength = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/serde/util-body-length/calculateBodyLength.js"() {
-    import_node_fs17 = require("node:fs");
+    import_node_fs21 = require("node:fs");
     calculateBodyLength = (body) => {
       if (!body) {
         return 0;
@@ -77152,11 +77152,11 @@ var init_calculateBodyLength = __esm({
         return body.size;
       } else if (typeof body.start === "number" && typeof body.end === "number") {
         return body.end + 1 - body.start;
-      } else if (body instanceof import_node_fs17.ReadStream) {
+      } else if (body instanceof import_node_fs21.ReadStream) {
         if (body.path != null) {
-          return (0, import_node_fs17.lstatSync)(body.path).size;
+          return (0, import_node_fs21.lstatSync)(body.path).size;
         } else if (typeof body.fd === "number") {
-          return (0, import_node_fs17.fstatSync)(body.fd).size;
+          return (0, import_node_fs21.fstatSync)(body.fd).size;
         }
       }
       throw new Error(`Body Length computation failed for ${body}`);
@@ -77455,11 +77455,11 @@ var init_types = __esm({
 });
 
 // ../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/getHomeDir.js
-var import_node_os10, import_node_path24, homeDirCache, getHomeDirCacheKey, getHomeDir;
+var import_node_os11, import_node_path29, homeDirCache, getHomeDirCacheKey, getHomeDir;
 var init_getHomeDir = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/getHomeDir.js"() {
-    import_node_os10 = require("node:os");
-    import_node_path24 = require("node:path");
+    import_node_os11 = require("node:os");
+    import_node_path29 = require("node:path");
     homeDirCache = {};
     getHomeDirCacheKey = () => {
       if (process && process.geteuid) {
@@ -77468,7 +77468,7 @@ var init_getHomeDir = __esm({
       return "DEFAULT";
     };
     getHomeDir = () => {
-      const { HOME, USERPROFILE, HOMEPATH, HOMEDRIVE = `C:${import_node_path24.sep}` } = process.env;
+      const { HOME, USERPROFILE, HOMEPATH, HOMEDRIVE = `C:${import_node_path29.sep}` } = process.env;
       if (HOME)
         return HOME;
       if (USERPROFILE)
@@ -77477,7 +77477,7 @@ var init_getHomeDir = __esm({
         return `${HOMEDRIVE}${HOMEPATH}`;
       const homeDirCacheKey = getHomeDirCacheKey();
       if (!homeDirCache[homeDirCacheKey])
-        homeDirCache[homeDirCacheKey] = (0, import_node_os10.homedir)();
+        homeDirCache[homeDirCacheKey] = (0, import_node_os11.homedir)();
       return homeDirCache[homeDirCacheKey];
     };
   }
@@ -77494,16 +77494,16 @@ var init_getProfileName = __esm({
 });
 
 // ../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/getSSOTokenFilepath.js
-var import_node_crypto22, import_node_path25, getSSOTokenFilepath;
+var import_node_crypto22, import_node_path30, getSSOTokenFilepath;
 var init_getSSOTokenFilepath = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/getSSOTokenFilepath.js"() {
     import_node_crypto22 = require("node:crypto");
-    import_node_path25 = require("node:path");
+    import_node_path30 = require("node:path");
     init_getHomeDir();
     getSSOTokenFilepath = (id2) => {
       const hasher = (0, import_node_crypto22.createHash)("sha1");
       const cacheName = hasher.update(id2).digest("hex");
-      return (0, import_node_path25.join)(getHomeDir(), ".aws", "sso", "cache", `${cacheName}.json`);
+      return (0, import_node_path30.join)(getHomeDir(), ".aws", "sso", "cache", `${cacheName}.json`);
     };
   }
 });
@@ -77558,24 +77558,24 @@ var init_getConfigData = __esm({
 });
 
 // ../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/getConfigFilepath.js
-var import_node_path26, ENV_CONFIG_PATH, getConfigFilepath;
+var import_node_path31, ENV_CONFIG_PATH, getConfigFilepath;
 var init_getConfigFilepath = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/getConfigFilepath.js"() {
-    import_node_path26 = require("node:path");
+    import_node_path31 = require("node:path");
     init_getHomeDir();
     ENV_CONFIG_PATH = "AWS_CONFIG_FILE";
-    getConfigFilepath = () => process.env[ENV_CONFIG_PATH] || (0, import_node_path26.join)(getHomeDir(), ".aws", "config");
+    getConfigFilepath = () => process.env[ENV_CONFIG_PATH] || (0, import_node_path31.join)(getHomeDir(), ".aws", "config");
   }
 });
 
 // ../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/getCredentialsFilepath.js
-var import_node_path27, ENV_CREDENTIALS_PATH, getCredentialsFilepath;
+var import_node_path32, ENV_CREDENTIALS_PATH, getCredentialsFilepath;
 var init_getCredentialsFilepath = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/getCredentialsFilepath.js"() {
-    import_node_path27 = require("node:path");
+    import_node_path32 = require("node:path");
     init_getHomeDir();
     ENV_CREDENTIALS_PATH = "AWS_SHARED_CREDENTIALS_FILE";
-    getCredentialsFilepath = () => process.env[ENV_CREDENTIALS_PATH] || (0, import_node_path27.join)(getHomeDir(), ".aws", "credentials");
+    getCredentialsFilepath = () => process.env[ENV_CREDENTIALS_PATH] || (0, import_node_path32.join)(getHomeDir(), ".aws", "credentials");
   }
 });
 
@@ -77642,23 +77642,23 @@ var init_readFile = __esm({
     import_promises4 = require("node:fs/promises");
     filePromises = {};
     fileIntercept = {};
-    readFile2 = (path30, options) => {
-      if (fileIntercept[path30] !== void 0) {
-        return fileIntercept[path30];
+    readFile2 = (path35, options) => {
+      if (fileIntercept[path35] !== void 0) {
+        return fileIntercept[path35];
       }
-      if (!filePromises[path30] || options?.ignoreCache) {
-        filePromises[path30] = (0, import_promises4.readFile)(path30, "utf8");
+      if (!filePromises[path35] || options?.ignoreCache) {
+        filePromises[path35] = (0, import_promises4.readFile)(path35, "utf8");
       }
-      return filePromises[path30];
+      return filePromises[path35];
     };
   }
 });
 
 // ../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/loadSharedConfigFiles.js
-var import_node_path28, swallowError, loadSharedConfigFiles;
+var import_node_path33, swallowError, loadSharedConfigFiles;
 var init_loadSharedConfigFiles = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/config/shared-ini-file-loader/loadSharedConfigFiles.js"() {
-    import_node_path28 = require("node:path");
+    import_node_path33 = require("node:path");
     init_getConfigData();
     init_getConfigFilepath();
     init_getCredentialsFilepath();
@@ -77673,11 +77673,11 @@ var init_loadSharedConfigFiles = __esm({
       const relativeHomeDirPrefix = "~/";
       let resolvedFilepath = filepath;
       if (filepath.startsWith(relativeHomeDirPrefix)) {
-        resolvedFilepath = (0, import_node_path28.join)(homeDir, filepath.slice(2));
+        resolvedFilepath = (0, import_node_path33.join)(homeDir, filepath.slice(2));
       }
       let resolvedConfigFilepath = configFilepath;
       if (configFilepath.startsWith(relativeHomeDirPrefix)) {
-        resolvedConfigFilepath = (0, import_node_path28.join)(homeDir, configFilepath.slice(2));
+        resolvedConfigFilepath = (0, import_node_path33.join)(homeDir, configFilepath.slice(2));
       }
       const parsedFiles = await Promise.all([
         readFile2(resolvedConfigFilepath, {
@@ -77761,8 +77761,8 @@ var init_externalDataInterceptor = __esm({
       getFileRecord() {
         return fileIntercept;
       },
-      interceptFile(path30, contents) {
-        fileIntercept[path30] = Promise.resolve(contents);
+      interceptFile(path35, contents) {
+        fileIntercept[path35] = Promise.resolve(contents);
       },
       getTokenRecord() {
         return tokenIntercept;
@@ -78229,13 +78229,13 @@ var init_resolveDefaultsModeConfig = __esm({
       }
       return { hostname: "169.254.169.254", path: "/" };
     };
-    imdsHttpGet = async ({ hostname: hostname5, path: path30 }) => {
+    imdsHttpGet = async ({ hostname: hostname5, path: path35 }) => {
       const { request } = await import("node:http");
       return new Promise((resolve, reject) => {
         const req = request({
           method: "GET",
           hostname: hostname5.replace(/^\[(.+)]$/, "$1"),
-          path: path30,
+          path: path35,
           timeout: 1e3,
           signal: AbortSignal.timeout(1e3)
         });
@@ -78484,8 +78484,8 @@ var init_createConfigValueProvider = __esm({
               return endpoint.url.href;
             }
             if ("hostname" in endpoint) {
-              const { protocol, hostname: hostname5, port, path: path30 } = endpoint;
-              return `${protocol}//${hostname5}${port ? ":" + port : ""}${path30}`;
+              const { protocol, hostname: hostname5, port, path: path35 } = endpoint;
+              return `${protocol}//${hostname5}${port ? ":" + port : ""}${path35}`;
             }
           }
           return endpoint;
@@ -78900,18 +78900,18 @@ var getAttrPathList;
 var init_getAttrPathList = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/endpoints/util-endpoints/lib/getAttrPathList.js"() {
     init_types2();
-    getAttrPathList = (path30) => {
-      const parts = path30.split(".");
+    getAttrPathList = (path35) => {
+      const parts = path35.split(".");
       const pathList = [];
       for (const part of parts) {
         const squareBracketIndex = part.indexOf("[");
         if (squareBracketIndex !== -1) {
           if (part.indexOf("]") !== part.length - 1) {
-            throw new EndpointError(`Path: '${path30}' does not end with ']'`);
+            throw new EndpointError(`Path: '${path35}' does not end with ']'`);
           }
           const arrayIndex = part.slice(squareBracketIndex + 1, -1);
           if (Number.isNaN(parseInt(arrayIndex))) {
-            throw new EndpointError(`Invalid array index: '${arrayIndex}' in path: '${path30}'`);
+            throw new EndpointError(`Invalid array index: '${arrayIndex}' in path: '${path35}'`);
           }
           if (squareBracketIndex !== 0) {
             pathList.push(part.slice(0, squareBracketIndex));
@@ -78932,9 +78932,9 @@ var init_getAttr = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/endpoints/util-endpoints/lib/getAttr.js"() {
     init_types2();
     init_getAttrPathList();
-    getAttr = (value2, path30) => getAttrPathList(path30).reduce((acc, index) => {
+    getAttr = (value2, path35) => getAttrPathList(path35).reduce((acc, index) => {
       if (typeof acc !== "object") {
-        throw new EndpointError(`Index '${index}' in '${path30}' not found in '${JSON.stringify(value2)}'`);
+        throw new EndpointError(`Index '${index}' in '${path35}' not found in '${JSON.stringify(value2)}'`);
       } else if (Array.isArray(acc)) {
         const i5 = parseInt(index);
         return acc[i5 < 0 ? acc.length + i5 : i5];
@@ -78995,8 +78995,8 @@ var init_parseURL = __esm({
             return value2;
           }
           if (typeof value2 === "object" && "hostname" in value2) {
-            const { hostname: hostname6, port, protocol: protocol2 = "", path: path30 = "", query = {} } = value2;
-            const url2 = new URL(`${protocol2}//${hostname6}${port ? `:${port}` : ""}${path30}`);
+            const { hostname: hostname6, port, protocol: protocol2 = "", path: path35 = "", query = {} } = value2;
+            const url2 = new URL(`${protocol2}//${hostname6}${port ? `:${port}` : ""}${path35}`);
             url2.search = Object.entries(query).map(([k5, v]) => `${k5}=${v}`).join("&");
             return url2;
           }
@@ -81105,13 +81105,13 @@ function __disposeResources(env3) {
   }
   return next();
 }
-function __rewriteRelativeImportExtension(path30, preserveJsx) {
-  if (typeof path30 === "string" && /^\.\.?\//.test(path30)) {
-    return path30.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function(m3, tsx, d5, ext, cm) {
+function __rewriteRelativeImportExtension(path35, preserveJsx) {
+  if (typeof path35 === "string" && /^\.\.?\//.test(path35)) {
+    return path35.replace(/\.(tsx)$|((?:\.d)?)((?:\.[^./]+?)?)\.([cm]?)ts$/i, function(m3, tsx, d5, ext, cm) {
       return tsx ? preserveJsx ? ".jsx" : ".js" : d5 && (!ext || !cm) ? m3 : d5 + ext + "." + cm.toLowerCase() + "js";
     });
   }
-  return path30;
+  return path35;
 }
 var extendStatics, __assign, __createBinding, __setModuleDefault, ownKeys2, _SuppressedError, tslib_es6_default;
 var init_tslib_es6 = __esm({
@@ -82965,11 +82965,11 @@ var init_HttpBindingProtocol = __esm({
           const opTraits = translateTraits(operationSchema.traits);
           if (opTraits.http) {
             request.method = opTraits.http[0];
-            const [path30, search] = opTraits.http[1].split("?");
+            const [path35, search] = opTraits.http[1].split("?");
             if (request.path == "/") {
-              request.path = path30;
+              request.path = path35;
             } else {
-              request.path += path30;
+              request.path += path35;
             }
             const traitSearchParams = new URLSearchParams(search ?? "");
             for (const [key, value2] of traitSearchParams) {
@@ -83370,8 +83370,8 @@ var init_requestBuilder = __esm({
         return this;
       }
       p(memberName, labelValueProvider, uriLabel, isGreedyLabel) {
-        this.resolvePathStack.push((path30) => {
-          this.path = resolvedPath(path30, this.input, memberName, labelValueProvider, uriLabel, isGreedyLabel);
+        this.resolvePathStack.push((path35) => {
+          this.path = resolvedPath(path35, this.input, memberName, labelValueProvider, uriLabel, isGreedyLabel);
         });
         return this;
       }
@@ -85438,9 +85438,9 @@ var init_createPaginator = __esm({
       command = withCommand(command) ?? command;
       return await client.send(command, ...args);
     };
-    get = (fromObject, path30) => {
+    get = (fromObject, path35) => {
       let cursor3 = fromObject;
-      const pathComponents = path30.split(".");
+      const pathComponents = path35.split(".");
       for (const step of pathComponents) {
         if (!cursor3 || typeof cursor3 !== "object") {
           return void 0;
@@ -86226,19 +86226,19 @@ var init_getRuntimeUserAgentPair = __esm({
 });
 
 // ../node_modules/@aws-sdk/core/dist-es/submodules/client/util-user-agent-node/getNodeModulesParentDirs.js
-var import_node_path29, getNodeModulesParentDirs;
+var import_node_path34, getNodeModulesParentDirs;
 var init_getNodeModulesParentDirs = __esm({
   "../node_modules/@aws-sdk/core/dist-es/submodules/client/util-user-agent-node/getNodeModulesParentDirs.js"() {
-    import_node_path29 = require("node:path");
+    import_node_path34 = require("node:path");
     getNodeModulesParentDirs = (dirname) => {
       const cwd = process.cwd();
       if (!dirname) {
         return [cwd];
       }
-      const normalizedPath = (0, import_node_path29.normalize)(dirname);
-      const parts = normalizedPath.split(import_node_path29.sep);
+      const normalizedPath = (0, import_node_path34.normalize)(dirname);
+      const parts = normalizedPath.split(import_node_path34.sep);
       const nodeModulesIndex = parts.indexOf("node_modules");
-      const parentDir = nodeModulesIndex !== -1 ? parts.slice(0, nodeModulesIndex).join(import_node_path29.sep) : normalizedPath;
+      const parentDir = nodeModulesIndex !== -1 ? parts.slice(0, nodeModulesIndex).join(import_node_path34.sep) : normalizedPath;
       if (cwd === parentDir) {
         return [cwd];
       }
@@ -86285,16 +86285,16 @@ var init_getSanitizedDevTypeScriptVersion = __esm({
 });
 
 // ../node_modules/@aws-sdk/core/dist-es/submodules/client/util-user-agent-node/getTypeScriptUserAgentPair.js
-var import_promises5, import_node_path30, tscVersion, TS_PACKAGE_JSON, getTypeScriptUserAgentPair;
+var import_promises5, import_node_path35, tscVersion, TS_PACKAGE_JSON, getTypeScriptUserAgentPair;
 var init_getTypeScriptUserAgentPair = __esm({
   "../node_modules/@aws-sdk/core/dist-es/submodules/client/util-user-agent-node/getTypeScriptUserAgentPair.js"() {
     init_config2();
     import_promises5 = require("node:fs/promises");
-    import_node_path30 = require("node:path");
+    import_node_path35 = require("node:path");
     init_getNodeModulesParentDirs();
     init_getSanitizedDevTypeScriptVersion();
     init_getSanitizedTypeScriptVersion();
-    TS_PACKAGE_JSON = (0, import_node_path30.join)("node_modules", "typescript", "package.json");
+    TS_PACKAGE_JSON = (0, import_node_path35.join)("node_modules", "typescript", "package.json");
     getTypeScriptUserAgentPair = async () => {
       if (tscVersion === null) {
         return void 0;
@@ -86315,7 +86315,7 @@ var init_getTypeScriptUserAgentPair = __esm({
       let versionFromApp;
       for (const nodeModulesParentDir of nodeModulesParentDirs) {
         try {
-          const appPackageJsonPath = (0, import_node_path30.join)(nodeModulesParentDir, "package.json");
+          const appPackageJsonPath = (0, import_node_path35.join)(nodeModulesParentDir, "package.json");
           const packageJson = await (0, import_promises5.readFile)(appPackageJsonPath, "utf-8");
           const { dependencies, devDependencies } = JSON.parse(packageJson);
           const version4 = devDependencies?.typescript ?? dependencies?.typescript;
@@ -86334,7 +86334,7 @@ var init_getTypeScriptUserAgentPair = __esm({
       let versionFromNodeModules;
       for (const nodeModulesParentDir of nodeModulesParentDirs) {
         try {
-          const tsPackageJsonPath = (0, import_node_path30.join)(nodeModulesParentDir, TS_PACKAGE_JSON);
+          const tsPackageJsonPath = (0, import_node_path35.join)(nodeModulesParentDir, TS_PACKAGE_JSON);
           const packageJson = await (0, import_promises5.readFile)(tsPackageJsonPath, "utf-8");
           const { version: version4 } = JSON.parse(packageJson);
           const sanitizedVersion2 = getSanitizedTypeScriptVersion(version4);
@@ -86386,10 +86386,10 @@ var init_is_crt_available = __esm({
 });
 
 // ../node_modules/@aws-sdk/core/dist-es/submodules/client/util-user-agent-node/defaultUserAgent.js
-var import_node_os11, import_node_process2, createDefaultUserAgentProvider, defaultUserAgent;
+var import_node_os12, import_node_process2, createDefaultUserAgentProvider, defaultUserAgent;
 var init_defaultUserAgent = __esm({
   "../node_modules/@aws-sdk/core/dist-es/submodules/client/util-user-agent-node/defaultUserAgent.js"() {
-    import_node_os11 = require("node:os");
+    import_node_os12 = require("node:os");
     import_node_process2 = require("node:process");
     init_getRuntimeUserAgentPair();
     init_getTypeScriptUserAgentPair();
@@ -86401,7 +86401,7 @@ var init_defaultUserAgent = __esm({
         const sections = [
           ["aws-sdk-js", clientVersion],
           ["ua", "2.1"],
-          [`os/${(0, import_node_os11.platform)()}`, (0, import_node_os11.release)()],
+          [`os/${(0, import_node_os12.platform)()}`, (0, import_node_os12.release)()],
           ["lang/js"],
           runtimeUserAgentPair
         ];
@@ -89040,10 +89040,10 @@ ${longDate}
 ${credentialScope}
 ${toHex2(hashedRequest)}`;
       }
-      getCanonicalPath({ path: path30 }) {
+      getCanonicalPath({ path: path35 }) {
         if (this.uriEscapePath) {
           const normalizedPathSegments = [];
-          for (const pathSegment of path30.split("/")) {
+          for (const pathSegment of path35.split("/")) {
             if (pathSegment?.length === 0)
               continue;
             if (pathSegment === ".")
@@ -89054,11 +89054,11 @@ ${toHex2(hashedRequest)}`;
               normalizedPathSegments.push(pathSegment);
             }
           }
-          const normalizedPath = `${path30?.startsWith("/") ? "/" : ""}${normalizedPathSegments.join("/")}${normalizedPathSegments.length > 0 && path30?.endsWith("/") ? "/" : ""}`;
+          const normalizedPath = `${path35?.startsWith("/") ? "/" : ""}${normalizedPathSegments.join("/")}${normalizedPathSegments.length > 0 && path35?.endsWith("/") ? "/" : ""}`;
           const doubleEncoded = escapeUri2(normalizedPath);
           return doubleEncoded.replace(/%2F/g, "/");
         }
-        return path30;
+        return path35;
       }
       validateResolvedCredentials(credentials) {
         if (typeof credentials !== "object" || typeof credentials.accessKeyId !== "string" || typeof credentials.secretAccessKey !== "string") {
@@ -89706,15 +89706,15 @@ var init_arn = __esm({
 // ../node_modules/@aws-sdk/core/dist-es/submodules/util/util-format-url/format-url.js
 function formatUrl(request) {
   const { port, query } = request;
-  let { protocol, path: path30, hostname: hostname5 } = request;
+  let { protocol, path: path35, hostname: hostname5 } = request;
   if (protocol && protocol.slice(-1) !== ":") {
     protocol += ":";
   }
   if (port) {
     hostname5 += `:${port}`;
   }
-  if (path30 && path30.charAt(0) !== "/") {
-    path30 = `/${path30}`;
+  if (path35 && path35.charAt(0) !== "/") {
+    path35 = `/${path35}`;
   }
   let queryString3 = query ? buildQueryString(query) : "";
   if (queryString3 && queryString3[0] !== "?") {
@@ -89730,7 +89730,7 @@ function formatUrl(request) {
   if (request.fragment) {
     fragment = `#${request.fragment}`;
   }
-  return `${protocol}//${auth2}${hostname5}${path30}${queryString3}${fragment}`;
+  return `${protocol}//${auth2}${hostname5}${path35}${queryString3}${fragment}`;
 }
 var init_format_url = __esm({
   "../node_modules/@aws-sdk/core/dist-es/submodules/util/util-format-url/format-url.js"() {
@@ -101976,12 +101976,12 @@ or increase socketAcquisitionWarningTimeout=(millis) in the NodeHttpHandler conf
             const password = request.password ?? "";
             auth2 = `${username}:${password}`;
           }
-          let path30 = request.path;
+          let path35 = request.path;
           if (queryString3) {
-            path30 += `?${queryString3}`;
+            path35 += `?${queryString3}`;
           }
           if (request.fragment) {
-            path30 += `#${request.fragment}`;
+            path35 += `#${request.fragment}`;
           }
           let hostname5 = request.hostname ?? "";
           if (hostname5[0] === "[" && hostname5.endsWith("]")) {
@@ -101993,7 +101993,7 @@ or increase socketAcquisitionWarningTimeout=(millis) in the NodeHttpHandler conf
             headers: request.headers,
             host: hostname5,
             method: request.method,
-            path: path30,
+            path: path35,
             port: request.port,
             agent,
             auth: auth2
@@ -102396,16 +102396,16 @@ or increase socketAcquisitionWarningTimeout=(millis) in the NodeHttpHandler conf
             reject(err);
           };
           const queryString3 = query ? buildQueryString2(query) : "";
-          let path30 = request.path;
+          let path35 = request.path;
           if (queryString3) {
-            path30 += `?${queryString3}`;
+            path35 += `?${queryString3}`;
           }
           if (request.fragment) {
-            path30 += `#${request.fragment}`;
+            path35 += `#${request.fragment}`;
           }
           const clientHttp2Stream = session.request({
             ...request.headers,
-            [constants3.HTTP2_HEADER_PATH]: path30,
+            [constants3.HTTP2_HEADER_PATH]: path35,
             [constants3.HTTP2_HEADER_METHOD]: method
           });
           if (effectiveRequestTimeout) {
@@ -105527,7 +105527,7 @@ var require_dist_cjs16 = __commonJS({
     var { HttpRequest: HttpRequest2 } = (init_protocols(), __toCommonJS(protocols_exports));
     var { createHash: createHash38, createPrivateKey, createPublicKey, sign: sign2 } = require("node:crypto");
     var { promises } = require("node:fs");
-    var { homedir: homedir2 } = require("node:os");
+    var { homedir: homedir3 } = require("node:os");
     var { dirname, join: join6 } = require("node:path");
     var LoginCredentialsFetcher = class _LoginCredentialsFetcher {
       profileData;
@@ -105684,7 +105684,7 @@ var require_dist_cjs16 = __commonJS({
         await promises.writeFile(tokenFilePath, JSON.stringify(token, null, 2), "utf8");
       }
       getTokenFilePath() {
-        const directory = process.env.AWS_LOGIN_CACHE_DIRECTORY ?? join6(homedir2(), ".aws", "login", "cache");
+        const directory = process.env.AWS_LOGIN_CACHE_DIRECTORY ?? join6(homedir3(), ".aws", "login", "cache");
         const loginSessionBytes = Buffer.from(this.loginSession, "utf8");
         const loginSessionSha256 = createHash38("sha256").update(loginSessionBytes).digest("hex");
         return join6(directory, `${loginSessionSha256}.json`);
@@ -107112,7 +107112,7 @@ var require_fromTokenFile = __commonJS({
   "../node_modules/@aws-sdk/credential-provider-web-identity/dist-cjs/fromTokenFile.js"(exports2) {
     var { setCredentialFeature: setCredentialFeature2 } = (init_client3(), __toCommonJS(client_exports2));
     var { CredentialsProviderError: CredentialsProviderError2, externalDataInterceptor: externalDataInterceptor2 } = (init_config2(), __toCommonJS(config_exports));
-    var { readFileSync: readFileSync8 } = require("node:fs");
+    var { readFileSync: readFileSync9 } = require("node:fs");
     var { fromWebToken } = require_fromWebToken();
     var ENV_TOKEN_FILE = "AWS_WEB_IDENTITY_TOKEN_FILE";
     var ENV_ROLE_ARN = "AWS_ROLE_ARN";
@@ -107129,7 +107129,7 @@ var require_fromTokenFile = __commonJS({
       }
       const credentials = await fromWebToken({
         ...init2,
-        webIdentityToken: externalDataInterceptor2?.getTokenRecord?.()[webIdentityTokenFile] ?? readFileSync8(webIdentityTokenFile, { encoding: "ascii" }),
+        webIdentityToken: externalDataInterceptor2?.getTokenRecord?.()[webIdentityTokenFile] ?? readFileSync9(webIdentityTokenFile, { encoding: "ascii" }),
         roleArn,
         roleSessionName
       })(awsIdentityProperties);
@@ -107559,17 +107559,17 @@ var init_HashCalculator = __esm({
 });
 
 // ../node_modules/@smithy/core/dist-es/submodules/checksum/hash-stream-node/fileStreamHasher.js
-var import_node_fs18, fileStreamHasher, isReadStream;
+var import_node_fs22, fileStreamHasher, isReadStream;
 var init_fileStreamHasher = __esm({
   "../node_modules/@smithy/core/dist-es/submodules/checksum/hash-stream-node/fileStreamHasher.js"() {
-    import_node_fs18 = require("node:fs");
+    import_node_fs22 = require("node:fs");
     init_HashCalculator();
     fileStreamHasher = (hashCtor, fileStream) => new Promise((resolve, reject) => {
       if (!isReadStream(fileStream)) {
         reject(new Error("Unable to calculate hash for non-file streams."));
         return;
       }
-      const fileStreamTee = (0, import_node_fs18.createReadStream)(fileStream.path, {
+      const fileStreamTee = (0, import_node_fs22.createReadStream)(fileStream.path, {
         start: fileStream.start,
         end: fileStream.end
       });
@@ -112035,6 +112035,10 @@ var REPOSITORY_READ_DEFAULT_BOUNDS = {
 };
 var REPOSITORY_READ_OPERATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 var PROJECT_RESOURCE_READ_CAPABILITY = "projectResourceReads";
+var PROJECT_RESOURCE_WRITE_CAPABILITY = "projectResourceWrites";
+var PROJECT_RESOURCE_SYNC_CAPABILITY = "projectResourceSync";
+var PROJECT_RESOURCE_BRANCH_CAPABILITY = "projectResourceBranches";
+var PROJECT_RESOURCE_CONFLICT_CAPABILITY = "projectResourceConflicts";
 
 // ../packages/contract/dist/report-draft.js
 var REPORT_DRAFT_KINDS = [
@@ -112985,13 +112989,13 @@ function finalizeNextStatusTypeSqlite(db) {
         WHERE status_id IN (SELECT id FROM project_statuses WHERE type = 'next')`);
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_project_statuses_active_next
          ON project_statuses (project_id) WHERE type = 'next' AND deleted_at IS NULL`);
-    const invalid5 = db.prepare(`SELECT 1 FROM projects p
+    const invalid6 = db.prepare(`SELECT 1 FROM projects p
           LEFT JOIN project_statuses ps ON ps.project_id = p.id AND ps.deleted_at IS NULL
          WHERE p.deleted_at IS NULL
          GROUP BY p.id
         HAVING SUM(ps.type = 'next') != 1
          LIMIT 1`).get();
-    if (invalid5)
+    if (invalid6)
       throw new Error("Next-status migration could not establish one next status per project");
     db.exec("COMMIT");
   } catch (error64) {
@@ -113400,10 +113404,10 @@ async function finalizeProjectStatusesPostgres(client) {
     await tx.exec(`ALTER TABLE my_mission_positions ALTER COLUMN project_id SET NOT NULL`);
     await tx.exec(`ALTER TABLE my_mission_positions ADD FOREIGN KEY (project_id,status_id) REFERENCES project_statuses(project_id,id) ON DELETE CASCADE`);
     await tx.exec(`ALTER TABLE my_mission_positions ADD FOREIGN KEY (project_id,mission_id) REFERENCES missions(project_id,id) ON DELETE CASCADE`);
-    const invalid5 = await tx.get(`SELECT 1 FROM missions m LEFT JOIN project_statuses ps ON ps.project_id=m.project_id AND ps.id=m.status_id WHERE ps.id IS NULL LIMIT 1`);
+    const invalid6 = await tx.get(`SELECT 1 FROM missions m LEFT JOIN project_statuses ps ON ps.project_id=m.project_id AND ps.id=m.status_id WHERE ps.id IS NULL LIMIT 1`);
     const singleton = await tx.get(`SELECT 1 FROM projects p LEFT JOIN project_statuses ps ON ps.project_id=p.id AND ps.deleted_at IS NULL WHERE p.deleted_at IS NULL GROUP BY p.id HAVING COUNT(*) FILTER (WHERE ps.is_default) != 1 OR COUNT(*) FILTER (WHERE ps.type='execute') != 1 OR COUNT(*) FILTER (WHERE ps.type='review') != 1 LIMIT 1`);
     const fanout = await tx.get(`SELECT 1 FROM (SELECT p.workspace_id,COUNT(*) projects FROM projects p GROUP BY p.workspace_id) p LEFT JOIN (SELECT workspace_id,COUNT(*) statuses FROM workspace_statuses WHERE deleted_at IS NULL GROUP BY workspace_id) ws USING (workspace_id) LEFT JOIN (SELECT workspace_id,COUNT(*) statuses FROM project_statuses GROUP BY workspace_id) ps USING (workspace_id) WHERE COALESCE(ps.statuses,0) != p.projects * COALESCE(ws.statuses,0) LIMIT 1`);
-    if (invalid5 || singleton || fanout)
+    if (invalid6 || singleton || fanout)
       throw new Error("Project-status migration verification failed");
     await tx.exec("ALTER TABLE workspace_statuses RENAME TO workspace_statuses_legacy");
   });
@@ -114198,13 +114202,13 @@ function assertHasProtocol(url2) {
     throw new BetterAuthError(`Invalid base URL: ${url2}. Please provide a valid base URL.`, { cause: error64 });
   }
 }
-function withPath(url2, path30 = "/api/auth") {
+function withPath(url2, path35 = "/api/auth") {
   assertHasProtocol(url2);
   if (checkHasPath(url2)) return url2;
   const trimmedUrl = trimTrailingSlashes(url2);
-  if (!path30 || path30 === "/") return trimmedUrl;
-  path30 = path30.startsWith("/") ? path30 : `/${path30}`;
-  return `${trimmedUrl}${path30}`;
+  if (!path35 || path35 === "/") return trimmedUrl;
+  path35 = path35.startsWith("/") ? path35 : `/${path35}`;
+  return `${trimmedUrl}${path35}`;
 }
 function validateProxyHeader(header, type) {
   if (!header || header.trim() === "") return false;
@@ -114224,26 +114228,26 @@ function validateProxyHeader(header, type) {
   }
   return false;
 }
-function getBaseURL(url2, path30, request, loadEnv2, trustedProxyHeaders) {
-  if (url2) return withPath(url2, path30);
+function getBaseURL(url2, path35, request, loadEnv2, trustedProxyHeaders) {
+  if (url2) return withPath(url2, path35);
   if (loadEnv2 !== false) {
     const fromEnv2 = env.BETTER_AUTH_URL || env.NEXT_PUBLIC_BETTER_AUTH_URL || env.PUBLIC_BETTER_AUTH_URL || env.NUXT_PUBLIC_BETTER_AUTH_URL || env.NUXT_PUBLIC_AUTH_URL || (env.BASE_URL !== "/" ? env.BASE_URL : void 0);
-    if (fromEnv2) return withPath(fromEnv2, path30);
+    if (fromEnv2) return withPath(fromEnv2, path35);
   }
   const fromRequest = request?.headers.get("x-forwarded-host");
   const fromRequestProto = request?.headers.get("x-forwarded-proto");
   if (fromRequest && fromRequestProto && trustedProxyHeaders) {
     if (validateProxyHeader(fromRequestProto, "proto") && validateProxyHeader(fromRequest, "host")) try {
-      return withPath(`${fromRequestProto}://${fromRequest}`, path30);
+      return withPath(`${fromRequestProto}://${fromRequest}`, path35);
     } catch (_error) {
     }
   }
   if (request) {
     const url3 = getOrigin(request.url);
     if (!url3) throw new BetterAuthError("Could not get origin from request. Please provide a valid base URL.");
-    return withPath(url3, path30);
+    return withPath(url3, path35);
   }
-  if (typeof window !== "undefined" && window.location) return withPath(window.location.origin, path30);
+  if (typeof window !== "undefined" && window.location) return withPath(window.location.origin, path35);
 }
 function getOrigin(url2) {
   try {
@@ -116396,10 +116400,10 @@ function decodeProtectedHeader(token) {
       encodedProtectedHeader = token.protected;
     else
       throw new TypeError("Token does not contain a Protected Header");
-  const invalid5 = "Invalid Token or Protected Header formatting";
+  const invalid6 = "Invalid Token or Protected Header formatting";
   if (typeof encodedProtectedHeader != "string" || !encodedProtectedHeader)
-    throw new TypeError(invalid5);
-  return parseJoseHeader(encodedProtectedHeader, TypeError, invalid5);
+    throw new TypeError(invalid6);
+  return parseJoseHeader(encodedProtectedHeader, TypeError, invalid6);
 }
 
 // ../node_modules/jose/dist/webapi/util/decode_jwt.js
@@ -117806,9 +117810,9 @@ function parseCookieCachePayload(value2) {
   if (parsed === null) return null;
   const result2 = cookieCachePayloadSchema.safeParse(parsed);
   if (result2.success) return result2.data;
-  logger.warn("Cookie cache payload failed schema validation", { issues: result2.error.issues.map(({ code, path: path30 }) => ({
+  logger.warn("Cookie cache payload failed schema validation", { issues: result2.error.issues.map(({ code, path: path35 }) => ({
     code,
-    path: path30
+    path: path35
   })) });
   return null;
 }
@@ -118185,7 +118189,7 @@ function fromError(error64, validating) {
 }
 
 // ../node_modules/better-call/dist/context.mjs
-var createInternalContext = async (context, { options, path: path30 }) => {
+var createInternalContext = async (context, { options, path: path35 }) => {
   const headers = new Headers();
   let responseStatus = void 0;
   const { data, error: error64 } = await runValidation(options, context);
@@ -118197,7 +118201,7 @@ var createInternalContext = async (context, { options, path: path30 }) => {
     ...context,
     body: data.body,
     query: data.query,
-    path: context.path || path30 || "virtual:",
+    path: context.path || path35 || "virtual:",
     context: "context" in context && context.context ? context.context : {},
     returned: void 0,
     headers: context?.headers,
@@ -118289,7 +118293,7 @@ function safeStringify(obj2) {
   const parents = /* @__PURE__ */ new WeakMap();
   const ids2 = /* @__PURE__ */ new WeakMap();
   let id2 = 0;
-  const isAncestor = (value2, holder) => {
+  const isAncestor2 = (value2, holder) => {
     let curr = holder;
     while (curr) {
       if (curr === value2) return true;
@@ -118300,7 +118304,7 @@ function safeStringify(obj2) {
   return JSON.stringify(obj2, function(_key, value2) {
     if (typeof value2 === "bigint") return value2.toString();
     if (typeof value2 === "object" && value2 !== null) {
-      if (isAncestor(value2, this)) return `[Circular ref-${ids2.get(value2)}]`;
+      if (isAncestor2(value2, this)) return `[Circular ref-${ids2.get(value2)}]`;
       parents.set(value2, this);
       if (!ids2.has(value2)) ids2.set(value2, id2++);
     }
@@ -118419,16 +118423,16 @@ function toResponse(data, init2) {
 // ../node_modules/better-call/dist/endpoint.mjs
 init_error();
 function createEndpoint(pathOrOptions, handlerOrOptions, handlerOrNever) {
-  const path30 = typeof pathOrOptions === "string" ? pathOrOptions : void 0;
+  const path35 = typeof pathOrOptions === "string" ? pathOrOptions : void 0;
   const options = typeof handlerOrOptions === "object" ? handlerOrOptions : pathOrOptions;
   const handler = typeof handlerOrOptions === "function" ? handlerOrOptions : handlerOrNever;
   if ((options.method === "GET" || options.method === "HEAD") && options.body) throw new BetterCallError("Body is not allowed with GET or HEAD methods");
-  if (path30 && /\/{2,}/.test(path30)) throw new BetterCallError("Path cannot contain consecutive slashes");
+  if (path35 && /\/{2,}/.test(path35)) throw new BetterCallError("Path cannot contain consecutive slashes");
   const internalHandler = async (...inputCtx) => {
     const context = inputCtx[0] || {};
     const { data: internalContext, error: validationError } = await tryCatch(createInternalContext(context, {
       options,
-      path: path30
+      path: path35
     }));
     if (validationError) {
       if (!(validationError instanceof ValidationError)) throw validationError;
@@ -118467,7 +118471,7 @@ function createEndpoint(pathOrOptions, handlerOrOptions, handlerOrNever) {
     } : response;
   };
   internalHandler.options = options;
-  internalHandler.path = path30;
+  internalHandler.path = path35;
   return internalHandler;
 }
 function combineMiddleware(local, configured) {
@@ -118476,8 +118480,8 @@ function combineMiddleware(local, configured) {
 createEndpoint.create = (opts) => {
   function createConfiguredEndpoint(...args) {
     if (args.length === 3) {
-      const [path30, options2, handler2] = args;
-      return createEndpoint(path30, {
+      const [path35, options2, handler2] = args;
+      return createEndpoint(path35, {
         ...options2,
         use: combineMiddleware(options2.use, opts?.use)
       }, handler2);
@@ -118739,39 +118743,39 @@ function createRouter() {
     static: new NullProtoObj()
   };
 }
-function scanFirstGroup(path30) {
+function scanFirstGroup(path35) {
   let i5 = 0;
   let depth = 0;
-  for (; i5 < path30.length; i5++) {
-    const c5 = path30.charCodeAt(i5);
+  for (; i5 < path35.length; i5++) {
+    const c5 = path35.charCodeAt(i5);
     if (c5 === 92) i5++;
     else if (c5 === 40) depth++;
     else if (c5 === 41 && depth > 0) depth--;
     else if (c5 === 123 && depth === 0) break;
   }
-  if (i5 >= path30.length) return;
+  if (i5 >= path35.length) return;
   let j5 = i5 + 1;
   depth = 0;
-  for (; j5 < path30.length; j5++) {
-    const c5 = path30.charCodeAt(j5);
+  for (; j5 < path35.length; j5++) {
+    const c5 = path35.charCodeAt(j5);
     if (c5 === 92) j5++;
     else if (c5 === 40) depth++;
     else if (c5 === 41 && depth > 0) depth--;
     else if (c5 === 125 && depth === 0) break;
   }
-  if (j5 >= path30.length) return;
-  const mod = path30[j5 + 1];
+  if (j5 >= path35.length) return;
+  const mod = path35[j5 + 1];
   const hasMod = mod === "?" || mod === "+" || mod === "*";
   return [
-    path30.slice(0, i5),
-    path30.slice(i5 + 1, j5),
-    path30.slice(j5 + (hasMod ? 2 : 1)),
+    path35.slice(0, i5),
+    path35.slice(i5 + 1, j5),
+    path35.slice(j5 + (hasMod ? 2 : 1)),
     hasMod ? mod : void 0
   ];
 }
-function expandGroupDelimiters(path30) {
-  if (!path30.includes("{")) return;
-  const group4 = scanFirstGroup(path30);
+function expandGroupDelimiters(path35) {
+  if (!path35.includes("{")) return;
+  const group4 = scanFirstGroup(path35);
   if (!group4) return;
   const [pre, body, suf, mod] = group4;
   if (!mod) return [pre + body + suf];
@@ -118841,9 +118845,9 @@ function replaceSegmentWildcards(segment, unnamedStart, toGroupKey = toUnnamedGr
   }
   return [replaced, nextIndex];
 }
-function encodeEscapes(path30) {
-  if (!path30.includes("\\")) return path30;
-  return path30.replace(/\\([:(){}])/g, (_, c5) => "\uFFFD" + "ABCDE"[":(){}".indexOf(c5)]);
+function encodeEscapes(path35) {
+  if (!path35.includes("\\")) return path35;
+  return path35.replace(/\\([:(){}])/g, (_, c5) => "\uFFFD" + "ABCDE"[":(){}".indexOf(c5)]);
 }
 function segmentKey(segment) {
   if (segment.startsWith("**")) return 2;
@@ -118872,22 +118876,22 @@ function expandModifiers(segments) {
     return m3[2] === "+" ? [wc] : [wc, without];
   }
 }
-function normalizePath(path30) {
-  if (!path30.includes("/.")) return path30;
+function normalizePath(path35) {
+  if (!path35.includes("/.")) return path35;
   const r5 = [];
-  for (const s of path30.split("/")) if (s === ".") continue;
+  for (const s of path35.split("/")) if (s === ".") continue;
   else if (s === ".." && r5.length > 1) r5.pop();
   else r5.push(s);
   return r5.join("/") || "/";
 }
-function splitPath(path30) {
-  const s = path30.split("/");
+function splitPath(path35) {
+  const s = path35.split("/");
   s.shift();
   if (s[s.length - 1] === "") s.pop();
   return s;
 }
-function splitRoute(path30) {
-  const s = splitPath(path30);
+function splitRoute(path35) {
+  const s = splitPath(path35);
   while (s[s.length - 1] === "") s.pop();
   return s;
 }
@@ -118903,16 +118907,16 @@ function getMatchParams(segments, paramsMap) {
   }
   return params;
 }
-function addRoute(ctx, method = "", path30, data) {
+function addRoute(ctx, method = "", path35, data) {
   method = method.toUpperCase();
-  if (path30.charCodeAt(0) !== 47) path30 = `/${path30}`;
-  const groupExpanded = expandGroupDelimiters(path30);
+  if (path35.charCodeAt(0) !== 47) path35 = `/${path35}`;
+  const groupExpanded = expandGroupDelimiters(path35);
   if (groupExpanded) {
     for (const expandedPath of groupExpanded) addRoute(ctx, method, expandedPath, data);
     return;
   }
-  path30 = encodeEscapes(path30);
-  const segments = splitRoute(path30);
+  path35 = encodeEscapes(path35);
+  const segments = splitRoute(path35);
   const expanded = expandModifiers(segments);
   if (expanded) {
     for (const p3 of expanded) addRoute(ctx, method, p3, data);
@@ -119003,15 +119007,15 @@ function getParamRegexp(segment, unnamedStart = 0) {
   const regex = _s5.replace(/:([\w-]+)(?:\(([^)]*)\))?/g, (_, id2, p3) => `(?<${toGroupName(id2)}>${p3 || "[^/]+"})`).replace(/\((?![?<])/g, () => `(?<${toUnnamedGroupKey(_i++)}>`).replace(/\uFFFE(.)/g, (_, c5) => /[.*+?^${}()|[\]\\]/.test(c5) ? `\\${c5}` : c5);
   return [new RegExp(`^${regex}$`), _i];
 }
-function findRoute(ctx, method = "", path30, opts) {
-  if (opts?.normalize) path30 = normalizePath(path30);
-  if (path30.charCodeAt(path30.length - 1) === 47) path30 = path30.slice(0, -1);
-  const staticNode = ctx.static[path30];
+function findRoute(ctx, method = "", path35, opts) {
+  if (opts?.normalize) path35 = normalizePath(path35);
+  if (path35.charCodeAt(path35.length - 1) === 47) path35 = path35.slice(0, -1);
+  const staticNode = ctx.static[path35];
   if (staticNode && staticNode.methods) {
     const staticMatch = staticNode.methods[method] || staticNode.methods[""];
     if (staticMatch !== void 0) return staticMatch[0];
   }
-  const segments = splitPath(path30);
+  const segments = splitPath(path35);
   const match = _lookupTree(ctx.root, method, segments, 0);
   if (match === void 0) return;
   if (opts?.params === false) return match;
@@ -119073,10 +119077,10 @@ function _selectMatcher(methods2, method, segments, dynamicTerminal, optionalOnl
   }
   return best;
 }
-function findAllRoutes(ctx, method = "", path30, opts) {
-  if (opts?.normalize) path30 = normalizePath(path30);
-  if (path30.charCodeAt(path30.length - 1) === 47) path30 = path30.slice(0, -1);
-  const segments = splitPath(path30);
+function findAllRoutes(ctx, method = "", path35, opts) {
+  if (opts?.normalize) path35 = normalizePath(path35);
+  if (path35.charCodeAt(path35.length - 1) === 47) path35 = path35.slice(0, -1);
+  const segments = splitPath(path35);
   const matches = _findAll(ctx.root, method, segments, 0);
   if (opts?.params === false) return matches;
   return matches.map((m3) => {
@@ -119160,25 +119164,25 @@ var createRouter$1 = (endpoints, config4) => {
     const methods2 = Array.isArray(endpoint.options?.method) ? endpoint.options.method : [endpoint.options?.method];
     for (const method of methods2) addRoute(router2, method, endpoint.path, endpoint);
   }
-  if (config4?.routerMiddleware?.length) for (const { path: path30, middleware } of config4.routerMiddleware) addRoute(middlewareRouter, "*", path30, middleware);
+  if (config4?.routerMiddleware?.length) for (const { path: path35, middleware } of config4.routerMiddleware) addRoute(middlewareRouter, "*", path35, middleware);
   const basePath = config4?.basePath && config4.basePath !== "/" ? config4.basePath.replace(/\/+$/, "") : "";
   const processRequest = async (request) => {
     const url2 = new URL(request.url);
     const pathname = url2.pathname;
-    let path30;
+    let path35;
     if (basePath) {
       if (!pathname.startsWith(`${basePath}/`)) return new Response(null, {
         status: 404,
         statusText: "Not Found"
       });
-      path30 = pathname.slice(basePath.length);
-    } else path30 = pathname;
-    if (path30.length === 0 || /\/{2,}/.test(path30)) return new Response(null, {
+      path35 = pathname.slice(basePath.length);
+    } else path35 = pathname;
+    if (path35.length === 0 || /\/{2,}/.test(path35)) return new Response(null, {
       status: 404,
       statusText: "Not Found"
     });
-    const route = findRoute(router2, request.method, path30);
-    if (path30.endsWith("/") !== route?.data?.path?.endsWith("/") && !config4?.skipTrailingSlashes) return new Response(null, {
+    const route = findRoute(router2, request.method, path35);
+    if (path35.endsWith("/") !== route?.data?.path?.endsWith("/") && !config4?.skipTrailingSlashes) return new Response(null, {
       status: 404,
       statusText: "Not Found"
     });
@@ -119196,7 +119200,7 @@ var createRouter$1 = (endpoints, config4) => {
     try {
       const allowedMediaTypes = handler.options.metadata?.allowedMediaTypes || config4?.allowedMediaTypes;
       const context = {
-        path: path30,
+        path: path35,
         method: request.method,
         headers: request.headers,
         params: route.params ? { ...route.params } : {},
@@ -119207,7 +119211,7 @@ var createRouter$1 = (endpoints, config4) => {
         asResponse: true,
         context: config4?.routerContext
       };
-      const middlewareRoutes = findAllRoutes(middlewareRouter, "*", path30);
+      const middlewareRoutes = findAllRoutes(middlewareRouter, "*", path35);
       if (middlewareRoutes?.length) for (const { data: middleware, params } of middlewareRoutes) {
         const res = await middleware({
           ...context,
@@ -120201,8 +120205,8 @@ function wrapEndpointHandler(handler, options) {
 }
 function createAuthEndpoint(...args) {
   if (args.length === 3) {
-    const [path30, options2, handler2] = args;
-    return createEndpointWithAuthContext(path30, options2, wrapEndpointHandler(handler2, options2));
+    const [path35, options2, handler2] = args;
+    return createEndpointWithAuthContext(path35, options2, wrapEndpointHandler(handler2, options2));
   }
   const [options, handler] = args;
   return createEndpointWithAuthContext(options, wrapEndpointHandler(handler, options));
@@ -120222,10 +120226,10 @@ createAuthEndpoint.serverOnly = (options, handler) => createAuthEndpoint(withSer
 var CONTROL_CHARACTER_PATTERN = /[\u0000-\u001f\u007f-\u009f]/;
 var RELATIVE_URL_PARSER_ORIGIN = "https://better-auth.invalid";
 var ENCODED_PATH_SEPARATOR_PATTERN = /%2[fF]|%5[cC]/;
-var normalizePath2 = (path30) => {
-  let decoded = path30;
+var normalizePath2 = (path35) => {
+  let decoded = path35;
   try {
-    decoded = decodeURIComponent(path30);
+    decoded = decodeURIComponent(path35);
   } catch {
   }
   const segments = [];
@@ -120252,18 +120256,18 @@ var parseCustomSchemeOrigin = (value2) => {
     }
   }
   const pathEnd = rest.search(/[?#]/);
-  const path30 = normalizePath2(pathEnd === -1 ? rest : rest.slice(0, pathEnd));
+  const path35 = normalizePath2(pathEnd === -1 ? rest : rest.slice(0, pathEnd));
   return {
     scheme,
     authority: authority.toLowerCase(),
-    path: path30
+    path: path35
   };
 };
 var isSafeRelativeURL = (value2) => {
   if (!value2.startsWith("/") || value2.startsWith("//") || value2.includes("\\") || CONTROL_CHARACTER_PATTERN.test(value2)) return false;
   const pathEnd = value2.search(/[?#]/);
-  const path30 = pathEnd === -1 ? value2 : value2.slice(0, pathEnd);
-  if (ENCODED_PATH_SEPARATOR_PATTERN.test(path30)) return false;
+  const path35 = pathEnd === -1 ? value2 : value2.slice(0, pathEnd);
+  if (ENCODED_PATH_SEPARATOR_PATTERN.test(path35)) return false;
   try {
     return new URL(value2, RELATIVE_URL_PARSER_ORIGIN).origin === RELATIVE_URL_PARSER_ORIGIN;
   } catch {
@@ -120586,8 +120590,8 @@ function getIP(req, options) {
   if (isTest() || isDevelopment()) return LOCALHOST_IP;
   return null;
 }
-function createRateLimitKey(ip, path30) {
-  return `${ip}|${path30}`;
+function createRateLimitKey(ip, path35) {
+  return `${ip}|${path35}`;
 }
 
 // ../node_modules/better-auth/dist/api/rate-limiter/index.mjs
@@ -120818,7 +120822,7 @@ var ipWarningLogged = false;
 var NO_TRUSTED_IP_KEY = "no-trusted-ip";
 async function resolveRateLimitConfig(req, ctx) {
   const basePath = new URL(ctx.baseURL).pathname;
-  const path30 = normalizePathname(req.url, basePath);
+  const path35 = normalizePathname(req.url, basePath);
   let currentWindow = ctx.rateLimit.window;
   let currentMax = ctx.rateLimit.max;
   const ip = getIP(req, ctx.options);
@@ -120827,14 +120831,14 @@ async function resolveRateLimitConfig(req, ctx) {
     ctx.logger.warn("Rate limiting could not determine a client IP and is falling back to a single shared per-path bucket. Ensure your runtime forwards a trusted client IP header, then set `advanced.ipAddress.ipAddressHeaders` or `advanced.ipAddress.trustedProxies` so the address can be resolved.");
     ipWarningLogged = true;
   }
-  const key = createRateLimitKey(ip ?? NO_TRUSTED_IP_KEY, path30);
-  const specialRule = getDefaultSpecialRules().find((rule) => rule.pathMatcher(path30));
+  const key = createRateLimitKey(ip ?? NO_TRUSTED_IP_KEY, path35);
+  const specialRule = getDefaultSpecialRules().find((rule) => rule.pathMatcher(path35));
   if (specialRule) {
     currentWindow = specialRule.window;
     currentMax = specialRule.max;
   }
   for (const plugin of ctx.options.plugins || []) if (plugin.rateLimit) {
-    const matchedRule = plugin.rateLimit.find((rule) => rule.pathMatcher(path30));
+    const matchedRule = plugin.rateLimit.find((rule) => rule.pathMatcher(path35));
     if (matchedRule) {
       currentWindow = matchedRule.window;
       currentMax = matchedRule.max;
@@ -120843,8 +120847,8 @@ async function resolveRateLimitConfig(req, ctx) {
   }
   if (ctx.rateLimit.customRules) {
     const _path = Object.keys(ctx.rateLimit.customRules).find((p3) => {
-      if (p3.includes("*")) return wildcardMatch(p3)(path30);
-      return p3 === path30;
+      if (p3.includes("*")) return wildcardMatch(p3)(path35);
+      return p3 === path35;
     });
     if (_path) {
       const customRule = ctx.rateLimit.customRules[_path];
@@ -120880,14 +120884,14 @@ async function onRequestRateLimit(req, ctx) {
 }
 function getDefaultSpecialRules() {
   return [{
-    pathMatcher(path30) {
-      return path30.startsWith("/sign-in") || path30.startsWith("/sign-up") || path30.startsWith("/change-password") || path30.startsWith("/change-email");
+    pathMatcher(path35) {
+      return path35.startsWith("/sign-in") || path35.startsWith("/sign-up") || path35.startsWith("/change-password") || path35.startsWith("/change-email");
     },
     window: 10,
     max: 3
   }, {
-    pathMatcher(path30) {
-      return path30 === "/request-password-reset" || path30 === "/send-verification-email" || path30.startsWith("/forget-password") || path30 === "/email-otp/send-verification-otp" || path30 === "/email-otp/request-password-reset";
+    pathMatcher(path35) {
+      return path35 === "/request-password-reset" || path35 === "/send-verification-email" || path35.startsWith("/forget-password") || path35 === "/email-otp/send-verification-otp" || path35 === "/email-otp/request-password-reset";
     },
     window: 60,
     max: 3
@@ -123499,20 +123503,20 @@ var methods = [
   "patch",
   "delete"
 ];
-function parseMethodModifier(path30) {
-  if (!path30.startsWith("@")) return {
+function parseMethodModifier(path35) {
+  if (!path35.startsWith("@")) return {
     method: void 0,
-    path: path30
+    path: path35
   };
-  const separator = path30.indexOf("/");
-  const method = path30.slice(1, separator === -1 ? void 0 : separator);
+  const separator = path35.indexOf("/");
+  const method = path35.slice(1, separator === -1 ? void 0 : separator);
   if (!methods.includes(method)) return {
     method: void 0,
-    path: path30
+    path: path35
   };
   return {
     method,
-    path: separator === -1 ? path30 : path30.slice(separator + 1)
+    path: separator === -1 ? path35 : path35.slice(separator + 1)
   };
 }
 var isReservedPathSegment = (value2) => value2 === "." || value2 === "..";
@@ -123533,7 +123537,7 @@ function getURL$1(url2, option) {
   const { path: requestPath } = parseMethodModifier(url2);
   if (requestPath !== url2) url2 = `/${requestPath}`;
   if (!basePath.endsWith("/")) basePath += "/";
-  let [path30, urlQuery] = url2.replace(basePath, "").split("?");
+  let [path35, urlQuery] = url2.replace(basePath, "").split("?");
   const queryParams = new URLSearchParams(urlQuery);
   for (const [key, value2] of Object.entries(query || {})) {
     if (value2 == null) continue;
@@ -123547,18 +123551,18 @@ function getURL$1(url2, option) {
   }
   const pathParams = /* @__PURE__ */ new Map();
   if (params) if (Array.isArray(params)) {
-    const paramPaths = path30.split("/").filter((p3) => p3.startsWith(":"));
+    const paramPaths = path35.split("/").filter((p3) => p3.startsWith(":"));
     for (const [index, key] of paramPaths.entries()) {
       const value2 = params[index];
       pathParams.set(key, String(value2));
     }
   } else for (const [key, value2] of Object.entries(params)) pathParams.set(`:${key}`, String(value2));
-  path30 = path30.split("/").map((segment) => resolvePathSegment(segment, pathParams)).join("/");
-  path30 = path30.replace(/^\/+/, "");
+  path35 = path35.split("/").map((segment) => resolvePathSegment(segment, pathParams)).join("/");
+  path35 = path35.replace(/^\/+/, "");
   let queryParamString = queryParams.toString();
   queryParamString = queryParamString.length > 0 ? `?${queryParamString}`.replace(/\+/g, "%20") : "";
-  if (!basePath.startsWith("http")) return `${basePath}${path30}${queryParamString}`;
-  return new URL(`${path30}${queryParamString}`, basePath);
+  if (!basePath.startsWith("http")) return `${basePath}${path35}${queryParamString}`;
+  return new URL(`${path35}${queryParamString}`, basePath);
 }
 var getAuthHeader = async (options) => {
   const headers = {};
@@ -130458,15 +130462,15 @@ function checkEndpointConflicts(options, logger3) {
   options.plugins?.forEach((plugin) => {
     if (plugin.endpoints) {
       for (const [key, endpoint] of Object.entries(plugin.endpoints)) if (endpoint && "path" in endpoint && typeof endpoint.path === "string") {
-        const path30 = endpoint.path;
+        const path35 = endpoint.path;
         let methods2 = [];
         if (endpoint.options && "method" in endpoint.options) {
           if (Array.isArray(endpoint.options.method)) methods2 = endpoint.options.method;
           else if (typeof endpoint.options.method === "string") methods2 = [endpoint.options.method];
         }
         if (methods2.length === 0) methods2 = ["*"];
-        if (!endpointRegistry.has(path30)) endpointRegistry.set(path30, []);
-        endpointRegistry.get(path30).push({
+        if (!endpointRegistry.has(path35)) endpointRegistry.set(path35, []);
+        endpointRegistry.get(path35).push({
           pluginId: plugin.id,
           endpointKey: key,
           methods: methods2
@@ -130475,7 +130479,7 @@ function checkEndpointConflicts(options, logger3) {
     }
   });
   const conflicts = [];
-  for (const [path30, entries] of endpointRegistry.entries()) if (entries.length > 1) {
+  for (const [path35, entries] of endpointRegistry.entries()) if (entries.length > 1) {
     const methodMap = /* @__PURE__ */ new Map();
     let hasConflict = false;
     for (const entry of entries) for (const method of entry.methods) {
@@ -130490,7 +130494,7 @@ function checkEndpointConflicts(options, logger3) {
       const conflictingMethods = [];
       for (const [method, plugins] of methodMap.entries()) if (plugins.length > 1 || method === "*" && entries.length > 1 || method !== "*" && methodMap.has("*")) conflictingMethods.push(method);
       conflicts.push({
-        path: path30,
+        path: path35,
         plugins: uniquePlugins,
         conflictingMethods
       });
@@ -131982,8 +131986,8 @@ Most of the features of Better Auth will not work correctly.`);
   checkEndpointConflicts(options, logger3);
   const trustedProxies = options.advanced?.ipAddress?.trustedProxies;
   if (trustedProxies && trustedProxies.length > 0) {
-    const invalid5 = findInvalidTrustedProxies(trustedProxies);
-    if (invalid5.length > 0) logger3.warn(`Ignoring invalid \`advanced.ipAddress.trustedProxies\` entries: ${invalid5.join(", ")}. Each entry must be an IP address or CIDR range.`);
+    const invalid6 = findInvalidTrustedProxies(trustedProxies);
+    if (invalid6.length > 0) logger3.warn(`Ignoring invalid \`advanced.ipAddress.trustedProxies\` entries: ${invalid6.join(", ")}. Each entry must be an IP address or CIDR range.`);
   }
   const cookies = getCookies(options);
   const tables = getAuthTables(options);
@@ -133070,64 +133074,64 @@ var emailOTP = (options) => {
     }] },
     rateLimit: [
       {
-        pathMatcher(path30) {
-          return path30 === "/email-otp/send-verification-otp";
+        pathMatcher(path35) {
+          return path35 === "/email-otp/send-verification-otp";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
       },
       {
-        pathMatcher(path30) {
-          return path30 === "/email-otp/check-verification-otp";
+        pathMatcher(path35) {
+          return path35 === "/email-otp/check-verification-otp";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
       },
       {
-        pathMatcher(path30) {
-          return path30 === "/email-otp/verify-email";
+        pathMatcher(path35) {
+          return path35 === "/email-otp/verify-email";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
       },
       {
-        pathMatcher(path30) {
-          return path30 === "/sign-in/email-otp";
+        pathMatcher(path35) {
+          return path35 === "/sign-in/email-otp";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
       },
       {
-        pathMatcher(path30) {
-          return path30 === "/email-otp/request-password-reset";
+        pathMatcher(path35) {
+          return path35 === "/email-otp/request-password-reset";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
       },
       {
-        pathMatcher(path30) {
-          return path30 === "/email-otp/reset-password";
+        pathMatcher(path35) {
+          return path35 === "/email-otp/reset-password";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
       },
       {
-        pathMatcher(path30) {
-          return path30 === "/forget-password/email-otp";
+        pathMatcher(path35) {
+          return path35 === "/forget-password/email-otp";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
       },
       {
-        pathMatcher(path30) {
-          return path30 === "/email-otp/request-email-change";
+        pathMatcher(path35) {
+          return path35 === "/email-otp/request-email-change";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
       },
       {
-        pathMatcher(path30) {
-          return path30 === "/email-otp/change-email";
+        pathMatcher(path35) {
+          return path35 === "/email-otp/change-email";
         },
         window: opts.rateLimit?.window || 60,
         max: opts.rateLimit?.max || 3
@@ -134388,9 +134392,9 @@ function lintObjectiveTitle(title) {
   return issues;
 }
 function describeStyleIssue(issue2) {
-  const excerpt = "excerpt" in issue2 && issue2.excerpt ? ` In: "${issue2.excerpt}".` : "";
+  const excerpt2 = "excerpt" in issue2 && issue2.excerpt ? ` In: "${issue2.excerpt}".` : "";
   const suggestion = "suggestion" in issue2 && issue2.suggestion ? ` ${issue2.suggestion}` : "";
-  return `${issue2.message}${suggestion}${excerpt}`;
+  return `${issue2.message}${suggestion}${excerpt2}`;
 }
 
 // ../automations/dist/objective-brief/compose.js
@@ -134510,7 +134514,7 @@ async function composeObjectiveBrief({ instructionText, fields, env: env3 = proc
     code: "unfaithful_output",
     problems: [`The instructions exceed ${OBJECTIVE_BRIEF_MAX_INPUT_CHARS} characters.`]
   };
-  const describe3 = (requested, outcome) => requested ? outcome ?? { status: "not_requested" } : { status: "not_requested" };
+  const describe3 = (requested, outcome2) => requested ? outcome2 ?? { status: "not_requested" } : { status: "not_requested" };
   const generator2 = generate ?? defaultGenerate(env3);
   if (!generator2)
     return { kind: "provider_unavailable" };
@@ -135382,10 +135386,24 @@ var createProjectTagBodySchema = external_exports.object({ "label": external_exp
 var updateProjectTagBodySchema = external_exports.object({ "label": external_exports.exactOptional(external_exports.string()), "color": external_exports.exactOptional(external_exports.string().nullable()), "active": external_exports.exactOptional(external_exports.boolean()) });
 var reorderBoardColumnBodySchema = external_exports.object({ "statusId": external_exports.string(), "orderedMissionIds": external_exports.array(external_exports.string()).refine(hasUniqueItems, { error: "Expected unique items" }) });
 var repositoryReadOperationSchema = external_exports.enum(["observe", "tree", "branches", "worktrees", "git_status", "diff", "read_file", "search_text"]);
-var projectResourceReadCatalogSchema = external_exports.array(external_exports.object({ "id": external_exports.string(), "resourceKey": external_exports.string(), "label": external_exports.string().nullable(), "hasGitSource": external_exports.boolean(), "sources": external_exports.array(external_exports.object({ "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "targetLabel": external_exports.string(), "availability": external_exports.enum(["ready", "target_offline", "unsupported"]) })) }));
-var projectResourceReadRequestSchema = external_exports.union([external_exports.strictObject({ "operation": external_exports.literal("git_status"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("diff"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.string().min(1).max(1024), "scope": external_exports.enum(["staged", "unstaged", "all"]) }), external_exports.strictObject({ "operation": external_exports.literal("list_directory"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.exactOptional(external_exports.string().max(1024)), "offset": external_exports.exactOptional(external_exports.int().min(0).max(9999)) }), external_exports.strictObject({ "operation": external_exports.literal("read_file"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.string().min(1).max(1024) })]);
+var projectResourceReadCatalogSchema = external_exports.array(external_exports.object({ "id": external_exports.string(), "resourceKey": external_exports.string(), "label": external_exports.string().nullable(), "hasGitSource": external_exports.boolean(), "accessMode": external_exports.enum(["read", "read_write"]), "canWrite": external_exports.boolean(), "sources": external_exports.array(external_exports.object({ "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "targetLabel": external_exports.string(), "availability": external_exports.enum(["ready", "target_offline", "unsupported"]), "supportsWrites": external_exports.boolean(), "supportsSync": external_exports.boolean(), "supportsBranches": external_exports.boolean(), "supportsConflicts": external_exports.boolean() })) }));
+var projectResourceReadRequestSchema = external_exports.union([external_exports.strictObject({ "operation": external_exports.literal("git_status"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("diff"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.string().min(1).max(1024), "scope": external_exports.enum(["staged", "unstaged", "all"]) }), external_exports.strictObject({ "operation": external_exports.literal("list_directory"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.exactOptional(external_exports.string().max(1024)), "offset": external_exports.exactOptional(external_exports.int().min(0).max(9999)) }), external_exports.strictObject({ "operation": external_exports.literal("read_file"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.string().min(1).max(1024) }), external_exports.strictObject({ "operation": external_exports.literal("log"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "ref": external_exports.exactOptional(external_exports.string().min(1).max(255)), "offset": external_exports.exactOptional(external_exports.int().min(0).max(9999)) }), external_exports.strictObject({ "operation": external_exports.literal("commit"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "commit": external_exports.string().min(7).max(64) }), external_exports.strictObject({ "operation": external_exports.enum(["branches", "worktrees", "sync_status"]), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("publish_review"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "branch": external_exports.string().min(1).max(255) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_state"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("change_attribution"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "paths": external_exports.array(external_exports.string().min(1).max(1024)).max(500), "commits": external_exports.array(external_exports.string().min(40).max(64)).max(100) })]);
+var repositoryCommitSummarySchema = external_exports.object({ "sha": external_exports.string(), "parents": external_exports.array(external_exports.string()), "authorName": external_exports.string(), "authoredAt": external_exports.string(), "subject": external_exports.string(), "refs": external_exports.array(external_exports.object({ "name": external_exports.string(), "kind": external_exports.enum(["head", "branch", "remote", "tag"]) })) });
+var repositoryCommitLogDataSchema = external_exports.object({ "ref": external_exports.string().nullable(), "commits": external_exports.array(repositoryCommitSummarySchema).max(50), "nextOffset": external_exports.int().min(0).max(9999).nullable() });
+var repositoryCommitDataSchema = external_exports.object({ "commit": repositoryCommitSummarySchema, "body": external_exports.string(), "files": external_exports.array(external_exports.object({ "path": external_exports.string(), "status": external_exports.string(), "additions": external_exports.int().min(0).nullable(), "deletions": external_exports.int().min(0).nullable() })).max(500), "diff": external_exports.string(), "excludedPaths": external_exports.array(external_exports.string()) });
+var repositoryBranchListDataSchema = external_exports.object({ "branches": external_exports.array(external_exports.object({ "name": external_exports.string(), "kind": external_exports.enum(["local", "remote"]), "head": external_exports.string(), "current": external_exports.boolean(), "upstream": external_exports.string().nullable(), "ahead": external_exports.int().min(0).nullable(), "behind": external_exports.int().min(0).nullable(), "lastCommitAt": external_exports.string().nullable(), "subject": external_exports.string(), "checkedOutElsewhere": external_exports.boolean(), "merged": external_exports.exactOptional(external_exports.boolean()) })).max(500) });
+var repositoryWorktreeListDataSchema = external_exports.object({ "worktrees": external_exports.array(external_exports.object({ "name": external_exports.string(), "location": external_exports.string(), "isMain": external_exports.boolean(), "isCurrent": external_exports.boolean(), "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "detached": external_exports.boolean(), "locked": external_exports.boolean(), "prunable": external_exports.boolean() })).max(200) });
+var repositorySyncStatusDataSchema = external_exports.object({ "worktree": external_exports.object({ "name": external_exports.string(), "isMain": external_exports.boolean() }), "branch": external_exports.string().nullable(), "head": external_exports.string().nullable(), "upstream": external_exports.object({ "name": external_exports.string(), "remote": external_exports.string(), "remoteRef": external_exports.string(), "trackingRef": external_exports.string(), "head": external_exports.string().nullable() }).nullable(), "remotes": external_exports.array(external_exports.string()).max(50), "ahead": external_exports.int().min(0).nullable(), "behind": external_exports.int().min(0).nullable(), "fastForward": external_exports.boolean().nullable(), "outgoing": external_exports.array(repositoryCommitSummarySchema).max(50), "outgoingTruncated": external_exports.boolean(), "incoming": external_exports.array(repositoryCommitSummarySchema).max(50), "incomingTruncated": external_exports.boolean(), "lastFetchedAt": dateTimeSchema.nullable(), "uncommittedCount": external_exports.int().min(0), "operationInProgress": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable() });
+var repositoryPublishReviewDataSchema = external_exports.object({ "branch": external_exports.string(), "head": external_exports.string(), "upstream": external_exports.string().nullable(), "remotes": external_exports.array(external_exports.string()).max(50), "remote": external_exports.string().nullable(), "remoteBranchExists": external_exports.boolean(), "commits": external_exports.array(repositoryCommitSummarySchema).max(50), "commitsTruncated": external_exports.boolean(), "worktree": external_exports.string().nullable(), "lastFetchedAt": dateTimeSchema.nullable() });
+var repositoryConflictStateDataSchema = external_exports.object({ "operation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable(), "branch": external_exports.string().nullable(), "head": external_exports.string().nullable(), "incoming": external_exports.object({ "sha": external_exports.string(), "label": external_exports.string().nullable() }).nullable(), "onto": external_exports.string().nullable(), "step": external_exports.object({ "current": external_exports.int().min(0), "total": external_exports.int().min(0) }).nullable(), "message": external_exports.string().max(200).nullable(), "conflicted": external_exports.array(external_exports.object({ "path": external_exports.string(), "index": external_exports.string().min(1).max(1), "worktree": external_exports.string().min(1).max(1), "markers": external_exports.boolean() })).max(500), "conflictedTruncated": external_exports.boolean(), "stagedCount": external_exports.int().min(0) });
+var projectResourceMissionOwnerSchema = external_exports.object({ "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "objectiveId": external_exports.string(), "objectiveDisplayId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "evidence": external_exports.enum(["change_ledger", "mission_branch"]) });
+var repositoryChangeAttributionDataSchema = external_exports.object({ "files": external_exports.array(external_exports.object({ "path": external_exports.string(), "owners": external_exports.array(projectResourceMissionOwnerSchema).min(1).max(10) })).max(500), "commits": external_exports.array(external_exports.object({ "sha": external_exports.string(), "owners": external_exports.array(projectResourceMissionOwnerSchema).min(1).max(10) })).max(100) });
 var repositoryDirectoryDataSchema = external_exports.object({ "relativePath": external_exports.string(), "entries": external_exports.array(external_exports.object({ "name": external_exports.string(), "relativePath": external_exports.string(), "type": external_exports.enum(["directory", "file"]) })).max(100), "nextOffset": external_exports.int().min(0).max(9999).nullable() });
 var projectResourceReadResultSchema = external_exports.object({ "outcome": external_exports.enum(["ok", "unavailable", "target_offline", "unsupported", "timeout", "denied", "binary", "oversized", "not_found", "not_git_repository"]), "message": external_exports.string().nullable(), "observedAt": dateTimeSchema, "branch": external_exports.string().nullable(), "truncated": external_exports.boolean(), "data": jsonValueSchema });
+var projectResourceWriteEntrySchema = external_exports.strictObject({ "path": external_exports.string().min(1).max(1024), "originalPath": external_exports.string().min(1).max(1024).nullable(), "index": external_exports.string().min(1).max(1), "worktree": external_exports.string().min(1).max(1) });
+var projectResourceWriteRequestSchema = external_exports.union([external_exports.strictObject({ "operation": external_exports.enum(["stage", "unstage"]), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100) }), external_exports.strictObject({ "operation": external_exports.literal("discard"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100), "confirmUntracked": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("commit"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(500), "subject": external_exports.string().min(1).max(200), "description": external_exports.exactOptional(external_exports.string().max(1e4)) }), external_exports.strictObject({ "operation": external_exports.literal("fetch"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128) }), external_exports.strictObject({ "operation": external_exports.literal("pull"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64), "branch": external_exports.string().min(1).max(255), "mode": external_exports.enum(["merge", "rebase"]), "expectedUpstreamHead": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("push"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(40).max(64), "branch": external_exports.string().min(1).max(255), "remote": external_exports.string().min(1).max(100), "remoteRef": external_exports.string().min(12).max(266), "expectedRemoteHead": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("branch_create"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "name": external_exports.string().min(1).max(255), "startPoint": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("branch_switch"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedBranch": external_exports.string().min(1).max(255).nullable(), "expectedHead": external_exports.string().min(7).max(64).nullable(), "keepChanges": external_exports.boolean() }), external_exports.strictObject({ "operation": external_exports.literal("branch_publish"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedHead": external_exports.string().min(40).max(64), "remote": external_exports.string().min(1).max(100) }), external_exports.strictObject({ "operation": external_exports.literal("branch_delete"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedHead": external_exports.string().min(40).max(64), "allowUnmerged": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("worktree_create"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "name": external_exports.string().min(1).max(64), "branch": external_exports.string().min(1).max(255), "newBranch": external_exports.exactOptional(external_exports.boolean()), "startPoint": external_exports.exactOptional(external_exports.string().min(40).max(64)) }), external_exports.strictObject({ "operation": external_exports.literal("worktree_prune"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "location": external_exports.string().min(1).max(4096) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_resolve"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100), "allowMarkers": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_abort"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedOperation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]), "expectedHead": external_exports.string().min(7).max(64).nullable() }), external_exports.strictObject({ "operation": external_exports.literal("conflict_continue"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedOperation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]), "expectedHead": external_exports.string().min(7).max(64).nullable() })]);
+var projectResourceWriteResultSchema = external_exports.object({ "outcome": external_exports.enum(["ok", "precondition_failed", "rejected", "failed", "unavailable", "target_offline", "unsupported", "timeout", "denied", "not_git_repository"]), "message": external_exports.string().nullable(), "operationId": external_exports.string(), "observedAt": dateTimeSchema, "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "commit": external_exports.object({ "sha": external_exports.string(), "subject": external_exports.string() }).nullable() });
+var projectResourceWriteReceiptSchema = external_exports.object({ "operationId": external_exports.string(), "state": external_exports.enum(["pending", "completed", "not_run", "unknown", "not_found"]), "operation": external_exports.string().nullable(), "submittedAt": dateTimeSchema.nullable(), "result": projectResourceWriteResultSchema.nullable() });
 var repositoryReadRequestSchema = external_exports.union([external_exports.object({ "operation": external_exports.enum(["observe", "branches", "worktrees", "git_status"]), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string() }), external_exports.object({ "operation": external_exports.literal("tree"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "relativePath": external_exports.exactOptional(external_exports.string().nullable()), "maxEntries": external_exports.exactOptional(external_exports.int().min(1).nullable()) }), external_exports.object({ "operation": external_exports.literal("diff"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "scope": external_exports.enum(["unstaged", "staged", "all"]), "relativePaths": external_exports.exactOptional(external_exports.array(external_exports.string()).max(50).nullable()) }), external_exports.object({ "operation": external_exports.literal("read_file"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "relativePath": external_exports.string(), "startLine": external_exports.exactOptional(external_exports.int().min(1).nullable()), "endLine": external_exports.exactOptional(external_exports.int().min(1).nullable()) }), external_exports.object({ "operation": external_exports.literal("search_text"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "query": external_exports.string().min(1).max(256), "relativePath": external_exports.exactOptional(external_exports.string().nullable()), "caseSensitive": external_exports.exactOptional(external_exports.boolean()) })]);
 var repositoryReadResultSchema = external_exports.object({ "operationId": external_exports.string(), "operation": repositoryReadOperationSchema, "binding": external_exports.object({ "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string() }), "outcome": external_exports.enum(["ok", "unavailable", "target_offline", "timeout", "denied", "binary", "oversized", "not_found"]), "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "observedAt": dateTimeSchema, "bytes": external_exports.int().min(0), "truncated": external_exports.boolean(), "data": jsonValueSchema });
 var createProjectStatusBodySchema = external_exports.object({ "name": external_exports.string(), "type": statusTypeSchema, "isDefault": external_exports.exactOptional(external_exports.boolean()) });
@@ -135915,6 +135933,8 @@ var patchProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema = ex
 var putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHostPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string(), "sourceId": external_exports.string() });
 var getProjectsByIdResourceReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
 var postProjectsByIdResourceReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postProjectsByIdResourceWritesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getProjectsByIdResourceWritesByOperationIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "operationId": external_exports.string().min(8).max(128) });
 var postProjectsByIdRepositoryReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
 var getProjectsByIdRepositoryPathParamsSchema = external_exports.object({ "id": external_exports.string() });
 var getProjectsByIdRepositoryQueryParamsSchema = external_exports.object({ "executionTargetId": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string()) });
@@ -139145,7 +139165,7 @@ var apiOperations = {
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceReadCatalogSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
-   * POST /api/projects/{id}/resource-reads: Read Git status, a file diff, a directory page or a text preview on a project checkout
+   * POST /api/projects/{id}/resource-reads: Read Git status, a file diff, history, a commit, branches, worktrees, conflicts, mission attribution, a directory page or a text preview on a project checkout
    */
   postProjectsByIdResourceReads: {
     operationId: "postProjectsByIdResourceReads",
@@ -139162,6 +139182,44 @@ var apiOperations = {
     parameters: { path: postProjectsByIdResourceReadsPathParamsSchema, query: null, header: null },
     requestBody: { required: true, content: { "application/json": { kind: "json", schema: projectResourceReadRequestSchema } } },
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceReadResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/resource-writes: Change files, commits, sync, branches or conflicts on a project checkout
+   */
+  postProjectsByIdResourceWrites: {
+    operationId: "postProjectsByIdResourceWrites",
+    method: "POST",
+    path: "/api/projects/{id}/resource-writes",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdResourceWritesPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: projectResourceWriteRequestSchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceWriteResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/resource-writes/{operationId}: Look up the receipt of one of the caller's project resource writes
+   */
+  getProjectsByIdResourceWritesByOperationId: {
+    operationId: "getProjectsByIdResourceWritesByOperationId",
+    method: "GET",
+    path: "/api/projects/{id}/resource-writes/{operationId}",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdResourceWritesByOperationIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceWriteReceiptSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
    * POST /api/projects/{id}/repository-reads: Run a bounded read-only repository read on an execution target
@@ -141889,8 +141947,8 @@ function fromNodeHeaders(nodeHeaders) {
 // app.ts
 var import_cors = __toESM(require_lib3(), 1);
 var import_express9 = __toESM(require_express2(), 1);
-var import_node_fs23 = require("node:fs");
-var import_node_path36 = __toESM(require("node:path"), 1);
+var import_node_fs27 = require("node:fs");
+var import_node_path41 = __toESM(require("node:path"), 1);
 var import_node_url6 = require("node:url");
 
 // ../cli/src/config.ts
@@ -146828,18 +146886,18 @@ function planObjectiveBriefPublication({
   result: result2,
   now: now2
 }) {
-  const outcome = {
+  const outcome2 = {
     patch: {},
     title: result2.title ? "stale" : "not_requested",
     summary: result2.summary ? "stale" : "not_requested"
   };
-  if (row.deleted_at !== null) return outcome;
+  if (row.deleted_at !== null) return outcome2;
   const instructionMatches = hashObjectiveInstruction(row.instruction_text) === result2.instructionHash;
   if (result2.title) {
     const text = result2.title.text.trim();
     if (instructionMatches && text && row.title_source === "generated" && row.title_generation === result2.title.generation) {
-      outcome.patch.title_status = null;
-      outcome.title = "published";
+      outcome2.patch.title_status = null;
+      outcome2.title = "published";
     }
   }
   if (result2.summary) {
@@ -146851,12 +146909,12 @@ function planObjectiveBriefPublication({
       text = null;
     }
     if (row.summary_suppressed) {
-      outcome.summary = "suppressed";
+      outcome2.summary = "suppressed";
     } else if (instructionMatches && row.summary_status === "pending" && row.summary_generation === result2.summary.generation) {
       if (text === null) {
-        outcome.summary = "invalid";
+        outcome2.summary = "invalid";
       } else {
-        Object.assign(outcome.patch, {
+        Object.assign(outcome2.patch, {
           summary: text,
           summary_source: "generated",
           summary_instruction_hash: result2.instructionHash,
@@ -146868,11 +146926,11 @@ function planObjectiveBriefPublication({
           summary_request_kind: null,
           summary_failure_code: null
         });
-        outcome.summary = "published";
+        outcome2.summary = "published";
       }
     }
   }
-  return outcome;
+  return outcome2;
 }
 var OBJECTIVE_BRIEF_SELECT = `o.id, o.workspace_id, o.project_id, o.mission_id, o.instruction_text,
   o.title, o.revision, o.deleted_at, ${OBJECTIVE_BRIEF_COLUMNS.map((c5) => `o.${c5}`).join(", ")}`;
@@ -147042,15 +147100,15 @@ async function publishObjectiveBrief({
         title: result2.title ? "stale" : "not_requested",
         summary: result2.summary ? "stale" : "not_requested"
       };
-    const outcome = planObjectiveBriefPublication({ row, result: result2, now: nowIso() });
-    const titleText = outcome.title === "published" ? result2.title.text.trim() : null;
+    const outcome2 = planObjectiveBriefPublication({ row, result: result2, now: nowIso() });
+    const titleText = outcome2.title === "published" ? result2.title.text.trim() : null;
     const guards = [];
     const guardParams = [];
-    if (outcome.title === "published") {
+    if (outcome2.title === "published") {
       guards.push(` AND title_generation = ? AND title_source = 'generated'`);
       guardParams.push(result2.title.generation);
     }
-    if (outcome.summary === "published") {
+    if (outcome2.summary === "published") {
       guards.push(
         ` AND summary_generation = ? AND summary_status = 'pending' AND summary_suppressed = ?`
       );
@@ -147061,18 +147119,18 @@ async function publishObjectiveBrief({
       guardParams,
       ctx: { ...tx, workspace: { ...tx.workspace, id: row.workspace_id } },
       row,
-      patch: outcome.patch,
+      patch: outcome2.patch,
       extraAssignments: titleText !== null ? ["title = ?"] : [],
       extraParams: titleText !== null ? [titleText] : [],
       extraChangedFields: titleText !== null ? ["title"] : []
     });
     if (!written) {
       return {
-        title: outcome.title === "published" ? "stale" : outcome.title,
-        summary: outcome.summary === "published" ? "stale" : outcome.summary
+        title: outcome2.title === "published" ? "stale" : outcome2.title,
+        summary: outcome2.summary === "published" ? "stale" : outcome2.summary
       };
     }
-    return { title: outcome.title, summary: outcome.summary };
+    return { title: outcome2.title, summary: outcome2.summary };
   });
 }
 async function failObjectiveSummaryGeneration({
@@ -147309,8 +147367,8 @@ function planReopenToQueueHead(rows, reopenedId) {
 }
 
 // ../packages/core/service/projects.ts
-var import_node_fs16 = require("node:fs");
-var import_node_path21 = __toESM(require("node:path"), 1);
+var import_node_fs20 = require("node:fs");
+var import_node_path26 = __toESM(require("node:path"), 1);
 
 // ../packages/core/service/local-target/git-run.ts
 var import_node_child_process = require("node:child_process");
@@ -147686,12 +147744,12 @@ function purgeManagedWorktrees({
 
 // ../packages/core/service/local-target/branch-actions-git.ts
 function resolveActionCheckout(input2) {
-  const path30 = resolveBranchCheckoutPath({
+  const path35 = resolveBranchCheckoutPath({
     repoPath: input2.primaryRepoPath,
     branchName: input2.branchName,
     worktreePathHint: input2.worktreePath
   });
-  if (path30) return { ok: true, path: path30 };
+  if (path35) return { ok: true, path: path35 };
   return {
     ok: false,
     code: "BRANCH_NO_WORKTREE",
@@ -148131,8 +148189,8 @@ async function inspectRepositoryRoot(repoPath, deadline) {
       message: "The resource path is not a directory."
     };
   }
-  const inside = await gitLine(realRoot, ["rev-parse", "--is-inside-work-tree"], deadline);
-  if (inside !== "true") {
+  const inside3 = await gitLine(realRoot, ["rev-parse", "--is-inside-work-tree"], deadline);
+  if (inside3 !== "true") {
     return {
       ok: true,
       realRoot,
@@ -148513,7 +148571,7 @@ async function searchRepositoryTextGit(input2, signal) {
 function currentDiffArgs({
   scope: scope2,
   base = "HEAD",
-  pathspecs = []
+  pathspecs: pathspecs2 = []
 }) {
   const args = [
     "diff",
@@ -148525,7 +148583,7 @@ function currentDiffArgs({
   ];
   if (scope2 === "staged") args.push("--cached", base);
   else if (scope2 === "all") args.push(base);
-  args.push("--", ...pathspecs.length > 0 ? pathspecs.map((p3) => `:(literal)${p3}`) : ["."]);
+  args.push("--", ...pathspecs2.length > 0 ? pathspecs2.map((p3) => `:(literal)${p3}`) : ["."]);
   return args;
 }
 var SECTION_HEADER = /^diff --git /m;
@@ -148599,7 +148657,7 @@ async function readCurrentDiffGit(input2, signal) {
       data: null
     };
   }
-  const pathspecs = [];
+  const pathspecs2 = [];
   for (const entry of requested) {
     const checked = normalizeRepositoryRelativePath(entry);
     if (!checked.ok) {
@@ -148611,7 +148669,7 @@ async function readCurrentDiffGit(input2, signal) {
         data: null
       };
     }
-    pathspecs.push(checked.relativePath || ".");
+    pathspecs2.push(checked.relativePath || ".");
   }
   let against = "HEAD";
   if (scope2 !== "unstaged" && root5.head === null) {
@@ -148624,7 +148682,7 @@ async function readCurrentDiffGit(input2, signal) {
   const maxBytes = clampBound(input2.maxBytes, REPOSITORY_READ_TARGET_BOUNDS.diffBytes);
   const run = await runInspectionGit({
     cwd: root5.realRoot,
-    args: currentDiffArgs({ scope: scope2, base: against, pathspecs }),
+    args: currentDiffArgs({ scope: scope2, base: against, pathspecs: pathspecs2 }),
     timeoutMs: deadline.remaining(),
     maxBytes,
     signal,
@@ -148682,7 +148740,7 @@ function gatherCommitMessageDiff(worktreePath) {
 }
 
 // ../packages/core/service/local-target/in-process-provider.ts
-var import_node_fs15 = require("node:fs");
+var import_node_fs19 = require("node:fs");
 
 // ../packages/core/repository/git-tree.ts
 var import_node_child_process2 = require("node:child_process");
@@ -149632,7 +149690,7 @@ function runConversationOperation({
       timers.push(timer);
       return timer;
     };
-    const finish = (outcome) => {
+    const finish = (outcome2) => {
       if (settled) return;
       settled = true;
       clearTimers();
@@ -149640,7 +149698,7 @@ function runConversationOperation({
         socket.close();
       } catch {
       }
-      resolve(outcome);
+      resolve(outcome2);
     };
     const abort = (message2) => {
       if (settled) return;
@@ -149862,10 +149920,10 @@ async function readLatchHostIdentity({
     const matches = roots.filter((root6) => root6?.rootId === sharedRootId);
     if (matches.length !== 1) return null;
     const [root5] = matches;
-    const path30 = await (0, import_promises2.realpath)(sourceDirectory);
-    if (root5.path !== path30 || typeof root5.deviceId !== "string" || !Number.isSafeInteger(root5.grantRevision) || root5.grantRevision < 1)
+    const path35 = await (0, import_promises2.realpath)(sourceDirectory);
+    if (root5.path !== path35 || typeof root5.deviceId !== "string" || !Number.isSafeInteger(root5.grantRevision) || root5.grantRevision < 1)
       return null;
-    const directory = await (0, import_promises2.stat)(path30, { bigint: true });
+    const directory = await (0, import_promises2.stat)(path35, { bigint: true });
     const identity = root5.identity;
     if (!directory.isDirectory() || !Number.isSafeInteger(identity?.device) || !Number.isSafeInteger(identity?.inode) || directory.dev !== BigInt(identity.device) || directory.ino !== BigInt(identity.inode))
       return null;
@@ -150393,14 +150451,2177 @@ function writeProjectJson({
   return projectJsonPath;
 }
 
-// ../packages/core/service/local-target/project-resource-read.ts
-var import_node_fs14 = require("node:fs");
+// ../packages/core/service/local-target/project-resource-branch-git.ts
+var import_node_fs16 = require("node:fs");
+var import_node_path21 = __toESM(require("node:path"), 1);
+
+// ../packages/core/service/local-target/project-history-git.ts
+var import_node_os8 = require("node:os");
 var import_node_path18 = __toESM(require("node:path"), 1);
+var COMMIT_LOG_PAGE_SIZE = 50;
+var COMMIT_FILES_LIMIT = 500;
+var BRANCH_LIMIT = 500;
+var WORKTREE_LIMIT = 200;
+var LOG_OUTPUT_BYTES = 256 * 1024;
+var LIST_OUTPUT_BYTES = 512 * 1024;
+var FIELD = "";
+var RECORD = "";
+function isSafeRefName(ref) {
+  return /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/.test(ref) && !ref.includes("..") && !ref.includes("//") && !ref.endsWith("/") && !ref.endsWith(".lock");
+}
+function isCommitId(value2) {
+  return /^[0-9a-f]{7,64}$/.test(value2);
+}
+function ok2(root5, data, truncated = false) {
+  return {
+    outcome: "ok",
+    head: root5.head,
+    branch: root5.branch,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    truncated,
+    data
+  };
+}
+function outcome(root5, kind, message2) {
+  return {
+    outcome: kind,
+    head: root5.head,
+    branch: root5.branch,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    truncated: false,
+    message: message2,
+    data: null
+  };
+}
+async function exactRoot(repoPath, deadline) {
+  const root5 = await inspectRepositoryRoot(repoPath, deadline);
+  if (!root5.ok) return root5;
+  if (!root5.isGitRepository || root5.prefix !== "") {
+    return {
+      ok: false,
+      code: "NOT_GIT_REPOSITORY",
+      message: "The resource is not a Git checkout."
+    };
+  }
+  return root5;
+}
+async function git(root5, args, deadline, maxBytes) {
+  return runInspectionGit({
+    cwd: root5.realRoot,
+    args,
+    timeoutMs: deadline.remaining(),
+    maxBytes,
+    signal: deadline.signal,
+    filterArgs: root5.filterArgs
+  });
+}
+function failed(message2) {
+  return { ok: false, code: "GIT_COMMAND_FAILED", message: message2 };
+}
+function parseDecorations(decorations) {
+  const refs = [];
+  for (const raw of decorations.split(", ")) {
+    const item = raw.trim();
+    if (!item) continue;
+    if (item === "HEAD") {
+      refs.push({ name: "HEAD", kind: "head" });
+    } else if (item.startsWith("HEAD -> ")) {
+      refs.push({ name: item.slice(8).replace(/^refs\/heads\//, ""), kind: "head" });
+    } else if (item.startsWith("tag: ")) {
+      refs.push({ name: item.slice(5).replace(/^refs\/tags\//, ""), kind: "tag" });
+    } else if (item.startsWith("refs/heads/")) {
+      refs.push({ name: item.slice(11), kind: "branch" });
+    } else if (item.startsWith("refs/remotes/")) {
+      const name2 = item.slice(13);
+      if (!name2.endsWith("/HEAD")) refs.push({ name: name2, kind: "remote" });
+    } else if (item.startsWith("refs/tags/")) {
+      refs.push({ name: item.slice(10), kind: "tag" });
+    }
+  }
+  return refs;
+}
+var SUMMARY_FORMAT = ["%H", "%P", "%an", "%aI", "%s", "%D"].join("%x1f");
+function parseSummary(fields) {
+  const [sha, parents, authorName, authoredAt, subject, decorations] = fields;
+  if (!sha || !/^[0-9a-f]{7,64}$/.test(sha)) return null;
+  return {
+    sha,
+    parents: parents ? parents.split(" ").filter(Boolean) : [],
+    authorName: authorName ?? "",
+    authoredAt: authoredAt ?? "",
+    subject: subject ?? "",
+    refs: parseDecorations(decorations ?? "")
+  };
+}
+function parseCommitLog(output2) {
+  const commits = [];
+  for (const record2 of output2.split(RECORD)) {
+    const summary = parseSummary(record2.replace(/^\n/, "").split(FIELD));
+    if (summary) commits.push(summary);
+  }
+  return commits;
+}
+async function readCommitLogGit(input2, signal) {
+  const deadline = new ReadDeadline(REPOSITORY_READ_TARGET_BOUNDS.commandTimeoutMs, signal);
+  const root5 = await exactRoot(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const ref = input2.ref ?? null;
+  if (ref !== null && !isSafeRefName(ref)) return outcome(root5, "denied", "Unsupported ref name.");
+  const offset = Math.max(0, Math.min(9999, Math.floor(input2.offset ?? 0)));
+  if (ref === null && root5.head === null) {
+    return ok2(root5, { ref, commits: [], nextOffset: null });
+  }
+  const run = await git(
+    root5,
+    [
+      "log",
+      "--no-color",
+      "--decorate=full",
+      `--format=${SUMMARY_FORMAT}%x1e`,
+      `--max-count=${COMMIT_LOG_PAGE_SIZE + 1}`,
+      `--skip=${offset}`,
+      "--end-of-options",
+      ref ?? "HEAD",
+      "--"
+    ],
+    deadline,
+    LOG_OUTPUT_BYTES
+  );
+  if (run.timedOut || run.aborted)
+    return outcome(root5, "timeout", "The read timed out on the target.");
+  if (run.exitCode !== 0 && !run.truncated) {
+    return ref === null ? failed("git log failed on the target.") : outcome(root5, "not_found", "That branch no longer exists.");
+  }
+  let commits = parseCommitLog(run.stdout.toString("utf8"));
+  if (run.truncated) commits = commits.slice(0, -1);
+  const more = commits.length > COMMIT_LOG_PAGE_SIZE || run.truncated;
+  commits = commits.slice(0, COMMIT_LOG_PAGE_SIZE);
+  const nextOffset = more && offset + commits.length <= 9999 ? offset + commits.length : null;
+  return ok2(root5, { ref, commits, nextOffset }, run.truncated);
+}
+function parseCommitFiles(numstat, nameStatus) {
+  const statuses = /* @__PURE__ */ new Map();
+  const parts = nameStatus.split("\0");
+  for (let i5 = 0; i5 + 1 < parts.length; i5 += 2) {
+    const status = parts[i5];
+    const file2 = parts[i5 + 1];
+    if (status && file2) statuses.set(file2, status.charAt(0));
+  }
+  const files = [];
+  for (const entry of numstat.split("\0")) {
+    const match = /^(\d+|-)\t(\d+|-)\t(.+)$/s.exec(entry);
+    if (!match) continue;
+    const file2 = match[3];
+    files.push({
+      path: file2,
+      status: statuses.get(file2) ?? "M",
+      additions: match[1] === "-" ? null : Number(match[1]),
+      deletions: match[2] === "-" ? null : Number(match[2])
+    });
+  }
+  return files;
+}
+async function readCommitGit(input2, signal) {
+  const deadline = new ReadDeadline(REPOSITORY_READ_TARGET_BOUNDS.commandTimeoutMs, signal);
+  const root5 = await exactRoot(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  if (!isCommitId(input2.commit)) return outcome(root5, "denied", "Unsupported commit ID.");
+  const meta3 = await git(
+    root5,
+    [
+      "show",
+      "-s",
+      "--no-color",
+      "--decorate=full",
+      `--format=${SUMMARY_FORMAT}%x1f%b`,
+      "--end-of-options",
+      `${input2.commit}^{commit}`,
+      "--"
+    ],
+    deadline,
+    64 * 1024
+  );
+  if (meta3.timedOut || meta3.aborted)
+    return outcome(root5, "timeout", "The read timed out on the target.");
+  if (meta3.exitCode !== 0)
+    return outcome(root5, "not_found", "That commit is not in this repository.");
+  const fields = meta3.stdout.toString("utf8").replace(/\n$/, "").split(FIELD);
+  const commit = parseSummary(fields);
+  if (!commit) return failed("Could not read the commit.");
+  const body = fields.slice(6).join(FIELD).trimEnd();
+  let base = commit.parents[0];
+  if (!base) {
+    const tree = await git(root5, ["hash-object", "-t", "tree", "--stdin"], deadline, 256);
+    base = tree.exitCode === 0 ? tree.stdout.toString("utf8").trim() : void 0;
+  }
+  if (!base) return failed("Could not resolve the diff base.");
+  const range2 = ["--end-of-options", base, commit.sha, "--"];
+  const common2 = [
+    "--no-ext-diff",
+    "--no-textconv",
+    "--no-color",
+    "--ignore-submodules=all",
+    "--no-renames"
+  ];
+  const [numstat, nameStatus, patch] = await Promise.all([
+    git(root5, ["diff", ...common2, "--numstat", "-z", ...range2], deadline, LIST_OUTPUT_BYTES),
+    git(root5, ["diff", ...common2, "--name-status", "-z", ...range2], deadline, LIST_OUTPUT_BYTES),
+    git(root5, ["diff", ...common2, ...range2], deadline, REPOSITORY_READ_TARGET_BOUNDS.diffBytes)
+  ]);
+  for (const run of [numstat, nameStatus, patch]) {
+    if (run.timedOut || run.aborted)
+      return outcome(root5, "timeout", "The read timed out on the target.");
+    if (run.exitCode !== 0 && !run.truncated) return failed("git diff failed on the target.");
+  }
+  const allFiles = parseCommitFiles(
+    numstat.stdout.toString("utf8"),
+    nameStatus.stdout.toString("utf8")
+  );
+  const files = allFiles.slice(0, COMMIT_FILES_LIMIT);
+  const filtered = withholdSensitiveDiffSections(patch.stdout.toString("utf8"));
+  return ok2(
+    root5,
+    { commit, body, files, diff: filtered.diff, excludedPaths: filtered.excludedPaths },
+    patch.truncated || numstat.truncated || allFiles.length > files.length
+  );
+}
+function parseTrack(track) {
+  if (track === "gone") return { ahead: null, behind: null };
+  const ahead = /ahead (\d+)/.exec(track);
+  const behind = /behind (\d+)/.exec(track);
+  return { ahead: ahead ? Number(ahead[1]) : 0, behind: behind ? Number(behind[1]) : 0 };
+}
+async function readBranchesGit(input2, signal) {
+  const deadline = new ReadDeadline(REPOSITORY_READ_TARGET_BOUNDS.commandTimeoutMs, signal);
+  const root5 = await exactRoot(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const format2 = [
+    "%(refname)",
+    "%(objectname)",
+    "%(HEAD)",
+    "%(upstream:short)",
+    "%(upstream:track,nobracket)",
+    "%(committerdate:iso-strict)",
+    "%(contents:subject)",
+    "%(worktreepath)"
+  ].join("%1f");
+  const run = await git(
+    root5,
+    [
+      "for-each-ref",
+      `--format=${format2}`,
+      "--sort=-committerdate",
+      `--count=${BRANCH_LIMIT + 1}`,
+      "refs/heads",
+      "refs/remotes"
+    ],
+    deadline,
+    LIST_OUTPUT_BYTES
+  );
+  if (run.timedOut || run.aborted)
+    return outcome(root5, "timeout", "The read timed out on the target.");
+  if (run.exitCode !== 0 && !run.truncated) return failed("git for-each-ref failed on the target.");
+  const mergedRun = root5.head ? await git(
+    root5,
+    ["for-each-ref", "--format=%(refname)", "--merged=HEAD", "refs/heads"],
+    deadline,
+    LIST_OUTPUT_BYTES
+  ) : null;
+  const merged = mergedRun && mergedRun.exitCode === 0 && !mergedRun.truncated ? new Set(mergedRun.stdout.toString("utf8").split("\n").filter(Boolean)) : null;
+  const branches = [];
+  let truncated = run.truncated;
+  for (const line2 of run.stdout.toString("utf8").split("\n")) {
+    const [refname, head, mark, upstream, track, date6, subject, worktreePath] = line2.split(FIELD);
+    if (!refname || !head) continue;
+    const local = refname.startsWith("refs/heads/");
+    const name2 = refname.replace(/^refs\/(heads|remotes)\//, "");
+    if (!local && name2.endsWith("/HEAD")) continue;
+    if (branches.length === BRANCH_LIMIT) {
+      truncated = true;
+      break;
+    }
+    const counts = local && upstream ? parseTrack(track ?? "") : { ahead: null, behind: null };
+    const current = mark === "*";
+    branches.push({
+      name: name2,
+      kind: local ? "local" : "remote",
+      head,
+      current,
+      upstream: local && upstream ? upstream : null,
+      ...counts,
+      lastCommitAt: date6 || null,
+      subject: subject ?? "",
+      checkedOutElsewhere: !current && !!worktreePath && resolveRealPath(worktreePath) !== root5.realRoot,
+      ...local && merged ? { merged: merged.has(refname) } : {}
+    });
+  }
+  return ok2(root5, { branches }, truncated);
+}
+function worktreeLocation(worktreePath, mainPath, home = (0, import_node_os8.homedir)()) {
+  const relativeToMain = import_node_path18.default.relative(mainPath, worktreePath);
+  if (relativeToMain === "") return ".";
+  if (!relativeToMain.startsWith("..") && !import_node_path18.default.isAbsolute(relativeToMain)) return relativeToMain;
+  const relativeToHome = import_node_path18.default.relative(home, worktreePath);
+  if (relativeToHome && !relativeToHome.startsWith("..") && !import_node_path18.default.isAbsolute(relativeToHome)) {
+    return `~/${relativeToHome}`;
+  }
+  return import_node_path18.default.basename(worktreePath);
+}
+function parseWorktreeList(output2, realRoot, realpath2 = resolveRealPath) {
+  const blocks = output2.split(/\n\n+/).filter((block) => block.trim());
+  const worktrees = [];
+  let mainPath = null;
+  for (const block of blocks) {
+    const lines = block.split("\n");
+    const pathLine = lines.find((line2) => line2.startsWith("worktree "));
+    if (!pathLine) continue;
+    const worktreePath = pathLine.slice(9);
+    if (lines.includes("bare")) {
+      mainPath ??= worktreePath;
+      continue;
+    }
+    const isMain = mainPath === null;
+    mainPath ??= worktreePath;
+    const head = lines.find((line2) => line2.startsWith("HEAD "))?.slice(5) ?? null;
+    const branch = lines.find((line2) => line2.startsWith("branch "))?.slice(7) ?? null;
+    worktrees.push({
+      name: isMain ? "Main worktree" : import_node_path18.default.basename(worktreePath),
+      location: worktreeLocation(worktreePath, mainPath),
+      isMain,
+      isCurrent: realpath2(worktreePath) === realRoot,
+      head,
+      branch: branch ? branch.replace(/^refs\/heads\//, "") : null,
+      detached: lines.includes("detached"),
+      locked: lines.some((line2) => line2 === "locked" || line2.startsWith("locked ")),
+      prunable: lines.some((line2) => line2 === "prunable" || line2.startsWith("prunable "))
+    });
+    if (worktrees.length === WORKTREE_LIMIT) break;
+  }
+  return worktrees;
+}
+async function readWorktreesGit(input2, signal) {
+  const deadline = new ReadDeadline(REPOSITORY_READ_TARGET_BOUNDS.commandTimeoutMs, signal);
+  const root5 = await exactRoot(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const run = await git(root5, ["worktree", "list", "--porcelain"], deadline, LIST_OUTPUT_BYTES);
+  if (run.timedOut || run.aborted)
+    return outcome(root5, "timeout", "The read timed out on the target.");
+  if (run.exitCode !== 0 && !run.truncated)
+    return failed("git worktree list failed on the target.");
+  const worktrees = parseWorktreeList(run.stdout.toString("utf8"), root5.realRoot);
+  return ok2(root5, { worktrees }, run.truncated || worktrees.length === WORKTREE_LIMIT);
+}
+
+// ../packages/core/service/local-target/project-resource-sync-git.ts
+var import_node_fs15 = require("node:fs");
+var import_node_path20 = __toESM(require("node:path"), 1);
+
+// ../packages/core/service/local-target/project-resource-write-git.ts
+var import_node_child_process8 = require("node:child_process");
+var import_node_fs14 = require("node:fs");
+var import_node_path19 = __toESM(require("node:path"), 1);
+var PROJECT_RESOURCE_WRITE_TARGET_BUDGET_MS = 45e3;
+var STATUS_ENTRY_LIMIT = 2e3;
+var STATUS_OUTPUT_BYTES = 1024 * 1024;
+var MESSAGE_EXCERPT_CHARS = 600;
+var STATUS_CODES = /* @__PURE__ */ new Set([".", "M", "T", "A", "D", "R", "C", "U", "?"]);
+function exactWritePath(value2, { folder = false } = {}) {
+  const bare = folder && value2.endsWith("/") ? value2.slice(0, -1) : value2;
+  const checked = normalizeRepositoryRelativePath(bare);
+  if (!checked.ok || !checked.relativePath || checked.relativePath !== bare) return null;
+  return value2;
+}
+function invalidWriteEntries(entries) {
+  const seen = /* @__PURE__ */ new Set();
+  for (const entry of entries) {
+    const untracked = entry.index === "?" || entry.worktree === "?";
+    if (!STATUS_CODES.has(entry.index) || !STATUS_CODES.has(entry.worktree)) {
+      return "Use the index and worktree status columns from Git status.";
+    }
+    if (untracked && (entry.index !== "?" || entry.worktree !== "?" || entry.originalPath)) {
+      return "An untracked entry has the status ?? and no original path.";
+    }
+    if (!exactWritePath(entry.path, { folder: untracked })) {
+      return "Use exact resource-relative paths.";
+    }
+    if (entry.originalPath !== null && !exactWritePath(entry.originalPath)) {
+      return "Use exact resource-relative paths.";
+    }
+    if (seen.has(entry.path)) return "Each path may appear once.";
+    seen.add(entry.path);
+  }
+  return null;
+}
+function currentEntries(status) {
+  const entries = /* @__PURE__ */ new Map();
+  for (const entry of [...status.staged, ...status.unstaged]) {
+    entries.set(entry.path, {
+      index: entry.index,
+      worktree: entry.worktree,
+      originalPath: entry.originalPath
+    });
+  }
+  for (const untracked of status.untracked) {
+    entries.set(untracked, { index: "?", worktree: "?", originalPath: null });
+  }
+  return entries;
+}
+function sameHead(expected, current) {
+  if (expected === null || current === null) return expected === current;
+  return current === expected || expected.length >= 7 && current.startsWith(expected);
+}
+function pathspecs(entries) {
+  const specs = /* @__PURE__ */ new Set();
+  for (const entry of entries) {
+    specs.add(entry.path);
+    if (entry.originalPath) specs.add(entry.originalPath);
+  }
+  return [...specs];
+}
+function writeGitEnv() {
+  const env3 = inspectionGitEnv();
+  delete env3.GIT_OPTIONAL_LOCKS;
+  delete env3.GIT_NO_LAZY_FETCH;
+  env3.GIT_EDITOR = "true";
+  env3.GIT_SEQUENCE_EDITOR = "true";
+  env3.GIT_MERGE_AUTOEDIT = "no";
+  return env3;
+}
+var WRITE_GIT_CONFIG_ARGS = [
+  "-c",
+  "core.quotePath=false",
+  "-c",
+  "color.ui=false",
+  "-c",
+  "maintenance.auto=false",
+  "-c",
+  "gc.auto=0",
+  "--no-pager",
+  "--literal-pathspecs"
+];
+function runWriteGit(cwd, args, timeoutMs, extraConfig = []) {
+  return new Promise((resolve) => {
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    const child = (0, import_node_child_process8.spawn)("git", [...WRITE_GIT_CONFIG_ARGS, ...extraConfig, ...args], {
+      cwd,
+      env: writeGitEnv(),
+      stdio: ["ignore", "pipe", "pipe"],
+      shell: false,
+      windowsHide: true
+    });
+    const timer = setTimeout(
+      () => {
+        timedOut = true;
+        if (child.exitCode === null) child.kill("SIGKILL");
+      },
+      Math.max(1, timeoutMs)
+    );
+    child.stdout.on("data", (chunk) => {
+      if (stdout.length < 16 * 1024) stdout += chunk.toString("utf8");
+    });
+    child.stderr.on("data", (chunk) => {
+      if (stderr.length < 8 * 1024) stderr += chunk.toString("utf8");
+    });
+    const done = (exitCode) => {
+      clearTimeout(timer);
+      resolve({ exitCode, stdout, stderr, timedOut });
+    };
+    child.on("error", () => done(null));
+    child.on("close", (code) => done(code));
+  });
+}
+function excerpt(stderr, root5) {
+  const text = stderr.split(root5).join(".").trim();
+  if (!text) return null;
+  return text.length > MESSAGE_EXCERPT_CHARS ? `${text.slice(0, MESSAGE_EXCERPT_CHARS)}\u2026` : text;
+}
+function failureMessage(run, root5, fallback2) {
+  if (/index\.lock/.test(run.stderr)) {
+    return "Another Git process is using this checkout. Try again when it finishes.";
+  }
+  const detail = excerpt(run.stderr, root5);
+  return detail ? `${fallback2}
+${detail}` : fallback2;
+}
+async function readStatus(root5, specs, deadline) {
+  const run = await runInspectionGit({
+    cwd: root5,
+    args: [
+      "--literal-pathspecs",
+      "status",
+      "--porcelain=v2",
+      "--branch",
+      "-z",
+      "--untracked-files=normal",
+      "--ignore-submodules=all",
+      "--",
+      ...specs ?? ["."]
+    ],
+    timeoutMs: deadline.remaining(),
+    maxBytes: STATUS_OUTPUT_BYTES,
+    signal: deadline.signal
+  });
+  if (run.exitCode !== 0) return null;
+  const parsed = parseStatusV2(run.stdout, STATUS_ENTRY_LIMIT, "");
+  return { data: parsed.data, truncated: parsed.truncated || run.truncated };
+}
+async function readHead(root5, deadline) {
+  const line2 = async (args) => {
+    const run = await runInspectionGit({
+      cwd: root5,
+      args,
+      timeoutMs: deadline.remaining(),
+      maxBytes: 4096,
+      signal: deadline.signal
+    });
+    const text = run.exitCode === 0 ? run.stdout.toString("utf8").trim() : "";
+    return text || null;
+  };
+  const [head, branch] = await Promise.all([
+    line2(["rev-parse", "--verify", "--quiet", "HEAD"]),
+    line2(["branch", "--show-current"])
+  ]);
+  return { head, branch };
+}
+function removeUntrackedFile(root5, relativePath) {
+  const absolute = import_node_path19.default.resolve(root5, relativePath);
+  let parent;
+  try {
+    parent = (0, import_node_fs14.realpathSync)(import_node_path19.default.dirname(absolute));
+  } catch {
+    return "denied";
+  }
+  if (parent !== root5 && !parent.startsWith(root5 + import_node_path19.default.sep)) return "denied";
+  const target = import_node_path19.default.join(parent, import_node_path19.default.basename(absolute));
+  let stat2;
+  try {
+    stat2 = (0, import_node_fs14.lstatSync)(target);
+  } catch {
+    return "denied";
+  }
+  if (!stat2.isFile() && !stat2.isSymbolicLink()) return "rejected";
+  (0, import_node_fs14.unlinkSync)(target);
+  return "ok";
+}
+async function writeProjectResourceGit(input2) {
+  const deadline = new ReadDeadline(PROJECT_RESOURCE_WRITE_TARGET_BUDGET_MS);
+  const root5 = await inspectRepositoryRoot(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  if (!root5.isGitRepository || root5.prefix !== "") {
+    return {
+      ok: false,
+      code: "NOT_GIT_REPOSITORY",
+      message: "The resource is not a Git checkout."
+    };
+  }
+  const cwd = root5.realRoot;
+  const answer = (outcome2, message2, at = root5, commit2 = null) => ({
+    outcome: outcome2,
+    message: message2,
+    head: at.head,
+    branch: at.branch,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    commit: commit2
+  });
+  const invalid6 = invalidWriteEntries(input2.entries);
+  if (invalid6) return answer("rejected", invalid6);
+  const commit = input2.operation === "commit";
+  const status = await readStatus(cwd, commit ? null : pathspecs(input2.entries), deadline);
+  if (!status) return answer("failed", "Git status could not be read on the target.");
+  const head = status.data.head;
+  if (!sameHead(input2.expectedHead, head)) {
+    return answer(
+      "precondition_failed",
+      "HEAD moved since you reviewed these changes. Review the refreshed status."
+    );
+  }
+  if (status.data.conflicted.length > 0) {
+    return answer("rejected", "Resolve the merge conflicts before this change.");
+  }
+  if (commit && input2.entries.some((entry) => entry.index === "." || entry.index === "?")) {
+    return answer("rejected", "Only staged files can be committed.");
+  }
+  const current = currentEntries(status.data);
+  const changed = input2.entries.some((entry) => {
+    const now2 = current.get(entry.path);
+    return !now2 || now2.index !== entry.index || // A commit records the index only; later worktree edits stay uncommitted.
+    !commit && now2.worktree !== entry.worktree || now2.originalPath !== entry.originalPath;
+  });
+  if (changed) {
+    return answer(
+      "precondition_failed",
+      "These files changed since you reviewed them. Review the refreshed status."
+    );
+  }
+  let run = null;
+  let fallback2 = "Git refused the change.";
+  switch (input2.operation) {
+    case "stage": {
+      if (input2.entries.some((entry) => entry.worktree === ".")) {
+        return answer("rejected", "Only files with unstaged changes can be staged.");
+      }
+      run = await runWriteGit(
+        cwd,
+        ["add", "-A", "--", ...pathspecs(input2.entries)],
+        deadline.remaining()
+      );
+      fallback2 = "Git could not stage these files.";
+      break;
+    }
+    case "unstage": {
+      if (input2.entries.some((entry) => entry.index === "." || entry.index === "?")) {
+        return answer("rejected", "Only staged files can be unstaged.");
+      }
+      run = await runWriteGit(
+        cwd,
+        head === null ? ["rm", "--cached", "-r", "-q", "--", ...pathspecs(input2.entries)] : ["restore", "--staged", "--", ...pathspecs(input2.entries)],
+        deadline.remaining()
+      );
+      fallback2 = "Git could not unstage these files.";
+      break;
+    }
+    case "discard": {
+      const untracked = input2.entries.filter((entry) => entry.worktree === "?");
+      const tracked = input2.entries.filter((entry) => entry.worktree !== "?");
+      if (tracked.some((entry) => entry.worktree === ".")) {
+        return answer("rejected", "Only files with unstaged changes can be discarded.");
+      }
+      if (untracked.length > 0 && input2.confirmUntracked !== true) {
+        return answer("rejected", "Confirm deleting untracked files before discarding them.");
+      }
+      if (untracked.some((entry) => entry.path.endsWith("/"))) {
+        return answer(
+          "rejected",
+          "Untracked folders cannot be discarded here. Delete the folder yourself."
+        );
+      }
+      if (tracked.length > 0) {
+        run = await runWriteGit(
+          cwd,
+          ["restore", "--worktree", "--", ...tracked.map((entry) => entry.path)],
+          deadline.remaining()
+        );
+        fallback2 = "Git could not discard these changes.";
+        if (run.exitCode !== 0) break;
+      }
+      for (const entry of untracked) {
+        const removed = removeUntrackedFile(cwd, entry.path);
+        if (removed !== "ok") {
+          return answer(
+            removed,
+            removed === "denied" ? "The runner could not safely delete this path." : "Only untracked files and links can be discarded here.",
+            await readHead(cwd, deadline)
+          );
+        }
+      }
+      break;
+    }
+    case "commit": {
+      if (status.truncated) {
+        return answer("rejected", "Too many changed files to verify the staged set.");
+      }
+      const staged = status.data.staged;
+      if (staged.length !== input2.entries.length) {
+        return answer(
+          "precondition_failed",
+          "The staged files changed since you reviewed them. Review the refreshed status."
+        );
+      }
+      if (input2.subject.includes("\n") || !input2.subject.trim()) {
+        return answer("rejected", "The commit subject must be one non-empty line.");
+      }
+      const description = input2.description?.trim();
+      run = await runWriteGit(
+        cwd,
+        [
+          "commit",
+          "--quiet",
+          "-m",
+          input2.subject.trim(),
+          ...description ? ["-m", description] : []
+        ],
+        deadline.remaining()
+      );
+      fallback2 = "Git or a commit hook refused the commit.";
+      break;
+    }
+  }
+  if (run?.timedOut) {
+    return {
+      ok: false,
+      code: "LOCAL_TARGET_TIMEOUT",
+      message: "The write timed out on the target. Refresh status before trying again."
+    };
+  }
+  const after = await readHead(cwd, deadline);
+  if (run && run.exitCode !== 0) return answer("failed", failureMessage(run, cwd, fallback2), after);
+  if (input2.operation === "commit") {
+    if (!after.head || after.head === head) {
+      return answer("failed", "Git did not record a new commit.", after);
+    }
+    return answer("ok", null, after, { sha: after.head, subject: input2.subject.trim() });
+  }
+  return answer("ok", null, after);
+}
+
+// ../packages/core/service/local-target/project-resource-sync-git.ts
+var SYNC_OPERATIONS = /* @__PURE__ */ new Set([
+  "fetch",
+  "pull",
+  "push"
+]);
+var PROJECT_RESOURCE_SYNC_TARGET_BUDGET_MS = 11e4;
+var COMMIT_LIST_LIMIT = 50;
+var REMOTE_LIMIT = 50;
+var AGENT_PATHS_SHOWN = 5;
+var SUMMARY_FORMAT2 = ["%H", "%P", "%an", "%aI", "%s", "%D"].join("%x1f");
+var NETWORK_CONFIG = [
+  "-c",
+  "credential.interactive=false",
+  "-c",
+  "fetch.recurseSubmodules=false"
+];
+function isSafeRemoteName(name2) {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/.test(name2) && !name2.endsWith(".lock");
+}
+function isRemoteBranchRef(ref) {
+  return ref.startsWith("refs/heads/") && isSafeRefName(ref.slice("refs/heads/".length));
+}
+async function exactRoot2(repoPath, deadline) {
+  const root5 = await inspectRepositoryRoot(repoPath, deadline);
+  if (!root5.ok) return root5;
+  if (!root5.isGitRepository || root5.prefix !== "") {
+    return {
+      ok: false,
+      code: "NOT_GIT_REPOSITORY",
+      message: "The resource is not a Git checkout."
+    };
+  }
+  return root5;
+}
+async function gitText(cwd, args, deadline, maxBytes = 64 * 1024) {
+  const run = await runInspectionGit({
+    cwd,
+    args,
+    timeoutMs: deadline.remaining(),
+    maxBytes,
+    signal: deadline.signal
+  });
+  return run.exitCode === 0 && !run.truncated ? run.stdout.toString("utf8") : null;
+}
+async function readRemotes(cwd, deadline) {
+  const text = await gitText(cwd, ["remote"], deadline);
+  return (text ?? "").split("\n").map((line2) => line2.trim()).filter(isSafeRemoteName).slice(0, REMOTE_LIMIT);
+}
+async function readUpstream(cwd, branch, deadline) {
+  if (!branch || !isSafeRefName(branch)) return null;
+  const text = await gitText(
+    cwd,
+    [
+      "for-each-ref",
+      "--format=%(upstream)%1f%(upstream:remotename)%1f%(upstream:remoteref)%1f%(upstream:short)",
+      `refs/heads/${branch}`
+    ],
+    deadline
+  );
+  const [trackingRef, remote, remoteRef, name2] = (text ?? "").trim().split("");
+  if (!trackingRef?.startsWith("refs/remotes/") || !remote || !isSafeRemoteName(remote) || !remoteRef || !isRemoteBranchRef(remoteRef)) {
+    return null;
+  }
+  const head = await gitText(
+    cwd,
+    ["rev-parse", "--verify", "--quiet", "--end-of-options", `${trackingRef}^{commit}`],
+    deadline
+  );
+  return {
+    name: name2 || trackingRef.slice("refs/remotes/".length),
+    remote,
+    remoteRef,
+    trackingRef,
+    head: head?.trim() || null
+  };
+}
+async function readCommitRange(cwd, range2, deadline) {
+  const text = await gitText(
+    cwd,
+    [
+      "log",
+      "--no-color",
+      "--decorate=full",
+      `--format=${SUMMARY_FORMAT2}%x1e`,
+      `--max-count=${COMMIT_LIST_LIMIT + 1}`,
+      "--end-of-options",
+      range2,
+      "--"
+    ],
+    deadline,
+    256 * 1024
+  );
+  const commits = text === null ? [] : parseCommitLog(text);
+  return {
+    commits: commits.slice(0, COMMIT_LIST_LIMIT),
+    truncated: commits.length > COMMIT_LIST_LIMIT
+  };
+}
+async function countRange(cwd, a5, b5, deadline) {
+  const text = await gitText(
+    cwd,
+    ["rev-list", "--left-right", "--count", "--end-of-options", `${a5}...${b5}`, "--"],
+    deadline
+  );
+  const [ahead, behind] = (text ?? "").trim().split(/\s+/).map(Number);
+  return Number.isInteger(ahead) && Number.isInteger(behind) ? { ahead, behind } : { ahead: null, behind: null };
+}
+async function gitPathExists(cwd, name2, deadline) {
+  const relative = (await gitText(cwd, ["rev-parse", "--git-path", name2], deadline))?.trim();
+  if (!relative) return null;
+  try {
+    return (0, import_node_fs15.statSync)(import_node_path20.default.resolve(cwd, relative));
+  } catch {
+    return null;
+  }
+}
+async function operationInProgress(cwd, deadline) {
+  const checks = [
+    ["rebase-merge", "rebase"],
+    ["rebase-apply", "rebase"],
+    ["MERGE_HEAD", "merge"],
+    ["CHERRY_PICK_HEAD", "cherry_pick"],
+    ["REVERT_HEAD", "revert"]
+  ];
+  for (const [name2, kind] of checks) {
+    if (await gitPathExists(cwd, name2, deadline)) return kind;
+  }
+  return null;
+}
+function dirtyPaths(status) {
+  const paths2 = /* @__PURE__ */ new Set();
+  if (!status) return paths2;
+  for (const entry of [...status.data.staged, ...status.data.unstaged, ...status.data.conflicted]) {
+    paths2.add(entry.path);
+    if (entry.originalPath) paths2.add(entry.originalPath);
+  }
+  return paths2;
+}
+function resolveDir(dir) {
+  try {
+    return (0, import_node_fs15.realpathSync)(dir);
+  } catch {
+    return import_node_path20.default.resolve(dir);
+  }
+}
+async function readSyncStatusGit(input2, signal) {
+  const deadline = new ReadDeadline(REPOSITORY_READ_TARGET_BOUNDS.commandTimeoutMs, signal);
+  const root5 = await exactRoot2(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const cwd = root5.realRoot;
+  const [remotes, upstream, status, inProgress, fetchHead, dirs] = await Promise.all([
+    readRemotes(cwd, deadline),
+    readUpstream(cwd, root5.branch, deadline),
+    readStatus(cwd, null, deadline),
+    operationInProgress(cwd, deadline),
+    gitPathExists(cwd, "FETCH_HEAD", deadline),
+    gitText(cwd, ["rev-parse", "--path-format=absolute", "--git-dir", "--git-common-dir"], deadline)
+  ]);
+  const [gitDir, commonDir] = (dirs ?? "").trim().split("\n");
+  let ahead = null;
+  let behind = null;
+  let outgoing = { commits: [], truncated: false };
+  let incoming = { commits: [], truncated: false };
+  if (upstream?.head && root5.head) {
+    ({ ahead, behind } = await countRange(cwd, "HEAD", upstream.head, deadline));
+    [outgoing, incoming] = await Promise.all([
+      readCommitRange(cwd, `${upstream.head}..HEAD`, deadline),
+      readCommitRange(cwd, `HEAD..${upstream.head}`, deadline)
+    ]);
+  }
+  const uncommitted = status ? (/* @__PURE__ */ new Set([...dirtyPaths(status), ...status.data.untracked])).size : 0;
+  return {
+    outcome: "ok",
+    head: root5.head,
+    branch: root5.branch,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    truncated: Boolean(status?.truncated),
+    data: {
+      branch: root5.branch,
+      head: root5.head,
+      worktree: {
+        name: import_node_path20.default.basename(cwd),
+        isMain: Boolean(gitDir) && resolveDir(gitDir) === resolveDir(commonDir ?? "")
+      },
+      upstream,
+      remotes,
+      ahead,
+      behind,
+      fastForward: behind === null ? null : behind === 0,
+      outgoing: outgoing.commits,
+      outgoingTruncated: outgoing.truncated,
+      incoming: incoming.commits,
+      incomingTruncated: incoming.truncated,
+      lastFetchedAt: fetchHead ? fetchHead.mtime.toISOString() : null,
+      uncommittedCount: uncommitted,
+      operationInProgress: inProgress
+    }
+  };
+}
+async function changedNames(cwd, a5, b5, deadline) {
+  const text = await gitText(
+    cwd,
+    ["diff", "--no-renames", "--name-only", "-z", "--end-of-options", a5, b5, "--"],
+    deadline,
+    1024 * 1024
+  );
+  if (text === null) return null;
+  return new Set(text.split("\0").filter(Boolean));
+}
+function agentConflict(paths2, agentPaths) {
+  const hits = agentPaths.filter((entry) => paths2.has(entry.path));
+  if (hits.length === 0) return null;
+  const shown = hits.slice(0, AGENT_PATHS_SHOWN).map((entry) => `${entry.path} (${entry.owner})`).join(", ");
+  const more = hits.length > AGENT_PATHS_SHOWN ? ` and ${hits.length - AGENT_PATHS_SHOWN} more` : "";
+  return `Stopped before touching files an agent is editing: ${shown}${more}. Nothing was changed.`;
+}
+function plural2(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+async function syncProjectResourceGit(input2) {
+  const deadline = new ReadDeadline(PROJECT_RESOURCE_SYNC_TARGET_BUDGET_MS);
+  const root5 = await exactRoot2(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const cwd = root5.realRoot;
+  const answer = (outcome2, message2, at = root5) => ({
+    outcome: outcome2,
+    message: message2,
+    head: at.head,
+    branch: at.branch,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    commit: null
+  });
+  const timedOut = () => ({
+    ok: false,
+    code: "LOCAL_TARGET_TIMEOUT",
+    message: "The operation timed out on the target. Refresh status before trying again."
+  });
+  const remotes = await readRemotes(cwd, deadline);
+  const upstream = await readUpstream(cwd, root5.branch, deadline);
+  if (input2.operation === "fetch") {
+    const remote = upstream?.remote ?? (remotes.includes("origin") ? "origin" : remotes.length === 1 ? remotes[0] : null);
+    if (!remote) return answer("rejected", "This checkout has no remote to fetch from.");
+    const run2 = await runWriteGit(
+      cwd,
+      ["fetch", "--quiet", "--no-recurse-submodules", "--end-of-options", remote],
+      deadline.remaining(),
+      NETWORK_CONFIG
+    );
+    if (run2.timedOut) return timedOut();
+    if (run2.exitCode !== 0) return answer("failed", networkFailure(run2, cwd, `fetch ${remote}`));
+    return answer("ok", `Fetched ${remote}.`, await readHead(cwd, deadline));
+  }
+  if (root5.branch !== input2.branch) {
+    return answer(
+      "precondition_failed",
+      "The checked-out branch changed since you reviewed it. Review the refreshed status."
+    );
+  }
+  if (!sameHead(input2.expectedHead, root5.head)) {
+    return answer(
+      "precondition_failed",
+      "HEAD moved since you reviewed it. Review the refreshed status."
+    );
+  }
+  if (!upstream) {
+    return answer("rejected", `${input2.branch} has no upstream branch on a remote.`);
+  }
+  const inProgress = await operationInProgress(cwd, deadline);
+  if (inProgress) {
+    return answer(
+      "rejected",
+      `A ${inProgress.replace("_", "-")} is in progress. Finish or abort it first.`
+    );
+  }
+  if (input2.operation === "push") {
+    if (input2.remote !== upstream.remote || input2.remoteRef !== upstream.remoteRef || !remotes.includes(input2.remote)) {
+      return answer(
+        "precondition_failed",
+        `${input2.branch} no longer pushes to ${input2.remote} ${input2.remoteRef}. Review again.`
+      );
+    }
+    if (upstream.head !== input2.expectedRemoteHead) {
+      return answer(
+        "precondition_failed",
+        `${upstream.name} moved since you reviewed this push. Review the refreshed commits.`
+      );
+    }
+    const ancestor = await runInspectionGit({
+      cwd,
+      args: ["merge-base", "--is-ancestor", "--end-of-options", input2.expectedRemoteHead, "HEAD"],
+      timeoutMs: deadline.remaining(),
+      maxBytes: 1024,
+      signal: deadline.signal
+    });
+    if (ancestor.exitCode !== 0) {
+      return answer(
+        "rejected",
+        `This is not a fast-forward of ${upstream.name}. Pull its commits first.`
+      );
+    }
+    const head = root5.head;
+    const run2 = await runWriteGit(
+      cwd,
+      [
+        "push",
+        "--porcelain",
+        "--no-progress",
+        `--force-with-lease=${input2.remoteRef}:${input2.expectedRemoteHead}`,
+        "--end-of-options",
+        input2.remote,
+        `${head}:${input2.remoteRef}`
+      ],
+      deadline.remaining(),
+      NETWORK_CONFIG
+    );
+    if (run2.timedOut) return timedOut();
+    const after2 = await readHead(cwd, deadline);
+    if (run2.exitCode !== 0) {
+      if (/\[rejected\]\s*\(stale info\)/.test(run2.stdout)) {
+        return answer(
+          "precondition_failed",
+          `${upstream.name} moved on the remote since your last fetch. Fetch and review again. Nothing was sent.`,
+          after2
+        );
+      }
+      if (/\[rejected\]/.test(run2.stdout)) {
+        return answer(
+          "rejected",
+          `The remote refused a non-fast-forward update. Fetch and pull first. Nothing was sent.`,
+          after2
+        );
+      }
+      return answer("failed", networkFailure(run2, cwd, `push to ${upstream.name}`), after2);
+    }
+    return answer("ok", `${upstream.name} is now at ${head.slice(0, 8)}.`, after2);
+  }
+  if (!upstream.head || upstream.head !== input2.expectedUpstreamHead) {
+    return answer(
+      "precondition_failed",
+      `${upstream.name} changed since you reviewed the incoming commits. Review again.`
+    );
+  }
+  const counts = await countRange(cwd, "HEAD", upstream.head, deadline);
+  if (counts.behind === 0) return answer("ok", `${input2.branch} already has every commit.`);
+  const status = await readStatus(cwd, null, deadline);
+  if (!status) return answer("failed", "Git status could not be read on the target.");
+  if (status.data.conflicted.length > 0) {
+    return answer("rejected", "Resolve the merge conflicts before pulling.");
+  }
+  const base = (await gitText(cwd, ["merge-base", "--end-of-options", "HEAD", upstream.head], deadline))?.trim();
+  if (!base) return answer("failed", "Git could not find a common ancestor with the remote.");
+  const incoming = await changedNames(cwd, base, upstream.head, deadline);
+  const outgoing = input2.mode === "rebase" ? await changedNames(cwd, base, "HEAD", deadline) : /* @__PURE__ */ new Set();
+  if (!incoming || !outgoing) return answer("failed", "Git could not list the incoming changes.");
+  const dirty = dirtyPaths(status);
+  const touched = /* @__PURE__ */ new Set([...incoming, ...outgoing]);
+  if (input2.mode === "rebase") for (const entry of dirty) touched.add(entry);
+  const agentStop = agentConflict(touched, input2.agentPaths ?? []);
+  if (agentStop) return answer("rejected", agentStop);
+  const overlap = [...incoming].filter((entry) => dirty.has(entry));
+  if (input2.mode === "merge" && overlap.length > 0) {
+    return answer(
+      "rejected",
+      `The incoming commits change ${plural2(overlap.length, "file")} with uncommitted changes (${overlap.slice(0, AGENT_PATHS_SHOWN).join(", ")}). Commit or discard them first. Nothing was changed.`
+    );
+  }
+  let run;
+  if (input2.mode === "merge") {
+    run = await runWriteGit(
+      cwd,
+      counts.ahead === 0 ? ["merge", "--ff-only", "--no-stat", "--end-of-options", upstream.head] : [
+        "merge",
+        "--no-stat",
+        "--no-edit",
+        "-m",
+        `Merge ${upstream.name} into ${input2.branch}`,
+        "--end-of-options",
+        upstream.head
+      ],
+      deadline.remaining()
+    );
+  } else {
+    run = await runWriteGit(
+      cwd,
+      [
+        "rebase",
+        "--no-autosquash",
+        ...dirty.size > 0 ? ["--autostash"] : ["--no-autostash"],
+        "--end-of-options",
+        upstream.head
+      ],
+      deadline.remaining()
+    );
+  }
+  if (run.timedOut) return timedOut();
+  const after = await readHead(cwd, deadline);
+  if (run.exitCode !== 0) {
+    const stopped = await operationInProgress(cwd, deadline);
+    if (stopped) {
+      return answer(
+        "failed",
+        `The ${stopped} stopped with conflicts. Resolve them in your editor, then continue or abort the ${stopped}.`,
+        after
+      );
+    }
+    return answer("failed", failureText(run, cwd, "Git could not pull these commits."), after);
+  }
+  const verb = input2.mode === "rebase" ? "Rebased onto" : "Merged";
+  return answer(
+    "ok",
+    `${verb} ${plural2(counts.behind ?? 0, "commit")} from ${upstream.name}.${dirty.size > 0 ? " Uncommitted changes were kept." : ""}`,
+    after
+  );
+}
+function failureText(run, root5, fallback2) {
+  if (/index\.lock/.test(run.stderr)) {
+    return "Another Git process is using this checkout. Try again when it finishes.";
+  }
+  const detail = excerpt(run.stderr || run.stdout, root5);
+  return detail ? `${fallback2}
+${detail}` : fallback2;
+}
+function networkFailure(run, root5, action) {
+  const text = `${run.stderr}
+${run.stdout}`;
+  if (/terminal prompts disabled|could not read Username|Authentication failed|Permission denied \(publickey/i.test(
+    text
+  )) {
+    return `Git on this machine has no usable credentials to ${action}. Sign in to the remote on that machine; Overlord never handles Git credentials.`;
+  }
+  if (/Could not resolve host|unable to access|Connection (timed out|refused)|Network is unreachable/i.test(
+    text
+  )) {
+    return `The remote could not be reached to ${action}.`;
+  }
+  return failureText(run, root5, `Git could not ${action}.`);
+}
+function isSyncInput(input2) {
+  return SYNC_OPERATIONS.has(input2.operation);
+}
+
+// ../packages/core/service/local-target/project-resource-branch-git.ts
+var BRANCH_OPERATIONS = /* @__PURE__ */ new Set([
+  "branch_create",
+  "branch_switch",
+  "branch_publish",
+  "branch_delete",
+  "worktree_create",
+  "worktree_prune"
+]);
+var PROJECT_RESOURCE_BRANCH_TARGET_BUDGET_MS = 11e4;
+var PUBLISH_COMMIT_LIMIT = 50;
+var OWNERS_SHOWN = 3;
+function isWorktreeFolderName(name2) {
+  return /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(name2) && !name2.endsWith(".lock");
+}
+function parseWorktreeRecords(output2) {
+  const records = [];
+  for (const block of output2.split(/\n\n+/)) {
+    const lines = block.split("\n");
+    const pathLine = lines.find((line2) => line2.startsWith("worktree "));
+    if (!pathLine || lines.includes("bare")) continue;
+    const branch = lines.find((line2) => line2.startsWith("branch "))?.slice(7) ?? null;
+    records.push({
+      path: pathLine.slice(9),
+      head: lines.find((line2) => line2.startsWith("HEAD "))?.slice(5) ?? null,
+      branch: branch ? branch.replace(/^refs\/heads\//, "") : null,
+      isMain: records.length === 0,
+      locked: lines.some((line2) => line2 === "locked" || line2.startsWith("locked ")),
+      prunable: lines.some((line2) => line2 === "prunable" || line2.startsWith("prunable "))
+    });
+  }
+  return records;
+}
+async function listWorktrees(cwd, deadline) {
+  const text = await gitText(cwd, ["worktree", "list", "--porcelain"], deadline, 512 * 1024);
+  return text === null ? [] : parseWorktreeRecords(text);
+}
+function inside(parent, child) {
+  const relative = import_node_path21.default.relative(parent, child);
+  return relative === "" || !relative.startsWith("..") && !import_node_path21.default.isAbsolute(relative);
+}
+function agentOwnersByWorktree(worktrees, agents, checkout, realpath2 = resolveRealPath) {
+  const resolved = worktrees.map((worktree) => realpath2(worktree.path));
+  const owners = /* @__PURE__ */ new Map();
+  const add = (key, owner) => {
+    const list2 = owners.get(key) ?? [];
+    if (!list2.includes(owner)) list2.push(owner);
+    owners.set(key, list2);
+  };
+  for (const agent of agents) {
+    if (agent.path === null) {
+      add(checkout, agent.owner);
+      continue;
+    }
+    const where = realpath2(agent.path);
+    let best = null;
+    for (const candidate of resolved) {
+      if (inside(candidate, where) && (best === null || candidate.length > best.length)) {
+        best = candidate;
+      }
+    }
+    if (best) add(best, agent.owner);
+  }
+  return owners;
+}
+function ownerText(owners) {
+  const shown = owners.slice(0, OWNERS_SHOWN).join(", ");
+  return owners.length > OWNERS_SHOWN ? `${shown} and ${owners.length - OWNERS_SHOWN} more` : shown;
+}
+async function branchTip(cwd, branch, deadline) {
+  return (await gitText(
+    cwd,
+    ["rev-parse", "--verify", "--quiet", "--end-of-options", `refs/heads/${branch}^{commit}`],
+    deadline
+  ))?.trim() || null;
+}
+async function commitExists(cwd, sha, deadline) {
+  const text = await gitText(
+    cwd,
+    ["rev-parse", "--verify", "--quiet", "--end-of-options", `${sha}^{commit}`],
+    deadline
+  );
+  return text?.trim() || null;
+}
+async function validBranchName(cwd, name2, deadline) {
+  if (!isSafeRefName(name2)) return false;
+  const run = await runInspectionGit({
+    cwd,
+    args: ["check-ref-format", "--branch", name2],
+    timeoutMs: deadline.remaining(),
+    maxBytes: 4096,
+    signal: deadline.signal
+  });
+  return run.exitCode === 0;
+}
+async function isAncestor(cwd, commit, of, deadline) {
+  const run = await runInspectionGit({
+    cwd,
+    args: ["merge-base", "--is-ancestor", "--end-of-options", commit, of],
+    timeoutMs: deadline.remaining(),
+    maxBytes: 1024,
+    signal: deadline.signal
+  });
+  return run.exitCode === 0;
+}
+function pathExists(value2) {
+  try {
+    (0, import_node_fs16.lstatSync)(value2);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function plural3(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+function short(sha) {
+  return sha ? sha.slice(0, 8) : "unknown";
+}
+function defaultRemote(remotes) {
+  if (remotes.includes("origin")) return "origin";
+  return remotes.length === 1 ? remotes[0] : null;
+}
+async function readPublishReviewGit(input2, signal) {
+  const deadline = new ReadDeadline(REPOSITORY_READ_TARGET_BOUNDS.commandTimeoutMs, signal);
+  const root5 = await exactRoot2(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const cwd = root5.realRoot;
+  const base = { head: root5.head, branch: root5.branch, observedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  if (!isSafeRefName(input2.branch)) {
+    return {
+      ...base,
+      outcome: "not_found",
+      truncated: false,
+      message: "No such branch.",
+      data: null
+    };
+  }
+  const head = await branchTip(cwd, input2.branch, deadline);
+  if (!head) {
+    return {
+      ...base,
+      outcome: "not_found",
+      truncated: false,
+      message: `${input2.branch} is not a local branch.`,
+      data: null
+    };
+  }
+  const [remotes, upstreamText, worktrees, fetchHead] = await Promise.all([
+    readRemotes(cwd, deadline),
+    gitText(
+      cwd,
+      ["for-each-ref", "--format=%(upstream:short)", `refs/heads/${input2.branch}`],
+      deadline
+    ),
+    listWorktrees(cwd, deadline),
+    gitPathExists(cwd, "FETCH_HEAD", deadline)
+  ]);
+  const remote = defaultRemote(remotes);
+  const tracking = remote ? await gitText(
+    cwd,
+    [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--end-of-options",
+      `refs/remotes/${remote}/${input2.branch}`
+    ],
+    deadline
+  ) : null;
+  const log = await gitText(
+    cwd,
+    [
+      "log",
+      "--no-color",
+      "--decorate=full",
+      `--format=${SUMMARY_FORMAT2}%x1e`,
+      `--max-count=${PUBLISH_COMMIT_LIMIT + 1}`,
+      // `head` is the full commit ID rev-parse returned, never an option.
+      head,
+      ...remote ? ["--not", `--remotes=${remote}`] : [],
+      "--"
+    ],
+    deadline,
+    256 * 1024
+  );
+  const commits = log === null ? [] : parseCommitLog(log);
+  const holder = worktrees.find((worktree) => worktree.branch === input2.branch);
+  return {
+    ...base,
+    outcome: "ok",
+    truncated: false,
+    data: {
+      branch: input2.branch,
+      head,
+      upstream: upstreamText?.trim() || null,
+      remotes,
+      remote,
+      remoteBranchExists: Boolean(tracking?.trim()),
+      commits: commits.slice(0, PUBLISH_COMMIT_LIMIT),
+      commitsTruncated: commits.length > PUBLISH_COMMIT_LIMIT,
+      worktree: holder ? holder.isMain ? "main worktree" : import_node_path21.default.basename(holder.path) : null,
+      lastFetchedAt: fetchHead ? fetchHead.mtime.toISOString() : null
+    }
+  };
+}
+function isBranchInput(input2) {
+  return BRANCH_OPERATIONS.has(input2.operation);
+}
+async function branchProjectResourceGit(input2) {
+  const deadline = new ReadDeadline(
+    input2.operation === "branch_publish" ? PROJECT_RESOURCE_BRANCH_TARGET_BUDGET_MS : PROJECT_RESOURCE_WRITE_TARGET_BUDGET_MS
+  );
+  const root5 = await exactRoot2(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const cwd = root5.realRoot;
+  const answer = (outcome2, message2, at = root5) => ({
+    outcome: outcome2,
+    message: message2,
+    head: at.head,
+    branch: at.branch,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    commit: null
+  });
+  const timedOut = () => ({
+    ok: false,
+    code: "LOCAL_TARGET_TIMEOUT",
+    message: "The operation timed out on the target. Refresh before trying again."
+  });
+  const worktrees = await listWorktrees(cwd, deadline);
+  const agents = input2.agentWorktrees ?? [];
+  const owners = agentOwnersByWorktree(worktrees, agents, cwd);
+  const worktreeName = (record2) => record2.isMain ? "the main worktree" : `worktree ${import_node_path21.default.basename(record2.path)}`;
+  switch (input2.operation) {
+    case "branch_create": {
+      if (!await validBranchName(cwd, input2.name, deadline)) {
+        return answer("rejected", `${input2.name} is not a valid branch name.`);
+      }
+      if (await branchTip(cwd, input2.name, deadline)) {
+        return answer("rejected", `A branch named ${input2.name} already exists.`);
+      }
+      const start2 = await commitExists(cwd, input2.startPoint, deadline);
+      if (!start2) return answer("rejected", "That commit is not in this repository.");
+      const run = await runWriteGit(
+        cwd,
+        [
+          "update-ref",
+          "-m",
+          `branch: Created from ${start2}`,
+          `refs/heads/${input2.name}`,
+          start2,
+          ""
+        ],
+        deadline.remaining()
+      );
+      if (run.timedOut) return timedOut();
+      if (run.exitCode !== 0) {
+        return answer("failed", failureText(run, cwd, `Git could not create ${input2.name}.`));
+      }
+      return answer("ok", `Created ${input2.name} at ${short(start2)}.`);
+    }
+    case "branch_switch": {
+      if (root5.branch !== input2.expectedBranch || !sameHead(input2.expectedHead, root5.head)) {
+        return answer(
+          "precondition_failed",
+          "The checkout changed since you reviewed it. Review the refreshed branches."
+        );
+      }
+      if (input2.branch === root5.branch) return answer("ok", `Already on ${input2.branch}.`);
+      if (!isSafeRefName(input2.branch) || !await branchTip(cwd, input2.branch, deadline)) {
+        return answer("rejected", `${input2.branch} is not a local branch.`);
+      }
+      const using = owners.get(cwd);
+      if (using?.length) {
+        return answer(
+          "rejected",
+          `An agent session (${ownerText(using)}) is using this worktree. Switching would move it, so nothing was changed.`
+        );
+      }
+      const inProgress = await operationInProgress(cwd, deadline);
+      if (inProgress) {
+        return answer(
+          "rejected",
+          `A ${inProgress.replace("_", "-")} is in progress. Finish or abort it first.`
+        );
+      }
+      const holder = worktrees.find(
+        (worktree) => worktree.branch === input2.branch && resolveRealPath(worktree.path) !== cwd
+      );
+      if (holder) {
+        return answer(
+          "rejected",
+          `${input2.branch} is checked out in ${worktreeName(holder)}. A branch can be checked out in one worktree at a time.`
+        );
+      }
+      const status = await readStatus(cwd, null, deadline);
+      if (!status) return answer("failed", "Git status could not be read on the target.");
+      if (status.data.conflicted.length > 0) {
+        return answer("rejected", "Resolve the merge conflicts before switching.");
+      }
+      const tracked = new Set(
+        [...status.data.staged, ...status.data.unstaged].map((entry) => entry.path)
+      ).size;
+      if (tracked > 0 && !input2.keepChanges) {
+        return answer(
+          "rejected",
+          `This worktree has ${plural3(tracked, "uncommitted change")}. Commit or discard ${tracked === 1 ? "it" : "them"}, or choose to bring ${tracked === 1 ? "it" : "them"} to ${input2.branch}.`
+        );
+      }
+      const run = await runWriteGit(
+        cwd,
+        ["switch", "--no-guess", "--end-of-options", input2.branch],
+        deadline.remaining()
+      );
+      if (run.timedOut) return timedOut();
+      const after = await readHead(cwd, deadline);
+      if (run.exitCode !== 0) {
+        if (/would be overwritten|untracked working tree files/i.test(run.stderr)) {
+          return answer(
+            "rejected",
+            `Your uncommitted or untracked files conflict with ${input2.branch}. Nothing was changed.`,
+            after
+          );
+        }
+        return answer(
+          "failed",
+          failureText(run, cwd, `Git could not switch to ${input2.branch}.`),
+          after
+        );
+      }
+      return answer(
+        "ok",
+        `Switched to ${input2.branch}.${tracked > 0 ? " Uncommitted changes came along." : ""}`,
+        after
+      );
+    }
+    case "branch_publish": {
+      if (!isSafeRefName(input2.branch)) return answer("rejected", "Use a plain branch name.");
+      if (!isSafeRemoteName(input2.remote)) return answer("rejected", "Use a plain remote name.");
+      const remotes = await readRemotes(cwd, deadline);
+      if (!remotes.includes(input2.remote)) {
+        return answer("precondition_failed", `This checkout has no remote named ${input2.remote}.`);
+      }
+      const tip = await branchTip(cwd, input2.branch, deadline);
+      if (!tip) return answer("rejected", `${input2.branch} is not a local branch.`);
+      if (tip !== input2.expectedHead) {
+        return answer(
+          "precondition_failed",
+          `${input2.branch} moved since you reviewed it. Review the refreshed commits.`
+        );
+      }
+      const upstream = (await gitText(
+        cwd,
+        ["for-each-ref", "--format=%(upstream:short)", `refs/heads/${input2.branch}`],
+        deadline
+      ))?.trim();
+      if (upstream) {
+        return answer("rejected", `${input2.branch} already tracks ${upstream}. Push it instead.`);
+      }
+      const remoteRef = `refs/heads/${input2.branch}`;
+      const run = await runWriteGit(
+        cwd,
+        [
+          "push",
+          "--porcelain",
+          "--no-progress",
+          `--force-with-lease=${remoteRef}:`,
+          "--end-of-options",
+          input2.remote,
+          `${tip}:${remoteRef}`
+        ],
+        deadline.remaining(),
+        NETWORK_CONFIG
+      );
+      if (run.timedOut) return timedOut();
+      if (run.exitCode !== 0) {
+        if (/\[rejected\]/.test(run.stdout)) {
+          return answer(
+            "rejected",
+            `${input2.remote} already has a branch named ${input2.branch}. Nothing was sent.`
+          );
+        }
+        return answer("failed", networkFailure(run, cwd, `publish to ${input2.remote}`));
+      }
+      const configure = async (key, value2) => runWriteGit(
+        cwd,
+        ["config", "--local", `branch.${input2.branch}.${key}`, value2],
+        deadline.remaining()
+      );
+      const setRemote = await configure("remote", input2.remote);
+      const setMerge = setRemote.exitCode === 0 ? await configure("merge", remoteRef) : setRemote;
+      if (setMerge.exitCode !== 0) {
+        return answer(
+          "failed",
+          `Published ${input2.branch} to ${input2.remote}, but Git could not record it as the upstream.`
+        );
+      }
+      return answer(
+        "ok",
+        `Published ${input2.branch} to ${input2.remote}/${input2.branch} at ${short(tip)} and set it as the upstream.`
+      );
+    }
+    case "branch_delete": {
+      if (!isSafeRefName(input2.branch)) return answer("rejected", "Use a plain branch name.");
+      const tip = await branchTip(cwd, input2.branch, deadline);
+      if (!tip) return answer("precondition_failed", `${input2.branch} no longer exists.`);
+      if (tip !== input2.expectedHead) {
+        return answer(
+          "precondition_failed",
+          `${input2.branch} moved since you reviewed it. Nothing was deleted.`
+        );
+      }
+      if (input2.branch === root5.branch) {
+        return answer(
+          "rejected",
+          `${input2.branch} is checked out here. Switch away from it first.`
+        );
+      }
+      const holder = worktrees.find((worktree) => worktree.branch === input2.branch);
+      if (holder) {
+        return answer(
+          "rejected",
+          holder.prunable ? `${input2.branch} belongs to a missing worktree record. Prune that record first.` : `${input2.branch} is checked out in ${worktreeName(holder)}.`
+        );
+      }
+      const agentOwners = agents.filter((agent) => agent.branch === input2.branch).map((agent) => agent.owner);
+      if (agentOwners.length > 0) {
+        return answer(
+          "rejected",
+          `An agent session (${ownerText(agentOwners)}) is working on ${input2.branch}. Nothing was deleted.`
+        );
+      }
+      if (input2.allowUnmerged !== true) {
+        const upstream = (await gitText(
+          cwd,
+          ["for-each-ref", "--format=%(upstream)", `refs/heads/${input2.branch}`],
+          deadline
+        ))?.trim();
+        const merged = root5.head !== null && await isAncestor(cwd, tip, "HEAD", deadline) || Boolean(upstream) && await isAncestor(cwd, tip, upstream, deadline);
+        if (!merged) {
+          return answer(
+            "rejected",
+            `${input2.branch} has commits that are not in ${root5.branch ?? "HEAD"} or its upstream. Nothing was deleted.`
+          );
+        }
+      }
+      const run = await runWriteGit(
+        cwd,
+        ["update-ref", "-m", "branch: deleted", "-d", `refs/heads/${input2.branch}`, tip],
+        deadline.remaining()
+      );
+      if (run.timedOut) return timedOut();
+      if (run.exitCode !== 0) {
+        return answer("failed", failureText(run, cwd, `Git could not delete ${input2.branch}.`));
+      }
+      await runWriteGit(
+        cwd,
+        ["config", "--local", "--remove-section", `branch.${input2.branch}`],
+        deadline.remaining()
+      );
+      return answer(
+        "ok",
+        `Deleted ${input2.branch} (was ${short(tip)}). To restore it, create a branch at ${short(tip)}.`
+      );
+    }
+    case "worktree_create": {
+      if (!isWorktreeFolderName(input2.name)) {
+        return answer("rejected", "Use a folder name of letters, digits, `.`, `_` and `-`.");
+      }
+      const main = worktrees.find((worktree) => worktree.isMain);
+      if (!main) return answer("failed", "Git could not list the worktrees on the target.");
+      const location = import_node_path21.default.join(
+        import_node_path21.default.dirname(main.path),
+        `${import_node_path21.default.basename(main.path)}-worktrees`,
+        input2.name
+      );
+      if (pathExists(location)) {
+        return answer("rejected", `A folder named ${input2.name} already exists there.`);
+      }
+      let args;
+      if (input2.newBranch) {
+        if (!await validBranchName(cwd, input2.branch, deadline)) {
+          return answer("rejected", `${input2.branch} is not a valid branch name.`);
+        }
+        if (await branchTip(cwd, input2.branch, deadline)) {
+          return answer("rejected", `A branch named ${input2.branch} already exists.`);
+        }
+        const start2 = input2.startPoint ? await commitExists(cwd, input2.startPoint, deadline) : null;
+        if (!start2) return answer("rejected", "Choose a commit to start the new branch from.");
+        args = ["worktree", "add", "--no-track", "-b", input2.branch, "--", location, start2];
+      } else {
+        if (!isSafeRefName(input2.branch) || !await branchTip(cwd, input2.branch, deadline)) {
+          return answer("rejected", `${input2.branch} is not a local branch.`);
+        }
+        const holder = worktrees.find((worktree) => worktree.branch === input2.branch);
+        if (holder) {
+          return answer(
+            "rejected",
+            `${input2.branch} is already checked out in ${worktreeName(holder)}.`
+          );
+        }
+        args = ["worktree", "add", "--", location, input2.branch];
+      }
+      const run = await runWriteGit(cwd, args, deadline.remaining());
+      if (run.timedOut) return timedOut();
+      if (run.exitCode !== 0) {
+        return answer("failed", failureText(run, cwd, "Git could not add the worktree."));
+      }
+      return answer(
+        "ok",
+        `Added worktree ${input2.name} at ${worktreeLocation(location, main.path)} on ${input2.branch}.`
+      );
+    }
+    case "worktree_prune": {
+      const main = worktrees.find((worktree) => worktree.isMain);
+      const record2 = main ? worktrees.find((worktree) => worktreeLocation(worktree.path, main.path) === input2.location) : void 0;
+      if (!record2 || !main) {
+        return answer(
+          "precondition_failed",
+          "That worktree is no longer listed. Review the refreshed worktrees."
+        );
+      }
+      if (record2.isMain || resolveRealPath(record2.path) === cwd) {
+        return answer("rejected", "The main worktree and this checkout cannot be pruned.");
+      }
+      if (pathExists(record2.path)) {
+        return answer(
+          "rejected",
+          "The worktree folder still exists. Only records of missing folders are pruned here."
+        );
+      }
+      if (record2.locked) {
+        return answer(
+          "rejected",
+          "This worktree record is locked. Unlock it on the machine first."
+        );
+      }
+      const using = owners.get(resolveRealPath(record2.path));
+      if (using?.length) {
+        return answer(
+          "rejected",
+          `An agent session (${ownerText(using)}) is using this worktree. Nothing was pruned.`
+        );
+      }
+      const run = await runWriteGit(
+        cwd,
+        ["worktree", "remove", "--", record2.path],
+        deadline.remaining()
+      );
+      if (run.timedOut) return timedOut();
+      if (run.exitCode !== 0) {
+        return answer("failed", failureText(run, cwd, "Git could not prune the worktree record."));
+      }
+      return answer("ok", `Removed the record of ${import_node_path21.default.basename(record2.path)}.`);
+    }
+  }
+}
+
+// ../packages/core/service/local-target/project-resource-conflict-git.ts
+var import_node_fs17 = require("node:fs");
+var import_node_path22 = __toESM(require("node:path"), 1);
+var CONFLICT_OPERATIONS = /* @__PURE__ */ new Set([
+  "conflict_resolve",
+  "conflict_abort",
+  "conflict_continue"
+]);
+function isConflictInput(input2) {
+  return CONFLICT_OPERATIONS.has(input2.operation);
+}
+var CONFLICT_LIST_LIMIT = 500;
+var MARKER_SCAN_BYTES = 2 * 1024 * 1024;
+var MESSAGE_CHARS = 200;
+var PATHS_SHOWN = 5;
+var OWNERS_PER_ITEM = 10;
+var BRANCH_COMMIT_LIMIT = 2e3;
+var CONFLICT_MARKER = /^(?:<{7}|>{7})(?: |$)/m;
+var GIT_COMMAND = {
+  merge: "merge",
+  rebase: "rebase",
+  cherry_pick: "cherry-pick",
+  revert: "revert"
+};
+var LABELS = {
+  merge: "merge",
+  rebase: "rebase",
+  cherry_pick: "cherry-pick",
+  revert: "revert"
+};
+async function gitDirText(cwd, name2, deadline) {
+  const relative = (await gitText(cwd, ["rev-parse", "--git-path", name2], deadline))?.trim();
+  if (!relative) return null;
+  try {
+    const file2 = import_node_path22.default.resolve(cwd, relative);
+    if (!(0, import_node_fs17.lstatSync)(file2).isFile()) return null;
+    return (0, import_node_fs17.readFileSync)(file2, "utf8").slice(0, 4096);
+  } catch {
+    return null;
+  }
+}
+async function gitDirLine(cwd, name2, deadline) {
+  const text = await gitDirText(cwd, name2, deadline);
+  const line2 = text?.split("\n")[0]?.trim();
+  return line2 || null;
+}
+async function commitSubject(cwd, sha, deadline) {
+  const text = await gitText(
+    cwd,
+    ["log", "-1", "--no-color", "--format=%s", "--end-of-options", sha, "--"],
+    deadline
+  );
+  return text?.trim().slice(0, MESSAGE_CHARS) || null;
+}
+function hasConflictMarkers(root5, relativePath) {
+  const checked = exactWritePath(relativePath);
+  if (!checked) return false;
+  const absolute = import_node_path22.default.resolve(root5, relativePath);
+  let parent;
+  try {
+    parent = (0, import_node_fs17.realpathSync)(import_node_path22.default.dirname(absolute));
+  } catch {
+    return false;
+  }
+  if (parent !== root5 && !parent.startsWith(root5 + import_node_path22.default.sep)) return false;
+  const target = import_node_path22.default.join(parent, import_node_path22.default.basename(absolute));
+  let fd = null;
+  try {
+    const stat2 = (0, import_node_fs17.lstatSync)(target);
+    if (!stat2.isFile() || stat2.size > MARKER_SCAN_BYTES) return false;
+    fd = (0, import_node_fs17.openSync)(target, "r");
+    const buffer = Buffer.alloc(stat2.size);
+    const read = (0, import_node_fs17.readSync)(fd, buffer, 0, stat2.size, 0);
+    return CONFLICT_MARKER.test(buffer.subarray(0, read).toString("utf8"));
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) (0, import_node_fs17.closeSync)(fd);
+  }
+}
+function mergeLabel(message2) {
+  if (!message2) return null;
+  const branch = /^Merge (?:remote-tracking )?branch '([^']+)'/.exec(message2);
+  if (branch) return branch[1];
+  const ours = /^Merge (\S+) into \S+/.exec(message2);
+  return ours ? ours[1] : null;
+}
+function shaOrNull(value2) {
+  return value2 && /^[0-9a-f]{40,64}$/.test(value2) ? value2 : null;
+}
+function plural4(count, word) {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+function listed(paths2) {
+  const shown = paths2.slice(0, PATHS_SHOWN).join(", ");
+  return paths2.length > PATHS_SHOWN ? `${shown} and ${paths2.length - PATHS_SHOWN} more` : shown;
+}
+async function readConflictStateGit(input2, signal) {
+  const deadline = new ReadDeadline(REPOSITORY_READ_TARGET_BOUNDS.commandTimeoutMs, signal);
+  const root5 = await exactRoot2(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const cwd = root5.realRoot;
+  const [operation2, status] = await Promise.all([
+    operationInProgress(cwd, deadline),
+    readStatus(cwd, null, deadline)
+  ]);
+  const base = { head: root5.head, branch: root5.branch, observedAt: (/* @__PURE__ */ new Date()).toISOString() };
+  if (!status) {
+    return { ...base, outcome: "unavailable", truncated: false, data: null };
+  }
+  const conflicted = status.data.conflicted.slice(0, CONFLICT_LIST_LIMIT).map((entry) => ({
+    path: entry.path,
+    index: entry.index,
+    worktree: entry.worktree,
+    markers: hasConflictMarkers(cwd, entry.path)
+  }));
+  let branch = root5.branch;
+  let incoming = null;
+  let onto = null;
+  let step = null;
+  let message2 = null;
+  switch (operation2) {
+    case "merge": {
+      message2 = (await gitDirLine(cwd, "MERGE_MSG", deadline))?.slice(0, MESSAGE_CHARS) ?? null;
+      const sha = shaOrNull(await gitDirLine(cwd, "MERGE_HEAD", deadline));
+      incoming = sha ? { sha, label: mergeLabel(message2) } : null;
+      break;
+    }
+    case "cherry_pick":
+    case "revert": {
+      message2 = (await gitDirLine(cwd, "MERGE_MSG", deadline))?.slice(0, MESSAGE_CHARS) ?? null;
+      const sha = shaOrNull(
+        await gitDirLine(cwd, operation2 === "revert" ? "REVERT_HEAD" : "CHERRY_PICK_HEAD", deadline)
+      );
+      incoming = sha ? { sha, label: null } : null;
+      break;
+    }
+    case "rebase": {
+      const dir = await gitDirLine(cwd, "rebase-merge/head-name", deadline) ? "rebase-merge" : "rebase-apply";
+      const headName = await gitDirLine(cwd, `${dir}/head-name`, deadline);
+      const name2 = headName?.startsWith("refs/heads/") ? headName.slice(11) : null;
+      branch = name2 && isSafeRefName(name2) ? name2 : null;
+      onto = shaOrNull(await gitDirLine(cwd, `${dir}/onto`, deadline));
+      const [current, total] = await Promise.all([
+        gitDirLine(cwd, dir === "rebase-merge" ? `${dir}/msgnum` : `${dir}/next`, deadline),
+        gitDirLine(cwd, dir === "rebase-merge" ? `${dir}/end` : `${dir}/last`, deadline)
+      ]);
+      if (current && total && /^\d+$/.test(current) && /^\d+$/.test(total)) {
+        step = { current: Number(current), total: Number(total) };
+      }
+      const sha = shaOrNull(await gitDirLine(cwd, "REBASE_HEAD", deadline));
+      if (sha) {
+        incoming = { sha, label: null };
+        message2 = await commitSubject(cwd, sha, deadline);
+      }
+      break;
+    }
+    default:
+      break;
+  }
+  return {
+    ...base,
+    outcome: "ok",
+    truncated: status.truncated || status.data.conflicted.length > CONFLICT_LIST_LIMIT,
+    data: {
+      operation: operation2,
+      branch,
+      head: root5.head,
+      incoming,
+      onto,
+      step,
+      message: message2,
+      conflicted,
+      conflictedTruncated: status.data.conflicted.length > CONFLICT_LIST_LIMIT,
+      stagedCount: status.data.staged.length
+    }
+  };
+}
+async function conflictProjectResourceGit(input2) {
+  const deadline = new ReadDeadline(PROJECT_RESOURCE_WRITE_TARGET_BUDGET_MS);
+  const root5 = await exactRoot2(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const cwd = root5.realRoot;
+  const answer = (outcome2, message2, at = root5, commit = null) => ({
+    outcome: outcome2,
+    message: message2,
+    head: at.head,
+    branch: at.branch,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    commit
+  });
+  const timedOut = () => ({
+    ok: false,
+    code: "LOCAL_TARGET_TIMEOUT",
+    message: "The operation timed out on the target. Refresh before trying again."
+  });
+  const operation2 = await operationInProgress(cwd, deadline);
+  if (!operation2) {
+    return answer("rejected", "No merge, rebase, cherry-pick or revert is in progress.");
+  }
+  if (!sameHead(input2.expectedHead, root5.head)) {
+    return answer(
+      "precondition_failed",
+      "HEAD moved since you reviewed the conflict. Review the refreshed state."
+    );
+  }
+  const label = LABELS[operation2];
+  if (input2.operation === "conflict_resolve") {
+    const paths2 = input2.entries.map((entry) => entry.path);
+    if (paths2.some((entry) => !exactWritePath(entry)) || new Set(paths2).size !== paths2.length) {
+      return answer("rejected", "Use exact resource-relative paths, each once.");
+    }
+    const status2 = await readStatus(cwd, paths2, deadline);
+    if (!status2) return answer("failed", "Git status could not be read on the target.");
+    const current = new Map(status2.data.conflicted.map((entry) => [entry.path, entry]));
+    const changed = input2.entries.some((entry) => {
+      const now2 = current.get(entry.path);
+      return !now2 || now2.index !== entry.index || now2.worktree !== entry.worktree;
+    });
+    if (changed) {
+      return answer(
+        "precondition_failed",
+        "These files are no longer conflicted as you reviewed them. Review the refreshed state."
+      );
+    }
+    const marked = paths2.filter((entry) => hasConflictMarkers(cwd, entry));
+    if (marked.length > 0 && input2.allowMarkers !== true) {
+      return answer(
+        "rejected",
+        `${listed(marked)} still ${marked.length === 1 ? "has" : "have"} conflict markers. Edit ${marked.length === 1 ? "it" : "them"} first, or confirm staging as is.`
+      );
+    }
+    const run2 = await runWriteGit(cwd, ["add", "-A", "--", ...paths2], deadline.remaining());
+    if (run2.timedOut) return timedOut();
+    const after2 = await readHead(cwd, deadline);
+    if (run2.exitCode !== 0) {
+      return answer(
+        "failed",
+        failureText(run2, cwd, "Git could not mark these files resolved."),
+        after2
+      );
+    }
+    return answer("ok", `Marked ${plural4(paths2.length, "file")} resolved.`, after2);
+  }
+  if (operation2 !== input2.expectedOperation) {
+    return answer(
+      "precondition_failed",
+      `A ${label} is in progress, not the ${LABELS[input2.expectedOperation]} you reviewed. Review the refreshed state.`
+    );
+  }
+  const worktrees = parseWorktreeRecords(
+    await gitText(cwd, ["worktree", "list", "--porcelain"], deadline, 512 * 1024) ?? ""
+  );
+  const using = agentOwnersByWorktree(worktrees, input2.agentWorktrees ?? [], cwd).get(cwd);
+  if (using?.length) {
+    return answer(
+      "rejected",
+      `An agent session (${using.slice(0, 3).join(", ")}${using.length > 3 ? ` and ${using.length - 3} more` : ""}) is working in this checkout. ${input2.operation === "conflict_abort" ? "Aborting" : "Continuing"} would change files under it, so nothing was changed.`
+    );
+  }
+  if (input2.operation === "conflict_abort") {
+    const run2 = await runWriteGit(cwd, [GIT_COMMAND[operation2], "--abort"], deadline.remaining());
+    if (run2.timedOut) return timedOut();
+    const after2 = await readHead(cwd, deadline);
+    if (run2.exitCode !== 0) {
+      return answer("failed", failureText(run2, cwd, `Git could not abort the ${label}.`), after2);
+    }
+    return answer("ok", `Aborted the ${label}. The checkout is back where it started.`, after2);
+  }
+  const status = await readStatus(cwd, null, deadline);
+  if (!status) return answer("failed", "Git status could not be read on the target.");
+  if (status.data.conflicted.length > 0) {
+    return answer(
+      "rejected",
+      `${plural4(status.data.conflicted.length, "file")} still ${status.data.conflicted.length === 1 ? "has" : "have"} conflicts. Mark every conflict resolved first.`
+    );
+  }
+  const args = operation2 === "merge" ? ["commit", "--no-edit", "--quiet"] : [GIT_COMMAND[operation2], "--continue"];
+  const run = await runWriteGit(cwd, args, deadline.remaining());
+  if (run.timedOut) return timedOut();
+  const after = await readHead(cwd, deadline);
+  if (run.exitCode !== 0) {
+    const still = await operationInProgress(cwd, deadline);
+    const now2 = still ? await readStatus(cwd, null, deadline) : null;
+    if (still && now2 && now2.data.conflicted.length > 0) {
+      return answer(
+        "ok",
+        `The ${LABELS[still]} continued and stopped at another conflict in ${plural4(
+          now2.data.conflicted.length,
+          "file"
+        )}.`,
+        after
+      );
+    }
+    return answer("failed", failureText(run, cwd, `Git could not continue the ${label}.`), after);
+  }
+  if (operation2 === "merge") {
+    if (!after.head || after.head === root5.head) {
+      return answer("failed", "Git did not record the merge commit.", after);
+    }
+    const subject = await commitSubject(cwd, after.head, deadline) ?? "Merge";
+    return answer("ok", `Committed the merge ${after.head.slice(0, 8)}.`, after, {
+      sha: after.head,
+      subject
+    });
+  }
+  return answer("ok", `Finished the ${label}.`, after);
+}
+function inside2(parent, child) {
+  const relative = import_node_path22.default.relative(parent, child);
+  return relative === "" || !relative.startsWith("..") && !import_node_path22.default.isAbsolute(relative);
+}
+function worktreeOf(worktrees, dir, realpath2 = resolveRealPath) {
+  const where = realpath2(dir);
+  let best = null;
+  for (const worktree of worktrees) {
+    const candidate = realpath2(worktree.path);
+    if (inside2(candidate, where) && (best === null || candidate.length > best.length)) {
+      best = candidate;
+    }
+  }
+  return best;
+}
+function addOwner(map6, key, owner) {
+  const list2 = map6.get(key) ?? [];
+  if (list2.length < OWNERS_PER_ITEM && !list2.some((entry) => entry.objectiveId === owner.objectiveId)) {
+    list2.push(owner);
+  }
+  map6.set(key, list2);
+}
+async function branchCreation(cwd, branch, deadline) {
+  const text = await gitText(
+    cwd,
+    [
+      "log",
+      "--walk-reflogs",
+      "--no-color",
+      "--format=%H%x1f%gs",
+      "--end-of-options",
+      `refs/heads/${branch}`
+    ],
+    deadline,
+    1024 * 1024
+  );
+  const lines = (text ?? "").trim().split("\n").filter(Boolean);
+  const [sha, subject] = (lines.at(-1) ?? "").split("");
+  if (!sha || !subject || !/^branch: Created from /.test(subject)) return null;
+  return shaOrNull(sha);
+}
+async function readChangeAttributionGit(input2, signal) {
+  const deadline = new ReadDeadline(REPOSITORY_READ_TARGET_BOUNDS.commandTimeoutMs, signal);
+  const root5 = await exactRoot2(input2.repoPath, deadline);
+  if (!root5.ok) return root5;
+  const cwd = root5.realRoot;
+  const candidates = input2.attribution ?? { ledger: [], branches: [] };
+  const fileOwners = /* @__PURE__ */ new Map();
+  const commitOwners = /* @__PURE__ */ new Map();
+  const requestedPaths = new Set(
+    input2.paths.filter((entry) => exactWritePath(entry, { folder: true }))
+  );
+  if (requestedPaths.size > 0 && candidates.ledger.length > 0) {
+    const [status, worktreeText, headTime] = await Promise.all([
+      readStatus(cwd, null, deadline),
+      gitText(cwd, ["worktree", "list", "--porcelain"], deadline, 512 * 1024),
+      gitText(cwd, ["log", "-1", "--no-color", "--format=%ct", "HEAD", "--"], deadline)
+    ]);
+    const changed = /* @__PURE__ */ new Set();
+    if (status) {
+      for (const entry of [
+        ...status.data.staged,
+        ...status.data.unstaged,
+        ...status.data.conflicted
+      ]) {
+        changed.add(entry.path);
+      }
+      for (const entry of status.data.untracked) changed.add(entry);
+    }
+    const worktrees = parseWorktreeRecords(worktreeText ?? "");
+    const onlyWorktree = worktrees.length <= 1;
+    const headSeconds = Number((headTime ?? "").trim()) || 0;
+    for (const candidate of candidates.ledger) {
+      if (!requestedPaths.has(candidate.path) || !changed.has(candidate.path)) continue;
+      const observed = Date.parse(candidate.observedAt);
+      if (!Number.isFinite(observed) || observed < headSeconds * 1e3) continue;
+      const here3 = candidate.workingDirectory === null ? onlyWorktree : worktreeOf(worktrees, candidate.workingDirectory) === cwd;
+      if (!here3) continue;
+      addOwner(fileOwners, candidate.path, { ...candidate.owner, evidence: "change_ledger" });
+    }
+  }
+  const requestedCommits = new Set(
+    input2.commits.filter((sha) => isCommitId(sha) && sha.length >= 40)
+  );
+  if (requestedCommits.size > 0 && candidates.branches.length > 0) {
+    const byBranch = /* @__PURE__ */ new Map();
+    for (const candidate of candidates.branches) {
+      if (!isSafeRefName(candidate.branch)) continue;
+      const list2 = byBranch.get(candidate.branch) ?? [];
+      list2.push(candidate);
+      byBranch.set(candidate.branch, list2);
+    }
+    for (const [branch, owners] of byBranch) {
+      if (deadline.remaining() <= 1) break;
+      const tip = (await gitText(
+        cwd,
+        ["rev-parse", "--verify", "--quiet", "--end-of-options", `refs/heads/${branch}^{commit}`],
+        deadline
+      ))?.trim();
+      if (!tip) continue;
+      const creation = await branchCreation(cwd, branch, deadline);
+      if (!creation || creation === tip) continue;
+      const text = await gitText(
+        cwd,
+        [
+          "log",
+          "--no-color",
+          "--format=%H%x1f%ct",
+          `--max-count=${BRANCH_COMMIT_LIMIT}`,
+          "--end-of-options",
+          tip,
+          `^${creation}`,
+          "--"
+        ],
+        deadline,
+        1024 * 1024
+      );
+      const ordered = [...owners].sort((a5, b5) => Date.parse(b5.since) - Date.parse(a5.since));
+      for (const line2 of (text ?? "").split("\n")) {
+        const [sha, seconds2] = line2.split("");
+        if (!sha || !requestedCommits.has(sha)) continue;
+        const at = Number(seconds2) * 1e3;
+        const owner = ordered.find((candidate) => Date.parse(candidate.since) <= at);
+        if (owner) addOwner(commitOwners, sha, { ...owner.owner, evidence: "mission_branch" });
+      }
+    }
+  }
+  return {
+    outcome: "ok",
+    head: root5.head,
+    branch: root5.branch,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    truncated: false,
+    data: {
+      files: [...fileOwners].map(([filePath, owners]) => ({ path: filePath, owners })),
+      commits: [...commitOwners].map(([sha, owners]) => ({ sha, owners }))
+    }
+  };
+}
+
+// ../packages/core/service/local-target/project-resource-read.ts
+var import_node_fs18 = require("node:fs");
+var import_node_path23 = __toESM(require("node:path"), 1);
 var DIRECTORY_PAGE_SIZE = 100;
 var PROJECT_DIRECTORY_SCAN_LIMIT = 1e4;
-function readResult(outcome, data = null, truncated = false) {
+function readResult(outcome2, data = null, truncated = false) {
   return {
-    outcome,
+    outcome: outcome2,
     data,
     truncated,
     head: null,
@@ -150419,7 +152640,7 @@ function listDirectory(input2) {
   let index = 0;
   let truncated = false;
   let nextOffset = null;
-  const directory = (0, import_node_fs14.opendirSync)(folder.absolutePath);
+  const directory = (0, import_node_fs18.opendirSync)(folder.absolutePath);
   try {
     while (true) {
       const entry = directory.readSync();
@@ -150430,7 +152651,7 @@ function listDirectory(input2) {
       }
       index += 1;
       if (index <= offset) continue;
-      const relativePath = import_node_path18.default.posix.join(folder.relativePath, entry.name);
+      const relativePath = import_node_path23.default.posix.join(folder.relativePath, entry.name);
       const checked = normalizeRepositoryRelativePath(relativePath);
       if (!entry.isFile() && !entry.isDirectory() || !checked.ok || checked.relativePath !== relativePath || isSensitiveRepositoryPath(relativePath, extra) || relativePath.toLowerCase() === ".overlord/tmp")
         continue;
@@ -150471,13 +152692,29 @@ async function readProjectResource(input2) {
       return readRepositoryFileGit({ ...input2, filesystemOnly: true });
     case "list_directory":
       return listDirectory(input2);
+    case "log":
+      return readCommitLogGit(input2);
+    case "commit":
+      return readCommitGit(input2);
+    case "branches":
+      return readBranchesGit(input2);
+    case "worktrees":
+      return readWorktreesGit(input2);
+    case "sync_status":
+      return readSyncStatusGit(input2);
+    case "publish_review":
+      return readPublishReviewGit(input2);
+    case "conflict_state":
+      return readConflictStateGit(input2);
+    case "change_attribution":
+      return readChangeAttributionGit(input2);
     default:
       return readResult("unavailable");
   }
 }
 
 // ../packages/core/service/local-target/result.ts
-function ok2(target, value2) {
+function ok3(target, value2) {
   return { ok: true, value: value2, target };
 }
 function fail(target, code, message2, details) {
@@ -150521,6 +152758,28 @@ var InProcessProvider = class {
   readProjectResource(input2) {
     return this.#read(readProjectResource(input2));
   }
+  writeProjectResource(input2) {
+    if (isBranchInput(input2)) {
+      return this.#read(branchProjectResourceGit(input2));
+    }
+    if (isSyncInput(input2)) {
+      return this.#read(syncProjectResourceGit(input2));
+    }
+    if (isConflictInput(input2)) {
+      return this.#read(conflictProjectResourceGit(input2));
+    }
+    switch (input2.operation) {
+      case "stage":
+      case "unstage":
+      case "discard":
+      case "commit":
+        return this.#read(writeProjectResourceGit(input2));
+      default:
+        return Promise.resolve(
+          fail(this.target, "LOCAL_TARGET_UNSUPPORTED", "This runner cannot make that change.")
+        );
+    }
+  }
   // ---- routed (WS-D 1) -------------------------------------------------
   /**
    * Observe whether the linked checkout exists on this machine. Byte-identical
@@ -150530,8 +152789,8 @@ var InProcessProvider = class {
    */
   async observeResource(input2) {
     const observedAt = (/* @__PURE__ */ new Date()).toISOString();
-    const state2 = (0, import_node_fs15.existsSync)(input2.path) ? "available" : "missing";
-    return ok2(this.target, { state: state2, observedAt });
+    const state2 = (0, import_node_fs19.existsSync)(input2.path) ? "available" : "missing";
+    return ok3(this.target, { state: state2, observedAt });
   }
   /**
    * Write the linked checkout's `.overlord/project.json` on this machine (WS-D 2).
@@ -150542,7 +152801,7 @@ var InProcessProvider = class {
   async writeProjectMetadata(input2) {
     try {
       const metadataPath = writeProjectJson(input2);
-      return ok2(this.target, { path: metadataPath, written: true });
+      return ok3(this.target, { path: metadataPath, written: true });
     } catch (error64) {
       return fail(
         this.target,
@@ -150561,7 +152820,7 @@ var InProcessProvider = class {
         (entry) => entry.path.startsWith(prefix) || entry.path === prefix.slice(0, -1)
       ) : tree.entries;
       const limit2 = typeof input2.maxEntries === "number" && input2.maxEntries > 0 ? Math.floor(input2.maxEntries) : scoped.length;
-      return ok2(this.target, {
+      return ok3(this.target, {
         rootPath: tree.rootPath,
         gitRoot: tree.gitRoot,
         branch: tree.branch,
@@ -150588,7 +152847,7 @@ var InProcessProvider = class {
       const local = runGit(input2.repoPath, ["branch", "--format=%(refname:short)"]);
       const remote = runGit(input2.repoPath, ["branch", "-r", "--format=%(refname:short)"]);
       const current = runGit(input2.repoPath, ["branch", "--show-current"]) || null;
-      return ok2(this.target, {
+      return ok3(this.target, {
         local: local.split("\n").map(normalizeBranchRef).filter((name2) => name2 && !name2.includes("->") && name2 !== "HEAD"),
         remote: remote.split("\n").map(normalizeBranchRef).filter((name2) => name2 && !name2.includes("->") && name2 !== "HEAD"),
         current
@@ -150606,7 +152865,7 @@ var InProcessProvider = class {
   async listWorktrees(input2) {
     try {
       const worktrees = collectManagedWorktrees(input2);
-      return ok2(this.target, { worktrees });
+      return ok3(this.target, { worktrees });
     } catch (error64) {
       return fail(
         this.target,
@@ -150630,7 +152889,7 @@ var InProcessProvider = class {
           { branchActionCode: "WORKTREE_DIRTY", detail: "Re-run with force to remove it anyway." }
         );
       }
-      return ok2(this.target, result2);
+      return ok3(this.target, result2);
     } catch (error64) {
       return fail(
         this.target,
@@ -150641,7 +152900,7 @@ var InProcessProvider = class {
   }
   async purgeMergedWorktrees(input2) {
     try {
-      return ok2(this.target, purgeManagedWorktrees({ entries: mergedWorktreeEntries(input2) }));
+      return ok3(this.target, purgeManagedWorktrees({ entries: mergedWorktreeEntries(input2) }));
     } catch (error64) {
       return fail(
         this.target,
@@ -150652,7 +152911,7 @@ var InProcessProvider = class {
   }
   async performBranchAction(input2) {
     const result2 = performBranchActionGit(input2);
-    if (result2.ok) return ok2(this.target, { summary: result2.summary });
+    if (result2.ok) return ok3(this.target, { summary: result2.summary });
     return fail(this.target, "GIT_COMMAND_FAILED", result2.message, {
       branchActionCode: result2.code,
       detail: result2.detail
@@ -150667,7 +152926,7 @@ var InProcessProvider = class {
         detail: result2.detail
       });
     }
-    return ok2(this.target, { diff: result2.diff });
+    return ok3(this.target, { diff: result2.diff });
   }
   // ---- agent-facing repository reads (coo:1108.zg8m) --------------------
   /** Map a target-side read to the capability envelope; failures stay typed. */
@@ -150678,7 +152937,7 @@ var InProcessProvider = class {
         if (failure4 && failure4.ok === false) {
           return fail(this.target, failure4.code, failure4.message);
         }
-        return ok2(this.target, result2);
+        return ok3(this.target, result2);
       },
       () => fail(this.target, "TARGET_OPERATION_FAILED", "The repository read failed on the target.")
     );
@@ -150721,7 +152980,7 @@ var InProcessProvider = class {
         cacheFilePath: defaultLatchDiscoveryCachePath(),
         force: input2.force === true
       });
-      return ok2(this.target, result2);
+      return ok3(this.target, result2);
     } catch (error64) {
       return fail(
         this.target,
@@ -150732,7 +152991,7 @@ var InProcessProvider = class {
   }
   async readLatchHostIdentity(input2) {
     const identity = await readLatchHostIdentity(input2);
-    if (identity) return ok2(this.target, identity);
+    if (identity) return ok3(this.target, identity);
     return fail(
       this.target,
       "TARGET_OPERATION_FAILED",
@@ -150741,7 +153000,7 @@ var InProcessProvider = class {
   }
   async inspectLatchSession(input2) {
     try {
-      return ok2(this.target, await inspectLatchSession(input2));
+      return ok3(this.target, await inspectLatchSession(input2));
     } catch (error64) {
       return failLatchCommand({
         target: this.target,
@@ -150752,7 +153011,7 @@ var InProcessProvider = class {
   }
   async openLatchSession(input2) {
     try {
-      return ok2(this.target, await openLatchSession(input2));
+      return ok3(this.target, await openLatchSession(input2));
     } catch (error64) {
       return failLatchCommand({
         target: this.target,
@@ -150763,7 +153022,7 @@ var InProcessProvider = class {
   }
   async stopLatchSession(input2) {
     try {
-      return ok2(this.target, await stopLatchSession(input2));
+      return ok3(this.target, await stopLatchSession(input2));
     } catch (error64) {
       return failLatchCommand({
         target: this.target,
@@ -150781,7 +153040,7 @@ var InProcessProvider = class {
    */
   async sendLatchMessage(input2) {
     try {
-      return ok2(
+      return ok3(
         this.target,
         await sendLatchMessage({
           providerSessionId: input2.providerSessionId,
@@ -150801,7 +153060,7 @@ var InProcessProvider = class {
     }
   }
   async doctor() {
-    return ok2(this.target, { checks: runLocalTargetDoctorChecks() });
+    return ok3(this.target, { checks: runLocalTargetDoctorChecks() });
   }
   // ---- not yet routed (CLI-owned or future WS-D paths) -----------------
   prepareBranch(_input) {
@@ -150864,6 +153123,9 @@ var UnavailableProvider = class {
   code;
   message;
   readProjectResource(_input) {
+    return this.#fail();
+  }
+  writeProjectResource(_input) {
     return this.#fail();
   }
   // A CapabilityFailure is assignable to CapabilityResult<T> for any T (the
@@ -151599,9 +153861,9 @@ async function recordAnswerDeliveryOutcome({
   ctx,
   requestId,
   attempt,
-  outcome
+  outcome: outcome2
 }) {
-  if (outcome.state === "emitted") return { changed: false };
+  if (outcome2.state === "emitted") return { changed: false };
   const row = await ctx.db.get(
     `SELECT id, workspace_id, project_id, mission_id, objective_id, details_json, revision,
             application_state, status
@@ -151620,12 +153882,12 @@ async function recordAnswerDeliveryOutcome({
       WHERE id = ? AND workspace_id = ? AND status = 'resolved'
         AND application_state = 'emitted' AND revision = ?`,
     [
-      outcome.state,
+      outcome2.state,
       now2,
       detailsWithDelivery(row, {
         attempt,
-        failureCode: outcome.failureCode,
-        failureMessage: outcome.failureMessage
+        failureCode: outcome2.failureCode,
+        failureMessage: outcome2.failureMessage
       }),
       now2,
       requestId,
@@ -151653,13 +153915,13 @@ async function recordAnswerDeliveryResult({
   result: result2
 }) {
   const parsed = parseAnswerOperationId(operationId);
-  const outcome = answerDeliveryOutcomeFromResult(result2);
-  if (!parsed || !outcome) return { changed: false };
+  const outcome2 = answerDeliveryOutcomeFromResult(result2);
+  if (!parsed || !outcome2) return { changed: false };
   return await recordAnswerDeliveryOutcome({
     ctx,
     requestId: parsed.requestId,
     attempt: parsed.attempt,
-    outcome
+    outcome: outcome2
   });
 }
 async function beginAnswerRedelivery({
@@ -151794,6 +154056,7 @@ var LOCAL_TARGET_CAPABILITY_NAMES = [
   "readCurrentDiff",
   "readGitStatus",
   "readProjectResource",
+  "writeProjectResource",
   "readRepositoryFile",
   "searchRepositoryText",
   "generateCommitMessageFromLocalDiff",
@@ -151811,13 +154074,13 @@ function isQueueableCapabilityName(value2) {
 }
 
 // ../packages/core/service/execution-targets.ts
-var import_node_os9 = require("node:os");
+var import_node_os10 = require("node:os");
 
 // ../packages/core/service/devices.ts
 var import_node_crypto14 = require("node:crypto");
-var import_node_os8 = require("node:os");
+var import_node_os9 = require("node:os");
 function deviceFingerprint() {
-  return (0, import_node_crypto14.createHash)("sha256").update(`${(0, import_node_os8.hostname)()}:${(0, import_node_os8.platform)()}`).digest("hex").slice(0, 32);
+  return (0, import_node_crypto14.createHash)("sha256").update(`${(0, import_node_os9.hostname)()}:${(0, import_node_os9.platform)()}`).digest("hex").slice(0, 32);
 }
 function callerDeviceFingerprint() {
   return deviceFingerprint();
@@ -152238,7 +154501,7 @@ async function ensureDeviceTargetForFingerprint({
             SET deleted_at = NULL, status = 'active', label = ?, updated_at = ?,
                 revision = revision + 1
           WHERE id = ?`,
-        [device.label || (0, import_node_os9.hostname)(), now2, tombstonedTarget.id]
+        [device.label || (0, import_node_os10.hostname)(), now2, tombstonedTarget.id]
       );
       await recordChange({
         ctx,
@@ -152267,7 +154530,7 @@ async function ensureDeviceTargetForFingerprint({
         ctx.workspace.id,
         device.id,
         ctx.actorWorkspaceUserId,
-        device.label || (0, import_node_os9.hostname)(),
+        device.label || (0, import_node_os10.hostname)(),
         now2,
         now2
       ]
@@ -152352,8 +154615,8 @@ async function ensureClientDeviceTarget({
   return ensureDeviceTargetForFingerprint({
     ctx,
     fingerprint: fingerprint2,
-    label: deviceLabel?.trim() || (0, import_node_os9.hostname)(),
-    platformName: devicePlatform?.trim() || (0, import_node_os9.platform)()
+    label: deviceLabel?.trim() || (0, import_node_os10.hostname)(),
+    platformName: devicePlatform?.trim() || (0, import_node_os10.platform)()
   });
 }
 var NO_EXECUTION_TARGET_REGISTERED = "no_execution_target_registered";
@@ -152408,8 +154671,8 @@ async function declareActingDeviceTarget({
     return ensureDeviceTargetForFingerprint({
       ctx,
       fingerprint: callerDeviceFingerprint(),
-      label: (0, import_node_os9.hostname)(),
-      platformName: (0, import_node_os9.platform)()
+      label: (0, import_node_os10.hostname)(),
+      platformName: (0, import_node_os10.platform)()
     });
   }
   const client = resolveClientDevice(ctx);
@@ -152695,7 +154958,7 @@ async function forgetAbsentLatchProviderSessions({
 }
 
 // ../packages/core/service/project-resource-read-bindings.ts
-var import_node_path19 = __toESM(require("node:path"), 1);
+var import_node_path24 = __toESM(require("node:path"), 1);
 
 // ../packages/core/service/execution-target-runners.ts
 var import_node_util2 = require("node:util");
@@ -154039,9 +156302,41 @@ async function readRunnerLiveness({
 var READ_PROJECT_RESOURCE = "readProjectResource";
 var PROJECT_RESOURCE_READ_JOB_KEY = "project-resource-read";
 var PROJECT_RESOURCE_READ_TIMEOUT_MS = 3e4;
+var WRITE_PROJECT_RESOURCE = "writeProjectResource";
+var PROJECT_RESOURCE_WRITE_JOB_KEY = "project-resource-write";
+var PROJECT_RESOURCE_WRITE_TIMEOUT_MS = 6e4;
+var PROJECT_RESOURCE_SYNC_TIMEOUT_MS = 15e4;
+var PROJECT_RESOURCE_SYNC_OPERATIONS = ["fetch", "pull", "push"];
+var PROJECT_RESOURCE_BRANCH_OPERATIONS = [
+  "branch_create",
+  "branch_switch",
+  "branch_publish",
+  "branch_delete",
+  "worktree_create",
+  "worktree_prune"
+];
+var PROJECT_RESOURCE_CONFLICT_OPERATIONS = [
+  "conflict_resolve",
+  "conflict_abort",
+  "conflict_continue"
+];
+async function actorCan(ctx, actor, permission) {
+  const roles = await ctx.db.all(
+    `SELECT role_key FROM role_assignments
+      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
+    [ctx.workspace.id, actor]
+  );
+  return defaultAuthorizer.can(
+    makeActor(
+      actor,
+      roles.map((row) => row.role_key)
+    ),
+    permission
+  ).allowed;
+}
 async function listProjectResourceReadCatalog(ctx, projectId) {
   const rows = await ctx.db.all(
-    `SELECT pr.id AS resource_id, pr.resource_key, pr.label,
+    `SELECT pr.id AS resource_id, pr.resource_key, pr.label, pr.access_mode,
             CASE WHEN EXISTS (
               SELECT 1 FROM project_resource_sources git
                WHERE git.resource_id = pr.id AND git.project_id = pr.project_id
@@ -154072,6 +156367,10 @@ async function listProjectResourceReadCatalog(ctx, projectId) {
   );
   const targetIds = [...new Set(rows.flatMap((row) => row.target_id ? [row.target_id] : []))];
   const live = /* @__PURE__ */ new Map();
+  const writes = /* @__PURE__ */ new Map();
+  const syncs = /* @__PURE__ */ new Map();
+  const branches = /* @__PURE__ */ new Map();
+  const conflicts = /* @__PURE__ */ new Map();
   if (targetIds.length > 0) {
     const registrations = await ctx.db.all(
       `SELECT r.execution_target_id, r.capabilities_json
@@ -154092,17 +156391,37 @@ async function listProjectResourceReadCatalog(ctx, projectId) {
         registration.execution_target_id,
         supported2 || live.get(registration.execution_target_id) === true
       );
+      writes.set(
+        registration.execution_target_id,
+        supported2 && capabilities2[PROJECT_RESOURCE_WRITE_CAPABILITY] === true || writes.get(registration.execution_target_id) === true
+      );
+      syncs.set(
+        registration.execution_target_id,
+        supported2 && capabilities2[PROJECT_RESOURCE_WRITE_CAPABILITY] === true && capabilities2[PROJECT_RESOURCE_SYNC_CAPABILITY] === true || syncs.get(registration.execution_target_id) === true
+      );
+      branches.set(
+        registration.execution_target_id,
+        supported2 && capabilities2[PROJECT_RESOURCE_WRITE_CAPABILITY] === true && capabilities2[PROJECT_RESOURCE_BRANCH_CAPABILITY] === true || branches.get(registration.execution_target_id) === true
+      );
+      conflicts.set(
+        registration.execution_target_id,
+        supported2 && capabilities2[PROJECT_RESOURCE_WRITE_CAPABILITY] === true && capabilities2[PROJECT_RESOURCE_CONFLICT_CAPABILITY] === true || conflicts.get(registration.execution_target_id) === true
+      );
     }
   }
+  const mayUpdate = ctx.actorWorkspaceUserId !== null && await actorCan(ctx, ctx.actorWorkspaceUserId, PERMISSIONS.PROJECT_UPDATE);
   const resources = /* @__PURE__ */ new Map();
   for (const row of rows) {
     let resource = resources.get(row.resource_id);
     if (!resource) {
+      const accessMode = row.access_mode === "read" ? "read" : "read_write";
       resource = {
         id: row.resource_id,
         resourceKey: row.resource_key,
         label: row.label,
         hasGitSource: Boolean(row.has_git),
+        accessMode,
+        canWrite: mayUpdate && accessMode === "read_write",
         sources: []
       };
       resources.set(row.resource_id, resource);
@@ -154114,7 +156433,11 @@ async function listProjectResourceReadCatalog(ctx, projectId) {
         sourceRevision: row.source_revision,
         executionTargetId: row.target_id,
         targetLabel: row.target_label,
-        availability: supported2 === void 0 ? "target_offline" : supported2 ? "ready" : "unsupported"
+        availability: supported2 === void 0 ? "target_offline" : supported2 ? "ready" : "unsupported",
+        supportsWrites: writes.get(row.target_id) === true,
+        supportsSync: syncs.get(row.target_id) === true,
+        supportsBranches: branches.get(row.target_id) === true,
+        supportsConflicts: conflicts.get(row.target_id) === true
       });
     }
   }
@@ -154124,11 +156447,12 @@ async function resolveProjectResourceReadSource({
   ctx,
   projectId,
   source,
-  actor = ctx.actorWorkspaceUserId
+  actor = ctx.actorWorkspaceUserId,
+  access = "read"
 }) {
   if (!actor) return null;
   const row = await ctx.db.get(
-    `SELECT pr.id AS resource_id, s.descriptor_json
+    `SELECT pr.id AS resource_id, pr.access_mode, s.descriptor_json
        FROM project_resource_sources s
        JOIN projects p ON p.id = s.project_id AND p.workspace_id = s.workspace_id AND p.deleted_at IS NULL
        JOIN project_resources pr ON pr.id = s.resource_id AND pr.project_id = s.project_id
@@ -154155,28 +156479,25 @@ async function resolveProjectResourceReadSource({
     ]
   );
   if (!row) return null;
-  const roles = await ctx.db.all(
-    `SELECT role_key FROM role_assignments
-      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-    [ctx.workspace.id, actor]
-  );
-  if (!defaultAuthorizer.can(
-    makeActor(
-      actor,
-      roles.map((row2) => row2.role_key)
-    ),
-    PERMISSIONS.PROJECT_READ
-  ).allowed) {
+  if (access === "write" && row.access_mode === "read") return null;
+  if (!await actorCan(
+    ctx,
+    actor,
+    access === "write" ? PERMISSIONS.PROJECT_UPDATE : PERMISSIONS.PROJECT_READ
+  )) {
     return null;
   }
   const descriptor = typeof row.descriptor_json === "string" ? parseMetadataJson(row.descriptor_json) : asRecord(row.descriptor_json);
-  return typeof descriptor.path === "string" && (import_node_path19.default.posix.isAbsolute(descriptor.path) || import_node_path19.default.win32.isAbsolute(descriptor.path)) ? { resourceId: row.resource_id, repoPath: descriptor.path } : null;
+  return typeof descriptor.path === "string" && (import_node_path24.default.posix.isAbsolute(descriptor.path) || import_node_path24.default.win32.isAbsolute(descriptor.path)) ? { resourceId: row.resource_id, repoPath: descriptor.path } : null;
 }
 
 // ../packages/core/service/local-target-mutations.ts
 var LOCAL_TARGET_MUTATION_METADATA_KEY = "overlord.localTargetMutation";
 function localTargetMutationCapabilitySql(dialect) {
   return dialect === "postgres" ? `er.metadata_json->'${LOCAL_TARGET_MUTATION_METADATA_KEY}'->>'capability'` : `json_extract(er.metadata_json, '$."${LOCAL_TARGET_MUTATION_METADATA_KEY}".capability')`;
+}
+function localTargetMutationOperationSql(dialect) {
+  return dialect === "postgres" ? `er.metadata_json->'${LOCAL_TARGET_MUTATION_METADATA_KEY}'->'input'->>'operation'` : `json_extract(er.metadata_json, '$."${LOCAL_TARGET_MUTATION_METADATA_KEY}".input.operation')`;
 }
 var LOCAL_TARGET_MUTATION_REQUESTED_SOURCE = "local_target_mutation";
 var LOCAL_TARGET_MUTATION_READ_TIMEOUT_MS = 3e4;
@@ -154267,12 +156588,12 @@ async function createLocalTargetMutationRequest({
   const mission = missionId === null ? null : await resolveMissionId(ctx, missionId);
   const resolvedProjectId = await resolveProjectId(ctx, projectId);
   const objectiveId = mission === null ? null : await resolveMutationObjectiveId({ ctx, missionId: mission.id });
-  const idempotencyKey = operationId?.trim() || null;
-  if (idempotencyKey !== null) {
+  const idempotencyKey2 = operationId?.trim() || null;
+  if (idempotencyKey2 !== null) {
     const existing = await ctx.db.get(
       `SELECT id, created_at FROM execution_requests
         WHERE workspace_id = ? AND idempotency_key = ? AND deleted_at IS NULL`,
-      [ctx.workspace.id, idempotencyKey]
+      [ctx.workspace.id, idempotencyKey2]
     );
     if (existing) return { id: existing.id, reused: true, createdAt: existing.created_at };
   }
@@ -154297,7 +156618,7 @@ async function createLocalTargetMutationRequest({
         objectiveId,
         executionTargetId,
         LOCAL_TARGET_MUTATION_REQUESTED_SOURCE,
-        idempotencyKey,
+        idempotencyKey2,
         ctx.actorWorkspaceUserId,
         JSON.stringify(metadata),
         now2,
@@ -154450,6 +156771,7 @@ async function completeLocalTargetMutationRequest({
     return mutation;
   const targetId = row.claimed_by_execution_target_id;
   const privateResourceRead = row.background_probe_key === PROJECT_RESOURCE_READ_JOB_KEY;
+  const privateResourceWrite = row.background_probe_key === PROJECT_RESOURCE_WRITE_JOB_KEY;
   const latchIdentity = mutation?.capability === READ_LATCH_HOST_IDENTITY;
   const canComplete = row.status === "launching" || row.status === "claimed";
   const acknowledgeLateRead = privateResourceRead && !mutation && ["cancelled", "launched", "failed"].includes(row.status);
@@ -154460,7 +156782,7 @@ async function completeLocalTargetMutationRequest({
       409
     );
   }
-  if (latchIdentity || privateResourceRead) {
+  if (latchIdentity || privateResourceRead || privateResourceWrite) {
     const registered = targetId && row.claimed_by_runner_registration_id && await ctx.db.get(
       `SELECT registration.id
          FROM execution_target_runner_registrations registration
@@ -154483,7 +156805,7 @@ async function completeLocalTargetMutationRequest({
     );
     if (!ctx.actorWorkspaceUserId || latchIdentity && ctx.actorWorkspaceUserId !== row.requested_by_workspace_user_id || !registered || await findActingDeviceExecutionTargetId({ ctx }) !== targetId) {
       throw new ServiceError(
-        latchIdentity ? "Latch host identity must come from the target owner\u2019s native runner." : "Project resource reads must come from the target owner\u2019s native runner.",
+        latchIdentity ? "Latch host identity must come from the target owner\u2019s native runner." : "Project resource reads and writes must come from the target owner\u2019s native runner.",
         latchIdentity ? "latch_host_unverified" : "project_resource_runner_unverified",
         403
       );
@@ -154686,6 +157008,18 @@ async function cancelQueuedLocalTargetMutation({
     return { cancelled: true };
   });
 }
+async function clearProjectResourceWriteDirectory({
+  ctx,
+  requestId
+}) {
+  await ctx.db.run(
+    `UPDATE execution_requests
+        SET resolved_working_directory = NULL, updated_at = ?
+      WHERE workspace_id = ? AND id = ? AND background_probe_key = ?
+        AND status NOT IN ('queued', 'claimed', 'launching') AND deleted_at IS NULL`,
+    [nowIso(), ctx.workspace.id, requestId, PROJECT_RESOURCE_WRITE_JOB_KEY]
+  );
+}
 async function clearProjectResourceReadJob({
   ctx,
   requestId
@@ -154734,6 +157068,13 @@ var RunnerQueueProvider = class {
   readProjectResource(input2) {
     return this.#call("readProjectResource", { ...input2 });
   }
+  /**
+   * One reviewed write. `operationId` is the queue idempotency key (the caller
+   * scopes it), so a retry waits on the first job and never writes twice.
+   */
+  writeProjectResource(input2) {
+    return this.#call("writeProjectResource", { ...input2 });
+  }
   target;
   /**
    * Queue one capability call on this target and wait for its result.
@@ -154764,7 +157105,7 @@ var RunnerQueueProvider = class {
         input: input2,
         operationId: options.operationId ?? this.queue.operationId ?? null,
         resourceKey: this.queue.resourceKey ?? null,
-        backgroundProbeKey: capability === "readProjectResource" ? PROJECT_RESOURCE_READ_JOB_KEY : null
+        backgroundProbeKey: capability === "readProjectResource" ? PROJECT_RESOURCE_READ_JOB_KEY : capability === "writeProjectResource" ? PROJECT_RESOURCE_WRITE_JOB_KEY : null
       });
       requestId = queued.id;
     } catch (error64) {
@@ -154784,7 +157125,7 @@ var RunnerQueueProvider = class {
         createListener: this.queue.createCompletionListener ?? null,
         signal: this.queue.signal ?? null
       });
-      if (capability === "readLatchHostIdentity" && !result2.ok) {
+      if ((capability === "readLatchHostIdentity" || capability === "writeProjectResource") && !result2.ok) {
         await cancelQueuedLocalTargetMutation({ ctx: this.queue.ctx, requestId });
       }
       return result2;
@@ -154943,7 +157284,7 @@ async function invokeLocalTargetCapability({
     case "listWorktrees":
       return provider.listWorktrees(call.input);
     case "deriveBranchStatus":
-      return ok2(provider.target, observeMissionBranchGit(call.input));
+      return ok3(provider.target, observeMissionBranchGit(call.input));
     case "performBranchAction":
       return provider.performBranchAction(call.input);
     case "removeWorktree":
@@ -155003,7 +157344,7 @@ function mapObservationToResourceStatus(lifecycleStatus, observation) {
 }
 
 // ../packages/core/service/project-resource-key.ts
-var import_node_path20 = __toESM(require("node:path"), 1);
+var import_node_path25 = __toESM(require("node:path"), 1);
 function deriveProjectResourceKey2({
   resourceKey,
   label,
@@ -155013,7 +157354,7 @@ function deriveProjectResourceKey2({
   if (explicit) return slugify3(explicit);
   const labelKey = label?.trim();
   if (labelKey) return slugify3(labelKey);
-  return slugify3(import_node_path20.default.basename(import_node_path20.default.resolve(directoryPath)));
+  return slugify3(import_node_path25.default.basename(import_node_path25.default.resolve(directoryPath)));
 }
 
 // ../packages/core/service/projects.ts
@@ -155273,7 +157614,7 @@ async function assertPrimaryResourceConnected({
   }
   return {
     resource: primary,
-    workingDirectory: import_node_path21.default.resolve(primary.path)
+    workingDirectory: import_node_path26.default.resolve(primary.path)
   };
 }
 function normalizeAccessMode(value2) {
@@ -155383,7 +157724,7 @@ async function assertObjectiveResourceConnected({
   }
   return {
     resource,
-    workingDirectory: import_node_path21.default.resolve(resource.path)
+    workingDirectory: import_node_path26.default.resolve(resource.path)
   };
 }
 async function resolveCwdProjectResource({
@@ -155394,9 +157735,9 @@ async function resolveCwdProjectResource({
 }) {
   const resolvedProjectId = await resolveProjectId(ctx, projectId);
   const preferredExecutionTargetId = executionTargetId ?? await preferredExecutionTargetIdForDiscovery({ ctx });
-  let current = import_node_path21.default.resolve(workingDirectory);
+  let current = import_node_path26.default.resolve(workingDirectory);
   while (true) {
-    const projectJsonPath = import_node_path21.default.join(current, ".overlord", "project.json");
+    const projectJsonPath = import_node_path26.default.join(current, ".overlord", "project.json");
     try {
       const links = readProjectJsonLinks(projectJsonPath, { preferredExecutionTargetId });
       const raw = links.find((link) => link.projectId === resolvedProjectId);
@@ -155417,12 +157758,12 @@ async function resolveCwdProjectResource({
         if (resource.status === "missing") return null;
         return {
           resource,
-          workingDirectory: import_node_path21.default.resolve(resource.path)
+          workingDirectory: import_node_path26.default.resolve(resource.path)
         };
       }
     } catch {
     }
-    const parent = import_node_path21.default.dirname(current);
+    const parent = import_node_path26.default.dirname(current);
     if (parent === current) break;
     current = parent;
   }
@@ -155436,8 +157777,8 @@ async function resolveObjectiveWorkingDirectory({
   executionTargetId = null
 }) {
   if (explicitWorkingDirectory?.trim()) {
-    const resolved = import_node_path21.default.resolve(explicitWorkingDirectory);
-    if (ctx.db.dialect === "sqlite" && !(0, import_node_fs16.existsSync)(resolved)) {
+    const resolved = import_node_path26.default.resolve(explicitWorkingDirectory);
+    if (ctx.db.dialect === "sqlite" && !(0, import_node_fs20.existsSync)(resolved)) {
       throw new ServiceError(
         `Working directory does not exist: ${resolved}`,
         "working_directory_missing"
@@ -155526,11 +157867,11 @@ async function discoverProject({
       ]
     };
   }
-  const cwd = import_node_path21.default.resolve(workingDirectory ?? process.cwd());
+  const cwd = import_node_path26.default.resolve(workingDirectory ?? process.cwd());
   let current = cwd;
   const preferredExecutionTargetId = await preferredExecutionTargetIdForDiscovery({ ctx });
   while (true) {
-    const projectJsonPath = import_node_path21.default.join(current, ".overlord", "project.json");
+    const projectJsonPath = import_node_path26.default.join(current, ".overlord", "project.json");
     try {
       const links = readProjectJsonLinks(projectJsonPath, { preferredExecutionTargetId });
       if (links.length > 0) {
@@ -155583,7 +157924,7 @@ async function discoverProject({
       }
     } catch {
     }
-    const parent = import_node_path21.default.dirname(current);
+    const parent = import_node_path26.default.dirname(current);
     if (parent === current) break;
     current = parent;
   }
@@ -156866,7 +159207,7 @@ async function findBindableChannelForMission({
 }
 
 // ../packages/core/service/agent-session/pure/evidence-path.ts
-var import_node_path22 = __toESM(require("node:path"), 1);
+var import_node_path27 = __toESM(require("node:path"), 1);
 var MAX_EVIDENCE_PATH_LENGTH = 2e3;
 function hasControlCharacters(value2) {
   for (let index = 0; index < value2.length; index += 1) {
@@ -156886,10 +159227,10 @@ function isExactEvidencePath(value2) {
   if (value2.length === 0 || value2.length > MAX_EVIDENCE_PATH_LENGTH || value2 !== value2.trim() || hasUnsafePathCharacters(value2)) {
     return false;
   }
-  const slashPath = import_node_path22.default.sep === "\\" ? value2.replace(/\\/g, "/") : value2;
-  if (import_node_path22.default.posix.isAbsolute(slashPath) || /^[a-z]:/i.test(slashPath)) return false;
+  const slashPath = import_node_path27.default.sep === "\\" ? value2.replace(/\\/g, "/") : value2;
+  if (import_node_path27.default.posix.isAbsolute(slashPath) || /^[a-z]:/i.test(slashPath)) return false;
   if (slashPath === "." || slashPath === ".." || slashPath.startsWith("../")) return false;
-  return import_node_path22.default.posix.normalize(slashPath) === slashPath;
+  return import_node_path27.default.posix.normalize(slashPath) === slashPath;
 }
 
 // ../packages/core/service/notifications/notifications.ts
@@ -158236,7 +160577,7 @@ async function closeMissionItem(db, {
   status,
   reason,
   resolver,
-  outcome = null,
+  outcome: outcome2 = null,
   outcomeRef = null,
   attribution,
   now: now2 = nowIso()
@@ -158245,13 +160586,13 @@ async function closeMissionItem(db, {
     throw invalidInput("status must be 'done' or 'dismissed'");
   }
   const statusReason = normaliseReason(reason, resolver.kind === "agent");
-  if (outcome !== null) {
-    if (!MISSION_ITEM_OUTCOMES.includes(outcome)) {
+  if (outcome2 !== null) {
+    if (!MISSION_ITEM_OUTCOMES.includes(outcome2)) {
       throw invalidInput("outcome must be 'mission_created' or 'objective_added'");
     }
     if (status !== "done") throw invalidInput("outcome requires status 'done'");
   }
-  if (outcomeRef !== null && (outcome === null || !outcomeRef.trim())) {
+  if (outcomeRef !== null && (outcome2 === null || !outcomeRef.trim())) {
     throw invalidInput("outcomeRef requires an outcome and a non-empty display id");
   }
   return db.transaction(async (tx) => {
@@ -158291,8 +160632,8 @@ async function closeMissionItem(db, {
         resolver.kind === "agent" ? resolver.deliveryId : null,
         resolver.kind === "agent" ? resolver.missionId ?? null : null,
         resolver.kind === "agent" ? resolver.sessionId ?? null : null,
-        outcome,
-        outcome === null ? null : outcomeRef?.trim() ?? null,
+        outcome2,
+        outcome2 === null ? null : outcomeRef?.trim() ?? null,
         now2,
         now2,
         itemId,
@@ -159184,7 +161525,7 @@ async function publishDeliverySummary({
     baseContentRevision: bases.content,
     baseEvidenceRevision: bases.evidence
   });
-  const outcome = await ctx.db.transaction(async (tx) => {
+  const outcome2 = await ctx.db.transaction(async (tx) => {
     await lockMissionObjectiveQueue(tx, preliminary.mission.id);
     await lockMissionSummaryRow(tx, preliminary.mission.id);
     const bound2 = await bindPublication(ctx, tx, {
@@ -159247,9 +161588,9 @@ async function publishDeliverySummary({
     });
     return { written, bound: bound2 };
   });
-  const bound = outcome.bound;
+  const bound = outcome2.bound;
   const publishedState = { state: "published", supersededReason: null };
-  if ("replay" in outcome) {
+  if ("replay" in outcome2) {
     const publication2 = toPublication(bound, publishedState);
     return {
       publication: publication2,
@@ -159263,15 +161604,15 @@ async function publishDeliverySummary({
     };
   }
   const publication = toPublication(bound, publishedState, {
-    at: outcome.written.publishedAt,
-    contentRevision: outcome.written.contentRevision
+    at: outcome2.written.publishedAt,
+    contentRevision: outcome2.written.contentRevision
   });
   return {
     publication,
     operationId,
-    contentRevision: outcome.written.contentRevision,
+    contentRevision: outcome2.written.contentRevision,
     evidenceRevision: publication.evidenceRevision,
-    publishedAt: outcome.written.publishedAt,
+    publishedAt: outcome2.written.publishedAt,
     warnings: missionSummaryStyleWarnings(narrative),
     instruction: publicationInstruction(style, publication)
   };
@@ -160366,7 +162707,7 @@ async function createExecutionRequest({
   requestedReasoningEffort,
   launchFlags = {},
   requestedSource,
-  idempotencyKey,
+  idempotencyKey: idempotencyKey2,
   workingDirectory,
   executionTargetId = null,
   metadata = {},
@@ -160415,11 +162756,11 @@ async function createExecutionRequest({
       );
     }
   }
-  if (idempotencyKey) {
+  if (idempotencyKey2) {
     const existing = await ctx.db.get(
       `SELECT id FROM execution_requests
          WHERE workspace_id = ? AND idempotency_key = ? AND deleted_at IS NULL`,
-      [ctx.workspace.id, idempotencyKey]
+      [ctx.workspace.id, idempotencyKey2]
     );
     if (existing) return await getExecutionRequest({ ctx, id: existing.id });
   }
@@ -160460,7 +162801,7 @@ async function createExecutionRequest({
         resolvedReasoningEffort,
         JSON.stringify(launchFlags),
         requestedSource,
-        idempotencyKey ?? null,
+        idempotencyKey2 ?? null,
         ctx.actorWorkspaceUserId,
         resourceId,
         resolvedDirectory,
@@ -160562,6 +162903,7 @@ async function claimNextExecutionRequest({
     `(er.requested_source = ? OR o.state IN (${LAUNCHABLE_OBJECTIVE_STATES2.map(() => "?").join(", ")}))`,
     "(er.execution_target_id IS NULL OR er.execution_target_id = ?)",
     `(er.background_probe_key IS NULL OR
+      (er.background_probe_key = ? AND er.created_at >= ?) OR
       (er.background_probe_key = ? AND er.created_at >= ?) OR er.created_at >= ?)`
   ];
   const params = [
@@ -160571,6 +162913,8 @@ async function claimNextExecutionRequest({
     target.executionTargetId,
     PROJECT_RESOURCE_READ_JOB_KEY,
     new Date(Date.now() - PROJECT_RESOURCE_READ_TIMEOUT_MS).toISOString(),
+    PROJECT_RESOURCE_WRITE_JOB_KEY,
+    new Date(Date.now() - PROJECT_RESOURCE_WRITE_TIMEOUT_MS).toISOString(),
     new Date(Date.now() - TERMINAL_PROBE_TIMEOUT_MS).toISOString()
   ];
   const capability = localTargetMutationCapabilitySql(ctx.db.dialect);
@@ -160602,6 +162946,36 @@ async function claimNextExecutionRequest({
     conditions.push(`COALESCE(${capability}, '') <> ?`);
     params.push(READ_PROJECT_RESOURCE);
   }
+  if (isOwnNativeRunner && runnerInput.capabilities?.[PROJECT_RESOURCE_READ_CAPABILITY] === true && runnerInput.capabilities?.[PROJECT_RESOURCE_WRITE_CAPABILITY] === true) {
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR EXISTS (
+      SELECT 1 FROM execution_targets owner_target
+       WHERE owner_target.id = er.execution_target_id
+         AND owner_target.workspace_id = er.workspace_id
+         AND owner_target.owner_workspace_user_id = ?
+    ))`);
+    params.push(WRITE_PROJECT_RESOURCE, requester);
+  } else {
+    conditions.push(`COALESCE(${capability}, '') <> ?`);
+    params.push(WRITE_PROJECT_RESOURCE);
+  }
+  if (runnerInput.capabilities?.[PROJECT_RESOURCE_SYNC_CAPABILITY] !== true) {
+    const operation2 = localTargetMutationOperationSql(ctx.db.dialect);
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR
+      COALESCE(${operation2}, '') NOT IN (${PROJECT_RESOURCE_SYNC_OPERATIONS.map(() => "?").join(", ")}))`);
+    params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_SYNC_OPERATIONS);
+  }
+  if (runnerInput.capabilities?.[PROJECT_RESOURCE_BRANCH_CAPABILITY] !== true) {
+    const operation2 = localTargetMutationOperationSql(ctx.db.dialect);
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR
+      COALESCE(${operation2}, '') NOT IN (${PROJECT_RESOURCE_BRANCH_OPERATIONS.map(() => "?").join(", ")}))`);
+    params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_BRANCH_OPERATIONS);
+  }
+  if (runnerInput.capabilities?.[PROJECT_RESOURCE_CONFLICT_CAPABILITY] !== true) {
+    const operation2 = localTargetMutationOperationSql(ctx.db.dialect);
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR
+      COALESCE(${operation2}, '') NOT IN (${PROJECT_RESOURCE_CONFLICT_OPERATIONS.map(() => "?").join(", ")}))`);
+    params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_CONFLICT_OPERATIONS);
+  }
   if (projectId) {
     conditions.push("er.project_id = ?");
     params.push(await resolveProjectId(ctx, projectId));
@@ -160626,12 +163000,13 @@ async function claimNextExecutionRequest({
     let resourceId;
     try {
       const mutation = parseLocalTargetMutation(candidate.metadata_json);
-      if (mutation?.capability === READ_PROJECT_RESOURCE) {
+      if (mutation?.capability === READ_PROJECT_RESOURCE || mutation?.capability === WRITE_PROJECT_RESOURCE) {
         const source = await resolveProjectResourceReadSource({
           ctx: txCtx,
           projectId: candidate.project_id,
           source: mutation.input,
-          actor: candidate.requested_by_workspace_user_id
+          actor: candidate.requested_by_workspace_user_id,
+          access: mutation.capability === WRITE_PROJECT_RESOURCE ? "write" : "read"
         });
         if (!source || mutation.input.executionTargetId !== target.executionTargetId) {
           await markExecutionFailed({
@@ -161265,8 +163640,8 @@ var GENERIC = /* @__PURE__ */ new Set([
   "index.md"
 ]);
 var compare = (a5, b5) => a5 < b5 ? -1 : a5 > b5 ? 1 : 0;
-function normalizeItemPath(path30) {
-  const value2 = path30.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "").replace(/\/+/g, "/").replace(/\/$/, "");
+function normalizeItemPath(path35) {
+  const value2 = path35.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "").replace(/\/+/g, "/").replace(/\/$/, "");
   return !value2 || value2.startsWith("/") || /^[A-Za-z]:/.test(value2) || value2.split("/").some((p3) => p3 === ".." || p3 === ".") ? null : value2;
 }
 function matchProjectItem(text, paths2) {
@@ -161274,11 +163649,11 @@ function matchProjectItem(text, paths2) {
     text.match(/[A-Za-z0-9_@.~-]+(?:[\\/][A-Za-z0-9_@.~-]+)*/g)?.map((t) => t.replace(/\\/g, "/").replace(/\.+$/, "")) ?? []
   );
   const matches = [];
-  for (const path30 of [
+  for (const path35 of [
     ...new Set(paths2.map(normalizeItemPath).filter((p3) => p3 !== null))
   ].sort(compare)) {
-    const parts = path30.split("/");
-    let score2 = tokens.has(path30) ? 3 : 0;
+    const parts = path35.split("/");
+    let score2 = tokens.has(path35) ? 3 : 0;
     for (let n3 = 2; n3 < parts.length && score2 < 2; n3++) {
       const prefix = parts.slice(0, n3).join("/");
       if ([...tokens].some((t) => t === prefix || t.startsWith(prefix + "/"))) score2 = 2;
@@ -161286,7 +163661,7 @@ function matchProjectItem(text, paths2) {
     const base = parts.at(-1);
     if (!score2 && !GENERIC.has(base.toLowerCase()) && [...tokens].some((t) => t.split("/").at(-1) === base))
       score2 = 1;
-    if (score2) matches.push({ path: path30, score: score2 });
+    if (score2) matches.push({ path: path35, score: score2 });
   }
   matches.sort((a5, b5) => b5.score - a5.score || compare(a5.path, b5.path));
   const score = matches[0]?.score ?? 0;
@@ -161744,8 +164119,8 @@ function parseOperation(value2, index) {
       const parsed = CONTENT_SCHEMAS[kind].safeParse(op2.content);
       if (!parsed.success) {
         const issue2 = parsed.error.issues[0];
-        const path30 = issue2?.path.length ? `.${issue2.path.join(".")}` : "";
-        throw invalid2(`${field}.content${path30}: ${issue2?.message ?? `invalid ${kind} content`}`);
+        const path35 = issue2?.path.length ? `.${issue2.path.join(".")}` : "";
+        throw invalid2(`${field}.content${path35}: ${issue2?.message ?? `invalid ${kind} content`}`);
       }
       return { op: "upsert", entryId, kind, content: parsed.data };
     }
@@ -163737,12 +166112,12 @@ async function recordHookEvent({
     turnIndex || "unknown-turn",
     hash2
   ];
-  const idempotencyKey = dedupeParts.join(":");
+  const idempotencyKey2 = dedupeParts.join(":");
   const existing = await ctx.db.get(
     `SELECT id, objective_id, session_id FROM mission_events
        WHERE workspace_id = ? AND source = ? AND idempotency_key = ?
        LIMIT 1`,
-    [ctx.workspace.id, ctx.source, idempotencyKey]
+    [ctx.workspace.id, ctx.source, idempotencyKey2]
   );
   if (existing) {
     return {
@@ -163777,7 +166152,7 @@ async function recordHookEvent({
       }),
       ctx.source,
       ctx.actorWorkspaceUserId,
-      idempotencyKey,
+      idempotencyKey2,
       now2
     ]
   );
@@ -164052,7 +166427,7 @@ function validateSyncChange(value2) {
     };
   }
   const filePath = normalizeRepoRelativePath(input2.filePath);
-  const idempotencyKey = normalizeSyncKey(input2.idempotencyKey);
+  const idempotencyKey2 = normalizeSyncKey(input2.idempotencyKey);
   if (!filePath) {
     return {
       ...identity,
@@ -164063,18 +166438,18 @@ function validateSyncChange(value2) {
     return {
       ...identity,
       filePath,
-      idempotencyKey,
+      idempotencyKey: idempotencyKey2,
       warning: "filePath is excluded from change reporting"
     };
   }
-  if (!idempotencyKey) {
+  if (!idempotencyKey2) {
     return { ...identity, filePath, warning: "idempotencyKey must be a bounded string" };
   }
   if (input2.source !== "declared_edit" && input2.source !== "agent_declared") {
     return {
       ...identity,
       filePath,
-      idempotencyKey,
+      idempotencyKey: idempotencyKey2,
       warning: "source must be declared_edit or agent_declared"
     };
   }
@@ -164085,7 +166460,7 @@ function validateSyncChange(value2) {
       return {
         ...identity,
         filePath,
-        idempotencyKey,
+        idempotencyKey: idempotencyKey2,
         warning: "observedAt must be a bounded UTC ISO timestamp"
       };
     }
@@ -164098,7 +166473,7 @@ function validateSyncChange(value2) {
       return {
         ...identity,
         filePath,
-        idempotencyKey,
+        idempotencyKey: idempotencyKey2,
         warning: "hookHealth must be a bounded string"
       };
     }
@@ -164107,7 +166482,7 @@ function validateSyncChange(value2) {
   return {
     change: {
       filePath,
-      idempotencyKey,
+      idempotencyKey: idempotencyKey2,
       source: input2.source,
       ...observedAt ? { observedAt } : {},
       ...hookHealth ? { hookHealth } : {}
@@ -165225,9 +167600,9 @@ async function deliverSession({
     missionDisplayId: mission.displayId,
     objectiveDisplayId: currentObjectiveRow?.displayId ?? session.objective_id
   });
-  let outcome;
+  let outcome2;
   try {
-    outcome = await withMissionItemLocks(
+    outcome2 = await withMissionItemLocks(
       ctx,
       {
         missionId: mission.id,
@@ -165538,8 +167913,8 @@ async function deliverSession({
     }
     throw error64;
   }
-  if ("replay" in outcome) return replayedDelivery(outcome.replay);
-  return outcome.result;
+  if ("replay" in outcome2) return replayedDelivery(outcome2.replay);
+  return outcome2.result;
 }
 async function scheduleDeliveryFollowOn({
   ctx,
@@ -165743,9 +168118,9 @@ async function recordWork({
   const earlier = await findOwnReceipt(ctx.db);
   if (earlier) return await replay(earlier);
   const assignedWorkspaceUserId = await resolveAgentMissionAssignee({ ctx, assignedTo });
-  let outcome;
+  let outcome2;
   try {
-    outcome = await withMissionItemLocks(
+    outcome2 = await withMissionItemLocks(
       ctx,
       { projectId: resolvedProjectId, itemIds: summaryInput?.closeItems.map((e5) => e5.id) ?? [] },
       async (tx) => {
@@ -165929,8 +168304,8 @@ async function recordWork({
     if (!winner) throw error64;
     return await replay(winner);
   }
-  if ("replay" in outcome) return await replay(outcome.replay);
-  return outcome.result;
+  if ("replay" in outcome2) return await replay(outcome2.replay);
+  return outcome2.result;
 }
 function authStatus({ ctx }) {
   return {
@@ -166085,7 +168460,7 @@ var OBJECTIVE_REOPENABLE_STATES2 = Object.freeze([
 ]);
 
 // repository.ts
-var import_node_path34 = __toESM(require("node:path"), 1);
+var import_node_path39 = __toESM(require("node:path"), 1);
 
 // ../packages/core/service/mission-branch-observations.ts
 var OBSERVED_BRANCH_STATUSES = /* @__PURE__ */ new Set([
@@ -166355,8 +168730,8 @@ async function searchMissionReferencesInProject({
   cursor: cursor3,
   limit: limit2
 }) {
-  const invalid5 = invalidMissionReference(reference);
-  if (invalid5) throw new ServiceError(invalid5, "validation_error");
+  const invalid6 = invalidMissionReference(reference);
+  if (invalid6) throw new ServiceError(invalid6, "validation_error");
   const pageSize = normalizeMissionReferenceLimit(limit2);
   const after = cursor3 ? decodeCursor(cursor3, projectId, reference) : null;
   const pattern = likePattern(reference);
@@ -167256,7 +169631,7 @@ async function actorIsAdmin({
   const actor = makeActor(workspaceUserId ?? "anonymous", roles);
   return defaultAuthorizer.can(actor, "*").allowed || roles.includes(Role.ADMIN);
 }
-async function actorCan(action, {
+async function actorCan2(action, {
   workspaceId: workspaceId2,
   workspaceUserId,
   tokenScopes = getActiveTokenScopes()
@@ -167272,7 +169647,7 @@ async function actorCan(action, {
   return defaultAuthorizer.can(actor, action).allowed && tokenScopeAllows(tokenScopes, action);
 }
 async function requirePermission(action, scope2) {
-  if (!await actorCan(action, scope2)) {
+  if (!await actorCan2(action, scope2)) {
     throw new ApiError(403, `Permission denied: ${action}`);
   }
 }
@@ -167289,7 +169664,7 @@ async function requireWorkspacePermission({
   const denied = () => new ApiError(403, deniedMessage ?? `Permission denied: ${permissions.join(" | ")}`);
   const canAny = async (workspaceUserId) => {
     for (const candidate of permissions) {
-      if (await actorCan(candidate, { workspaceId: workspaceId2, workspaceUserId })) return true;
+      if (await actorCan2(candidate, { workspaceId: workspaceId2, workspaceUserId })) return true;
     }
     return false;
   };
@@ -167333,7 +169708,7 @@ async function requireAnyWorkspacePermission(permission) {
       (a5, b5) => a5.workspaceId.localeCompare(b5.workspaceId)
     );
     for (const candidate of candidates) {
-      if (await actorCan(permission, {
+      if (await actorCan2(permission, {
         workspaceId: candidate.workspaceId,
         workspaceUserId: candidate.workspaceUserId
       })) {
@@ -167348,7 +169723,7 @@ async function requireAnyWorkspacePermission(permission) {
   const workspaceId2 = getImplicitWorkspaceIdOrNull();
   const profileId = await resolveActiveProfileId();
   const workspaceUserId = workspaceId2 && profileId ? await findActiveMembershipId(workspaceId2, profileId) : null;
-  if (!workspaceId2 || !workspaceUserId || !await actorCan(permission, { workspaceId: workspaceId2, workspaceUserId })) {
+  if (!workspaceId2 || !workspaceUserId || !await actorCan2(permission, { workspaceId: workspaceId2, workspaceUserId })) {
     throw new ApiError(403, `Permission denied: ${permission}`);
   }
   return { workspaceId: workspaceId2, workspaceUserId };
@@ -167576,7 +169951,7 @@ async function readableChangeFeedWorkspaceIds() {
   const checked = await Promise.all(
     authorized.workspaces.map(async (workspace2) => ({
       workspaceId: workspace2.workspaceId,
-      allowed: await actorCan(PERMISSIONS.PROJECT_READ, {
+      allowed: await actorCan2(PERMISSIONS.PROJECT_READ, {
         workspaceId: workspace2.workspaceId,
         workspaceUserId: workspace2.workspaceUserId
       })
@@ -168861,10 +171236,10 @@ function appJwt(config4) {
   signer.end();
   return `${signingInput}.${signer.sign(config4.privateKey, "base64url")}`;
 }
-async function githubFetch(path30, token, init2 = {}) {
+async function githubFetch(path35, token, init2 = {}) {
   let response;
   try {
-    response = await fetch(`${GITHUB_API}${path30}`, {
+    response = await fetch(`${GITHUB_API}${path35}`, {
       method: init2.method ?? "GET",
       headers: {
         Accept: "application/vnd.github+json",
@@ -169234,12 +171609,12 @@ async function getMissionGitHubPullRequest(missionId) {
 }
 var PROJECT_INITIALIZATION_SELECT = `SELECT id, project_id, mission_id, github_owner_login, provisioning_status,
               github_repo_id, full_name, default_branch, clone_url, failure_message, revision`;
-async function readProjectInitialization(tx, profileId, idempotencyKey) {
+async function readProjectInitialization(tx, profileId, idempotencyKey2) {
   return await tx.get(
     `${PROJECT_INITIALIZATION_SELECT}
          FROM ext_github_project_initializations
         WHERE profile_id = ? AND idempotency_key = ? AND deleted_at IS NULL`,
-    [profileId, idempotencyKey]
+    [profileId, idempotencyKey2]
   ) ?? null;
 }
 async function readProjectInitializationById(tx, id2) {
@@ -169415,7 +171790,7 @@ async function createMissionGitHubPullRequest(missionId, body) {
 }
 
 // branch-planning.ts
-var import_node_path23 = __toESM(require("node:path"), 1);
+var import_node_path28 = __toESM(require("node:path"), 1);
 var TITLE_SLUG_MAX = 48;
 function stripCombiningMarks(value2) {
   return value2.normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
@@ -169449,7 +171824,7 @@ function missionWorktreePath({
   branch
 }) {
   const key = resourceKey.trim() || "project";
-  return import_node_path23.default.join(worktreeRoot, projectSlug || "project", key, branchLeaf(branch));
+  return import_node_path28.default.join(worktreeRoot, projectSlug || "project", key, branchLeaf(branch));
 }
 function normalizeRemoteRef(ref) {
   return ref.replace(/^origin\//, "").replace(/^refs\/heads\//, "").replace(/^refs\/remotes\/origin\//, "");
@@ -169629,12 +172004,12 @@ function deferredWorkItemDto(entry, item) {
 }
 
 // inbox-attachments.ts
-var import_node_path33 = __toESM(require("node:path"), 1);
+var import_node_path38 = __toESM(require("node:path"), 1);
 
 // storage.ts
 var import_node_crypto27 = require("node:crypto");
-var import_node_fs20 = require("node:fs");
-var import_node_path32 = __toESM(require("node:path"), 1);
+var import_node_fs24 = require("node:fs");
+var import_node_path37 = __toESM(require("node:path"), 1);
 var import_node_url5 = require("node:url");
 
 // organizations.ts
@@ -170017,8 +172392,8 @@ async function deleteOrganizationIfEmpty(organizationId, client) {
 // storage-backends.ts
 var import_client_s3 = __toESM(require_dist_cjs21(), 1);
 var import_s3_request_presigner = __toESM(require_dist_cjs22(), 1);
-var import_node_fs19 = require("node:fs");
-var import_node_path31 = __toESM(require("node:path"), 1);
+var import_node_fs23 = require("node:fs");
+var import_node_path36 = __toESM(require("node:path"), 1);
 var DEFAULT_PRESIGN_TTL_SECONDS = 300;
 var MIN_PRESIGN_TTL_SECONDS = 60;
 var MAX_PRESIGN_TTL_SECONDS = 300;
@@ -170069,9 +172444,9 @@ function requireWellFormedStorageKey(key) {
 }
 function resolveLocalObjectPath(root5, key) {
   requireWellFormedStorageKey(key);
-  const resolvedRoot = import_node_path31.default.resolve(root5);
-  const absolutePath = import_node_path31.default.resolve(resolvedRoot, key);
-  if (!absolutePath.startsWith(`${resolvedRoot}${import_node_path31.default.sep}`)) {
+  const resolvedRoot = import_node_path36.default.resolve(root5);
+  const absolutePath = import_node_path36.default.resolve(resolvedRoot, key);
+  if (!absolutePath.startsWith(`${resolvedRoot}${import_node_path36.default.sep}`)) {
     throw new ApiError(404, "File not found");
   }
   return absolutePath;
@@ -170095,18 +172470,18 @@ function createLocalFsBackend({
   if (!bucket.local_path) {
     throw new ApiError(500, `Bucket '${bucket.bucket_key}' is missing a local_path`);
   }
-  const root5 = import_node_path31.default.isAbsolute(bucket.local_path) ? bucket.local_path : import_node_path31.default.resolve(repoRoot2, bucket.local_path);
+  const root5 = import_node_path36.default.isAbsolute(bucket.local_path) ? bucket.local_path : import_node_path36.default.resolve(repoRoot2, bucket.local_path);
   return {
     async put({ key, bytes }) {
       const absolutePath = resolveLocalObjectPath(root5, key);
-      if (!(0, import_node_fs19.existsSync)(root5)) (0, import_node_fs19.mkdirSync)(root5, { recursive: true });
-      (0, import_node_fs19.mkdirSync)(import_node_path31.default.dirname(absolutePath), { recursive: true });
-      (0, import_node_fs19.writeFileSync)(absolutePath, bytes);
+      if (!(0, import_node_fs23.existsSync)(root5)) (0, import_node_fs23.mkdirSync)(root5, { recursive: true });
+      (0, import_node_fs23.mkdirSync)(import_node_path36.default.dirname(absolutePath), { recursive: true });
+      (0, import_node_fs23.writeFileSync)(absolutePath, bytes);
     },
     async getStream({ key }) {
       const absolutePath = resolveLocalObjectPath(root5, key);
-      if (!(0, import_node_fs19.existsSync)(absolutePath)) throw new ApiError(404, "File not found");
-      return (0, import_node_fs19.createReadStream)(absolutePath);
+      if (!(0, import_node_fs23.existsSync)(absolutePath)) throw new ApiError(404, "File not found");
+      return (0, import_node_fs23.createReadStream)(absolutePath);
     }
   };
 }
@@ -170240,7 +172615,7 @@ function isStorageBucketKey(value2) {
 var WORKSPACE_BUCKET_KEYS = Object.keys(STORAGE_BUCKETS).filter((key) => STORAGE_BUCKETS[key].scope === "workspace");
 
 // storage.ts
-var repoRoot = import_node_path32.default.resolve(import_node_path32.default.dirname((0, import_node_url5.fileURLToPath)(__overlord_import_meta_url)), "..");
+var repoRoot = import_node_path37.default.resolve(import_node_path37.default.dirname((0, import_node_url5.fileURLToPath)(__overlord_import_meta_url)), "..");
 var MAX_IMAGE_BYTES = 8 * 1024 * 1024;
 var MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024;
 var MAX_ATTACHMENT_LABEL = "25 MB";
@@ -170302,7 +172677,7 @@ function isOrganizationImageKey(organizationId, storageKey) {
   const prefix = `organization-files/${organizationId}/images/`;
   if (!storageKey.startsWith(prefix)) return false;
   const name2 = storageKey.slice(prefix.length);
-  const ext = import_node_path32.default.extname(name2);
+  const ext = import_node_path37.default.extname(name2);
   if (!Object.hasOwn(CONTENT_TYPE_BY_EXTENSION, ext)) return false;
   return UUID_PATTERN2.test(name2.slice(0, name2.length - ext.length));
 }
@@ -170363,7 +172738,7 @@ async function uploadUserImage(input2, explicitWorkspaceId) {
     (id2, ext) => userImageObjectKey(userId, id2, ext)
   );
   const now2 = nowIso();
-  const filename = input2.filename.trim() || `image${import_node_path32.default.extname(written.storageKey)}`;
+  const filename = input2.filename.trim() || `image${import_node_path37.default.extname(written.storageKey)}`;
   return requireDatabaseClient().transaction(async (tx) => {
     await tx.run(
       `INSERT INTO user_images (
@@ -170422,7 +172797,7 @@ async function uploadWorkspaceImage(input2, explicitWorkspaceId) {
     (id2, ext) => workspaceImageObjectKey(workspaceId2, id2, ext)
   );
   const now2 = nowIso();
-  const filename = input2.filename.trim() || `image${import_node_path32.default.extname(written.storageKey)}`;
+  const filename = input2.filename.trim() || `image${import_node_path37.default.extname(written.storageKey)}`;
   return requireDatabaseClient().transaction(async (tx) => {
     await tx.run(
       `INSERT INTO workspace_images (
@@ -170488,7 +172863,7 @@ async function uploadOrganizationImage(input2) {
     input2,
     (id2, ext) => organizationImageObjectKey(organizationId, id2, ext)
   );
-  const filename = input2.filename.trim() || `image${import_node_path32.default.extname(written.storageKey)}`;
+  const filename = input2.filename.trim() || `image${import_node_path37.default.extname(written.storageKey)}`;
   return {
     id: written.id,
     bucketKey: bucket.bucket_key,
@@ -170532,7 +172907,7 @@ function assertAttachmentBytes(bytes) {
   }
 }
 function attachmentExtension(filename) {
-  const ext = import_node_path32.default.extname(filename).toLowerCase();
+  const ext = import_node_path37.default.extname(filename).toLowerCase();
   return /^\.[a-z0-9]{1,12}$/.test(ext) ? ext : "";
 }
 function toObjectiveAttachmentDto(row) {
@@ -170570,7 +172945,7 @@ async function writeAttachmentObject(bucket, workspaceId2, input2) {
     storageBucketId: bucket.id,
     storageKey,
     contentType,
-    filename: input2.filename.trim() || `attachment${import_node_path32.default.extname(storageKey)}`,
+    filename: input2.filename.trim() || `attachment${import_node_path37.default.extname(storageKey)}`,
     sizeBytes: input2.bytes.length,
     checksum: (0, import_node_crypto27.createHash)("sha256").update(input2.bytes).digest("hex")
   };
@@ -170822,9 +173197,9 @@ async function finalizeStoredObject({
     if (!bucket.local_path) {
       throw new ApiError(500, `Bucket '${bucket.bucket_key}' is missing a local_path`);
     }
-    const root5 = import_node_path32.default.isAbsolute(bucket.local_path) ? bucket.local_path : import_node_path32.default.resolve(repoRoot, bucket.local_path);
+    const root5 = import_node_path37.default.isAbsolute(bucket.local_path) ? bucket.local_path : import_node_path37.default.resolve(repoRoot, bucket.local_path);
     const absolutePath = resolveLocalObjectPath(root5, storageKey);
-    if (!(0, import_node_fs20.existsSync)(absolutePath)) throw new ApiError(404, "File not found");
+    if (!(0, import_node_fs24.existsSync)(absolutePath)) throw new ApiError(404, "File not found");
     return { absolutePath, contentType, filename, forceDownload };
   }
   return {
@@ -170843,7 +173218,7 @@ async function resolveStoredObject(bucketKey, storageKey, permission) {
       throw new ApiError(404, "File not found");
     }
     const bucket2 = await resolveOrganizationBucket(organizationId, bucketKey);
-    const ext = import_node_path32.default.extname(storageKey).toLowerCase();
+    const ext = import_node_path37.default.extname(storageKey).toLowerCase();
     return finalizeStoredObject({
       bucket: bucket2,
       storageKey,
@@ -171043,7 +173418,7 @@ async function copyInboxAttachmentsToWorkspace(inboxItemId, targetWorkspaceId) {
       const storageKey = attachmentObjectKey(
         targetWorkspaceId,
         attachment.id,
-        import_node_path33.default.extname(source.key)
+        import_node_path38.default.extname(source.key)
       );
       await backend.put({
         key: storageKey,
@@ -171979,11 +174354,11 @@ async function listMissionBranches(missionRef) {
   const current = row.active_branch?.trim() || row.branch_override?.trim() || null;
   return { branches: current ? [current] : [], current };
 }
-async function listWorktrees() {
+async function listWorktrees2() {
   return [];
 }
 async function removeWorktree(body) {
-  const target = typeof body.path === "string" ? import_node_path34.default.resolve(body.path.trim()) : "";
+  const target = typeof body.path === "string" ? import_node_path39.default.resolve(body.path.trim()) : "";
   if (!target) throw new ApiError(400, "A worktree path is required.");
   if (body.clientExecuted === true) {
     const primaryRepoPath = typeof body.primaryRepoPath === "string" ? body.primaryRepoPath.trim() : "";
@@ -172245,7 +174620,7 @@ function projectListLifecycleParams(lifecycle) {
 async function callerAuthorizedWorkspaceScopes(permission, db) {
   const memberships = await callerMembershipsInActiveOrganization(db);
   const checked = await Promise.all(
-    memberships.map(async (scope2) => ({ scope: scope2, allowed: await actorCan(permission, scope2) }))
+    memberships.map(async (scope2) => ({ scope: scope2, allowed: await actorCan2(permission, scope2) }))
   );
   return checked.filter((entry) => entry.allowed).map((entry) => entry.scope);
 }
@@ -173409,12 +175784,12 @@ function initializationProvisioning(row, resource) {
 async function initializeProject(body, deps) {
   const db = requireDatabaseClient();
   const workspaceId2 = body.workspaceId?.trim();
-  const idempotencyKey = body.idempotencyKey?.trim();
+  const idempotencyKey2 = body.idempotencyKey?.trim();
   const name2 = body.name?.trim();
   const description = body.description?.trim();
   const wantsRepository = body.createGitHubRepository === true;
   const ownerLogin = body.githubOwnerLogin?.trim() || null;
-  if (!workspaceId2 || !idempotencyKey || idempotencyKey.length > 200 || !name2 || !description) {
+  if (!workspaceId2 || !idempotencyKey2 || idempotencyKey2.length > 200 || !name2 || !description) {
     throw new ApiError(400, "workspaceId, idempotencyKey, name, and description are required.");
   }
   if (wantsRepository !== Boolean(ownerLogin)) {
@@ -173423,7 +175798,7 @@ async function initializeProject(body, deps) {
   const profileId = await resolveActiveProfileId(db);
   if (!profileId) throw new ApiError(401, "Authentication required.");
   let initialization = await db.transaction(async (tx) => {
-    const existing = await readProjectInitialization(tx, profileId, idempotencyKey);
+    const existing = await readProjectInitialization(tx, profileId, idempotencyKey2);
     if (existing) return existing;
     const workspaceUserId = await requireWorkspacePermission({
       workspaceId: workspaceId2,
@@ -173480,7 +175855,7 @@ async function initializeProject(body, deps) {
       workspaceId: workspaceId2,
       projectId,
       missionId: mission2.missionId,
-      idempotencyKey,
+      idempotencyKey: idempotencyKey2,
       ownerLogin,
       status,
       now: now2
@@ -173501,7 +175876,7 @@ async function initializeProject(body, deps) {
         message: message2,
         now: now2
       });
-      initialization = await readProjectInitialization(db, profileId, idempotencyKey);
+      initialization = await readProjectInitialization(db, profileId, idempotencyKey2);
     }
   }
   const project = await getProject2(initialization.project_id);
@@ -175872,7 +178247,7 @@ async function listInboxMissions() {
   const memberships = await callerMembershipsInActiveOrganization();
   const readableWorkspaceIds2 = [];
   for (const membership of memberships) {
-    if (await actorCan(PERMISSIONS.MISSION_READ, {
+    if (await actorCan2(PERMISSIONS.MISSION_READ, {
       workspaceId: membership.workspaceId,
       workspaceUserId: membership.workspaceUserId
     })) {
@@ -177405,7 +179780,7 @@ var artifactSubcommands = {
 var import_node_crypto28 = require("node:crypto");
 
 // ../packages/core/service/dispatch-queue-request.ts
-async function dispatchQueueRequest(ctx, objective, entryId, idempotencyKey, target, now2) {
+async function dispatchQueueRequest(ctx, objective, entryId, idempotencyKey2, target, now2) {
   const resolved = await resolveLaunchConfig({
     ctx,
     objectiveLaunchConfigJson: objective.launch_config_json,
@@ -177424,7 +179799,7 @@ async function dispatchQueueRequest(ctx, objective, entryId, idempotencyKey, tar
     requestedReasoningEffort: objective.reasoning_effort,
     launchFlags: { preCommand: resolved.config.preCommand, flags: resolved.config.flags },
     requestedSource: "run_queue",
-    idempotencyKey,
+    idempotencyKey: idempotencyKey2,
     executionTargetId: target.executionTargetId,
     metadata: { launchConfigSource: resolved.source, runQueueEntryId: entryId },
     eventSummary: `Queued ${objective.assigned_agent} execution from Run Queue.`,
@@ -177940,7 +180315,7 @@ function decodeCursor2(cursor3, scope2) {
     "invalid_cursor"
   );
 }
-function pendingDecision(request, delivery, controls, path30) {
+function pendingDecision(request, delivery, controls, path35) {
   const { id: id2, kind, summary, revision: revision3 } = request;
   const question = kind === "question" || kind === "choice";
   const deliverable = delivery.mode !== "read_only";
@@ -177974,12 +180349,12 @@ function pendingDecision(request, delivery, controls, path30) {
     ] : [],
     humanRoute: {
       surface: terminal2 || delivery.reason === "no_latch_session" ? "worker_terminal" : "mission",
-      path: path30,
+      path: path35,
       requestId: id2
     }
   };
 }
-function recordedAnswer(request, delivery, controls, path30) {
+function recordedAnswer(request, delivery, controls, path35) {
   const { stage, state: state2, attempt, failureCode, confirmationRequired, observedAt } = delivery;
   return {
     requestId: request.id,
@@ -177998,7 +180373,7 @@ function recordedAnswer(request, delivery, controls, path30) {
         expectedAttempt: attempt
       }
     ] : [],
-    humanRoute: stage === "failed" || stage === "unconfirmed" ? { surface: "mission", path: path30, requestId: request.id } : null
+    humanRoute: stage === "failed" || stage === "unconfirmed" ? { surface: "mission", path: path35, requestId: request.id } : null
   };
 }
 async function snapshot(ctx, missionId, controls) {
@@ -178829,8 +181204,8 @@ var missionSubcommands = {
       }
       const scope2 = { workspaceId: ctx.workspace.id, workspaceUserId: ctx.actorWorkspaceUserId };
       const [answer, retryQueue] = await Promise.all([
-        actorCan(PERMISSIONS.SESSION_ATTACH, scope2),
-        actorCan(PERMISSIONS.EXECUTION_REQUEST_CREATE, scope2)
+        actorCan2(PERMISSIONS.SESSION_ATTACH, scope2),
+        actorCan2(PERMISSIONS.EXECUTION_REQUEST_CREATE, scope2)
       ]);
       return readMissionStatus(
         ctx,
@@ -179063,9 +181438,9 @@ var missionSubcommands = {
 var import_node_crypto30 = require("node:crypto");
 
 // sql-studio/sql-studio.ts
-var import_node_child_process8 = require("node:child_process");
-var import_node_fs21 = require("node:fs");
-var import_node_path35 = __toESM(require("node:path"), 1);
+var import_node_child_process9 = require("node:child_process");
+var import_node_fs25 = require("node:fs");
+var import_node_path40 = __toESM(require("node:path"), 1);
 function publicHost(host) {
   return host === "0.0.0.0" ? "127.0.0.1" : host;
 }
@@ -179078,11 +181453,11 @@ function sqlStudioUrl({
   return `http://${publicHost(host)}:${port}`;
 }
 function resolveBinary(binary2) {
-  if (import_node_path35.default.isAbsolute(binary2)) {
-    return (0, import_node_fs21.existsSync)(binary2) ? binary2 : null;
+  if (import_node_path40.default.isAbsolute(binary2)) {
+    return (0, import_node_fs25.existsSync)(binary2) ? binary2 : null;
   }
   if (binary2.includes("/")) {
-    return (0, import_node_fs21.existsSync)(binary2) ? binary2 : null;
+    return (0, import_node_fs25.existsSync)(binary2) ? binary2 : null;
   }
   return binary2;
 }
@@ -179105,7 +181480,7 @@ function startSqlStudio(config4) {
     "sqlite",
     config4.databasePath
   ];
-  const launched = (0, import_node_child_process8.spawn)(binary2, args, {
+  const launched = (0, import_node_child_process9.spawn)(binary2, args, {
     stdio: ["ignore", "pipe", "pipe"]
   });
   let child = launched;
@@ -184268,8 +186643,8 @@ var Receiving = class {
     const searchParams = new URLSearchParams();
     if (options.html_format !== void 0) searchParams.set("html_format", options.html_format);
     const queryString3 = searchParams.toString();
-    const path30 = queryString3 ? `/emails/receiving/${id2}?${queryString3}` : `/emails/receiving/${id2}`;
-    return await this.resend.get(path30);
+    const path35 = queryString3 ? `/emails/receiving/${id2}?${queryString3}` : `/emails/receiving/${id2}`;
+    return await this.resend.get(path35);
   }
   async list(options = {}) {
     const queryString3 = buildPaginationQuery(options);
@@ -184657,9 +187032,9 @@ var Resend = class {
       "Content-Type": "application/json"
     });
   }
-  async fetchRequest(path30, options = {}) {
+  async fetchRequest(path35, options = {}) {
     try {
-      const response = await fetch(`${this.baseUrl}${path30}`, options);
+      const response = await fetch(`${this.baseUrl}${path35}`, options);
       if (!response.ok) try {
         const rawError = await response.text();
         return {
@@ -184713,7 +187088,7 @@ var Resend = class {
       };
     }
   }
-  async post(path30, entity, options = {}) {
+  async post(path35, entity, options = {}) {
     const headers = new Headers(this.headers);
     const isFormData = typeof FormData !== "undefined" && entity instanceof FormData;
     if (isFormData) headers.delete("Content-Type");
@@ -184725,9 +187100,9 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path30, requestOptions2);
+    return this.fetchRequest(path35, requestOptions2);
   }
-  async get(path30, options = {}) {
+  async get(path35, options = {}) {
     const headers = new Headers(this.headers);
     if (options.headers) for (const [key, value2] of new Headers(options.headers).entries()) headers.set(key, value2);
     const requestOptions2 = {
@@ -184735,9 +187110,9 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path30, requestOptions2);
+    return this.fetchRequest(path35, requestOptions2);
   }
-  async put(path30, entity, options = {}) {
+  async put(path35, entity, options = {}) {
     const headers = new Headers(this.headers);
     if (options.headers) for (const [key, value2] of new Headers(options.headers).entries()) headers.set(key, value2);
     const requestOptions2 = {
@@ -184746,9 +187121,9 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path30, requestOptions2);
+    return this.fetchRequest(path35, requestOptions2);
   }
-  async patch(path30, entity, options = {}) {
+  async patch(path35, entity, options = {}) {
     const headers = new Headers(this.headers);
     if (options.headers) for (const [key, value2] of new Headers(options.headers).entries()) headers.set(key, value2);
     const requestOptions2 = {
@@ -184757,9 +187132,9 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path30, requestOptions2);
+    return this.fetchRequest(path35, requestOptions2);
   }
-  async delete(path30, query, options = {}) {
+  async delete(path35, query, options = {}) {
     const headers = new Headers(this.headers);
     if (options.headers) for (const [key, value2] of new Headers(options.headers).entries()) headers.set(key, value2);
     const requestOptions2 = {
@@ -184768,7 +187143,7 @@ var Resend = class {
       ...options,
       headers
     };
-    return this.fetchRequest(path30, requestOptions2);
+    return this.fetchRequest(path35, requestOptions2);
   }
 };
 
@@ -185631,7 +188006,7 @@ async function acceptWorkspaceInvitation(body) {
   if (!profileId) throw new ApiError(401, "Authentication required");
   const tokenHash = (0, import_node_crypto30.createHash)(INVITATION_HASH_ALGORITHM).update(rawToken).digest("hex");
   const client = requireDatabaseClient();
-  const outcome = await client.transaction(async (tx) => {
+  const outcome2 = await client.transaction(async (tx) => {
     const invitation = await tx.get(
       `SELECT ${INVITATION_COLUMNS} FROM workspace_invitations
          WHERE token_hash = ? AND deleted_at IS NULL`,
@@ -185751,10 +188126,10 @@ async function acceptWorkspaceInvitation(body) {
     );
     return { kind: "accepted", workspaceId: invitation.workspace_id };
   });
-  if (outcome.kind === "expired") {
+  if (outcome2.kind === "expired") {
     throw new ApiError(410, "Invitation has expired");
   }
-  const workspaceId2 = outcome.workspaceId;
+  const workspaceId2 = outcome2.workspaceId;
   if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId2);
   const workspace2 = (await listMemberWorkspaces()).find((w) => w.id === workspaceId2);
   if (!workspace2) throw new ApiError(500, "Joined workspace could not be loaded");
@@ -186851,7 +189226,7 @@ async function runProtocolSubcommand(subcommand, body) {
     if (entry.addressing !== "objective-only") {
       await validateObjectiveAddressing({ ctx, address });
     }
-    ctx.canUpdateMissionItems = () => actorCan(PERMISSIONS.MISSION_UPDATE, {
+    ctx.canUpdateMissionItems = () => actorCan2(PERMISSIONS.MISSION_UPDATE, {
       workspaceId: ctx.workspace.id,
       workspaceUserId: ctx.actorWorkspaceUserId
     });
@@ -187953,7 +190328,36 @@ function widgetHtml(title) {
   function render(data) { content.replaceChildren(); status.textContent = 'Overlord result'; if (!data || typeof data !== 'object') { add('Result', data); return; }
     const entries = Array.isArray(data) ? data : Object.entries(data); for (const entry of entries) { if (Array.isArray(entry) && entry.length === 2) add(entry[0], entry[1]); else add('Result', entry); }
   }
-  window.addEventListener('message', event => { if (event.source !== window.parent) return; const message = event.data; if (!message || message.jsonrpc !== '2.0' || message.method !== 'ui/notifications/tool-result') return; render(message.params && message.params.structuredContent); }, { passive: true });
+  const host = window.parent;
+  const initializeId = 1;
+  let initialized = false;
+  window.addEventListener('message', event => {
+    if (event.source !== host) return;
+    const message = event.data;
+    if (message?.jsonrpc !== '2.0') return;
+
+    if (!initialized && message.id === initializeId && !message.method &&
+        typeof message.result?.protocolVersion === 'string') {
+      initialized = true;
+      host.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized' }, '*');
+    }
+
+    if (initialized && message.method === 'ui/notifications/tool-result') {
+      render(message.params?.structuredContent);
+    }
+  }, { passive: true });
+
+  host.postMessage({
+    jsonrpc: '2.0',
+    id: initializeId,
+    method: 'ui/initialize',
+    params: {
+      appInfo: { name: 'Overlord', version: '1.0.0' },
+      appCapabilities: {},
+      protocolVersion: '2026-01-26'
+    }
+  }, '*');
+
   if (window.openai && window.openai.toolOutput) render(window.openai.toolOutput);
 </script></body></html>`;
 }
@@ -189517,7 +191921,7 @@ var ChatStore = class _ChatStore {
       );
     return id2;
   }
-  async finish(r5, state2, outcome = null, failure4 = null) {
+  async finish(r5, state2, outcome2 = null, failure4 = null) {
     const now2 = this.timestamp();
     await this.db.run(
       `UPDATE chat_run_attempts SET state = ?, ended_at = ? WHERE run_id = ? AND state = 'leased'`,
@@ -189529,7 +191933,7 @@ var ChatStore = class _ChatStore {
     );
     await this.db.run(
       `UPDATE chat_runs SET state = ?, outcome = ?, failure_code = ?, completed_at = ?, active_attempt_id = NULL, current_fence = current_fence + 1, updated_at = ?, revision = revision + 1 WHERE id = ?`,
-      [state2, outcome, failure4, now2, now2, r5.id]
+      [state2, outcome2, failure4, now2, now2, r5.id]
     );
     const questions = await this.db.all(
       "SELECT * FROM chat_questions WHERE run_id = ? AND state = 'open'",
@@ -189583,10 +191987,10 @@ var ChatStore = class _ChatStore {
     const updated = await this.run(r5.id);
     const seq = await this.append(r5.thread_id, {
       kind: "run.updated",
-      run: runDto(updated, outcome === "allowance_exhausted")
+      run: runDto(updated, outcome2 === "allowance_exhausted")
     });
     if (state2 !== "cancelled") await this.notification(updated, seq);
-    return runDto(updated, outcome === "allowance_exhausted");
+    return runDto(updated, outcome2 === "allowance_exhausted");
   }
   async notification(r5, seq, question) {
     const t = await this.thread(r5.thread_id);
@@ -190433,14 +192837,14 @@ var ChatRuns = class _ChatRuns extends ChatStore {
       };
     });
   }
-  async complete(a5, outcome = "answered") {
+  async complete(a5, outcome2 = "answered") {
     return this.mutate(a5, async (s, r5) => {
       const checkpoint = await s.checkpointLocked(a5);
       const pending = await s.db.get(
         "SELECT COUNT(*) AS n FROM chat_tool_calls WHERE run_id = ? AND state IN ('requested','executing')",
         [a5.runId]
       );
-      if (outcome === "answered" && (checkpoint?.phase === "tool_requested" || Number(pending?.n)))
+      if (outcome2 === "answered" && (checkpoint?.phase === "tool_requested" || Number(pending?.n)))
         throw new ChatError("invalid_request");
       const messages = await s.db.all(
         "SELECT * FROM chat_messages WHERE run_id = ? AND state = 'streaming'",
@@ -190474,7 +192878,7 @@ var ChatRuns = class _ChatRuns extends ChatStore {
       return s.finish(
         current,
         "completed",
-        current.active_processing_ms >= (limits.activeProcessingMsPerRun ?? s.limits.activeProcessingMsPerRun) ? "allowance_exhausted" : outcome
+        current.active_processing_ms >= (limits.activeProcessingMsPerRun ?? s.limits.activeProcessingMsPerRun) ? "allowance_exhausted" : outcome2
       );
     });
   }
@@ -190977,9 +193381,9 @@ var ChatProposals = class _ChatProposals extends ChatStore {
 // ../packages/core/service/chat/conversations.ts
 var Conversations = class _Conversations extends ChatStore {
   /** Resolve HTTP observations through the same private owner gate as domain reads. */
-  async observeHttp(owner, method, path30, request, response) {
-    if (path30.includes("/diagnostics")) return;
-    const [family, id2] = path30.split("/").filter(Boolean);
+  async observeHttp(owner, method, path35, request, response) {
+    if (path35.includes("/diagnostics")) return;
+    const [family, id2] = path35.split("/").filter(Boolean);
     let threadId;
     if (family === "threads" && id2) threadId = id2;
     else if (id2) {
@@ -190998,7 +193402,7 @@ var Conversations = class _Conversations extends ChatStore {
     } catch {
       return;
     }
-    await this.diagnostic(threadId, "http.exchange", { method, path: path30, request, response });
+    await this.diagnostic(threadId, "http.exchange", { method, path: path35, request, response });
   }
   async diagnostics(owner, threadId, after) {
     if (!Number.isSafeInteger(after) || after < 0) throw new ChatError("invalid_request");
@@ -191764,14 +194168,14 @@ function treeData(request, entries, targetTruncated) {
 function mapSuccess(request, value2) {
   const now2 = (/* @__PURE__ */ new Date()).toISOString();
   if (isTargetValue(value2)) {
-    const outcome = TARGET_OUTCOMES.includes(value2.outcome) ? value2.outcome : "unavailable";
+    const outcome2 = TARGET_OUTCOMES.includes(value2.outcome) ? value2.outcome : "unavailable";
     return {
-      outcome,
+      outcome: outcome2,
       head: value2.head,
       branch: value2.branch,
       observedAt: value2.observedAt,
       truncated: value2.truncated,
-      data: outcome === "ok" ? value2.data : {
+      data: outcome2 === "ok" ? value2.data : {
         message: value2.message ?? "The read did not complete.",
         ...value2.data && typeof value2.data === "object" ? value2.data : {}
       }
@@ -191854,9 +194258,9 @@ function result(request, fields) {
     bytes: Buffer.byteLength(JSON.stringify(fields.data ?? null), "utf8")
   };
 }
-function unavailable(request, outcome, message2) {
+function unavailable(request, outcome2, message2) {
   return result(request, {
-    outcome,
+    outcome: outcome2,
     head: null,
     branch: null,
     observedAt: (/* @__PURE__ */ new Date()).toISOString(),
@@ -192172,60 +194576,60 @@ var FIND_FEATURE_MISSIONS_DECLARATION = {
     ["projectId", "workspace", "featureNodeId"]
   )
 };
-function validateToolArguments(schema2, value2, path30 = "arguments") {
+function validateToolArguments(schema2, value2, path35 = "arguments") {
   switch (schema2.type) {
     case void 0:
       return null;
     // Any JSON value; the reviewed tool's own validator bounds its size.
     case "object": {
-      if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) return `${path30}_not_object`;
+      if (!value2 || typeof value2 !== "object" || Array.isArray(value2)) return `${path35}_not_object`;
       const record2 = value2;
       for (const key of schema2.required ?? [])
-        if (record2[key] === void 0 || record2[key] === null) return `${path30}.${key}_required`;
+        if (record2[key] === void 0 || record2[key] === null) return `${path35}.${key}_required`;
       if (schema2.maxProperties !== void 0 && Object.keys(record2).length > schema2.maxProperties)
-        return `${path30}_too_many_properties`;
+        return `${path35}_too_many_properties`;
       for (const [key, item] of Object.entries(record2)) {
         const declared = schema2.properties?.[key];
         const child = declared ?? (typeof schema2.additionalProperties === "object" ? schema2.additionalProperties : null);
         if (!child) {
-          if (schema2.additionalProperties === false) return `${path30}.${key}_not_allowed`;
+          if (schema2.additionalProperties === false) return `${path35}.${key}_not_allowed`;
           continue;
         }
         if (declared && (item === void 0 || item === null)) continue;
-        const error64 = validateToolArguments(child, item, `${path30}.${key}`);
+        const error64 = validateToolArguments(child, item, `${path35}.${key}`);
         if (error64) return error64;
       }
       return null;
     }
     case "number":
-      if (typeof value2 !== "number" || !Number.isFinite(value2)) return `${path30}_not_number`;
-      if (schema2.minimum !== void 0 && value2 < schema2.minimum) return `${path30}_too_small`;
-      if (schema2.maximum !== void 0 && value2 > schema2.maximum) return `${path30}_too_large`;
+      if (typeof value2 !== "number" || !Number.isFinite(value2)) return `${path35}_not_number`;
+      if (schema2.minimum !== void 0 && value2 < schema2.minimum) return `${path35}_too_small`;
+      if (schema2.maximum !== void 0 && value2 > schema2.maximum) return `${path35}_too_large`;
       return null;
     case "string":
-      if (typeof value2 !== "string") return `${path30}_not_string`;
+      if (typeof value2 !== "string") return `${path35}_not_string`;
       if (schema2.minLength !== void 0 && value2.length < schema2.minLength)
-        return `${path30}_too_short`;
+        return `${path35}_too_short`;
       if (schema2.maxLength !== void 0 && value2.length > schema2.maxLength)
-        return `${path30}_too_long`;
-      if (schema2.enum && !schema2.enum.includes(value2)) return `${path30}_not_allowed_value`;
-      if (schema2.pattern && !new RegExp(schema2.pattern).test(value2)) return `${path30}_bad_format`;
+        return `${path35}_too_long`;
+      if (schema2.enum && !schema2.enum.includes(value2)) return `${path35}_not_allowed_value`;
+      if (schema2.pattern && !new RegExp(schema2.pattern).test(value2)) return `${path35}_bad_format`;
       return null;
     case "integer":
-      if (!Number.isSafeInteger(value2)) return `${path30}_not_integer`;
+      if (!Number.isSafeInteger(value2)) return `${path35}_not_integer`;
       if (schema2.minimum !== void 0 && value2 < schema2.minimum)
-        return `${path30}_too_small`;
+        return `${path35}_too_small`;
       if (schema2.maximum !== void 0 && value2 > schema2.maximum)
-        return `${path30}_too_large`;
+        return `${path35}_too_large`;
       return null;
     case "boolean":
-      return typeof value2 === "boolean" ? null : `${path30}_not_boolean`;
+      return typeof value2 === "boolean" ? null : `${path35}_not_boolean`;
     case "array":
-      if (!Array.isArray(value2)) return `${path30}_not_array`;
+      if (!Array.isArray(value2)) return `${path35}_not_array`;
       if (schema2.maxItems !== void 0 && value2.length > schema2.maxItems)
-        return `${path30}_too_many`;
+        return `${path35}_too_many`;
       for (let i5 = 0; i5 < value2.length; i5++) {
-        const error64 = schema2.items ? validateToolArguments(schema2.items, value2[i5], `${path30}.${i5}`) : null;
+        const error64 = schema2.items ? validateToolArguments(schema2.items, value2[i5], `${path35}.${i5}`) : null;
         if (error64) return error64;
       }
       return null;
@@ -192241,8 +194645,8 @@ function cutUtf82(text, maxBytes) {
   const buffer = Buffer.from(text, "utf8").subarray(0, maxBytes);
   return { text: buffer.toString("utf8").replace(/�+$/, ""), cut: true };
 }
-function failure3(outcome, message2) {
-  return { outcome, content: { error: outcome, message: message2 }, sources: [] };
+function failure3(outcome2, message2) {
+  return { outcome: outcome2, content: { error: outcome2, message: message2 }, sources: [] };
 }
 function knowledgebaseToolDescription(tool, write) {
   const scope2 = tool.writeScope ?? (write ? { kind: "request", workspace: write.workspace } : null);
@@ -192298,8 +194702,8 @@ var ChatToolGateway = class {
     const declaration = args.declared.find((d5) => d5.name === args.name);
     if (!declaration || args.name === ASK_USER_TOOL || args.name === PREPARE_PROPOSAL_TOOL)
       return failure3("unknown_tool", "No such read tool is available.");
-    const invalid5 = validateToolArguments(declaration.parameters, args.arguments ?? {});
-    if (invalid5) return failure3("invalid_arguments", invalid5);
+    const invalid6 = validateToolArguments(declaration.parameters, args.arguments ?? {});
+    if (invalid6) return failure3("invalid_arguments", invalid6);
     const input2 = args.arguments ?? {};
     switch (args.name) {
       case "overlord_list_projects":
@@ -192350,7 +194754,7 @@ var ChatToolGateway = class {
     const assignmentCatalogs = [];
     let total = 0;
     for (const grant of grants) {
-      let listed = false;
+      let listed2 = false;
       const rows = await this.options.db.all(
         `SELECT id, slug, name, description FROM projects WHERE workspace_id = ? AND deleted_at IS NULL AND status = 'active' ORDER BY name, id`,
         [grant.workspaceId]
@@ -192360,8 +194764,8 @@ var ChatToolGateway = class {
           continue;
         total++;
         if (projects.length >= limit2) continue;
-        if (!listed) {
-          listed = true;
+        if (!listed2) {
+          listed2 = true;
           assignmentCatalogs.push({
             workspace: grant.workspaceName,
             ...assignmentCatalogProjection(
@@ -192763,7 +195167,7 @@ Feature link: ${featureUrl}`,
         truncated = true;
       }
     }
-    const outcome = result2.outcome === "ok" || result2.outcome === "binary" || result2.outcome === "oversized" ? "ok" : result2.outcome === "timeout" || result2.outcome === "target_offline" ? "timeout" : result2.outcome === "denied" ? "denied" : result2.outcome === "not_found" ? "not_found" : "unavailable";
+    const outcome2 = result2.outcome === "ok" || result2.outcome === "binary" || result2.outcome === "oversized" ? "ok" : result2.outcome === "timeout" || result2.outcome === "target_offline" ? "timeout" : result2.outcome === "denied" ? "denied" : result2.outcome === "not_found" ? "not_found" : "unavailable";
     const content = {
       operation: result2.operation,
       outcome: result2.outcome,
@@ -192795,7 +195199,7 @@ Feature link: ${featureUrl}`,
         observedAt: result2.observedAt
       }
     ] : [];
-    return { outcome, content, sources };
+    return { outcome: outcome2, content, sources };
   }
   async knowledgebase(owner, name2, input2, write, signal) {
     if (!this.options.knowledgebase) return failure3("unknown_tool", "No such read tool.");
@@ -192810,10 +195214,10 @@ Feature link: ${featureUrl}`,
         "The write may or may not have been applied. Reread the node, relation, or path by its stable id before deciding whether to try again; never repeat a create blindly."
       );
     if (!["ok", "tool_error", "conflict"].includes(result2.outcome)) {
-      const outcome = result2.outcome === "reauthorization_required" || result2.outcome === "timeout" || result2.outcome === "denied" ? result2.outcome : result2.outcome === "invalid_arguments" ? "invalid_arguments" : "unavailable";
+      const outcome2 = result2.outcome === "reauthorization_required" || result2.outcome === "timeout" || result2.outcome === "denied" ? result2.outcome : result2.outcome === "invalid_arguments" ? "invalid_arguments" : "unavailable";
       return failure3(
-        outcome,
-        result2.detail === "write_not_authorized" ? "Knowledgebase edits are not authorized for this request or workspace. Ask the user to allow edits for the workspace (on the message, or for every workspace in Connected accounts) and send the request again." : result2.detail === "response_too_large" ? "The result was too large to return completely. Request a smaller page (a lower limit) and follow next_cursor." : result2.detail ?? outcome
+        outcome2,
+        result2.detail === "write_not_authorized" ? "Knowledgebase edits are not authorized for this request or workspace. Ask the user to allow edits for the workspace (on the message, or for every workspace in Connected accounts) and send the request again." : result2.detail === "response_too_large" ? "The result was too large to return completely. Request a smaller page (a lower limit) and follow next_cursor." : result2.detail ?? outcome2
       );
     }
     const content = cutUtf82(result2.text, CHAT_TOOL_CONTENT_BYTES - 4096);
@@ -193306,22 +195710,22 @@ var RunMetrics = class extends ChatPerformance {
     return { elapsedMs: this.elapsed(), sizes };
   }
   async measure(run, report2) {
-    let failed = false;
+    let failed2 = false;
     let failure4;
     try {
       await withChatPerformance(this, run);
     } catch (error64) {
-      failed = true;
+      failed2 = true;
       failure4 = error64;
     }
     try {
-      await report2(failed);
+      await report2(failed2);
     } catch (error64) {
-      if (!failed) throw error64;
+      if (!failed2) throw error64;
     }
-    if (failed) throw failure4;
+    if (failed2) throw failure4;
   }
-  attemptPayload(run, attempt, signal, failed) {
+  attemptPayload(run, attempt, signal, failed2) {
     return {
       version: 1,
       startedAt: this.startedAt,
@@ -193329,7 +195733,7 @@ var RunMetrics = class extends ChatPerformance {
       runWallMs: run.completed_at ? Date.parse(run.completed_at) - Date.parse(run.created_at) : null,
       recoveryMode: attempt.recoveryMode,
       state: run.state,
-      failed,
+      failed: failed2,
       aborted: signal.aborted,
       first: this.first,
       spans: this.spans,
@@ -193555,7 +195959,7 @@ function validSummary(value2) {
   const v = value2;
   if (!v || typeof v !== "object" || typeof v.text !== "string") return null;
   if (!v.text.trim() || v.text.length > SUMMARY_LIMITS.text) return null;
-  const list2 = (x, max, ok3 = () => true) => Array.isArray(x) && x.length <= max && x.every((i5) => typeof i5 === "string" && i5.length <= SUMMARY_LIMITS.item && ok3(i5)) ? x : null;
+  const list2 = (x, max, ok4 = () => true) => Array.isArray(x) && x.length <= max && x.every((i5) => typeof i5 === "string" && i5.length <= SUMMARY_LIMITS.item && ok4(i5)) ? x : null;
   const decisions = list2(v.decisions, SUMMARY_LIMITS.decisions);
   const openQuestions = list2(v.openQuestions, SUMMARY_LIMITS.openQuestions);
   const evidenceRefs = list2(v.evidenceRefs, SUMMARY_LIMITS.evidenceRefs, (r5) => /^E\d{1,6}$/.test(r5));
@@ -193781,11 +196185,11 @@ var GeminiRunSession = class {
     if (this.options.performanceInstrumentation === false) return this.run();
     await this.metrics.measure(
       () => this.run(),
-      async (failed) => {
+      async (failed2) => {
         const run = await this.runs.run(this.attempt.runId);
         await this.record(
           "performance.attempt",
-          this.metrics.attemptPayload(run, this.attempt, this.signal, failed)
+          this.metrics.attemptPayload(run, this.attempt, this.signal, failed2)
         );
       }
     );
@@ -193872,7 +196276,7 @@ var GeminiRunSession = class {
         turns: [...this.state.turns, { role: "model", parts: turn.parts }],
         pending: { turn: index, calls: pending }
       };
-      const ok3 = await this.runs.requestTools(
+      const ok4 = await this.runs.requestTools(
         this.attempt,
         index,
         pending.map((c5) => ({
@@ -193888,7 +196292,7 @@ var GeminiRunSession = class {
           dependencySetId: await this.runs.dependencies(this.attempt)
         }
       );
-      if (!ok3) return;
+      if (!ok4) return;
     }
   }
   indexEvidence(receipts) {
@@ -194031,16 +196435,16 @@ var GeminiRunSession = class {
         );
         continue;
       }
-      const invalid5 = validateToolArguments(
+      const invalid6 = validateToolArguments(
         this.declared.find((d5) => d5.name === ASK_USER_TOOL).parameters,
         call.args
       );
-      if (invalid5) {
+      if (invalid6) {
         await this.runs.toolResult(
           this.attempt,
           call.operationId,
           this.stored(
-            { outcome: "invalid_arguments", content: { error: invalid5 }, sources: [] },
+            { outcome: "invalid_arguments", content: { error: invalid6 }, sources: [] },
             []
           ),
           "invalid_arguments"
@@ -194134,12 +196538,12 @@ var GeminiRunSession = class {
   async read(call) {
     if (call.name === EXPAND_CAPABILITIES_TOOL) {
       const declaration = this.declared.find((d5) => d5.name === EXPAND_CAPABILITIES_TOOL);
-      const invalid5 = declaration ? validateToolArguments(declaration.parameters, call.args) : "unknown_tool";
-      if (invalid5)
+      const invalid6 = declaration ? validateToolArguments(declaration.parameters, call.args) : "unknown_tool";
+      if (invalid6)
         return this.stored(
           {
             outcome: declaration ? "invalid_arguments" : "unknown_tool",
-            content: { error: invalid5 },
+            content: { error: invalid6 },
             sources: []
           },
           []
@@ -194165,10 +196569,10 @@ var GeminiRunSession = class {
     }
     if (call.name === PREPARE_PROPOSAL_TOOL) {
       const declaration = this.declared.find((d5) => d5.name === PREPARE_PROPOSAL_TOOL);
-      const invalid5 = declaration ? validateToolArguments(declaration.parameters, call.args) : "unknown_tool";
-      if (invalid5)
+      const invalid6 = declaration ? validateToolArguments(declaration.parameters, call.args) : "unknown_tool";
+      if (invalid6)
         return this.stored(
-          { outcome: "invalid_arguments", content: { error: invalid5 }, sources: [] },
+          { outcome: "invalid_arguments", content: { error: invalid6 }, sources: [] },
           []
         );
       try {
@@ -194450,7 +196854,7 @@ ${truncate(JSON.stringify(observations), 96 * 1024)}`
   allText() {
     return this.state.turns.filter((t) => t.role === "model").flatMap((t) => t.parts).filter((p3) => typeof p3.text === "string" && !p3.thought).map((p3) => p3.text).join("");
   }
-  async close(lastText, outcome, gate) {
+  async close(lastText, outcome2, gate) {
     if (!this.streamingId) {
       this.buffer = "I could not produce an answer from the information available.";
       await this.flushStreaming();
@@ -194475,7 +196879,7 @@ ${truncate(JSON.stringify(observations), 96 * 1024)}`
       record: (kind, payload) => this.record(kind, payload),
       gate
     });
-    await this.runs.complete(this.attempt, outcome);
+    await this.runs.complete(this.attempt, outcome2);
   }
 };
 function truncate(text, max) {
@@ -194875,7 +197279,7 @@ var workspace = {
 };
 var uuid3 = (description) => ({ type: "string", description, pattern: UUID });
 var nodeId = uuid3("Node UUID.");
-var path28 = {
+var path33 = {
   type: "string",
   description: "Workspace-relative document path.",
   minLength: 1,
@@ -194932,7 +197336,7 @@ var READS = [
   {
     name: "read_file",
     description: "Read one Knowledgebase document by path, with its metadata and expected_version (pass that to edit_file).",
-    inputSchema: object2({ workspace, path: path28 }, ["workspace", "path"])
+    inputSchema: object2({ workspace, path: path33 }, ["workspace", "path"])
   },
   {
     name: "get_related",
@@ -194962,7 +197366,7 @@ var READS = [
     inputSchema: object2(
       {
         workspace,
-        path: path28,
+        path: path33,
         node_id: nodeId,
         direction: { type: "string", enum: ["outgoing", "incoming", "both"] }
       },
@@ -195049,7 +197453,7 @@ var WRITES = {
     inputSchema: object2(
       {
         workspace,
-        path: path28,
+        path: path33,
         expected_version: {
           type: "string",
           description: 'Always "new" (create only).',
@@ -195070,7 +197474,7 @@ var WRITES = {
     inputSchema: object2(
       {
         workspace,
-        path: path28,
+        path: path33,
         old_text: { type: "string", maxLength: BODY_CHARS },
         new_text: { type: "string", maxLength: BODY_CHARS },
         expected_version: { type: "string", minLength: 1, maxLength: 200 }
@@ -195639,7 +198043,7 @@ async function beginConnectionOAuth(db, options) {
   return { connectionId, authorizeUrl, expiresAt };
 }
 async function completeConnectionOAuth(db, query, options) {
-  const outcome = (status, rest = {}) => ({
+  const outcome2 = (status, rest = {}) => ({
     status,
     returnTo: null,
     returnUrl: null,
@@ -195648,28 +198052,28 @@ async function completeConnectionOAuth(db, query, options) {
     ...rest
   });
   const state2 = typeof query.state === "string" ? query.state : "";
-  if (!AUTHORIZATION_STATE_PATTERN.test(state2)) return outcome("expired");
-  if (options.ready && !options.ready()) return outcome("failed");
+  if (!AUTHORIZATION_STATE_PATTERN.test(state2)) return outcome2("expired");
+  if (options.ready && !options.ready()) return outcome2("failed");
   const now2 = options.timestamp();
   const consumed = await db.transaction(
     (tx) => consumeAuthorization(tx, { state: state2, providerFilter: options.providerFilter, now: now2 })
   );
-  if (!consumed) return outcome("expired");
+  if (!consumed) return outcome2("expired");
   const { auth: auth2, row } = consumed;
   const target = {
     returnTo: auth2.return_to,
     returnUrl: auth2.return_url ?? null,
     connectionId: auth2.connection_id
   };
-  if (!consumed.fresh || !row) return outcome("expired", target);
+  if (!consumed.fresh || !row) return outcome2("expired", target);
   const fail2 = async (status, code2) => {
     await recordError(db, row.id, code2, options.timestamp());
-    return outcome(status, { ...target, errorCode: code2 });
+    return outcome2(status, { ...target, errorCode: code2 });
   };
   if (query.error !== void 0) return fail2("denied", "authorization_denied");
   const code = typeof query.code === "string" && query.code.length <= MAX_AUTHORIZATION_CODE_LENGTH ? query.code : "";
-  if (!code) return outcome("failed", target);
-  if (options.admit && !await options.admit(row)) return outcome("failed", target);
+  if (!code) return outcome2("failed", target);
+  if (options.admit && !await options.admit(row)) return outcome2("failed", target);
   let grant;
   try {
     const codeVerifier = openSecret({
@@ -195684,10 +198088,10 @@ async function completeConnectionOAuth(db, query, options) {
   const persisted = await options.persist(row, grant);
   if (persisted === "disconnected") {
     await options.revoke(grant);
-    return outcome("failed", target);
+    return outcome2("failed", target);
   }
   if (persisted !== "stored") return fail2("failed", persisted.errorCode);
-  return outcome("connected", target);
+  return outcome2("connected", target);
 }
 
 // connections/service.ts
@@ -196334,8 +198738,8 @@ var KnowledgebaseMcp = class {
       return { ...base, outcome: "reauthorization_required", detail: "connection_not_ready" };
     if (JSON.stringify(args ?? null).length > reviewed.maxArgumentBytes)
       return { ...base, outcome: "invalid_arguments", detail: "arguments_too_large" };
-    const invalid5 = validateArguments(reviewed.inputSchema, args);
-    if (invalid5) return { ...base, outcome: "invalid_arguments", detail: invalid5 };
+    const invalid6 = validateArguments(reviewed.inputSchema, args);
+    if (invalid6) return { ...base, outcome: "invalid_arguments", detail: invalid6 };
     const input2 = args;
     const workspace2 = typeof input2.workspace === "string" ? input2.workspace : null;
     base.workspace = workspace2;
@@ -197332,16 +199736,16 @@ function createConnectionsPublicRouter(options) {
         state: req.query.state,
         error: req.query.error
       });
-    })().catch(() => ({ status: "failed", returnTo: null })).then((outcome) => {
+    })().catch(() => ({ status: "failed", returnTo: null })).then((outcome2) => {
       const webOrigin = options.cloud() ? options.runtime().config.webReturnOrigin : null;
-      const target = outcome.returnTo === "mobile" ? new URL(MOBILE_RETURN_URL) : outcome.returnTo === "web" && webOrigin ? new URL(WEB_RETURN_PATH, webOrigin) : null;
+      const target = outcome2.returnTo === "mobile" ? new URL(MOBILE_RETURN_URL) : outcome2.returnTo === "web" && webOrigin ? new URL(WEB_RETURN_PATH, webOrigin) : null;
       if (target) {
         target.searchParams.set("provider", "knowledgebase");
-        target.searchParams.set("status", outcome.status);
+        target.searchParams.set("status", outcome2.status);
         res.redirect(302, target.toString());
         return;
       }
-      res.status(outcome.status === "connected" ? 200 : 400).type("html").send(completionPage(outcome.status));
+      res.status(outcome2.status === "connected" ? 200 : 400).type("html").send(completionPage(outcome2.status));
     });
   });
   return router2;
@@ -197354,27 +199758,27 @@ function profileCompletionPage(label, status) {
   const text = status === "connected" ? `${name2} is connected. You can return to Overlord.` : status === "denied" ? `${name2} access was not granted. You can return to Overlord.` : status === "expired" ? "This sign-in link has expired or was already used. Start again from Overlord." : `${name2} could not be connected. Start again from Overlord.`;
   return `<!doctype html><meta name="viewport" content="width=device-width"><title>${name2} connection</title><p>${text}</p>`;
 }
-function profileCallbackTarget(provider, outcome, webReturnOrigin) {
-  const returnUrl = outcome.returnUrl;
+function profileCallbackTarget(provider, outcome2, webReturnOrigin) {
+  const returnUrl = outcome2.returnUrl;
   if (returnUrl && !returnUrl.startsWith("/")) {
     try {
       const target2 = new URL(returnUrl);
-      target2.searchParams.set(`${provider}Connection`, outcome.status);
+      target2.searchParams.set(`${provider}Connection`, outcome2.status);
       return target2;
     } catch {
       return null;
     }
   }
-  const target = outcome.returnTo === "mobile" ? new URL(MOBILE_RETURN_URL) : outcome.returnTo === "web" && webReturnOrigin ? new URL(returnUrl ?? WEB_RETURN_PATH, webReturnOrigin) : null;
+  const target = outcome2.returnTo === "mobile" ? new URL(MOBILE_RETURN_URL) : outcome2.returnTo === "web" && webReturnOrigin ? new URL(returnUrl ?? WEB_RETURN_PATH, webReturnOrigin) : null;
   if (!target) return null;
   target.searchParams.set("provider", provider);
-  target.searchParams.set("status", outcome.status);
+  target.searchParams.set("status", outcome2.status);
   return target;
 }
 function createProfileConnectionCallbackHandler(options) {
   return (req, res) => {
     res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
-    const failed = {
+    const failed2 = {
       status: "failed",
       returnTo: null,
       returnUrl: null,
@@ -197387,20 +199791,20 @@ function createProfileConnectionCallbackHandler(options) {
         state: req.query.state,
         error: req.query.error
       })
-    ).catch(() => failed).then((outcome) => {
+    ).catch(() => failed2).then((outcome2) => {
       let webOrigin = null;
       try {
         webOrigin = options.runtime().config.webReturnOrigin;
       } catch {
         webOrigin = null;
       }
-      const target = profileCallbackTarget(options.provider, outcome, webOrigin);
+      const target = profileCallbackTarget(options.provider, outcome2, webOrigin);
       if (target) {
         res.redirect(302, target.toString());
         return;
       }
       const label = options.runtime().profiles.provider(options.provider)?.label ?? options.provider;
-      res.status(outcome.status === "connected" ? 200 : 400).type("html").send(profileCompletionPage(label, outcome.status));
+      res.status(outcome2.status === "connected" ? 200 : 400).type("html").send(profileCompletionPage(label, outcome2.status));
     });
   };
 }
@@ -197918,13 +200322,13 @@ async function markInputEmitted({
   deliveryOutcome = null
 }) {
   const now2 = nowIso();
-  const outcome = normalizeDeliveryOutcome(deliveryOutcome);
+  const outcome2 = normalizeDeliveryOutcome(deliveryOutcome);
   const updated = await ctx.db.run(
     `UPDATE agent_session_inputs
         SET status = 'emitted', emitted_at = ?, lease_expires_at = NULL,
             delivery_outcome = ?, updated_at = ?, revision = revision + 1
       WHERE id = ? AND workspace_id = ? AND status = 'leased' AND lease_id = ?`,
-    [now2, outcome, now2, inputId, ctx.workspace.id, leaseId]
+    [now2, outcome2, now2, inputId, ctx.workspace.id, leaseId]
   );
   return { emitted: updated.changes > 0 };
 }
@@ -198790,8 +201194,9 @@ async function completeRunnerMutationRequest({
   }
   const request = await getExecutionRequest({ ctx, id: requestId });
   const dto = serviceSummaryToDto(request);
-  const isResourceRead = (completed ?? parseLocalTargetMutation(request.metadata))?.capability === READ_PROJECT_RESOURCE;
-  return isResourceRead ? { ...dto, metadata: {}, workingDirectory: null } : dto;
+  const capability = (completed ?? parseLocalTargetMutation(request.metadata))?.capability;
+  const isResourceJob = capability === READ_PROJECT_RESOURCE || capability === WRITE_PROJECT_RESOURCE;
+  return isResourceJob ? { ...dto, metadata: {}, workingDirectory: null } : dto;
 }
 var BRANCH_AUTOMATION_ACTIONS = {
   create: true,
@@ -199201,10 +201606,10 @@ async function pruneChangeFeedBatch(db, options = {}) {
 
 // ext/everhour/service.ts
 var EVERHOUR_BASE_URL = "https://api.everhour.com";
-async function everhourFetch(apiKey, path30, init2 = {}) {
+async function everhourFetch(apiKey, path35, init2 = {}) {
   let res;
   try {
-    res = await fetch(`${EVERHOUR_BASE_URL}${path30}`, {
+    res = await fetch(`${EVERHOUR_BASE_URL}${path35}`, {
       method: init2.method ?? "GET",
       headers: {
         "X-Api-Key": apiKey,
@@ -199775,11 +202180,11 @@ function createEverhourService(connections) {
     } catch (err) {
       if (!(err instanceof ApiError) || err.status !== 404 && err.status !== 405) throw err;
     }
-    const listed = await everhourFetch(
+    const listed2 = await everhourFetch(
       apiKey,
       `/projects/${encodeURIComponent(everhourProjectId)}/tasks?limit=100`
     );
-    return unwrapArray(listed).find(matchesName) ?? null;
+    return unwrapArray(listed2).find(matchesName) ?? null;
   }
   async function ensureProjectGeneralTask(apiKey, projectId) {
     const workspaceId2 = await assertProjectExists(projectId);
@@ -200519,12 +202924,12 @@ function createGitHubUserOAuth(connections) {
       nextUrl: nextMatch?.[1] ?? null
     };
   }
-  async function githubUserFetch(path30, token, init2 = {}) {
-    return (await githubUserFetchUrl(path30, token, init2)).data;
+  async function githubUserFetch(path35, token, init2 = {}) {
+    return (await githubUserFetchUrl(path35, token, init2)).data;
   }
-  async function githubUserFetchAll(path30, token) {
+  async function githubUserFetchAll(path35, token) {
     const rows = [];
-    let nextUrl = path30;
+    let nextUrl = path35;
     const visited = /* @__PURE__ */ new Set();
     while (nextUrl) {
       const canonical = new URL(nextUrl, GITHUB_API3).toString();
@@ -200878,8 +203283,8 @@ var byKey = new Map(
 function operationFor(method, openapiPath) {
   return byKey.get(`${method.toUpperCase()} ${openapiPath}`) ?? null;
 }
-function templateSegments(path30) {
-  return path30.split("/").slice(1);
+function templateSegments(path35) {
+  return path35.split("/").slice(1);
 }
 function bindPathParameters(operation2, requestPath) {
   const template = templateSegments(operation2.path);
@@ -200920,7 +203325,7 @@ function matchOperation(method, requestPath) {
 }
 
 // http/conformance-report.ts
-var import_node_fs22 = require("node:fs");
+var import_node_fs26 = require("node:fs");
 var CONFORMANCE_REPORT_ENV = "OVERLORD_API_CONFORMANCE_REPORT";
 function conformanceReportPath(env3 = process.env) {
   const value2 = env3[CONFORMANCE_REPORT_ENV]?.trim();
@@ -200929,7 +203334,7 @@ function conformanceReportPath(env3 = process.env) {
 function recordConformance(record2) {
   const file2 = conformanceReportPath();
   if (!file2) return;
-  (0, import_node_fs22.appendFileSync)(file2, `${JSON.stringify(record2)}
+  (0, import_node_fs26.appendFileSync)(file2, `${JSON.stringify(record2)}
 `);
 }
 
@@ -201001,9 +203406,9 @@ function deferMalformedBody(parser) {
     });
   };
 }
-function issuePath(path30, prefix = "") {
+function issuePath(path35, prefix = "") {
   let out = prefix;
-  for (const segment of path30) {
+  for (const segment of path35) {
     if (typeof segment === "number") out += `[${segment}]`;
     else out += out ? `.${String(segment)}` : String(segment);
   }
@@ -201080,22 +203485,22 @@ function validationErrorBody(issues) {
     details: { issues }
   };
 }
-function report(mode, outcome, operation2, req, status, issues) {
+function report(mode, outcome2, operation2, req, status, issues) {
   const summary = issues.map((issue2) => ({ in: issue2.in, path: issue2.path, code: issue2.code }));
   recordConformance({
     kind: "request",
     operationId: operation2.operationId,
     method: req.method,
-    outcome,
+    outcome: outcome2,
     status,
     issues: summary
   });
-  if (outcome === "answered_by_handler") return;
+  if (outcome2 === "answered_by_handler") return;
   console.warn(
     JSON.stringify({
       event: "api_request_validation",
       mode,
-      outcome,
+      outcome: outcome2,
       operationId: operation2.operationId,
       method: req.method,
       status,
@@ -201951,17 +204356,17 @@ function encodeAgentRequestCursor(cursor3) {
   return Buffer.from(JSON.stringify(cursor3), "utf8").toString("base64url");
 }
 function decodeAgentRequestCursor(raw, scope2) {
-  const invalid5 = invalidPageInput("cursor is not a valid agent-request cursor");
+  const invalid6 = invalidPageInput("cursor is not a valid agent-request cursor");
   let parsed;
   try {
-    if (!/^[A-Za-z0-9_-]+$/.test(raw)) throw invalid5;
+    if (!/^[A-Za-z0-9_-]+$/.test(raw)) throw invalid6;
     parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
   } catch {
-    throw invalid5;
+    throw invalid6;
   }
   const value2 = asRecord(parsed);
   if (value2.v !== 1 || typeof value2.m !== "string" || !(value2.o === null || typeof value2.o === "string") || !(value2.s === null || PAGED_REQUEST_STATUSES.includes(value2.s)) || typeof value2.t !== "string" || !ISO_CURSOR_TIMESTAMP.test(value2.t) || typeof value2.i !== "string" || value2.i.length === 0) {
-    throw invalid5;
+    throw invalid6;
   }
   if (value2.m !== scope2.missionId || value2.o !== scope2.objectiveId || value2.s !== scope2.status) {
     throw invalidPageInput("cursor was issued for a different mission, objective or status");
@@ -202084,8 +204489,8 @@ var OWN_JSON_BODY_PREFIXES = [
   AGENT_REQUEST_HUMAN_ROUTE_PREFIX,
   AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX
 ];
-function agentSessionRoutesOwnJsonBody(path30) {
-  return OWN_JSON_BODY_PREFIXES.some((prefix) => path30 === prefix || path30.startsWith(`${prefix}/`));
+function agentSessionRoutesOwnJsonBody(path35) {
+  return OWN_JSON_BODY_PREFIXES.some((prefix) => path35 === prefix || path35.startsWith(`${prefix}/`));
 }
 async function prepareMissionSessionChannel(_missionRef, _body) {
   sessionControlsGone();
@@ -202268,9 +204673,9 @@ async function deliverQuestionAnswer({
     notAfter: new Date(Date.now() + ANSWER_DELIVERY_DEADLINE_MS).toISOString(),
     ...previousAttempt === null ? {} : { previousOperationId: answerOperationId(request.id, previousAttempt) }
   });
-  const outcome = answerDeliveryOutcomeFromResult(result2);
-  if (outcome) {
-    await recordAnswerDeliveryOutcome({ ctx, requestId: request.id, attempt, outcome });
+  const outcome2 = answerDeliveryOutcomeFromResult(result2);
+  if (outcome2) {
+    await recordAnswerDeliveryOutcome({ ctx, requestId: request.id, attempt, outcome: outcome2 });
     return;
   }
   const details = !result2.ok && result2.details && typeof result2.details === "object" ? result2.details : {};
@@ -203310,8 +205715,8 @@ function extractBearerToken(req) {
   return token || null;
 }
 function usesNonBrowserAuthSurface(req) {
-  const path30 = req.path || req.url || req.originalUrl;
-  return path30 === "/protocol" || path30.startsWith("/protocol/") || path30 === "/runner" || path30.startsWith("/runner/") || path30 === "/mcp" || path30.startsWith("/mcp/");
+  const path35 = req.path || req.url || req.originalUrl;
+  return path35 === "/protocol" || path35.startsWith("/protocol/") || path35 === "/runner" || path35.startsWith("/runner/") || path35 === "/mcp" || path35.startsWith("/mcp/");
 }
 function isLoopbackAddress(addr) {
   if (!addr) return false;
@@ -204764,30 +207169,30 @@ async function requireDeferredWorkEntry(deliveryId, actionId) {
 }
 function parseResolution(body) {
   const input2 = body && typeof body === "object" ? body : {};
-  const { status, outcome, outcomeRef } = input2;
+  const { status, outcome: outcome2, outcomeRef } = input2;
   if (typeof status !== "string" || !RESOLUTION_STATUSES.has(status)) {
     throw new ApiError(400, "status must be 'done' or 'dismissed'");
   }
-  if (outcome !== void 0 && (typeof outcome !== "string" || !RESOLUTION_OUTCOMES.has(outcome))) {
+  if (outcome2 !== void 0 && (typeof outcome2 !== "string" || !RESOLUTION_OUTCOMES.has(outcome2))) {
     throw new ApiError(400, "outcome must be 'mission_created' or 'objective_added'");
   }
-  if (outcome !== void 0 && status !== "done") {
+  if (outcome2 !== void 0 && status !== "done") {
     throw new ApiError(400, "outcome requires status 'done'");
   }
   if (outcomeRef !== void 0) {
-    if (outcome === void 0) throw new ApiError(400, "outcomeRef requires outcome");
+    if (outcome2 === void 0) throw new ApiError(400, "outcomeRef requires outcome");
     if (typeof outcomeRef !== "string" || !outcomeRef.trim() || outcomeRef.length > OUTCOME_REF_MAX_LENGTH) {
       throw new ApiError(400, "outcomeRef must be a non-empty display id");
     }
   }
   return {
     status,
-    outcome: outcome ?? null,
+    outcome: outcome2 ?? null,
     outcomeRef: outcomeRef?.trim() ?? null
   };
 }
 async function resolveDeferredWork(deliveryId, actionId, body) {
-  const { status, outcome, outcomeRef } = parseResolution(body);
+  const { status, outcome: outcome2, outcomeRef } = parseResolution(body);
   const { row, entry, item, workspaceUserId } = await requireDeferredWorkEntry(
     deliveryId,
     actionId
@@ -204797,7 +207202,7 @@ async function resolveDeferredWork(deliveryId, actionId, body) {
     workspaceId: row.workspace_id,
     workspaceUserId,
     status,
-    outcome,
+    outcome: outcome2,
     outcomeRef
   });
   return deferredWorkItemDto(entry, closed);
@@ -204996,8 +207401,8 @@ var DeliveryComposeWorker = class extends WorkerJobPoller {
     } catch (err) {
       const message2 = err instanceof Error ? err.message : String(err);
       console.warn(`[delivery-compose-worker] job ${job.id} failed:`, message2);
-      const outcome = await this.failOrRetry(client, job, err);
-      if (outcome === "failed") {
+      const outcome2 = await this.failOrRetry(client, job, err);
+      if (outcome2 === "failed") {
         await persistFallbackPresentation(client, deliveryId, message2).catch((persistErr) => {
           console.warn("[delivery-compose-worker] fallback persist failed", persistErr);
         });
@@ -206248,7 +208653,7 @@ async function readableNotificationWorkspaceIds(db, profileId) {
   const snapshot2 = getAuthorizedWorkspacesContext();
   for (const workspaceId2 of await getResourceLookupWorkspaceIds(db)) {
     const workspaceUserId = snapshot2 ? getAuthorizedWorkspace(workspaceId2)?.workspaceUserId : await findActiveMembershipId(workspaceId2, profileId, db);
-    if (workspaceUserId && await actorCan(PERMISSIONS.MISSION_READ, { workspaceId: workspaceId2, workspaceUserId })) {
+    if (workspaceUserId && await actorCan2(PERMISSIONS.MISSION_READ, { workspaceId: workspaceId2, workspaceUserId })) {
       readable.push(workspaceId2);
     }
   }
@@ -206967,8 +209372,8 @@ var ObjectiveBriefComposeWorker = class extends WorkerJobPoller {
     const finalAttempt = job.attempt_count >= job.max_attempts;
     let lastError = null;
     for (let pass2 = 1; pass2 <= MAX_PASSES_PER_JOB; pass2++) {
-      const outcome = await this.composePass(client, objectiveId, finalAttempt, job, pass2);
-      if (outcome.kind === "missing") {
+      const outcome2 = await this.composePass(client, objectiveId, finalAttempt, job, pass2);
+      if (outcome2.kind === "missing") {
         await completeObjectiveBriefComposeJob({
           db: client,
           jobId: job.id,
@@ -206978,8 +209383,8 @@ var ObjectiveBriefComposeWorker = class extends WorkerJobPoller {
         });
         return;
       }
-      if (outcome.kind === "retry") {
-        await this.failOrRetry(client, job, new Error(outcome.message));
+      if (outcome2.kind === "retry") {
+        await this.failOrRetry(client, job, new Error(outcome2.message));
         logBriefMetric("objective_brief_retrying", {
           jobId: job.id,
           objectiveId,
@@ -206988,8 +209393,8 @@ var ObjectiveBriefComposeWorker = class extends WorkerJobPoller {
         });
         return;
       }
-      if (outcome.kind === "done") {
-        lastError = outcome.lastError ?? null;
+      if (outcome2.kind === "done") {
+        lastError = outcome2.lastError ?? null;
         break;
       }
       logBriefMetric("objective_brief_stale", { jobId: job.id, objectiveId, pass: pass2 });
@@ -207042,16 +209447,16 @@ var ObjectiveBriefComposeWorker = class extends WorkerJobPoller {
       return { kind: "done" };
     }
     const startedAt = Date.now();
-    const outcome = await this.compose({
+    const outcome2 = await this.compose({
       instructionText,
       fields: { title: wanted.title !== null, summary: wanted.summary !== null },
       ...generate ? { generate } : {},
       timeoutMs: OBJECTIVE_BRIEF_PROVIDER_TIMEOUT_MS
     });
-    if (outcome.kind === "provider_unavailable" || outcome.kind === "provider_error") {
-      const code = outcome.kind;
-      if (outcome.kind === "provider_error" && !finalAttempt) {
-        return { kind: "retry", message: outcome.message };
+    if (outcome2.kind === "provider_unavailable" || outcome2.kind === "provider_error") {
+      const code = outcome2.kind;
+      if (outcome2.kind === "provider_error" && !finalAttempt) {
+        return { kind: "retry", message: outcome2.message };
       }
       if (wanted.title) {
         await settleObjectiveTitleGeneration({
@@ -207078,17 +209483,17 @@ var ObjectiveBriefComposeWorker = class extends WorkerJobPoller {
       return { kind: "done", lastError: code };
     }
     const result2 = { instructionHash };
-    if (wanted.title && outcome.title.status === "ok") {
-      result2.title = { generation: wanted.title.generation, text: outcome.title.text };
+    if (wanted.title && outcome2.title.status === "ok") {
+      result2.title = { generation: wanted.title.generation, text: outcome2.title.text };
     }
-    if (wanted.summary && outcome.summary.status === "ok") {
+    if (wanted.summary && outcome2.summary.status === "ok") {
       result2.summary = {
         generation: wanted.summary.generation,
-        text: outcome.summary.text
+        text: outcome2.summary.text
       };
     }
     const published = result2.title || result2.summary ? await publishObjectiveBrief({ ctx, objectiveId, result: result2 }) : { title: "not_requested", summary: "not_requested" };
-    if (wanted.title && outcome.title.status === "failed") {
+    if (wanted.title && outcome2.title.status === "failed") {
       await settleObjectiveTitleGeneration({
         ctx,
         objectiveId,
@@ -207096,12 +209501,12 @@ var ObjectiveBriefComposeWorker = class extends WorkerJobPoller {
         status: "failed"
       });
     }
-    if (wanted.summary && (outcome.summary.status === "failed" || published.summary === "invalid")) {
+    if (wanted.summary && (outcome2.summary.status === "failed" || published.summary === "invalid")) {
       await failObjectiveSummaryGeneration({
         ctx,
         objectiveId,
         generation: wanted.summary.generation,
-        failureCode: outcome.summary.status === "failed" ? outcome.summary.code : "invalid_output"
+        failureCode: outcome2.summary.status === "failed" ? outcome2.summary.code : "invalid_output"
       });
     }
     logBriefMetric("objective_brief_composed", {
@@ -207109,13 +209514,13 @@ var ObjectiveBriefComposeWorker = class extends WorkerJobPoller {
       objectiveId,
       pass: pass2,
       attempt: job.attempt_count,
-      providerAttempts: outcome.attempts,
+      providerAttempts: outcome2.attempts,
       durationMs: Date.now() - startedAt,
-      inputChars: outcome.inputChars,
-      model: outcome.model,
-      title: wanted.title ? `${outcome.title.status}:${published.title}` : null,
-      summary: wanted.summary ? `${outcome.summary.status}:${published.summary}` : null,
-      summaryWarnings: outcome.summary.status === "ok" ? outcome.summary.warnings.length : null
+      inputChars: outcome2.inputChars,
+      model: outcome2.model,
+      title: wanted.title ? `${outcome2.title.status}:${published.title}` : null,
+      summary: wanted.summary ? `${outcome2.summary.status}:${published.summary}` : null,
+      summaryWarnings: outcome2.summary.status === "ok" ? outcome2.summary.warnings.length : null
     });
     return published.title === "stale" || published.summary === "stale" ? { kind: "stale" } : { kind: "done" };
   }
@@ -207298,7 +209703,7 @@ async function listObjectiveTranscript(query = {}) {
   const db = requireDatabaseClient();
   const workspaceIds = [];
   for (const scope2 of await callerMembershipsInActiveOrganization(db)) {
-    if (await actorCan(PERMISSIONS.MISSION_READ, scope2) && await actorCan(PERMISSIONS.OBJECTIVE_READ, scope2))
+    if (await actorCan2(PERMISSIONS.MISSION_READ, scope2) && await actorCan2(PERMISSIONS.OBJECTIVE_READ, scope2))
       workspaceIds.push(scope2.workspaceId);
   }
   return readObjectiveTranscript({
@@ -207332,8 +209737,8 @@ var ALLOWED = [
 ];
 function projectAutomationRouteGuard(req, res, next) {
   if (getActiveTokenProjectIds() === null) return next();
-  const path30 = req.originalUrl.split("?")[0] ?? "";
-  if (ALLOWED.some(([method, pattern]) => req.method === method && pattern.test(path30)))
+  const path35 = req.originalUrl.split("?")[0] ?? "";
+  if (ALLOWED.some(([method, pattern]) => req.method === method && pattern.test(path35)))
     return next();
   res.status(404).json({ error: "Not found" });
 }
@@ -207370,9 +209775,124 @@ function normalizePaths(request) {
         throw new ServiceError("A changed file path is required.", "invalid_request", 400);
       }
       return request;
+    case "log":
+      if (request.ref !== void 0 && !isSafeRefName(request.ref)) {
+        throw new ServiceError("Use a plain branch name.", "invalid_request", 400);
+      }
+      return request;
+    case "commit":
+      if (!isCommitId(request.commit)) {
+        throw new ServiceError("Use a hexadecimal commit ID.", "invalid_request", 400);
+      }
+      return request;
+    case "publish_review":
+      if (!isSafeRefName(request.branch)) {
+        throw new ServiceError("Use a plain branch name.", "invalid_request", 400);
+      }
+      return request;
+    case "change_attribution": {
+      for (const entry of request.paths) {
+        const bare = entry.endsWith("/") ? entry.slice(0, -1) : entry;
+        if (!normalize2(bare)) {
+          throw new ServiceError("Use exact resource-relative paths.", "invalid_request", 400);
+        }
+      }
+      if (request.commits.some((sha) => !isCommitId(sha))) {
+        throw new ServiceError("Use hexadecimal commit IDs.", "invalid_request", 400);
+      }
+      return request;
+    }
     case "git_status":
+    case "branches":
+    case "worktrees":
+    case "sync_status":
+    case "conflict_state":
       return request;
   }
+}
+var ATTRIBUTION_LEDGER_LIMIT = 2e3;
+var ATTRIBUTION_BRANCH_LIMIT = 200;
+async function attributionCandidates(ctx, {
+  projectId,
+  resourceId,
+  resourceKey,
+  executionTargetId,
+  paths: paths2
+}) {
+  const ledger = [];
+  const unique = [...new Set(paths2)];
+  if (unique.length > 0) {
+    const rows = await ctx.db.all(
+      `SELECT cf.file_path, cf.last_observed_at,
+              m.id AS mission_id, m.display_id, m.title AS mission_title,
+              o.id AS objective_id, o.display_key, o.title AS objective_title,
+              (SELECT er.resolved_working_directory FROM execution_requests er
+                WHERE er.workspace_id = cf.workspace_id AND er.launched_session_id = cf.session_id
+                  AND er.deleted_at IS NULL
+                  AND COALESCE(er.claimed_by_execution_target_id, er.execution_target_id) = ?
+                ORDER BY er.updated_at DESC LIMIT 1) AS working_directory,
+              (SELECT COUNT(*) FROM execution_requests er
+                WHERE er.workspace_id = cf.workspace_id AND er.launched_session_id = cf.session_id
+                  AND er.deleted_at IS NULL) AS launches,
+              (SELECT COUNT(*) FROM execution_requests er
+                WHERE er.workspace_id = cf.workspace_id AND er.launched_session_id = cf.session_id
+                  AND er.deleted_at IS NULL
+                  AND COALESCE(er.claimed_by_execution_target_id, er.execution_target_id) = ?) AS launches_here
+         FROM changed_files cf
+         JOIN objectives o ON o.id = cf.objective_id AND o.deleted_at IS NULL
+         JOIN missions m ON m.id = cf.mission_id AND m.deleted_at IS NULL
+        WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
+          AND cf.deleted_at IS NULL
+          AND cf.file_path IN (${unique.map(() => "?").join(", ")})
+        ORDER BY cf.last_observed_at DESC
+        LIMIT ${ATTRIBUTION_LEDGER_LIMIT}`,
+      [executionTargetId, executionTargetId, ctx.workspace.id, projectId, resourceId, ...unique]
+    );
+    for (const row of rows) {
+      if (Number(row.launches) > 0 && Number(row.launches_here) === 0) continue;
+      ledger.push({
+        path: row.file_path,
+        workingDirectory: row.working_directory?.trim() || null,
+        observedAt: row.last_observed_at,
+        owner: {
+          missionId: row.mission_id,
+          missionDisplayId: row.display_id,
+          missionTitle: row.mission_title,
+          objectiveId: row.objective_id,
+          objectiveDisplayId: `${row.display_id}.${row.display_key}`,
+          objectiveTitle: row.objective_title
+        }
+      });
+    }
+  }
+  const branchRows = await ctx.db.all(
+    `SELECT o.branch, m.id AS mission_id, m.display_id, m.title AS mission_title,
+            o.id AS objective_id, o.display_key, o.title AS objective_title,
+            COALESCE((SELECT MIN(er.claimed_at) FROM execution_requests er
+                       WHERE er.workspace_id = o.workspace_id AND er.objective_id = o.id
+                         AND er.deleted_at IS NULL AND er.claimed_at IS NOT NULL), o.created_at) AS since
+       FROM objectives o
+       JOIN missions m ON m.id = o.mission_id AND m.deleted_at IS NULL
+      WHERE o.workspace_id = ? AND o.project_id = ? AND o.deleted_at IS NULL
+        AND o.branch IS NOT NULL AND o.branch <> ''
+        AND (o.resource_key IS NULL OR o.resource_key = '' OR o.resource_key = ?)
+      ORDER BY o.created_at DESC
+      LIMIT ${ATTRIBUTION_BRANCH_LIMIT}`,
+    [ctx.workspace.id, projectId, resourceKey]
+  );
+  const branches = branchRows.filter((row) => isSafeRefName(row.branch)).map((row) => ({
+    branch: row.branch,
+    since: row.since,
+    owner: {
+      missionId: row.mission_id,
+      missionDisplayId: row.display_id,
+      missionTitle: row.mission_title,
+      objectiveId: row.objective_id,
+      objectiveDisplayId: `${row.display_id}.${row.display_key}`,
+      objectiveTitle: row.objective_title
+    }
+  }));
+  return { ledger, branches };
 }
 var outcomeMessages = {
   target_offline: "The owning runner is offline.",
@@ -207385,10 +209905,10 @@ var outcomeMessages = {
   not_found: "This path is no longer available.",
   not_git_repository: "The linked directory is not a Git worktree root."
 };
-function unavailable2(outcome) {
+function unavailable2(outcome2) {
   return {
-    outcome,
-    message: outcomeMessages[outcome],
+    outcome: outcome2,
+    message: outcomeMessages[outcome2],
     observedAt: (/* @__PURE__ */ new Date()).toISOString(),
     branch: null,
     truncated: false,
@@ -207444,10 +209964,18 @@ async function postProjectResourceRead({
         createCompletionListener: createCompletionListenerFactory()
       }
     );
+    const attribution = request.operation === "change_attribution" ? await attributionCandidates(ctx, {
+      projectId,
+      resourceId: source.resourceId,
+      resourceKey: request.resourceKey,
+      executionTargetId: request.executionTargetId,
+      paths: request.paths
+    }) : void 0;
     const answer = await provider.readProjectResource({
       ...request,
       repoPath: "",
-      resourceId: source.resourceId
+      resourceId: source.resourceId,
+      ...attribution ? { attribution } : {}
     });
     const currentCtx = await projectReadContext(projectId);
     if (currentCtx.actorWorkspaceUserId !== ctx.actorWorkspaceUserId || !await resolveProjectResourceReadSource({ ctx: currentCtx, projectId, source: request })) {
@@ -207469,18 +209997,468 @@ async function postProjectResourceRead({
           return unavailable2("unavailable");
       }
     }
-    const { outcome, branch, observedAt, truncated, data } = answer.value;
+    const { outcome: outcome2, branch, observedAt, truncated, data } = answer.value;
     return {
-      outcome,
+      outcome: outcome2,
       branch,
       observedAt,
       truncated,
       data,
-      message: outcome === "ok" ? null : outcomeMessages[outcome]
+      message: outcome2 === "ok" ? null : outcomeMessages[outcome2]
     };
   } finally {
     release2();
   }
+}
+
+// project-resource-writes.ts
+var outcomeMessages2 = {
+  target_offline: "The owning runner is offline.",
+  unsupported: "Update Overlord on the machine that owns this checkout to change it from here.",
+  timeout: "The runner did not answer in time. Refresh status before trying again.",
+  unavailable: "The change could not be made on the runner.",
+  denied: "The runner could not safely change this path.",
+  not_git_repository: "The linked directory is not a Git worktree root.",
+  failed: "Git refused the change."
+};
+function invalid5(message2) {
+  throw new ServiceError(message2, "invalid_request", 400);
+}
+var SYNC_OPERATIONS2 = new Set(PROJECT_RESOURCE_SYNC_OPERATIONS);
+var BRANCH_OPERATIONS2 = new Set(PROJECT_RESOURCE_BRANCH_OPERATIONS);
+var CONFLICT_OPERATIONS2 = new Set(PROJECT_RESOURCE_CONFLICT_OPERATIONS);
+var AGENT_GUARDED_OPERATIONS = /* @__PURE__ */ new Set([
+  "branch_switch",
+  "branch_delete",
+  "worktree_prune",
+  "conflict_abort",
+  "conflict_continue"
+]);
+var AGENT_SESSION_LIMIT = 500;
+var AGENT_PATH_LIMIT = 2e3;
+var AGENT_SESSION_ACTIVE_MS = 2 * 60 * 60 * 1e3;
+function isSync(request) {
+  return SYNC_OPERATIONS2.has(request.operation);
+}
+function isBranchChange(request) {
+  return BRANCH_OPERATIONS2.has(request.operation);
+}
+function isConflictChange(request) {
+  return CONFLICT_OPERATIONS2.has(request.operation);
+}
+function reachesNetwork(request) {
+  return isSync(request) || request.operation === "branch_publish";
+}
+function checkRequest(request) {
+  if (!REPOSITORY_READ_OPERATION_ID_PATTERN.test(request.operationId)) {
+    invalid5("Use an operation ID of 8\u2013128 letters, digits, `.`, `_`, `:` or `-`.");
+  }
+  if (request.operation === "fetch") return;
+  switch (request.operation) {
+    case "branch_create":
+      if (!isSafeRefName(request.name)) invalid5("Use a plain branch name.");
+      if (!isCommitId(request.startPoint)) invalid5("Use a hexadecimal commit ID.");
+      return;
+    case "branch_switch":
+      if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
+      if (request.expectedBranch !== null && !isSafeRefName(request.expectedBranch)) {
+        invalid5("Use a plain branch name.");
+      }
+      if (request.expectedHead !== null && !isCommitId(request.expectedHead)) {
+        invalid5("Use a hexadecimal commit ID.");
+      }
+      return;
+    case "branch_publish":
+      if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
+      if (!isCommitId(request.expectedHead)) invalid5("Use a hexadecimal commit ID.");
+      if (!isSafeRemoteName(request.remote)) invalid5("Use a plain remote name.");
+      return;
+    case "branch_delete":
+      if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
+      if (!isCommitId(request.expectedHead)) invalid5("Use a hexadecimal commit ID.");
+      return;
+    case "worktree_create":
+      if (!isWorktreeFolderName(request.name)) {
+        invalid5("Use a worktree folder name of letters, digits, `.`, `_` and `-`.");
+      }
+      if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
+      if (request.newBranch === true) {
+        if (!request.startPoint || !isCommitId(request.startPoint)) {
+          invalid5("A new branch needs the commit to start from.");
+        }
+      } else if (request.startPoint !== void 0) {
+        invalid5("A start commit applies only to a new branch.");
+      }
+      return;
+    case "worktree_prune":
+      if (request.location.includes("\0") || request.location.includes("\n")) {
+        invalid5("Use the worktree location as listed.");
+      }
+      return;
+    case "conflict_resolve": {
+      const entries2 = invalidWriteEntries(request.entries);
+      if (entries2) invalid5(entries2);
+      if (request.entries.some((entry) => entry.originalPath !== null || entry.index === "?")) {
+        invalid5("Use the conflicted entries from Git status.");
+      }
+      if (request.expectedHead !== null && !isCommitId(request.expectedHead)) {
+        invalid5("Use a hexadecimal commit ID.");
+      }
+      return;
+    }
+    case "conflict_abort":
+    case "conflict_continue":
+      if (request.expectedHead !== null && !isCommitId(request.expectedHead)) {
+        invalid5("Use a hexadecimal commit ID.");
+      }
+      return;
+  }
+  if (request.operation === "pull" || request.operation === "push") {
+    if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
+    if (!isCommitId(request.expectedHead)) invalid5("Use a hexadecimal commit ID.");
+    if (request.operation === "pull" && !isCommitId(request.expectedUpstreamHead)) {
+      invalid5("Use a hexadecimal commit ID.");
+    }
+    if (request.operation === "push") {
+      if (!isCommitId(request.expectedHead) || !isCommitId(request.expectedRemoteHead)) {
+        invalid5("Use a hexadecimal commit ID.");
+      }
+      if (!isSafeRemoteName(request.remote)) invalid5("Use a plain remote name.");
+      if (!isRemoteBranchRef(request.remoteRef)) invalid5("Push only to a `refs/heads/` branch.");
+    }
+    return;
+  }
+  const entries = invalidWriteEntries(request.entries);
+  if (entries) invalid5(entries);
+  if (request.operation === "discard" && request.entries.some((entry) => entry.worktree === "?") && request.confirmUntracked !== true) {
+    invalid5("Discarding an untracked file deletes it; confirm with confirmUntracked.");
+  }
+  if (request.operation === "commit" && (request.subject.includes("\n") || !request.subject.trim())) {
+    invalid5("The commit subject must be one non-empty line.");
+  }
+}
+function unavailable3(outcome2, operationId, message2 = outcomeMessages2[outcome2]) {
+  return {
+    outcome: outcome2,
+    message: message2,
+    operationId,
+    observedAt: (/* @__PURE__ */ new Date()).toISOString(),
+    head: null,
+    branch: null,
+    commit: null
+  };
+}
+function idempotencyKey(workspaceUserId, operationId) {
+  return `project-resource-write:${workspaceUserId}:${operationId}`;
+}
+function sameRequest(stored, request) {
+  const rest = { ...stored };
+  delete rest.repoPath;
+  delete rest.resourceId;
+  delete rest.agentPaths;
+  delete rest.agentWorktrees;
+  return JSON.stringify(sortKeys(rest)) === JSON.stringify(sortKeys(request));
+}
+function sortKeys(value2) {
+  if (Array.isArray(value2)) return value2.map(sortKeys);
+  if (value2 && typeof value2 === "object") {
+    return Object.fromEntries(
+      Object.entries(value2).sort(([a5], [b5]) => a5.localeCompare(b5)).map(([key, entry]) => [key, sortKeys(entry)])
+    );
+  }
+  return value2;
+}
+async function agentEditedPaths(ctx, projectId, resourceId) {
+  const rows = await ctx.db.all(
+    `SELECT cf.file_path, m.display_id, o.display_key
+       FROM changed_files cf
+       JOIN agent_sessions s
+         ON s.id = cf.session_id AND s.workspace_id = cf.workspace_id
+        AND s.deleted_at IS NULL AND s.ended_at IS NULL
+       JOIN objectives o ON o.id = cf.objective_id AND o.deleted_at IS NULL
+       JOIN missions m ON m.id = cf.mission_id
+      WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
+        AND cf.deleted_at IS NULL
+        AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
+      ORDER BY cf.last_observed_at DESC
+      LIMIT ${AGENT_PATH_LIMIT}`,
+    [
+      ctx.workspace.id,
+      projectId,
+      resourceId,
+      new Date(Date.now() - AGENT_SESSION_ACTIVE_MS).toISOString()
+    ]
+  );
+  const seen = /* @__PURE__ */ new Map();
+  for (const row of rows) {
+    if (!seen.has(row.file_path)) {
+      seen.set(row.file_path, {
+        path: row.file_path,
+        owner: `${row.display_id}.${row.display_key}`
+      });
+    }
+  }
+  return [...seen.values()];
+}
+async function agentWorktrees(ctx, projectId, resourceId, executionTargetId) {
+  const activeSince = new Date(Date.now() - AGENT_SESSION_ACTIVE_MS).toISOString();
+  const launched = await ctx.db.all(
+    `SELECT s.id AS session_id, er.resolved_working_directory, er.launch_flags_json,
+            m.display_id, o.display_key
+       FROM agent_sessions s
+       JOIN execution_requests er
+         ON er.launched_session_id = s.id AND er.workspace_id = s.workspace_id
+        AND er.deleted_at IS NULL AND er.execution_target_id = ?
+       JOIN objectives o ON o.id = s.objective_id
+       JOIN missions m ON m.id = s.mission_id
+      WHERE s.workspace_id = ? AND s.project_id = ? AND s.deleted_at IS NULL
+        AND s.ended_at IS NULL AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
+      LIMIT ${AGENT_SESSION_LIMIT}`,
+    [executionTargetId, ctx.workspace.id, projectId, activeSince]
+  );
+  const located2 = /* @__PURE__ */ new Set();
+  const result2 = [];
+  for (const row of launched) {
+    const flags = parseMetadataJson(row.launch_flags_json ?? "{}");
+    const automation = asRecord(flags.branchAutomation);
+    const branch = typeof automation.branchName === "string" ? automation.branchName : null;
+    if (row.resolved_working_directory) located2.add(row.session_id);
+    result2.push({
+      path: row.resolved_working_directory,
+      branch,
+      owner: `${row.display_id}.${row.display_key}`
+    });
+  }
+  const ledger = await ctx.db.all(
+    `SELECT DISTINCT s.id AS session_id, m.display_id, o.display_key
+       FROM changed_files cf
+       JOIN agent_sessions s
+         ON s.id = cf.session_id AND s.workspace_id = cf.workspace_id
+        AND s.deleted_at IS NULL AND s.ended_at IS NULL
+       JOIN objectives o ON o.id = cf.objective_id AND o.deleted_at IS NULL
+       JOIN missions m ON m.id = cf.mission_id
+      WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
+        AND cf.deleted_at IS NULL
+        AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
+      LIMIT ${AGENT_SESSION_LIMIT}`,
+    [ctx.workspace.id, projectId, resourceId, activeSince]
+  );
+  for (const row of ledger) {
+    if (located2.has(row.session_id)) continue;
+    result2.push({ path: null, branch: null, owner: `${row.display_id}.${row.display_key}` });
+  }
+  return result2;
+}
+async function checkoutBusy(ctx, projectId, request) {
+  const rows = await ctx.db.all(
+    `SELECT metadata_json FROM execution_requests
+      WHERE workspace_id = ? AND project_id = ? AND background_probe_key = ?
+        AND status IN ('queued', 'claimed', 'launching') AND deleted_at IS NULL
+        AND created_at >= ?`,
+    [
+      ctx.workspace.id,
+      projectId,
+      PROJECT_RESOURCE_WRITE_JOB_KEY,
+      new Date(Date.now() - PROJECT_RESOURCE_SYNC_TIMEOUT_MS).toISOString()
+    ]
+  );
+  return rows.some((row) => {
+    const input2 = parseLocalTargetMutation(row.metadata_json)?.input;
+    return input2?.sourceId === request.sourceId && input2?.executionTargetId === request.executionTargetId;
+  });
+}
+function resultFrom(answer, operationId) {
+  if (!answer.ok) {
+    switch (answer.code) {
+      case "NOT_GIT_REPOSITORY":
+        return unavailable3("not_git_repository", operationId);
+      case "LOCAL_TARGET_TIMEOUT":
+        return unavailable3("timeout", operationId);
+      case "LOCAL_TARGET_UNREACHABLE":
+        return unavailable3("target_offline", operationId);
+      case "PERMISSION_DENIED":
+        return unavailable3("denied", operationId);
+      case "LOCAL_TARGET_UNSUPPORTED":
+      case "CAPABILITY_NOT_IMPLEMENTED":
+        return unavailable3("unsupported", operationId);
+      case "TARGET_OPERATION_FAILED":
+        return unavailable3("failed", operationId);
+      default:
+        return unavailable3("unavailable", operationId);
+    }
+  }
+  const { outcome: outcome2, message: message2, head, branch, observedAt, commit } = answer.value;
+  return { outcome: outcome2, message: message2, operationId, head, branch, observedAt, commit };
+}
+async function postProjectResourceWrite({
+  projectId,
+  body,
+  signal
+}) {
+  const { workspaceId: workspaceId2, workspaceUserId } = await requireProjectPermission({
+    projectId,
+    permission: PERMISSIONS.PROJECT_UPDATE
+  });
+  const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, void 0, workspaceUserId);
+  const parsed = projectResourceWriteRequestSchema.safeParse(body);
+  if (!parsed.success) invalid5("A valid project source and write operation are required.");
+  const request = parsed.data;
+  checkRequest(request);
+  const actor = ctx.actorWorkspaceUserId;
+  if (!actor) throw new ServiceError("Sign in to change project resources.", "forbidden", 403);
+  const source = await resolveProjectResourceReadSource({
+    ctx,
+    projectId,
+    source: request,
+    access: "write"
+  });
+  if (!source) {
+    if (await resolveProjectResourceReadSource({ ctx, projectId, source: request })) {
+      throw new ServiceError("This resource is read-only for this project.", "forbidden", 403);
+    }
+    throw new ServiceError("Project resource source not found or changed.", "not_found", 404);
+  }
+  const key = idempotencyKey(actor, request.operationId);
+  const previous = await ctx.db.get(
+    `SELECT metadata_json FROM execution_requests
+      WHERE workspace_id = ? AND idempotency_key = ? AND deleted_at IS NULL`,
+    [ctx.workspace.id, key]
+  );
+  if (previous) {
+    const mutation = parseLocalTargetMutation(previous.metadata_json);
+    if (mutation?.capability !== WRITE_PROJECT_RESOURCE || !sameRequest(mutation.input, request)) {
+      throw new ServiceError(
+        "This operation ID was already used for a different change.",
+        "operation_id_conflict",
+        409
+      );
+    }
+  } else {
+    const binding = (await listProjectResourceReadCatalog(ctx, projectId)).find((resource) => resource.id === source.resourceId)?.sources.find(
+      (entry) => entry.sourceId === request.sourceId && entry.sourceRevision === request.sourceRevision
+    );
+    if (!binding)
+      throw new ServiceError("Project resource source not found or changed.", "not_found", 404);
+    if (binding.availability === "target_offline") {
+      return unavailable3("target_offline", request.operationId);
+    }
+    if (binding.availability !== "ready" || !binding.supportsWrites || isSync(request) && !binding.supportsSync || isBranchChange(request) && !binding.supportsBranches || isConflictChange(request) && !binding.supportsConflicts || request.operation === "branch_publish" && !binding.supportsSync) {
+      return unavailable3("unsupported", request.operationId);
+    }
+    if (await checkoutBusy(ctx, projectId, request)) {
+      return {
+        ...unavailable3(
+          "unavailable",
+          request.operationId,
+          "Another change on this checkout is still running. Wait for it to finish, then refresh."
+        ),
+        outcome: "rejected"
+      };
+    }
+  }
+  const agentPaths = request.operation === "pull" ? await agentEditedPaths(ctx, projectId, source.resourceId) : [];
+  const agentSessions = AGENT_GUARDED_OPERATIONS.has(request.operation) ? await agentWorktrees(ctx, projectId, source.resourceId, request.executionTargetId) : [];
+  const release2 = await repositoryReadLimiter.acquire(
+    `user-write:${actor}`,
+    PROJECT_RESOURCE_WRITE_TIMEOUT_MS,
+    signal
+  );
+  if (!release2) return unavailable3("timeout", request.operationId);
+  try {
+    const provider = new RunnerQueueProvider(
+      targetMetadata(
+        { executionTargetId: request.executionTargetId, type: "local", reachable: true },
+        "runner_queue"
+      ),
+      {
+        ctx,
+        projectId,
+        resourceKey: request.resourceKey,
+        operationId: key,
+        writeTimeoutMs: reachesNetwork(request) ? PROJECT_RESOURCE_SYNC_TIMEOUT_MS : PROJECT_RESOURCE_WRITE_TIMEOUT_MS,
+        createCompletionListener: createCompletionListenerFactory()
+      }
+    );
+    const answer = await provider.writeProjectResource({
+      ...request,
+      repoPath: "",
+      resourceId: source.resourceId,
+      ...request.operation === "pull" ? { agentPaths } : {},
+      ...AGENT_GUARDED_OPERATIONS.has(request.operation) ? { agentWorktrees: agentSessions } : {}
+    });
+    const row = await ctx.db.get(
+      `SELECT id FROM execution_requests WHERE workspace_id = ? AND idempotency_key = ?`,
+      [ctx.workspace.id, key]
+    );
+    if (row) await clearProjectResourceWriteDirectory({ ctx, requestId: row.id });
+    return resultFrom(answer, request.operationId);
+  } finally {
+    release2();
+  }
+}
+async function getProjectResourceWriteReceipt({
+  projectId,
+  operationId
+}) {
+  const { workspaceId: workspaceId2, workspaceUserId } = await requireProjectPermission({
+    projectId,
+    permission: PERMISSIONS.PROJECT_READ
+  });
+  if (!REPOSITORY_READ_OPERATION_ID_PATTERN.test(operationId)) {
+    invalid5("Use an operation ID of 8\u2013128 letters, digits, `.`, `_`, `:` or `-`.");
+  }
+  const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, void 0, workspaceUserId);
+  const actor = ctx.actorWorkspaceUserId;
+  const empty = {
+    operationId,
+    state: "not_found",
+    operation: null,
+    submittedAt: null,
+    result: null
+  };
+  if (!actor) return empty;
+  const row = await ctx.db.get(
+    `SELECT id, status, metadata_json, created_at, claimed_at, project_id, execution_target_id
+       FROM execution_requests
+      WHERE workspace_id = ? AND idempotency_key = ? AND background_probe_key = ?
+        AND deleted_at IS NULL`,
+    [ctx.workspace.id, idempotencyKey(actor, operationId), PROJECT_RESOURCE_WRITE_JOB_KEY]
+  );
+  if (!row || row.project_id !== projectId) return empty;
+  const mutation = parseLocalTargetMutation(row.metadata_json);
+  const receipt = {
+    operationId,
+    operation: typeof mutation?.input.operation === "string" ? mutation.input.operation : null,
+    submittedAt: row.created_at
+  };
+  if (mutation?.result) {
+    const answer = await readLocalTargetMutationResult({
+      ctx,
+      requestId: row.id,
+      target: targetMetadata(
+        { executionTargetId: row.execution_target_id, type: "local", reachable: true },
+        "runner_queue"
+      )
+    });
+    await clearProjectResourceWriteDirectory({ ctx, requestId: row.id });
+    return {
+      ...receipt,
+      state: "completed",
+      result: answer ? resultFrom(answer, operationId) : null
+    };
+  }
+  const claimDeadline = Date.now() - PROJECT_RESOURCE_WRITE_TIMEOUT_MS;
+  if (row.status === "queued") {
+    return {
+      ...receipt,
+      state: Date.parse(row.created_at) >= claimDeadline ? "pending" : "not_run",
+      result: null
+    };
+  }
+  if (row.status === "claimed" || row.status === "launching") {
+    return { ...receipt, state: "pending", result: null };
+  }
+  return { ...receipt, state: row.claimed_at ? "unknown" : "not_run", result: null };
 }
 
 // report-drafts.ts
@@ -208310,7 +211288,7 @@ var WebhookDispatcher = class extends PollLoop {
   }
 };
 async function assertOwnerCanRead(subscription) {
-  const canRead = await actorCan(PERMISSIONS.MISSION_READ, {
+  const canRead = await actorCan2(PERMISSIONS.MISSION_READ, {
     workspaceId: subscription.workspace_id,
     workspaceUserId: subscription.created_by_workspace_user_id,
     tokenScopes: null
@@ -208875,8 +211853,8 @@ async function getAuthorizedWorkspaceDiscovery() {
 }
 
 // app.ts
-var here2 = import_node_path36.default.dirname((0, import_node_url6.fileURLToPath)(__overlord_import_meta_url));
-var distDir = process.env.OVERLORD_WEBAPP_DIST ? import_node_path36.default.resolve(process.env.OVERLORD_WEBAPP_DIST) : import_node_path36.default.resolve(here2, "..", "dist");
+var here2 = import_node_path41.default.dirname((0, import_node_url6.fileURLToPath)(__overlord_import_meta_url));
+var distDir = process.env.OVERLORD_WEBAPP_DIST ? import_node_path41.default.resolve(process.env.OVERLORD_WEBAPP_DIST) : import_node_path41.default.resolve(here2, "..", "dist");
 var MIN_BACKEND_NODE_MAJOR = 24;
 function assertSupportedBackendNodeVersion() {
   const major = Number.parseInt(process.versions.node.split(".")[0] ?? "", 10);
@@ -209952,6 +212930,31 @@ app.post(
     });
   })
 );
+app.post(
+  "/api/projects/:id/resource-writes",
+  handle4((req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    const controller = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    return postProjectResourceWrite({
+      projectId: req.params.id,
+      body: req.body,
+      signal: controller.signal
+    });
+  })
+);
+app.get(
+  "/api/projects/:id/resource-writes/:operationId",
+  handle4((req, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    return getProjectResourceWriteReceipt({
+      projectId: req.params.id,
+      operationId: req.params.operationId
+    });
+  })
+);
 app.get(
   "/api/projects/:id/repository",
   handle4((req) => {
@@ -210530,7 +213533,7 @@ app.get(
 );
 app.get(
   "/api/worktrees",
-  handle4(() => listWorktrees(), { requires: PERMISSIONS.PROJECT_READ })
+  handle4(() => listWorktrees2(), { requires: PERMISSIONS.PROJECT_READ })
 );
 app.post(
   "/api/worktrees/remove",
@@ -210546,11 +213549,11 @@ app.post(
     requires: PERMISSIONS.PROJECT_UPDATE
   })
 );
-if (resolveServeSpa({ dialect: DATABASE_DIALECT }) && (0, import_node_fs23.existsSync)(distDir)) {
+if (resolveServeSpa({ dialect: DATABASE_DIALECT }) && (0, import_node_fs27.existsSync)(distDir)) {
   app.use(import_express9.default.static(distDir));
   app.get("*", (req, res, next) => {
     if (req.path.startsWith("/api/")) return next();
-    res.sendFile(import_node_path36.default.join(distDir, "index.html"));
+    res.sendFile(import_node_path41.default.join(distDir, "index.html"));
   });
 }
 installRequestValidation(app);
