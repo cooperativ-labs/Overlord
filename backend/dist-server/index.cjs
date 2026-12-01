@@ -68454,7 +68454,7 @@ var require_layer = __commonJS({
         next(err);
       }
     };
-    Layer.prototype.handle_request = function handle4(req, res, next) {
+    Layer.prototype.handle_request = function handle5(req, res, next) {
       var fn = this.handle;
       if (fn.length > 3) {
         return next();
@@ -68637,13 +68637,13 @@ var require_route = __commonJS({
     Route.prototype.all = function all() {
       var handles = flatten(slice.call(arguments));
       for (var i5 = 0; i5 < handles.length; i5++) {
-        var handle4 = handles[i5];
-        if (typeof handle4 !== "function") {
-          var type = toString.call(handle4);
+        var handle5 = handles[i5];
+        if (typeof handle5 !== "function") {
+          var type = toString.call(handle5);
           var msg = "Route.all() requires a callback function but got a " + type;
           throw new TypeError(msg);
         }
-        var layer = Layer("/", {}, handle4);
+        var layer = Layer("/", {}, handle5);
         layer.method = void 0;
         this.methods._all = true;
         this.stack.push(layer);
@@ -68654,14 +68654,14 @@ var require_route = __commonJS({
       Route.prototype[method] = function() {
         var handles = flatten(slice.call(arguments));
         for (var i5 = 0; i5 < handles.length; i5++) {
-          var handle4 = handles[i5];
-          if (typeof handle4 !== "function") {
-            var type = toString.call(handle4);
+          var handle5 = handles[i5];
+          if (typeof handle5 !== "function") {
+            var type = toString.call(handle5);
             var msg = "Route." + method + "() requires a callback function but got a " + type;
             throw new Error(msg);
           }
           debug("%s %o", method, this.path);
-          var layer = Layer("/", {}, handle4);
+          var layer = Layer("/", {}, handle5);
           layer.method = method;
           this.methods[method] = true;
           this.stack.push(layer);
@@ -68740,7 +68740,7 @@ var require_router = __commonJS({
       (this.params[name2] = this.params[name2] || []).push(fn);
       return this;
     };
-    proto.handle = function handle4(req, res, out) {
+    proto.handle = function handle5(req, res, out) {
       var self = this;
       debug("dispatching %s %s", req.method, req.url);
       var idx = 0;
@@ -71731,7 +71731,7 @@ var require_application = __commonJS({
   "../node_modules/express/lib/application.js"(exports2, module2) {
     "use strict";
     var finalhandler = require_finalhandler();
-    var Router6 = require_router();
+    var Router8 = require_router();
     var methods2 = require_methods();
     var middleware = require_init();
     var query = require_query3();
@@ -71796,7 +71796,7 @@ var require_application = __commonJS({
     };
     app2.lazyrouter = function lazyrouter() {
       if (!this._router) {
-        this._router = new Router6({
+        this._router = new Router8({
           caseSensitive: this.enabled("case sensitive routing"),
           strict: this.enabled("strict routing")
         });
@@ -71804,7 +71804,7 @@ var require_application = __commonJS({
         this._router.use(middleware.init(this));
       }
     };
-    app2.handle = function handle4(req, res, callback) {
+    app2.handle = function handle5(req, res, callback) {
       var router2 = this._router;
       var done = callback || finalhandler(req, res, {
         env: this.get("env"),
@@ -73677,7 +73677,7 @@ var require_express = __commonJS({
     var mixin = require_merge_descriptors();
     var proto = require_application();
     var Route = require_route();
-    var Router6 = require_router();
+    var Router8 = require_router();
     var req = require_request();
     var res = require_response();
     exports2 = module2.exports = createApplication;
@@ -73700,7 +73700,7 @@ var require_express = __commonJS({
     exports2.request = req;
     exports2.response = res;
     exports2.Route = Route;
-    exports2.Router = Router6;
+    exports2.Router = Router8;
     exports2.json = bodyParser.json;
     exports2.query = require_query3();
     exports2.raw = bodyParser.raw;
@@ -135677,7 +135677,7 @@ var protocolRequestBodySchema = external_exports.object({ "args": external_expor
 var agentSessionChannelStateSchema = external_exports.enum(["preparing", "online", "degraded", "ended", "lost"]);
 var agentRequestKindSchema = external_exports.enum(["question", "permission", "choice", "retry"]);
 var agentRequestStatusSchema = external_exports.enum(["open", "resolved", "released_to_terminal", "expired", "cancelled"]);
-var agentSessionChannelSelfDtoSchema = external_exports.object({ "channelId": external_exports.string(), "state": agentSessionChannelStateSchema, "bound": external_exports.boolean(), "missionId": external_exports.string(), "adapterKey": external_exports.string().nullable(), "capabilities": jsonValueSchema, "leaseExpiresAt": dateTimeSchema.nullable() });
+var agentSessionChannelSelfDtoSchema = external_exports.object({ "channelId": external_exports.string(), "state": agentSessionChannelStateSchema, "bound": external_exports.boolean(), "missionId": external_exports.string().nullable(), "adapterKey": external_exports.string().nullable(), "capabilities": jsonValueSchema, "leaseExpiresAt": dateTimeSchema.nullable() });
 var agentSessionHeartbeatBodySchema = external_exports.object({ "state": external_exports.exactOptional(external_exports.enum(["online", "degraded"])), "capabilities": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "nativeSessionId": external_exports.exactOptional(external_exports.string()), "adapterVersion": external_exports.exactOptional(external_exports.string()) });
 var agentSessionHeartbeatDtoSchema = external_exports.object({ "ok": external_exports.literal(true), "leaseExpiresAt": dateTimeSchema, "credentialExpiresAt": dateTimeSchema, "objectiveState": external_exports.exactOptional(external_exports.string().nullable()), "deliveryState": external_exports.exactOptional(external_exports.string().nullable()) });
 var agentSessionEventInputSchema = external_exports.object({ "eventId": external_exports.string(), "kind": external_exports.string(), "producerSequence": external_exports.exactOptional(external_exports.number()), "occurredAt": external_exports.exactOptional(external_exports.string()), "severity": external_exports.exactOptional(external_exports.string()), "actionability": external_exports.exactOptional(external_exports.string()), "nativeEvent": external_exports.exactOptional(external_exports.string()), "nativeTurnId": external_exports.exactOptional(external_exports.string()), "nativeCallId": external_exports.exactOptional(external_exports.string()), "subagentId": external_exports.exactOptional(external_exports.string()), "correlationId": external_exports.exactOptional(external_exports.string()), "origin": external_exports.exactOptional(external_exports.string()), "summary": external_exports.exactOptional(external_exports.string()), "payload": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)) });
@@ -140130,7 +140130,7 @@ var apiOperations = {
     security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
     parameters: { path: null, query: getAgentRequestsQueryParamsSchema, header: null },
     requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestListResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestListResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
   },
   /**
    * POST /api/agent-requests/{id}/resolve: Answer an agent question or approval
@@ -141888,7 +141888,7 @@ function fromNodeHeaders(nodeHeaders) {
 
 // app.ts
 var import_cors = __toESM(require_lib3(), 1);
-var import_express7 = __toESM(require_express2(), 1);
+var import_express9 = __toESM(require_express2(), 1);
 var import_node_fs23 = require("node:fs");
 var import_node_path36 = __toESM(require("node:path"), 1);
 var import_node_url6 = require("node:url");
@@ -167281,9 +167281,11 @@ async function requireWorkspacePermission({
   permission,
   db = requireDatabaseClient(),
   notFoundMessage = "Workspace not found",
+  notFoundCode,
   deniedMessage
 }) {
   const permissions = typeof permission === "string" ? [permission] : permission;
+  const notFound2 = () => new ApiError(404, notFoundMessage, void 0, notFoundCode);
   const denied = () => new ApiError(403, deniedMessage ?? `Permission denied: ${permissions.join(" | ")}`);
   const canAny = async (workspaceUserId) => {
     for (const candidate of permissions) {
@@ -167293,7 +167295,7 @@ async function requireWorkspacePermission({
   };
   const authorized = getAuthorizedWorkspace(workspaceId2);
   if (getAuthorizedWorkspacesContext()) {
-    if (!authorized) throw new ApiError(404, notFoundMessage);
+    if (!authorized) throw notFound2();
     if (!await canAny(authorized.workspaceUserId)) throw denied();
     setResolvedWorkspaceId(workspaceId2);
     return authorized.workspaceUserId;
@@ -167301,7 +167303,7 @@ async function requireWorkspacePermission({
   const profileId = await resolveActiveProfileId(db);
   if (!profileId) throw new ApiError(401, "Authentication required");
   const membershipId = await findActiveMembershipId(workspaceId2, profileId, db);
-  if (!membershipId) throw new ApiError(404, notFoundMessage);
+  if (!membershipId) throw notFound2();
   if (!await canAny(membershipId)) throw denied();
   setResolvedWorkspaceId(workspaceId2);
   return membershipId;
@@ -167422,8 +167424,10 @@ async function requireProjectPermission({
 async function requireMissionPermission({
   missionRef,
   permission,
-  db = requireDatabaseClient()
+  db = requireDatabaseClient(),
+  notFoundCode
 }) {
+  const notFound2 = () => new ApiError(404, "Mission not found", void 0, notFoundCode);
   const mission = await db.get(
     `SELECT id, workspace_id, project_id FROM missions WHERE id = ? AND deleted_at IS NULL`,
     [missionRef]
@@ -167431,9 +167435,7 @@ async function requireMissionPermission({
   let resolved = mission;
   if (!resolved) {
     const workspaceIds = await getResourceLookupWorkspaceIds(db);
-    if (workspaceIds.length === 0) {
-      throw new ApiError(404, "Mission not found");
-    }
+    if (workspaceIds.length === 0) throw notFound2();
     const rows = await db.all(
       `SELECT id, workspace_id, project_id FROM missions
         WHERE display_id = ?
@@ -167449,14 +167451,14 @@ async function requireMissionPermission({
     }
     resolved = visibleRows[0];
   }
-  if (!resolved) throw new ApiError(404, "Mission not found");
-  if (!projectAllowed(resolved.project_id, getActiveTokenProjectIds()))
-    throw new ApiError(404, "Mission not found");
+  if (!resolved) throw notFound2();
+  if (!projectAllowed(resolved.project_id, getActiveTokenProjectIds())) throw notFound2();
   const scope2 = await requireWorkspaceScope({
     workspaceId: resolved.workspace_id,
     permission,
     db,
-    notFoundMessage: "Mission not found"
+    notFoundMessage: "Mission not found",
+    notFoundCode
   });
   return { ...scope2, missionId: resolved.id };
 }
@@ -200050,7 +200052,7 @@ function createEverhourService(connections) {
 }
 
 // ext/everhour/routes.ts
-function createEverhourExtensionRouter(handle4, connections) {
+function createEverhourExtensionRouter(handle5, connections) {
   const {
     addMissionTime,
     addProjectTime,
@@ -200070,7 +200072,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   const router2 = (0, import_express2.Router)();
   router2.put(
     "/projects/:projectId/link",
-    handle4(
+    handle5(
       projectRoute(
         PERMISSIONS.PROJECT_UPDATE,
         (req) => linkProjectEverhour(req.params.projectId, req.body?.everhourProjectName ?? null)
@@ -200080,19 +200082,19 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.get(
     "/projects/:projectId/link",
-    handle4(
+    handle5(
       projectRoute(PERMISSIONS.PROJECT_READ, (req) => getProjectEverhourLink(req.params.projectId))
     )
   );
   router2.get(
     "/projects/:projectId",
-    handle4(
+    handle5(
       projectRoute(PERMISSIONS.PROJECT_READ, (req) => getProjectEverhourState(req.params.projectId))
     )
   );
   router2.post(
     "/projects/:projectId/timer/start",
-    handle4(
+    handle5(
       projectRoute(PERMISSIONS.PROJECT_UPDATE, (req) => startProjectTimer(req.params.projectId)),
       {
         mutates: true
@@ -200101,7 +200103,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.post(
     "/projects/:projectId/timer/stop",
-    handle4(
+    handle5(
       projectRoute(PERMISSIONS.PROJECT_UPDATE, (req) => stopProjectTimer(req.params.projectId)),
       {
         mutates: true
@@ -200110,7 +200112,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.post(
     "/projects/:projectId/time",
-    handle4(
+    handle5(
       projectRoute(
         PERMISSIONS.PROJECT_UPDATE,
         (req) => addProjectTime(req.params.projectId, req.body)
@@ -200122,7 +200124,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.patch(
     "/projects/:projectId/time/:recordId",
-    handle4(
+    handle5(
       projectRoute(
         PERMISSIONS.PROJECT_UPDATE,
         (req) => updateProjectTime(req.params.projectId, req.params.recordId, req.body)
@@ -200132,7 +200134,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.delete(
     "/projects/:projectId/time/:recordId",
-    handle4(
+    handle5(
       projectRoute(
         PERMISSIONS.PROJECT_UPDATE,
         (req) => deleteProjectTime(req.params.projectId, req.params.recordId)
@@ -200142,13 +200144,13 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.get(
     "/missions/:missionId",
-    handle4(
+    handle5(
       missionRoute(PERMISSIONS.MISSION_READ, (req) => getMissionEverhourState(req.params.missionId))
     )
   );
   router2.post(
     "/missions/:missionId/timer/start",
-    handle4(
+    handle5(
       missionRoute(PERMISSIONS.MISSION_UPDATE, (req) => startMissionTimer(req.params.missionId)),
       {
         mutates: true
@@ -200157,7 +200159,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.post(
     "/missions/:missionId/timer/stop",
-    handle4(
+    handle5(
       missionRoute(PERMISSIONS.MISSION_UPDATE, (req) => stopMissionTimer(req.params.missionId)),
       {
         mutates: true
@@ -200166,7 +200168,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.post(
     "/missions/:missionId/time",
-    handle4(
+    handle5(
       missionRoute(
         PERMISSIONS.MISSION_UPDATE,
         (req) => addMissionTime(req.params.missionId, req.body)
@@ -200178,7 +200180,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.patch(
     "/missions/:missionId/time/:recordId",
-    handle4(
+    handle5(
       missionRoute(
         PERMISSIONS.MISSION_UPDATE,
         (req) => updateMissionTime(req.params.missionId, req.params.recordId, req.body)
@@ -200188,7 +200190,7 @@ function createEverhourExtensionRouter(handle4, connections) {
   );
   router2.delete(
     "/missions/:missionId/time/:recordId",
-    handle4(
+    handle5(
       missionRoute(
         PERMISSIONS.MISSION_UPDATE,
         (req) => deleteMissionTime(req.params.missionId, req.params.recordId)
@@ -200647,24 +200649,24 @@ function workspaceId(req) {
   if (!value2) throw new ApiError(400, "workspaceId query parameter is required");
   return value2;
 }
-function createGitHubExtensionRouter(handle4, options) {
+function createGitHubExtensionRouter(handle5, options) {
   const { listGitHubRepositoryOwners } = createGitHubUserOAuth(options.connections);
   const router2 = (0, import_express3.Router)();
   router2.get(
     "/repository-owners",
-    handle4(() => listGitHubRepositoryOwners())
+    handle5(() => listGitHubRepositoryOwners())
   );
   router2.get(
     "/integration",
-    handle4((req) => getGitHubIntegration(workspaceId(req)))
+    handle5((req) => getGitHubIntegration(workspaceId(req)))
   );
   router2.post(
     "/install",
-    handle4((req) => beginGitHubInstall(workspaceId(req)), { mutates: true })
+    handle5((req) => beginGitHubInstall(workspaceId(req)), { mutates: true })
   );
   router2.get(
     "/callback",
-    handle4(
+    handle5(
       async (req) => {
         await completeGitHubInstall({
           installationId: String(req.query.installation_id ?? ""),
@@ -200677,23 +200679,23 @@ function createGitHubExtensionRouter(handle4, options) {
   );
   router2.delete(
     "/integration",
-    handle4((req) => disconnectGitHub(workspaceId(req)), { mutates: true })
+    handle5((req) => disconnectGitHub(workspaceId(req)), { mutates: true })
   );
   router2.get(
     "/repos",
-    handle4(
+    handle5(
       (req) => listGitHubRepos(queryString(req, "q", { trim: false, first: false }), workspaceId(req))
     )
   );
   router2.get(
     "/projects/:projectId/link",
-    handle4(
+    handle5(
       projectRoute(PERMISSIONS.PROJECT_READ, (req) => getProjectGitHubLink(req.params.projectId))
     )
   );
   router2.put(
     "/projects/:projectId/link",
-    handle4(
+    handle5(
       projectRoute(
         PERMISSIONS.PROJECT_UPDATE,
         (req) => linkProjectGitHub(req.params.projectId, {
@@ -200705,7 +200707,7 @@ function createGitHubExtensionRouter(handle4, options) {
   );
   router2.get(
     "/missions/:missionId/pull-request",
-    handle4(
+    handle5(
       missionRoute(
         PERMISSIONS.MISSION_READ,
         (req) => getMissionGitHubPullRequest(req.params.missionId)
@@ -200714,7 +200716,7 @@ function createGitHubExtensionRouter(handle4, options) {
   );
   router2.post(
     "/missions/:missionId/pull-request",
-    handle4(
+    handle5(
       missionRoute(
         PERMISSIONS.MISSION_UPDATE,
         (req) => createMissionGitHubPullRequest(req.params.missionId, req.body ?? {})
@@ -201905,55 +201907,84 @@ async function listActivityFeed({
   };
 }
 
+// agent-request-routes.ts
+var import_express6 = __toESM(require_express2(), 1);
+
+// agent-request-paging.ts
+var PAGED_REQUEST_STATUSES = ["open"];
+var DEFAULT_REQUEST_PAGE_LIMIT = 100;
+var MAX_REQUEST_PAGE_LIMIT = 200;
+var MAX_REQUEST_CURSOR_LENGTH = 512;
+var ISO_CURSOR_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3,6}Z$/;
+function invalidPageInput(message2) {
+  return new ServiceError(message2, "invalid_input", 400);
+}
+function parseAgentRequestPageQuery(input2) {
+  if (input2.status === null && input2.limit === null && input2.cursor === null) return null;
+  let status = null;
+  if (input2.status !== null) {
+    if (!PAGED_REQUEST_STATUSES.includes(input2.status)) {
+      throw invalidPageInput('status must be "open"');
+    }
+    status = input2.status;
+  }
+  let limit2 = DEFAULT_REQUEST_PAGE_LIMIT;
+  if (input2.limit !== null) {
+    if (!/^[1-9]\d{0,2}$/.test(input2.limit) || Number(input2.limit) > MAX_REQUEST_PAGE_LIMIT) {
+      throw invalidPageInput(`limit must be an integer from 1 to ${MAX_REQUEST_PAGE_LIMIT}`);
+    }
+    limit2 = Number(input2.limit);
+  }
+  if (input2.cursor !== null && (input2.cursor === "" || input2.cursor.length > MAX_REQUEST_CURSOR_LENGTH)) {
+    throw invalidPageInput("cursor is not a valid agent-request cursor");
+  }
+  return { status, limit: limit2, cursor: input2.cursor };
+}
+function timestampIso(value2) {
+  if (value2 instanceof Date) return value2.toISOString();
+  const text = String(value2);
+  if (ISO_CURSOR_TIMESTAMP.test(text)) return text;
+  const parsed = new Date(text);
+  return Number.isNaN(parsed.getTime()) ? text : parsed.toISOString();
+}
+function encodeAgentRequestCursor(cursor3) {
+  return Buffer.from(JSON.stringify(cursor3), "utf8").toString("base64url");
+}
+function decodeAgentRequestCursor(raw, scope2) {
+  const invalid5 = invalidPageInput("cursor is not a valid agent-request cursor");
+  let parsed;
+  try {
+    if (!/^[A-Za-z0-9_-]+$/.test(raw)) throw invalid5;
+    parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+  } catch {
+    throw invalid5;
+  }
+  const value2 = asRecord(parsed);
+  if (value2.v !== 1 || typeof value2.m !== "string" || !(value2.o === null || typeof value2.o === "string") || !(value2.s === null || PAGED_REQUEST_STATUSES.includes(value2.s)) || typeof value2.t !== "string" || !ISO_CURSOR_TIMESTAMP.test(value2.t) || typeof value2.i !== "string" || value2.i.length === 0) {
+    throw invalid5;
+  }
+  if (value2.m !== scope2.missionId || value2.o !== scope2.objectiveId || value2.s !== scope2.status) {
+    throw invalidPageInput("cursor was issued for a different mission, objective or status");
+  }
+  return value2;
+}
+
 // agent-session-routes.ts
 var import_express5 = __toESM(require_express2(), 1);
-var MAX_ADAPTER_BODY_BYTES = 64 * 1024;
-function extractChannelCredential(req) {
-  const header = req.headers.authorization;
-  if (typeof header === "string" && header.startsWith("Bearer ")) {
-    return header.slice("Bearer ".length).trim() || null;
-  }
-  return null;
-}
-async function requireChannelCredential(req, res, next) {
-  try {
-    const rawToken = extractChannelCredential(req);
-    if (!rawToken) {
-      res.status(401).json({ error: "Session channel credential required" });
-      return;
-    }
-    const channel = await authenticateChannelCredential({
-      db: requireDatabaseClient(),
-      rawToken
-    });
-    if (!channel) {
-      res.status(401).json({ error: "Session channel credential required" });
-      return;
-    }
-    const workspace2 = await requireDatabaseClient().get(`SELECT id, slug, name FROM workspaces WHERE id = ? AND deleted_at IS NULL`, [
-      channel.workspace_id
-    ]);
-    if (!workspace2) {
-      res.status(401).json({ error: "Session channel credential required" });
-      return;
-    }
-    req.channel = channel;
-    req.channelContext = {
-      db: requireDatabaseClient(),
-      workspace: workspace2,
-      actorWorkspaceUserId: null,
-      source: "protocol"
-    };
-    next();
-  } catch (err) {
-    next(err);
-  }
-}
-function channelScope(req) {
-  if (!req.channelContext || !req.channel) {
-    throw new ServiceError("Channel scope missing", "channel_scope_missing", 401);
-  }
-  return { ctx: req.channelContext, channel: req.channel };
+async function requireSessionReadMissionScope(client, missionRef, objectiveRef) {
+  const scope2 = await requireMissionPermission({
+    missionRef,
+    permission: PERMISSIONS.SESSION_READ,
+    db: client,
+    notFoundCode: "mission_not_found"
+  });
+  const ctx = await buildWebappServiceContextForWorkspace(
+    scope2.workspaceId,
+    client,
+    scope2.workspaceUserId
+  );
+  const objective = objectiveRef ? await resolveObjectiveRef({ ctx, ref: objectiveRef, missionId: scope2.missionId }) : null;
+  return { ctx, missionId: scope2.missionId, objective };
 }
 function handle2(fn) {
   return asyncRoute(async (req, res) => {
@@ -201961,310 +201992,113 @@ function handle2(fn) {
     if (!res.headersSent) res.json(payload ?? { ok: true });
   });
 }
-function isAllowedValue(value2, allowed) {
-  return allowed.includes(value2);
+function inputDto(input2) {
+  return {
+    id: input2.id,
+    channelId: input2.channel_id,
+    missionId: input2.mission_id,
+    objectiveId: input2.objective_id,
+    sessionId: input2.session_id,
+    kind: input2.kind,
+    body: input2.body,
+    status: input2.status,
+    deliveryOutcome: input2.delivery_outcome,
+    /** Honest UI label — Cursor turn-boundary must read "Queued (turn boundary)". */
+    deliveryLabel: describeDeliveryOutcome({
+      status: input2.status,
+      deliveryOutcome: input2.delivery_outcome
+    }),
+    attemptCount: input2.attempt_count,
+    lastErrorCode: input2.last_error_code,
+    emittedAt: input2.emitted_at,
+    acknowledgedAt: input2.acknowledged_at,
+    createdAt: input2.created_at,
+    revision: input2.revision
+  };
 }
-var ADAPTER_RELEASE_REASONS = RELEASE_REASONS.filter(
-  (reason) => reason !== "channel_ended"
-);
-function createAgentSessionChannelRouter() {
+function createAgentSessionInputHumanRouter() {
   const router2 = (0, import_express5.Router)();
-  router2.use(deferMalformedBody(import_express5.default.json({ limit: MAX_ADAPTER_BODY_BYTES })));
-  router2.use((req, res, next) => {
-    void requireChannelCredential(req, res, next);
-  });
+  router2.use(deferMalformedBody(import_express5.default.json({ limit: "64kb" })));
   router2.get(
-    "/self",
+    "/",
     handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const current = await getChannel({ ctx, channelId: channel.id });
-      return {
-        channelId: current.id,
-        state: current.state,
-        bound: current.session_id !== null,
-        missionId: current.mission_id,
-        adapterKey: current.adapter_key,
-        capabilities: JSON.parse(current.capabilities_json),
-        leaseExpiresAt: current.lease_expires_at
-      };
-    })
-  );
-  router2.post(
-    "/heartbeat",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      const state2 = body.state === "degraded" ? "degraded" : "online";
-      const lease = await heartbeatChannel({
-        ctx,
-        channelId: channel.id,
-        state: state2,
-        capabilities: body.capabilities ? asRecord(body.capabilities) : void 0,
-        nativeSessionId: optionalString2(body.nativeSessionId),
-        adapterVersion: optionalString2(body.adapterVersion)
-      });
-      const bound = await getChannel({ ctx, channelId: channel.id });
-      const lifecycle = await readChannelLifecycle({ ctx, channel: bound });
-      return { ok: true, ...lease, ...lifecycle };
-    })
-  );
-  router2.post(
-    "/events",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      const rawEvents = Array.isArray(body.events) ? body.events : [body];
-      if (rawEvents.length === 0) return { accepted: [] };
-      if (rawEvents.length > 100) {
-        throw new ServiceError("At most 100 events per batch", "event_batch_too_large", 413);
-      }
-      const accepted = [];
-      for (const raw of rawEvents) {
-        const event = asRecord(raw);
-        accepted.push(
-          await appendSessionEvent({
-            ctx,
-            channel,
-            event: {
-              producerEventId: String(event.eventId ?? ""),
-              producerSequence: typeof event.producerSequence === "number" ? event.producerSequence : null,
-              occurredAt: optionalString2(event.occurredAt),
-              kind: String(event.kind ?? ""),
-              severity: optionalString2(event.severity),
-              actionability: optionalString2(event.actionability),
-              nativeEvent: optionalString2(event.nativeEvent),
-              nativeTurnId: optionalString2(event.nativeTurnId),
-              nativeCallId: optionalString2(event.nativeCallId),
-              subagentId: optionalString2(event.subagentId),
-              correlationId: optionalString2(event.correlationId),
-              origin: optionalString2(event.origin),
-              summary: optionalString2(event.summary),
-              payload: event.payload ? asRecord(event.payload) : null
-            }
-          })
+      const objectiveRef = queryString(req, "objectiveId", { trim: false, first: false });
+      const missionId = queryString(req, "missionId", { trim: false, first: false }) ?? missionDisplayIdFromObjectiveRef(objectiveRef);
+      if (!missionId) {
+        throw new ServiceError(
+          objectiveRef ? "missionId is required when objectiveId is an objective UUID" : "missionId or an objective display id is required",
+          "invalid_input",
+          400
         );
       }
-      return { accepted };
-    })
-  );
-  router2.post(
-    "/requests",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      const kind = String(body.kind ?? "question");
-      if (!isAllowedValue(kind, AGENT_REQUEST_KINDS)) {
-        throw new ServiceError("Unknown request kind", "invalid_request", 400);
-      }
-      const request = await createRequest({
+      const client = requireDatabaseClient();
+      if ((await callerWorkspaceMemberships(client)).length === 0) return { inputs: [] };
+      const scope2 = await requireSessionReadMissionScope(client, missionId, objectiveRef);
+      const { ctx, objective } = scope2;
+      const inputs = (await listSessionInputs({
         ctx,
-        channel,
-        kind,
-        summary: String(body.summary ?? ""),
-        details: body.details ? asRecord(body.details) : {},
-        options: Array.isArray(body.options) ? body.options : [],
-        allowsFreeText: body.allowsFreeText === true,
-        nativeRequestId: optionalString2(body.nativeRequestId),
-        nativeCallId: optionalString2(body.nativeCallId),
-        windowExpiresAt: optionalString2(body.windowExpiresAt),
-        windowBasis: optionalString2(body.windowBasis)
-      });
-      return {
-        requestId: request.id,
-        status: request.status,
-        revision: request.revision,
-        windowExpiresAt: request.window_expires_at
+        missionId: scope2.missionId,
+        objectiveId: objective?.id ?? null
+      })).filter((input2) => input2.status !== "queued" && input2.status !== "leased");
+      const channel = await client.get(
+        `SELECT id, state, agent_identifier, adapter_key, capabilities_json,
+                last_heartbeat_at, ended_at, end_reason
+           FROM agent_session_channels
+           WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL
+             ${objective ? "AND objective_id = ?" : ""}
+           ORDER BY created_at DESC LIMIT 1`,
+        [scope2.missionId, ctx.workspace.id, ...objective ? [objective.id] : []]
+      );
+      const isLive = channel !== void 0 && channel !== null && LIVE_CHANNEL_STATES.has(channel.state);
+      const response = {
+        // Retained for existing callers: the id only when the channel can still be addressed.
+        liveChannelId: isLive ? channel.id : null,
+        // The effective capability snapshot clients must gate on. No credential, credential
+        // prefix, lease, or native session id is projected here.
+        liveChannel: channel ? {
+          id: channel.id,
+          state: channel.state,
+          agentIdentifier: channel.agent_identifier,
+          adapterKey: channel.adapter_key,
+          capabilities: JSON.parse(channel.capabilities_json),
+          lastHeartbeatAt: channel.last_heartbeat_at,
+          endedAt: channel.ended_at,
+          endReason: channel.end_reason
+        } : null,
+        inputs: inputs.map(inputDto)
       };
-    })
-  );
-  router2.get(
-    "/requests/:id",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const request = await getRequest2({ ctx, requestId: req.params.id });
-      if (request.channel_id !== channel.id) {
-        throw new ServiceError("Request not found", "request_not_found", 404);
-      }
-      return requestDto(request);
+      return response;
     })
   );
   router2.post(
-    "/requests/:id/lease",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      const request = await ctx.db.get(
-        `SELECT channel_id FROM agent_requests WHERE id = ? AND workspace_id = ?`,
-        [req.params.id, ctx.workspace.id]
-      );
-      if (!request || request.channel_id !== channel.id) {
-        throw new ServiceError("Request not found", "request_not_found", 404);
-      }
-      const lease = await acquireWaiterLease({
-        ctx,
-        requestId: req.params.id,
-        ...optionalString2(body.leaseId) ? { leaseId: optionalString2(body.leaseId) } : {}
-      });
-      return {
-        leaseId: lease.leaseId,
-        leaseExpiresAt: lease.leaseExpiresAt,
-        status: lease.request.status,
-        revision: lease.request.revision,
-        resolution: lease.request.resolution_json ? JSON.parse(lease.request.resolution_json) : null
-      };
-    })
-  );
-  router2.post(
-    "/requests/:id/release",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      const request = await ctx.db.get(
-        `SELECT channel_id FROM agent_requests WHERE id = ? AND workspace_id = ?`,
-        [req.params.id, ctx.workspace.id]
-      );
-      if (!request || request.channel_id !== channel.id) {
-        throw new ServiceError("Request not found", "request_not_found", 404);
-      }
-      const reason = String(body.reason ?? "timeout");
-      const result2 = await releaseRequestToTerminal({
-        ctx,
-        requestId: req.params.id,
-        reason: isAllowedValue(reason, ADAPTER_RELEASE_REASONS) ? reason : "timeout"
-      });
-      return {
-        released: result2.released,
-        status: result2.request.status,
-        resolution: result2.request.resolution_json ? JSON.parse(result2.request.resolution_json) : null
-      };
-    })
-  );
-  router2.post(
-    "/requests/:id/application",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      const request = await ctx.db.get(
-        `SELECT channel_id FROM agent_requests WHERE id = ? AND workspace_id = ?`,
-        [req.params.id, ctx.workspace.id]
-      );
-      if (!request || request.channel_id !== channel.id) {
-        throw new ServiceError("Request not found", "request_not_found", 404);
-      }
-      const state2 = String(body.applicationState ?? "unknown");
-      await recordRequestApplication({
-        ctx,
-        requestId: req.params.id,
-        applicationState: isAllowedValue(state2, APPLICATION_STATES) ? state2 : "unknown"
-      });
-      return { ok: true };
-    })
-  );
-  router2.post(
-    "/requests/:id/resolved-elsewhere",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const request = await getRequest2({ ctx, requestId: req.params.id });
-      if (request.channel_id !== channel.id) {
-        throw new ServiceError("Request not found", "request_not_found", 404);
-      }
-      const result2 = await markRequestResolvedElsewhere({ ctx, requestId: request.id });
-      return {
-        changed: result2.changed,
-        status: result2.request.status,
-        releasedReason: result2.request.released_reason
-      };
-    })
-  );
-  router2.post(
-    "/inputs/claim",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const leased = await leaseNextInput({ ctx, channelId: channel.id });
-      if (!leased) return { input: null };
-      return {
-        input: {
-          id: leased.input.id,
-          kind: leased.input.kind,
-          body: leased.input.body,
-          leaseId: leased.leaseId,
-          leaseExpiresAt: leased.input.lease_expires_at
-        }
-      };
-    })
-  );
-  router2.post(
-    "/inputs/:id/emitted",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      const row = await ctx.db.get(
-        `SELECT channel_id FROM agent_session_inputs WHERE id = ? AND workspace_id = ?`,
-        [req.params.id, ctx.workspace.id]
-      );
-      if (!row || row.channel_id !== channel.id) {
-        throw new ServiceError("Session input not found", "input_not_found", 404);
-      }
-      const leaseId = optionalString2(body.leaseId);
-      if (!leaseId) throw new ServiceError("leaseId is required", "invalid_input", 400);
-      const deliveryOutcome = optionalString2(body.deliveryOutcome);
-      return await markInputEmitted({
-        ctx,
-        inputId: req.params.id,
-        leaseId,
-        deliveryOutcome: deliveryOutcome && isAllowedValue(deliveryOutcome, DELIVERY_OUTCOMES) ? deliveryOutcome : null
-      });
-    })
-  );
-  router2.post(
-    "/inputs/:id/acknowledged",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const row = await ctx.db.get(
-        `SELECT channel_id FROM agent_session_inputs WHERE id = ? AND workspace_id = ?`,
-        [req.params.id, ctx.workspace.id]
-      );
-      if (!row || row.channel_id !== channel.id) {
-        throw new ServiceError("Session input not found", "input_not_found", 404);
-      }
-      return await markInputAcknowledged({ ctx, inputId: req.params.id });
-    })
-  );
-  router2.post(
-    "/inputs/:id/failed",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      const row = await ctx.db.get(
-        `SELECT channel_id FROM agent_session_inputs WHERE id = ? AND workspace_id = ?`,
-        [req.params.id, ctx.workspace.id]
-      );
-      if (!row || row.channel_id !== channel.id) {
-        throw new ServiceError("Session input not found", "input_not_found", 404);
-      }
-      return await markInputFailed({
-        ctx,
-        inputId: req.params.id,
-        errorCode: optionalString2(body.errorCode) ?? "adapter_error"
-      });
-    })
-  );
-  router2.post(
-    "/end",
-    handle2(async (req) => {
-      const { ctx, channel } = channelScope(req);
-      const body = asRecord(req.body);
-      await endChannel({
-        ctx,
-        channelId: channel.id,
-        reason: optionalString2(body.reason) ?? "session_ended",
-        exitCode: typeof body.exitCode === "number" ? body.exitCode : null
-      });
-      return { ok: true };
-    })
+    "/",
+    handle2(async () => sessionControlsGone())
   );
   return router2;
 }
+var AGENT_SESSION_CHANNEL_ROUTE_PREFIX = "/api/agent-session-channels/v1";
+var AGENT_REQUEST_HUMAN_ROUTE_PREFIX = "/api/agent-requests";
+var AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX = "/api/agent-session-inputs";
+var OWN_JSON_BODY_PREFIXES = [
+  AGENT_SESSION_CHANNEL_ROUTE_PREFIX,
+  AGENT_REQUEST_HUMAN_ROUTE_PREFIX,
+  AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX
+];
+function agentSessionRoutesOwnJsonBody(path30) {
+  return OWN_JSON_BODY_PREFIXES.some((prefix) => path30 === prefix || path30.startsWith(`${prefix}/`));
+}
+async function prepareMissionSessionChannel(_missionRef, _body) {
+  sessionControlsGone();
+}
+function sessionControlsGone() {
+  throw new ServiceError(
+    "There are no active session-input controls. Permission and question prompts remain with the native agent harness.",
+    "session_controls_gone",
+    410
+  );
+}
+
+// agent-request-routes.ts
 function requestDto(request) {
   return {
     id: request.id,
@@ -202273,7 +202107,7 @@ function requestDto(request) {
     objectiveId: request.objective_id,
     kind: request.kind,
     summary: request.summary,
-    options: JSON.parse(request.options_json),
+    options: requestOptions(request),
     allowsFreeText: request.allows_free_text === 1,
     status: request.status,
     resolution: request.resolution_json ? JSON.parse(request.resolution_json) : null,
@@ -202444,91 +202278,16 @@ async function deliverQuestionAnswer({
     await cancelQueuedLocalTargetMutation({ ctx, requestId: details.executionRequestId });
   }
 }
-var PAGED_REQUEST_STATUSES = ["open"];
-var DEFAULT_REQUEST_PAGE_LIMIT = 100;
-var MAX_REQUEST_PAGE_LIMIT = 200;
-var MAX_REQUEST_CURSOR_LENGTH = 512;
-var ISO_CURSOR_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3,6}Z$/;
-function invalidPageInput(message2) {
-  return new ServiceError(message2, "invalid_input", 400);
-}
-function parseAgentRequestPageQuery(input2) {
-  if (input2.status === null && input2.limit === null && input2.cursor === null) return null;
-  let status = null;
-  if (input2.status !== null) {
-    if (!PAGED_REQUEST_STATUSES.includes(input2.status)) {
-      throw invalidPageInput('status must be "open"');
-    }
-    status = input2.status;
-  }
-  let limit2 = DEFAULT_REQUEST_PAGE_LIMIT;
-  if (input2.limit !== null) {
-    if (!/^[1-9]\d{0,2}$/.test(input2.limit) || Number(input2.limit) > MAX_REQUEST_PAGE_LIMIT) {
-      throw invalidPageInput(`limit must be an integer from 1 to ${MAX_REQUEST_PAGE_LIMIT}`);
-    }
-    limit2 = Number(input2.limit);
-  }
-  if (input2.cursor !== null && (input2.cursor === "" || input2.cursor.length > MAX_REQUEST_CURSOR_LENGTH)) {
-    throw invalidPageInput("cursor is not a valid agent-request cursor");
-  }
-  return { status, limit: limit2, cursor: input2.cursor };
-}
-function timestampIso(value2) {
-  if (value2 instanceof Date) return value2.toISOString();
-  const text = String(value2);
-  if (ISO_CURSOR_TIMESTAMP.test(text)) return text;
-  const parsed = new Date(text);
-  return Number.isNaN(parsed.getTime()) ? text : parsed.toISOString();
-}
-function encodeAgentRequestCursor(cursor3) {
-  return Buffer.from(JSON.stringify(cursor3), "utf8").toString("base64url");
-}
-function decodeAgentRequestCursor(raw, scope2) {
-  const invalid5 = invalidPageInput("cursor is not a valid agent-request cursor");
-  let parsed;
-  try {
-    if (!/^[A-Za-z0-9_-]+$/.test(raw)) throw invalid5;
-    parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
-  } catch {
-    throw invalid5;
-  }
-  const value2 = asRecord(parsed);
-  if (value2.v !== 1 || typeof value2.m !== "string" || !(value2.o === null || typeof value2.o === "string") || !(value2.s === null || PAGED_REQUEST_STATUSES.includes(value2.s)) || typeof value2.t !== "string" || !ISO_CURSOR_TIMESTAMP.test(value2.t) || typeof value2.i !== "string" || value2.i.length === 0) {
-    throw invalid5;
-  }
-  if (value2.m !== scope2.missionId || value2.o !== scope2.objectiveId || value2.s !== scope2.status) {
-    throw invalidPageInput("cursor was issued for a different mission, objective or status");
-  }
-  return value2;
-}
 async function missionScopedRequests(client, missionRef, objectiveRef = null, page = null) {
-  const memberships = await callerWorkspaceMemberships(client);
-  if (memberships.length === 0)
-    throw new ServiceError("Mission not found", "mission_not_found", 404);
-  const placeholders = memberships.map(() => "?").join(", ");
-  const mission = await client.get(
-    `SELECT id, workspace_id FROM missions
-       WHERE (id = ? OR display_id = ?) AND deleted_at IS NULL
-         AND workspace_id IN (${placeholders})`,
-    [missionRef, missionRef, ...memberships.map((entry) => entry.workspaceId)]
-  );
-  if (!mission) throw new ServiceError("Mission not found", "mission_not_found", 404);
-  const workspaceUserId = await requireWorkspacePermission({
-    workspaceId: mission.workspace_id,
-    permission: PERMISSIONS.SESSION_READ,
-    db: client,
-    notFoundMessage: "Mission not found"
-  });
-  const ctx = await buildWebappServiceContextForWorkspace(
-    mission.workspace_id,
+  const { ctx, missionId, objective } = await requireSessionReadMissionScope(
     client,
-    workspaceUserId
+    missionRef,
+    objectiveRef
   );
-  const objective = objectiveRef ? await resolveObjectiveRef({ ctx, ref: objectiveRef, missionId: mission.id }) : null;
-  const scopeParams = [mission.id, mission.workspace_id, ...objective ? [objective.id] : []];
+  const scopeParams = [missionId, ctx.workspace.id, ...objective ? [objective.id] : []];
   if (!page) {
     const rows2 = await client.all(
-      `SELECT ${REQUEST_COLUMNS_FOR_ROUTE} FROM agent_requests
+      `SELECT ${REQUEST_COLUMNS} FROM agent_requests
         WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL
           ${objective ? "AND objective_id = ?" : ""}
         ORDER BY created_at DESC LIMIT 200`,
@@ -202536,11 +202295,11 @@ async function missionScopedRequests(client, missionRef, objectiveRef = null, pa
     );
     return { requests: await humanRequestDtos(ctx, rows2) };
   }
-  const scope2 = { missionId: mission.id, objectiveId: objective?.id ?? null, status: page.status };
+  const scope2 = { missionId, objectiveId: objective?.id ?? null, status: page.status };
   const after = page.cursor ? decodeAgentRequestCursor(page.cursor, scope2) : null;
   const cursorTimestamp = client.dialect === "postgres" ? `to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')` : "created_at";
   const rows = await client.all(
-    `SELECT ${REQUEST_COLUMNS_FOR_ROUTE}, ${cursorTimestamp} AS cursor_created_at FROM agent_requests
+    `SELECT ${REQUEST_COLUMNS}, ${cursorTimestamp} AS cursor_created_at FROM agent_requests
       WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL
         ${objective ? "AND objective_id = ?" : ""}
         ${page.status ? "AND status = ?" : ""}
@@ -202569,7 +202328,7 @@ async function missionScopedRequests(client, missionRef, objectiveRef = null, pa
     page: { complete: !hasMore, nextCursor: nextCursor2, limit: page.limit, status: page.status }
   };
 }
-async function setAgentRequestDismissal(requestId, rawBody, dismissed) {
+async function requireAgentRequestScope(requestId, permission) {
   const client = requireDatabaseClient();
   const row = await client.get(
     `SELECT workspace_id FROM agent_requests WHERE id = ? AND deleted_at IS NULL`,
@@ -202578,7 +202337,7 @@ async function setAgentRequestDismissal(requestId, rawBody, dismissed) {
   if (!row) throw new ServiceError("Request not found", "request_not_found", 404);
   const workspaceUserId = await requireWorkspacePermission({
     workspaceId: row.workspace_id,
-    permission: PERMISSIONS.SESSION_READ,
+    permission,
     db: client,
     notFoundMessage: "Request not found"
   });
@@ -202587,6 +202346,10 @@ async function setAgentRequestDismissal(requestId, rawBody, dismissed) {
     client,
     workspaceUserId
   );
+  return { ctx, workspaceUserId };
+}
+async function setAgentRequestDismissal(requestId, rawBody, dismissed) {
+  const { ctx } = await requireAgentRequestScope(requestId, PERMISSIONS.SESSION_READ);
   const body = asRecord(rawBody);
   if (body.expectedRevision !== void 0 && typeof body.expectedRevision !== "number") {
     throw new ServiceError("expectedRevision must be a number", "invalid_input", 400);
@@ -202603,8 +202366,8 @@ async function setAgentRequestDismissal(requestId, rawBody, dismissed) {
   };
 }
 function createAgentRequestHumanRouter() {
-  const router2 = (0, import_express5.Router)();
-  router2.use(deferMalformedBody(import_express5.default.json({ limit: "32kb" })));
+  const router2 = (0, import_express6.Router)();
+  router2.use(deferMalformedBody(import_express6.default.json({ limit: "32kb" })));
   router2.get(
     "/",
     handle2(async (req) => {
@@ -202650,7 +202413,7 @@ function createAgentRequestHumanRouter() {
       if (authorized.length === 0) return { requests: [] };
       const placeholders = authorized.map(() => "?").join(", ");
       const rows = await client.all(
-        `SELECT ${REQUEST_COLUMNS_FOR_ROUTE} FROM agent_requests
+        `SELECT ${REQUEST_COLUMNS} FROM agent_requests
           WHERE workspace_id IN (${placeholders}) AND deleted_at IS NULL
           ORDER BY created_at DESC LIMIT 200`,
         authorized.map((entry) => entry.workspaceId)
@@ -202684,23 +202447,7 @@ function createAgentRequestHumanRouter() {
   router2.post(
     "/:id/resolve",
     handle2(async (req) => {
-      const client = requireDatabaseClient();
-      const row = await client.get(
-        `SELECT workspace_id FROM agent_requests WHERE id = ? AND deleted_at IS NULL`,
-        [req.params.id]
-      );
-      if (!row) throw new ServiceError("Request not found", "request_not_found", 404);
-      const workspaceUserId = await requireWorkspacePermission({
-        workspaceId: row.workspace_id,
-        permission: PERMISSIONS.SESSION_ATTACH,
-        db: client,
-        notFoundMessage: "Request not found"
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(
-        row.workspace_id,
-        client,
-        workspaceUserId
-      );
+      const { ctx } = await requireAgentRequestScope(req.params.id, PERMISSIONS.SESSION_ATTACH);
       const request = await getRequest2({ ctx, requestId: req.params.id });
       const controlPlane = await controlPlaneChannelFor(ctx, request);
       if (controlPlane) {
@@ -202744,23 +202491,7 @@ function createAgentRequestHumanRouter() {
   router2.post(
     "/:id/redeliver",
     handle2(async (req) => {
-      const client = requireDatabaseClient();
-      const row = await client.get(
-        `SELECT workspace_id FROM agent_requests WHERE id = ? AND deleted_at IS NULL`,
-        [req.params.id]
-      );
-      if (!row) throw new ServiceError("Request not found", "request_not_found", 404);
-      const workspaceUserId = await requireWorkspacePermission({
-        workspaceId: row.workspace_id,
-        permission: PERMISSIONS.SESSION_ATTACH,
-        db: client,
-        notFoundMessage: "Request not found"
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(
-        row.workspace_id,
-        client,
-        workspaceUserId
-      );
+      const { ctx } = await requireAgentRequestScope(req.params.id, PERMISSIONS.SESSION_ATTACH);
       const body = asRecord(req.body);
       if (typeof body.expectedAttempt !== "number" || !Number.isInteger(body.expectedAttempt) || body.expectedAttempt < 1) {
         throw new ServiceError(
@@ -202815,136 +202546,338 @@ function createAgentRequestHumanRouter() {
   );
   return router2;
 }
-function inputDto(input2) {
-  return {
-    id: input2.id,
-    channelId: input2.channel_id,
-    missionId: input2.mission_id,
-    objectiveId: input2.objective_id,
-    sessionId: input2.session_id,
-    kind: input2.kind,
-    body: input2.body,
-    status: input2.status,
-    deliveryOutcome: input2.delivery_outcome,
-    /** Honest UI label — Cursor turn-boundary must read "Queued (turn boundary)". */
-    deliveryLabel: describeDeliveryOutcome({
-      status: input2.status,
-      deliveryOutcome: input2.delivery_outcome
-    }),
-    attemptCount: input2.attempt_count,
-    lastErrorCode: input2.last_error_code,
-    emittedAt: input2.emitted_at,
-    acknowledgedAt: input2.acknowledged_at,
-    createdAt: input2.created_at,
-    revision: input2.revision
-  };
+
+// agent-session-channel-routes.ts
+var import_express7 = __toESM(require_express2(), 1);
+var MAX_ADAPTER_BODY_BYTES = 64 * 1024;
+function extractChannelCredential(req) {
+  const header = req.headers.authorization;
+  if (typeof header === "string" && header.startsWith("Bearer ")) {
+    return header.slice("Bearer ".length).trim() || null;
+  }
+  return null;
 }
-function createAgentSessionInputHumanRouter() {
-  const router2 = (0, import_express5.Router)();
-  router2.use(deferMalformedBody(import_express5.default.json({ limit: "64kb" })));
+async function requireChannelCredential(req, res, next) {
+  try {
+    const rawToken = extractChannelCredential(req);
+    if (!rawToken) {
+      res.status(401).json({ error: "Session channel credential required" });
+      return;
+    }
+    const channel = await authenticateChannelCredential({
+      db: requireDatabaseClient(),
+      rawToken
+    });
+    if (!channel) {
+      res.status(401).json({ error: "Session channel credential required" });
+      return;
+    }
+    const workspace2 = await requireDatabaseClient().get(`SELECT id, slug, name FROM workspaces WHERE id = ? AND deleted_at IS NULL`, [
+      channel.workspace_id
+    ]);
+    if (!workspace2) {
+      res.status(401).json({ error: "Session channel credential required" });
+      return;
+    }
+    req.channel = channel;
+    req.channelContext = {
+      db: requireDatabaseClient(),
+      workspace: workspace2,
+      actorWorkspaceUserId: null,
+      source: "protocol"
+    };
+    next();
+  } catch (err) {
+    next(err);
+  }
+}
+function channelScope(req) {
+  if (!req.channelContext || !req.channel) {
+    throw new ServiceError("Channel scope missing", "channel_scope_missing", 401);
+  }
+  return { ctx: req.channelContext, channel: req.channel };
+}
+async function channelOwnedRequest(req, requestId) {
+  const { ctx, channel } = channelScope(req);
+  const request = await getRequest2({ ctx, requestId });
+  if (request.channel_id !== channel.id) {
+    throw new ServiceError("Request not found", "request_not_found", 404);
+  }
+  return { ctx, channel, request };
+}
+async function channelOwnedInput(req, inputId) {
+  const { ctx, channel } = channelScope(req);
+  const input2 = await getInput({ ctx, inputId });
+  if (input2.channel_id !== channel.id) {
+    throw new ServiceError("Session input not found", "input_not_found", 404);
+  }
+  return { ctx, channel, input: input2 };
+}
+function handle3(fn) {
+  return handle2(fn);
+}
+function isAllowedValue(value2, allowed) {
+  return allowed.includes(value2);
+}
+var ADAPTER_RELEASE_REASONS = RELEASE_REASONS.filter(
+  (reason) => reason !== "channel_ended"
+);
+function createAgentSessionChannelRouter() {
+  const router2 = (0, import_express7.Router)();
+  router2.use(deferMalformedBody(import_express7.default.json({ limit: MAX_ADAPTER_BODY_BYTES })));
+  router2.use((req, res, next) => {
+    void requireChannelCredential(req, res, next);
+  });
   router2.get(
-    "/",
-    handle2(async (req) => {
-      const objectiveRef = queryString(req, "objectiveId", { trim: false, first: false });
-      const missionId = queryString(req, "missionId", { trim: false, first: false }) ?? missionDisplayIdFromObjectiveRef(objectiveRef);
-      if (!missionId) {
-        throw new ServiceError(
-          objectiveRef ? "missionId is required when objectiveId is an objective UUID" : "missionId or an objective display id is required",
-          "invalid_input",
-          400
+    "/self",
+    handle3(async (req) => {
+      const { ctx, channel } = channelScope(req);
+      const current = await getChannel({ ctx, channelId: channel.id });
+      const self = {
+        channelId: current.id,
+        state: current.state,
+        bound: current.session_id !== null,
+        missionId: current.mission_id,
+        adapterKey: current.adapter_key,
+        capabilities: JSON.parse(current.capabilities_json),
+        leaseExpiresAt: current.lease_expires_at
+      };
+      return self;
+    })
+  );
+  router2.post(
+    "/heartbeat",
+    handle3(async (req) => {
+      const { ctx, channel } = channelScope(req);
+      const body = asRecord(req.body);
+      const state2 = body.state === "degraded" ? "degraded" : "online";
+      const lease = await heartbeatChannel({
+        ctx,
+        channelId: channel.id,
+        state: state2,
+        capabilities: body.capabilities ? asRecord(body.capabilities) : void 0,
+        nativeSessionId: optionalString2(body.nativeSessionId),
+        adapterVersion: optionalString2(body.adapterVersion)
+      });
+      const bound = await getChannel({ ctx, channelId: channel.id });
+      const lifecycle = await readChannelLifecycle({ ctx, channel: bound });
+      return { ok: true, ...lease, ...lifecycle };
+    })
+  );
+  router2.post(
+    "/events",
+    handle3(async (req) => {
+      const { ctx, channel } = channelScope(req);
+      const body = asRecord(req.body);
+      const rawEvents = Array.isArray(body.events) ? body.events : [body];
+      if (rawEvents.length === 0) return { accepted: [] };
+      if (rawEvents.length > 100) {
+        throw new ServiceError("At most 100 events per batch", "event_batch_too_large", 413);
+      }
+      const accepted = [];
+      for (const raw of rawEvents) {
+        const event = asRecord(raw);
+        accepted.push(
+          await appendSessionEvent({
+            ctx,
+            channel,
+            event: {
+              producerEventId: String(event.eventId ?? ""),
+              producerSequence: typeof event.producerSequence === "number" ? event.producerSequence : null,
+              occurredAt: optionalString2(event.occurredAt),
+              kind: String(event.kind ?? ""),
+              severity: optionalString2(event.severity),
+              actionability: optionalString2(event.actionability),
+              nativeEvent: optionalString2(event.nativeEvent),
+              nativeTurnId: optionalString2(event.nativeTurnId),
+              nativeCallId: optionalString2(event.nativeCallId),
+              subagentId: optionalString2(event.subagentId),
+              correlationId: optionalString2(event.correlationId),
+              origin: optionalString2(event.origin),
+              summary: optionalString2(event.summary),
+              payload: event.payload ? asRecord(event.payload) : null
+            }
+          })
         );
       }
-      const client = requireDatabaseClient();
-      const memberships = await callerWorkspaceMemberships(client);
-      if (memberships.length === 0) return { inputs: [] };
-      const placeholders = memberships.map(() => "?").join(", ");
-      const mission = await client.get(
-        `SELECT id, workspace_id FROM missions
-           WHERE (id = ? OR display_id = ?) AND deleted_at IS NULL
-             AND workspace_id IN (${placeholders})`,
-        [missionId, missionId, ...memberships.map((entry) => entry.workspaceId)]
-      );
-      if (!mission) throw new ServiceError("Mission not found", "mission_not_found", 404);
-      const workspaceUserId = await requireWorkspacePermission({
-        workspaceId: mission.workspace_id,
-        permission: PERMISSIONS.SESSION_READ,
-        db: client,
-        notFoundMessage: "Mission not found"
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(
-        mission.workspace_id,
-        client,
-        workspaceUserId
-      );
-      const objective = objectiveRef ? await resolveObjectiveRef({ ctx, ref: objectiveRef, missionId: mission.id }) : null;
-      const inputs = (await listSessionInputs({
+      return { accepted };
+    })
+  );
+  router2.post(
+    "/requests",
+    handle3(async (req) => {
+      const { ctx, channel } = channelScope(req);
+      const body = asRecord(req.body);
+      const kind = String(body.kind ?? "question");
+      if (!isAllowedValue(kind, AGENT_REQUEST_KINDS)) {
+        throw new ServiceError("Unknown request kind", "invalid_request", 400);
+      }
+      const request = await createRequest({
         ctx,
-        missionId: mission.id,
-        objectiveId: objective?.id ?? null
-      })).filter((input2) => input2.status !== "queued" && input2.status !== "leased");
-      const channel = await client.get(
-        `SELECT id, state, agent_identifier, adapter_key, capabilities_json,
-                last_heartbeat_at, ended_at, end_reason
-           FROM agent_session_channels
-           WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL
-             ${objective ? "AND objective_id = ?" : ""}
-           ORDER BY created_at DESC LIMIT 1`,
-        [mission.id, mission.workspace_id, ...objective ? [objective.id] : []]
-      );
-      const isLive = channel !== void 0 && channel !== null && ["preparing", "online", "degraded"].includes(channel.state);
+        channel,
+        kind,
+        summary: String(body.summary ?? ""),
+        details: body.details ? asRecord(body.details) : {},
+        options: Array.isArray(body.options) ? body.options : [],
+        allowsFreeText: body.allowsFreeText === true,
+        nativeRequestId: optionalString2(body.nativeRequestId),
+        nativeCallId: optionalString2(body.nativeCallId),
+        windowExpiresAt: optionalString2(body.windowExpiresAt),
+        windowBasis: optionalString2(body.windowBasis)
+      });
+      const created = {
+        requestId: request.id,
+        status: request.status,
+        revision: request.revision,
+        windowExpiresAt: request.window_expires_at
+      };
+      return created;
+    })
+  );
+  router2.get(
+    "/requests/:id",
+    handle3(async (req) => {
+      const { request } = await channelOwnedRequest(req, req.params.id);
+      return requestDto(request);
+    })
+  );
+  router2.post(
+    "/requests/:id/lease",
+    handle3(async (req) => {
+      const { ctx, request } = await channelOwnedRequest(req, req.params.id);
+      const body = asRecord(req.body);
+      const lease = await acquireWaiterLease({
+        ctx,
+        requestId: request.id,
+        ...optionalString2(body.leaseId) ? { leaseId: optionalString2(body.leaseId) } : {}
+      });
       return {
-        // Retained for existing callers: the id only when the channel can still be addressed.
-        liveChannelId: isLive ? channel.id : null,
-        // The effective capability snapshot clients must gate on. No credential, credential
-        // prefix, lease, or native session id is projected here.
-        liveChannel: channel ? {
-          id: channel.id,
-          state: channel.state,
-          agentIdentifier: channel.agent_identifier,
-          adapterKey: channel.adapter_key,
-          capabilities: JSON.parse(channel.capabilities_json),
-          lastHeartbeatAt: channel.last_heartbeat_at,
-          endedAt: channel.ended_at,
-          endReason: channel.end_reason
-        } : null,
-        inputs: inputs.map(inputDto)
+        leaseId: lease.leaseId,
+        leaseExpiresAt: lease.leaseExpiresAt,
+        status: lease.request.status,
+        revision: lease.request.revision,
+        resolution: lease.request.resolution_json ? JSON.parse(lease.request.resolution_json) : null
       };
     })
   );
   router2.post(
-    "/",
-    handle2(async () => sessionControlsGone())
+    "/requests/:id/release",
+    handle3(async (req) => {
+      const { ctx, request } = await channelOwnedRequest(req, req.params.id);
+      const body = asRecord(req.body);
+      const reason = String(body.reason ?? "timeout");
+      const result2 = await releaseRequestToTerminal({
+        ctx,
+        requestId: request.id,
+        reason: isAllowedValue(reason, ADAPTER_RELEASE_REASONS) ? reason : "timeout"
+      });
+      const released = {
+        released: result2.released,
+        status: result2.request.status,
+        resolution: result2.request.resolution_json ? JSON.parse(result2.request.resolution_json) : null
+      };
+      return released;
+    })
+  );
+  router2.post(
+    "/requests/:id/application",
+    handle3(async (req) => {
+      const { ctx, request } = await channelOwnedRequest(req, req.params.id);
+      const body = asRecord(req.body);
+      const state2 = String(body.applicationState ?? "unknown");
+      await recordRequestApplication({
+        ctx,
+        requestId: request.id,
+        applicationState: isAllowedValue(state2, APPLICATION_STATES) ? state2 : "unknown"
+      });
+      return { ok: true };
+    })
+  );
+  router2.post(
+    "/requests/:id/resolved-elsewhere",
+    handle3(async (req) => {
+      const { ctx, request } = await channelOwnedRequest(req, req.params.id);
+      const result2 = await markRequestResolvedElsewhere({ ctx, requestId: request.id });
+      return {
+        changed: result2.changed,
+        status: result2.request.status,
+        releasedReason: result2.request.released_reason
+      };
+    })
+  );
+  router2.post(
+    "/inputs/claim",
+    handle3(async (req) => {
+      const { ctx, channel } = channelScope(req);
+      const leased = await leaseNextInput({ ctx, channelId: channel.id });
+      const none2 = { input: null };
+      if (!leased) return none2;
+      const leaseExpiresAt = leased.input.lease_expires_at;
+      if (leaseExpiresAt === null) {
+        throw new ServiceError("Leased input has no lease expiry", "internal_error", 500);
+      }
+      const claimed = {
+        input: {
+          id: leased.input.id,
+          kind: leased.input.kind,
+          body: leased.input.body,
+          leaseId: leased.leaseId,
+          leaseExpiresAt
+        }
+      };
+      return claimed;
+    })
+  );
+  router2.post(
+    "/inputs/:id/emitted",
+    handle3(async (req) => {
+      const { ctx, input: input2 } = await channelOwnedInput(req, req.params.id);
+      const body = asRecord(req.body);
+      const leaseId = optionalString2(body.leaseId);
+      if (!leaseId) throw new ServiceError("leaseId is required", "invalid_input", 400);
+      const deliveryOutcome = optionalString2(body.deliveryOutcome);
+      return await markInputEmitted({
+        ctx,
+        inputId: input2.id,
+        leaseId,
+        deliveryOutcome: deliveryOutcome && isAllowedValue(deliveryOutcome, DELIVERY_OUTCOMES) ? deliveryOutcome : null
+      });
+    })
+  );
+  router2.post(
+    "/inputs/:id/acknowledged",
+    handle3(async (req) => {
+      const { ctx, input: input2 } = await channelOwnedInput(req, req.params.id);
+      return await markInputAcknowledged({ ctx, inputId: input2.id });
+    })
+  );
+  router2.post(
+    "/inputs/:id/failed",
+    handle3(async (req) => {
+      const { ctx, input: input2 } = await channelOwnedInput(req, req.params.id);
+      const body = asRecord(req.body);
+      return await markInputFailed({
+        ctx,
+        inputId: input2.id,
+        errorCode: optionalString2(body.errorCode) ?? "adapter_error"
+      });
+    })
+  );
+  router2.post(
+    "/end",
+    handle3(async (req) => {
+      const { ctx, channel } = channelScope(req);
+      const body = asRecord(req.body);
+      await endChannel({
+        ctx,
+        channelId: channel.id,
+        reason: optionalString2(body.reason) ?? "session_ended",
+        exitCode: typeof body.exitCode === "number" ? body.exitCode : null
+      });
+      return { ok: true };
+    })
   );
   return router2;
-}
-var REQUEST_COLUMNS_FOR_ROUTE = `
-  id, workspace_id, project_id, mission_id, objective_id, channel_id, session_id,
-  kind, native_request_id, native_call_id, summary, details_json, options_json,
-  allows_free_text, status, resolution_json, resolved_by_workspace_user_id, resolved_at,
-  expires_at, window_expires_at, window_basis, first_viewed_at, released_reason,
-  waiter_lease_id, waiter_lease_expires_at, application_state, application_observed_at,
-  created_at, updated_at, revision
-`;
-var AGENT_SESSION_CHANNEL_ROUTE_PREFIX = "/api/agent-session-channels/v1";
-var AGENT_REQUEST_HUMAN_ROUTE_PREFIX = "/api/agent-requests";
-var AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX = "/api/agent-session-inputs";
-var OWN_JSON_BODY_PREFIXES = [
-  AGENT_SESSION_CHANNEL_ROUTE_PREFIX,
-  AGENT_REQUEST_HUMAN_ROUTE_PREFIX,
-  AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX
-];
-function agentSessionRoutesOwnJsonBody(path30) {
-  return OWN_JSON_BODY_PREFIXES.some((prefix) => path30 === prefix || path30.startsWith(`${prefix}/`));
-}
-async function prepareMissionSessionChannel(_missionRef, _body) {
-  sessionControlsGone();
-}
-function sessionControlsGone() {
-  throw new ServiceError(
-    "There are no active session-input controls. Permission and question prompts remain with the native agent harness.",
-    "session_controls_gone",
-    410
-  );
 }
 
 // ../auth/src/auth/config.ts
@@ -203537,7 +203470,7 @@ var ChangeFeedRetentionWorker = class extends PollLoop {
 };
 
 // chat.ts
-var import_express6 = __toESM(require_express2(), 1);
+var import_express8 = __toESM(require_express2(), 1);
 var import_promises7 = require("node:timers/promises");
 
 // ../packages/core/service/chat/notifications.ts
@@ -203758,7 +203691,7 @@ var ChatNotifications = class _ChatNotifications extends ChatStore {
 
 // chat.ts
 function createChatRouter(options) {
-  const router2 = (0, import_express6.Router)();
+  const router2 = (0, import_express8.Router)();
   const owner = chatOwnerGate(options);
   const observe = (req, response) => options.service().observeHttp(owner(), req.method, req.path, { query: req.query, body: req.body }, response);
   const route = (fn) => chatRoute(
@@ -208982,7 +208915,7 @@ function parsePort(value2, name2) {
   if (Number.isInteger(port) && port >= 0 && port < 65536) return port;
   throw new Error(`${name2} must be an integer port from 0 to 65535; got ${JSON.stringify(value2)}`);
 }
-var app = (0, import_express7.default)();
+var app = (0, import_express9.default)();
 app.use(apiResponseConformance());
 var allowedBrowserOrigins = getAllowedBrowserOrigins();
 app.use(
@@ -209061,7 +208994,7 @@ app.get(
     );
   })
 );
-app.post("/api/auth/desktop/exchange", import_express7.default.json(), (req, res) => {
+app.post("/api/auth/desktop/exchange", import_express9.default.json(), (req, res) => {
   const ticket = typeof req.body?.ticket === "string" ? req.body.ticket : "";
   const token = consumeDesktopOAuthHandoff(ticket);
   if (!token) {
@@ -209070,7 +209003,7 @@ app.post("/api/auth/desktop/exchange", import_express7.default.json(), (req, res
   }
   res.json({ token });
 });
-app.post("/api/auth/browser/exchange", import_express7.default.json(), (req, res) => {
+app.post("/api/auth/browser/exchange", import_express9.default.json(), (req, res) => {
   const ticket = typeof req.body?.ticket === "string" ? req.body.ticket : "";
   const token = consumeBrowserOAuthHandoff(ticket);
   if (!token) {
@@ -209084,9 +209017,9 @@ app.get(
   createProfileConnectionCallbackHandler({ provider: "github", runtime: connectionsModule })
 );
 app.all("/api/auth/*", nativeOAuthHandler);
-var jsonBody = deferMalformedBody(import_express7.default.json());
-var urlEncodedBody = import_express7.default.urlencoded({ extended: false });
-var runnerCompletionJsonBody = deferMalformedBody(import_express7.default.json({ limit: "1mb" }));
+var jsonBody = deferMalformedBody(import_express9.default.json());
+var urlEncodedBody = import_express9.default.urlencoded({ extended: false });
+var runnerCompletionJsonBody = deferMalformedBody(import_express9.default.json({ limit: "1mb" }));
 function isRunnerCompletionRequest(req) {
   return req.method === "POST" && /^\/api\/runner\/requests\/[^/]+\/completed$/.test(req.path);
 }
@@ -209111,7 +209044,7 @@ var mutationPollLoops = [
 function pollAfterMutation() {
   for (const loop of mutationPollLoops) void loop.pollNow();
 }
-var handle3 = createRouteHandler({ onMutation: pollAfterMutation });
+var handle4 = createRouteHandler({ onMutation: pollAfterMutation });
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.get("/.well-known/oauth-protected-resource", (req, res) => {
   res.json(oauthProtectedResourceMetadata(req));
@@ -209130,11 +209063,11 @@ app.post("/oauth/token", urlEncodedBody, (req, res, next) => {
 app.post("/oauth/revoke", urlEncodedBody, (req, res, next) => {
   void handleOAuthRevoke(req, res).catch(next);
 });
-app.post("/oauth/authorize/request", requireAuthenticatedSession, handle3(handleOAuthRequestInfo));
+app.post("/oauth/authorize/request", requireAuthenticatedSession, handle4(handleOAuthRequestInfo));
 app.post(
   "/oauth/authorize/approve",
   requireAuthenticatedSession,
-  handle3(
+  handle4(
     async (req, res) => {
       await handleOAuthApprove(req, res);
     },
@@ -209225,22 +209158,22 @@ app.use(
 );
 app.get(
   "/api/meta",
-  handle3(() => buildServerMeta({ config: config3, bindHost, bindPort, mcpEnabled }), {})
+  handle4(() => buildServerMeta({ config: config3, bindHost, bindPort, mcpEnabled }), {})
 );
 app.get(
   "/api/authorized-workspaces",
-  handle3(() => getAuthorizedWorkspaceDiscovery())
+  handle4(() => getAuthorizedWorkspaceDiscovery())
 );
 app.get(
   "/api/diagnostics/execution-target-migration",
-  handle3((req) => {
+  handle4((req) => {
     const workspaceId2 = queryString(req, "workspaceId", { first: false }) ?? "";
     return getExecutionTargetMigrationDiagnostics(workspaceId2);
   })
 );
 app.post(
   "/api/onboarding",
-  handle3(
+  handle4(
     async (req) => {
       await createOrganizationOnboarding(req.body);
       realtime.refreshAll();
@@ -209251,7 +209184,7 @@ app.post(
 );
 app.get(
   "/api/organizations",
-  handle3(async () => {
+  handle4(async () => {
     const profileId = getActiveProfileId();
     if (!profileId) throw new ApiError(401, "Authentication required");
     return listOrganizationsForUser(profileId);
@@ -209259,7 +209192,7 @@ app.get(
 );
 app.patch(
   "/api/organizations/:id",
-  handle3(
+  handle4(
     async (req) => {
       const result2 = await updateOrganization(req.params.id, req.body);
       realtime.refreshAll();
@@ -209270,25 +209203,25 @@ app.patch(
 );
 app.get(
   "/api/organizations/:id/admins",
-  handle3((req) => listOrganizationAdmins(req.params.id))
+  handle4((req) => listOrganizationAdmins(req.params.id))
 );
 app.post(
   "/api/organizations/:id/admins",
-  handle3((req) => addOrganizationAdmin(req.params.id, req.body), { mutates: true })
+  handle4((req) => addOrganizationAdmin(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/organizations/:id/admins/:userId",
-  handle3((req) => removeOrganizationAdmin(req.params.id, { userId: req.params.userId }), {
+  handle4((req) => removeOrganizationAdmin(req.params.id, { userId: req.params.userId }), {
     mutates: true
   })
 );
 app.get(
   "/api/workspaces",
-  handle3(() => listWorkspaces())
+  handle4(() => listWorkspaces())
 );
 app.post(
   "/api/workspaces",
-  handle3(
+  handle4(
     async (req) => {
       if (getActorWorkspaceUserId())
         await requireAnyWorkspacePermission(PERMISSIONS.WORKSPACE_CREATE);
@@ -209301,7 +209234,7 @@ app.post(
 );
 app.patch(
   "/api/workspaces/:id",
-  handle3(
+  handle4(
     async (req) => {
       const result2 = await updateWorkspace(req.params.id, req.body);
       if (result2.isActive) realtime.refreshAll();
@@ -209314,7 +209247,7 @@ app.patch(
 );
 app.delete(
   "/api/workspaces/:id",
-  handle3(
+  handle4(
     async (req) => {
       const result2 = await deleteWorkspace(req.params.id);
       realtime.refreshAll();
@@ -209326,18 +209259,18 @@ app.delete(
 );
 app.get(
   "/api/workspaces/:id/members",
-  handle3((req) => listWorkspaceMembers(req.params.id))
+  handle4((req) => listWorkspaceMembers(req.params.id))
 );
 app.delete(
   "/api/workspaces/:id/members/:workspaceUserId",
-  handle3((req) => removeWorkspaceMember(req.params.id, req.params.workspaceUserId), {
+  handle4((req) => removeWorkspaceMember(req.params.id, req.params.workspaceUserId), {
     // Target-workspace authorization is performed by `removeWorkspaceMember`.
     mutates: true
   })
 );
 app.patch(
   "/api/workspaces/:id/members/:workspaceUserId/role",
-  handle3((req) => updateWorkspaceMemberRole(req.params.id, req.params.workspaceUserId, req.body), {
+  handle4((req) => updateWorkspaceMemberRole(req.params.id, req.params.workspaceUserId, req.body), {
     // Target-workspace authorization is performed by `updateWorkspaceMemberRole`.
     mutates: true
   })
@@ -209345,25 +209278,25 @@ app.patch(
 app.get(
   "/api/workspaces/:id/invitations",
   // Target-workspace authorization is performed by `listWorkspaceInvitations`.
-  handle3((req) => listWorkspaceInvitations(req.params.id))
+  handle4((req) => listWorkspaceInvitations(req.params.id))
 );
 app.post(
   "/api/workspaces/:id/invitations",
-  handle3((req) => inviteWorkspaceMember(req.params.id, req.body), {
+  handle4((req) => inviteWorkspaceMember(req.params.id, req.body), {
     // Target-workspace authorization is performed by `inviteWorkspaceMember`.
     mutates: true
   })
 );
 app.delete(
   "/api/workspaces/:id/invitations/:invitationId",
-  handle3((req) => revokeWorkspaceInvitation(req.params.id, req.params.invitationId), {
+  handle4((req) => revokeWorkspaceInvitation(req.params.id, req.params.invitationId), {
     // Target-workspace authorization is performed by `revokeWorkspaceInvitation`.
     mutates: true
   })
 );
 app.post(
   "/api/invitations/accept",
-  handle3(
+  handle4(
     async (req) => {
       const result2 = await acceptWorkspaceInvitation(req.body);
       realtime.refreshAll();
@@ -209374,7 +209307,7 @@ app.post(
 );
 app.get(
   "/api/workspaces/:id/objectives.csv",
-  handle3(
+  handle4(
     async (req, res) => {
       const exportFile = await exportWorkspaceObjectivesCsv(req.params.id);
       res.setHeader("Content-Type", "text/csv; charset=utf-8");
@@ -209386,7 +209319,7 @@ app.get(
 );
 app.get(
   "/api/workspaces/:id/projects",
-  handle3(
+  handle4(
     (req) => listProjectsForWorkspace(
       req.params.id,
       void 0,
@@ -209396,25 +209329,25 @@ app.get(
 );
 app.get(
   "/api/workspaces/:id/project-statuses",
-  handle3((req) => listWorkspaceProjectStatuses(req.params.id))
+  handle4((req) => listWorkspaceProjectStatuses(req.params.id))
 );
 app.get(
   "/api/workspaces/:id/execution-targets",
-  handle3((req) => getWorkspaceExecutionTargets(req.params.id))
+  handle4((req) => getWorkspaceExecutionTargets(req.params.id))
 );
 app.post(
   "/api/workspaces/:id/execution-targets",
-  handle3((req) => registerWorkspaceExecutionTarget(req.params.id, req.body), { mutates: true })
+  handle4((req) => registerWorkspaceExecutionTarget(req.params.id, req.body), { mutates: true })
 );
 app.patch(
   "/api/workspaces/:id/execution-targets/:targetId",
-  handle3((req) => updateWorkspaceExecutionTarget(req.params.id, req.params.targetId, req.body), {
+  handle4((req) => updateWorkspaceExecutionTarget(req.params.id, req.params.targetId, req.body), {
     mutates: true
   })
 );
 app.delete(
   "/api/workspaces/:id/execution-targets/:targetId",
-  handle3(
+  handle4(
     async (req) => {
       await removeWorkspaceExecutionTarget(req.params.id, req.params.targetId);
       return { ok: true };
@@ -209424,77 +209357,77 @@ app.delete(
 );
 app.get(
   "/api/workspaces/:id/agent-catalog",
-  handle3((req) => getAgentCatalog(req.params.id))
+  handle4((req) => getAgentCatalog(req.params.id))
 );
 app.put(
   "/api/workspaces/:id/agent-catalog",
-  handle3((req) => updateAgentCatalog(req.body, req.params.id), { mutates: true })
+  handle4((req) => updateAgentCatalog(req.body, req.params.id), { mutates: true })
 );
 app.post(
   "/api/workspaces/:id/agent-catalog/refresh",
-  handle3((req) => refreshAgentCatalog(req.params.id), { mutates: true })
+  handle4((req) => refreshAgentCatalog(req.params.id), { mutates: true })
 );
 app.post(
   "/api/workspaces/:id/agent-catalog/live-models",
-  handle3((req) => reportAgentLiveModels(req.body, req.params.id), { mutates: true })
+  handle4((req) => reportAgentLiveModels(req.body, req.params.id), { mutates: true })
 );
 app.get(
   "/api/profile",
-  handle3(() => getProfile(), { requires: PERMISSIONS.PROFILE_SELF_READ })
+  handle4(() => getProfile(), { requires: PERMISSIONS.PROFILE_SELF_READ })
 );
 app.patch(
   "/api/profile",
-  handle3((req) => updateProfile(req.body), {
+  handle4((req) => updateProfile(req.body), {
     mutates: true,
     requires: PERMISSIONS.PROFILE_SELF_UPDATE
   })
 );
 app.get(
   "/api/profile/default-project",
-  handle3(() => getDefaultProjectPreference(), { requires: PERMISSIONS.PROFILE_SELF_READ })
+  handle4(() => getDefaultProjectPreference(), { requires: PERMISSIONS.PROFILE_SELF_READ })
 );
 app.put(
   "/api/profile/default-project",
-  handle3((req) => setDefaultProjectPreference(String(req.body?.projectId ?? "")), {
+  handle4((req) => setDefaultProjectPreference(String(req.body?.projectId ?? "")), {
     mutates: true,
     requires: PERMISSIONS.PROFILE_SELF_UPDATE
   })
 );
 app.delete(
   "/api/profile/default-project",
-  handle3(() => clearDefaultProjectPreference(), {
+  handle4(() => clearDefaultProjectPreference(), {
     mutates: true,
     requires: PERMISSIONS.PROFILE_SELF_UPDATE
   })
 );
 app.get(
   "/api/user-tokens",
-  handle3(() => listUserTokens(), { requires: PERMISSIONS.USER_TOKEN_SELF_LIST })
+  handle4(() => listUserTokens(), { requires: PERMISSIONS.USER_TOKEN_SELF_LIST })
 );
 app.post(
   "/api/user-tokens",
-  handle3((req) => createUserToken(req.body), {
+  handle4((req) => createUserToken(req.body), {
     mutates: true,
     requires: PERMISSIONS.USER_TOKEN_SELF_CREATE
   })
 );
 app.patch(
   "/api/user-tokens/:id",
-  handle3((req) => renameUserToken(req.params.id, req.body), {
+  handle4((req) => renameUserToken(req.params.id, req.body), {
     mutates: true,
     requires: PERMISSIONS.USER_TOKEN_SELF_ROTATE
   })
 );
 app.post(
   "/api/user-tokens/:id/revoke",
-  handle3((req) => revokeUserToken(req.params.id), {
+  handle4((req) => revokeUserToken(req.params.id), {
     mutates: true,
     requires: PERMISSIONS.USER_TOKEN_SELF_REVOKE
   })
 );
 app.delete(
   "/api/user-tokens/:id",
-  handle3(
+  handle4(
     async (req, res) => {
       await deleteRevokedUserToken(req.params.id);
       res.status(204).end();
@@ -209507,33 +209440,33 @@ app.delete(
 );
 app.get(
   "/api/webhooks",
-  handle3((req) => listWebhookSubscriptions(queryString(req, "workspaceId", { first: false })))
+  handle4((req) => listWebhookSubscriptions(queryString(req, "workspaceId", { first: false })))
 );
 app.post(
   "/api/webhooks",
   // A project-bound subscription resolves and authorizes the project's own
   // workspace inside the service; an active-workspace guard would reject B.
-  handle3((req) => createWebhookSubscription(req.body), { mutates: true })
+  handle4((req) => createWebhookSubscription(req.body), { mutates: true })
 );
 app.patch(
   "/api/webhooks/:id",
-  handle3((req) => updateWebhookSubscription(req.params.id, req.body), { mutates: true })
+  handle4((req) => updateWebhookSubscription(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/webhooks/:id",
-  handle3((req) => deleteWebhookSubscription(req.params.id), { mutates: true })
+  handle4((req) => deleteWebhookSubscription(req.params.id), { mutates: true })
 );
 app.post(
   "/api/webhooks/:id/rotate-secret",
-  handle3((req) => rotateWebhookSecret(req.params.id), { mutates: true })
+  handle4((req) => rotateWebhookSecret(req.params.id), { mutates: true })
 );
 app.post(
   "/api/webhooks/:id/test",
-  handle3((req) => testWebhookSubscription(req.params.id), { mutates: true })
+  handle4((req) => testWebhookSubscription(req.params.id), { mutates: true })
 );
 app.get(
   "/api/webhooks/:id/deliveries",
-  handle3(
+  handle4(
     (req) => listWebhookDeliveries(req.params.id, {
       before: queryString(req, "before", { trim: false, first: false }),
       limit: queryString(req, "limit", { trim: false, first: false }) === null ? void 0 : Number(queryString(req, "limit", { trim: false, first: false }))
@@ -209543,7 +209476,7 @@ app.get(
 );
 app.post(
   "/api/webhooks/:id/deliveries/:outboxId/redeliver",
-  handle3((req) => redeliverWebhookDelivery(req.params.id, req.params.outboxId), { mutates: true })
+  handle4((req) => redeliverWebhookDelivery(req.params.id, req.params.outboxId), { mutates: true })
 );
 var rawImageBody = rawUploadBody(IMAGE_UPLOAD_ROUTE);
 var IMAGE_UPLOADERS = {
@@ -209554,7 +209487,7 @@ var IMAGE_UPLOADERS = {
 app.post(
   "/api/uploads/:bucketKey",
   rawImageBody,
-  handle3(
+  handle4(
     async (req) => {
       const bucketKey = req.params.bucketKey;
       const upload = isStorageBucketKey(bucketKey) ? IMAGE_UPLOADERS[bucketKey] : void 0;
@@ -209669,91 +209602,91 @@ app.get(
 );
 app.get(
   "/api/projects",
-  handle3(
+  handle4(
     (req) => listProjects(void 0, queryEnum(req, "lifecycle", projectListLifecycles, "active"))
   )
 );
 app.post(
   "/api/projects",
-  handle3((req) => createProject2(req.body), { mutates: true })
+  handle4((req) => createProject2(req.body), { mutates: true })
 );
 app.post(
   "/api/projects/initialize",
-  handle3((req) => initializeProject(req.body, { createPrivateGitHubRepository }), { mutates: true })
+  handle4((req) => initializeProject(req.body, { createPrivateGitHubRepository }), { mutates: true })
 );
 app.patch(
   "/api/projects/reorder",
-  handle3((req) => reorderProjects(req.body), { mutates: true })
+  handle4((req) => reorderProjects(req.body), { mutates: true })
 );
 app.get(
   "/api/projects/:id",
-  handle3((req) => getProject2(req.params.id))
+  handle4((req) => getProject2(req.params.id))
 );
 app.patch(
   "/api/projects/:id",
-  handle3((req) => updateProject(req.params.id, req.body), { mutates: true })
+  handle4((req) => updateProject(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/projects/:id",
-  handle3((req) => deleteProject(req.params.id), { mutates: true })
+  handle4((req) => deleteProject(req.params.id), { mutates: true })
 );
 app.get(
   "/api/projects/:id/run-queues",
-  handle3((req) => getProjectRunQueues(req.params.id))
+  handle4((req) => getProjectRunQueues(req.params.id))
 );
 app.post(
   "/api/projects/:id/run-queues",
-  handle3((req) => postProjectRunQueue(req.params.id, req.body), { mutates: true })
+  handle4((req) => postProjectRunQueue(req.params.id, req.body), { mutates: true })
 );
 app.patch(
   "/api/projects/:id/run-queues/order",
-  handle3((req) => patchProjectRunQueueOrder(req.params.id, req.body), { mutates: true })
+  handle4((req) => patchProjectRunQueueOrder(req.params.id, req.body), { mutates: true })
 );
 app.post(
   "/api/projects/:id/run-queues/entries",
-  handle3((req) => postRunQueueEntry(req.params.id, req.body), { mutates: true })
+  handle4((req) => postRunQueueEntry(req.params.id, req.body), { mutates: true })
 );
 app.patch(
   "/api/run-queues/:queueId",
-  handle3((req) => patchRunQueue(req.params.queueId, req.body), { mutates: true })
+  handle4((req) => patchRunQueue(req.params.queueId, req.body), { mutates: true })
 );
 app.delete(
   "/api/run-queues/:queueId",
-  handle3((req) => removeRunQueue(req.params.queueId, req.body ?? {}), { mutates: true })
+  handle4((req) => removeRunQueue(req.params.queueId, req.body ?? {}), { mutates: true })
 );
 app.patch(
   "/api/run-queues/:queueId/order",
-  handle3((req) => patchRunQueueOrder(req.params.queueId, req.body), { mutates: true })
+  handle4((req) => patchRunQueueOrder(req.params.queueId, req.body), { mutates: true })
 );
 app.patch(
   "/api/run-queues/entries/:entryId",
-  handle3((req) => patchRunQueueEntry(req.params.entryId, req.body), { mutates: true })
+  handle4((req) => patchRunQueueEntry(req.params.entryId, req.body), { mutates: true })
 );
 app.delete(
   "/api/run-queues/entries/:entryId",
-  handle3((req) => deleteRunQueueEntry(req.params.entryId, req.body ?? {}), { mutates: true })
+  handle4((req) => deleteRunQueueEntry(req.params.entryId, req.body ?? {}), { mutates: true })
 );
 app.get(
   "/api/projects/:id/statuses",
-  handle3((req) => listProjectStatuses2(req.params.id))
+  handle4((req) => listProjectStatuses2(req.params.id))
 );
 app.post(
   "/api/projects/:id/statuses",
-  handle3((req) => createProjectStatus(req.params.id, req.body), { mutates: true })
+  handle4((req) => createProjectStatus(req.params.id, req.body), { mutates: true })
 );
 app.patch(
   "/api/projects/:id/statuses/reorder",
-  handle3((req) => reorderProjectStatuses(req.params.id, req.body), { mutates: true })
+  handle4((req) => reorderProjectStatuses(req.params.id, req.body), { mutates: true })
 );
 app.patch(
   "/api/projects/:id/statuses/:statusId",
-  handle3((req) => updateProjectStatus(req.params.id, req.params.statusId, req.body), {
+  handle4((req) => updateProjectStatus(req.params.id, req.params.statusId, req.body), {
     mutates: true
   })
 );
 app.delete(
   "/api/projects/:id/statuses/:statusId",
-  handle3(
+  handle4(
     async (req) => {
       await deleteProjectStatus(req.params.id, req.params.statusId);
       return { ok: true };
@@ -209763,7 +209696,7 @@ app.delete(
 );
 app.get(
   "/api/activity-feed",
-  handle3(async (req, res) => {
+  handle4(async (req, res) => {
     const feed = await listActivityFeed({
       before: queryString(req, "before", { trim: false, first: false })
     });
@@ -209772,38 +209705,38 @@ app.get(
 );
 app.get(
   "/api/objective-transcript",
-  handle3((req, res) => {
+  handle4((req, res) => {
     res.setHeader("Cache-Control", "no-store");
     return listObjectiveTranscript(req.query);
   })
 );
 app.put(
   "/api/deliveries/:deliveryId/deferred-work/:actionId/resolution",
-  handle3((req) => resolveDeferredWork(req.params.deliveryId, req.params.actionId, req.body), {
+  handle4((req) => resolveDeferredWork(req.params.deliveryId, req.params.actionId, req.body), {
     mutates: true
   })
 );
 app.delete(
   "/api/deliveries/:deliveryId/deferred-work/:actionId/resolution",
-  handle3((req) => reopenDeferredWork(req.params.deliveryId, req.params.actionId), {
+  handle4((req) => reopenDeferredWork(req.params.deliveryId, req.params.actionId), {
     mutates: true
   })
 );
 app.put(
   "/api/mission-items/:id/resolution",
-  handle3((req) => resolveMissionItem(req.params.id, req.body), { mutates: true })
+  handle4((req) => resolveMissionItem(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/mission-items/:id/resolution",
-  handle3((req) => restoreMissionItemResolution(req.params.id), { mutates: true })
+  handle4((req) => restoreMissionItemResolution(req.params.id), { mutates: true })
 );
 app.get(
   "/api/inbox/missions",
-  handle3(() => listInboxMissions())
+  handle4(() => listInboxMissions())
 );
 app.put(
   "/api/mobile/live-activities/:activityId/push-token",
-  handle3(
+  handle4(
     async (req) => {
       await registerLiveActivityPushToken(req.params.activityId, req.body);
       return { ok: true };
@@ -209813,7 +209746,7 @@ app.put(
 );
 app.delete(
   "/api/mobile/live-activities/:activityId/push-token",
-  handle3(
+  handle4(
     async (req, res) => {
       await revokeLiveActivityPushToken(req.params.activityId);
       res.status(204).end();
@@ -209823,7 +209756,7 @@ app.delete(
 );
 app.put(
   "/api/mobile/live-activities/start-token",
-  handle3(
+  handle4(
     async (req, res) => {
       await registerLiveActivityStartToken(req.body);
       res.status(204).end();
@@ -209833,7 +209766,7 @@ app.put(
 );
 app.post(
   "/api/mobile/live-activities/start-token/revoke",
-  handle3(
+  handle4(
     async (req, res) => {
       await revokeLiveActivityStartToken(req.body);
       res.status(204).end();
@@ -209843,7 +209776,7 @@ app.post(
 );
 app.put(
   "/api/mobile/push/device-token",
-  handle3(
+  handle4(
     async (req, res) => {
       await registerDevicePushToken(req.body);
       res.status(204).end();
@@ -209853,7 +209786,7 @@ app.put(
 );
 app.post(
   "/api/mobile/push/device-token/revoke",
-  handle3(
+  handle4(
     async (req, res) => {
       await revokeDevicePushToken(req.body);
       res.status(204).end();
@@ -209863,23 +209796,23 @@ app.post(
 );
 app.get(
   "/api/profile/notification-preferences",
-  handle3(() => getNotificationPreferences())
+  handle4(() => getNotificationPreferences())
 );
 app.put(
   "/api/profile/notification-preferences",
-  handle3((req) => updateNotificationPreferences(req.body), { mutates: true })
+  handle4((req) => updateNotificationPreferences(req.body), { mutates: true })
 );
 app.get(
   "/api/notifications",
-  handle3(() => listNotifications())
+  handle4(() => listNotifications())
 );
 app.patch(
   "/api/notifications/:id/read",
-  handle3((req) => markNotificationRead(req.params.id, req.body), { mutates: true })
+  handle4((req) => markNotificationRead(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/notifications/:id",
-  handle3(
+  handle4(
     async (req) => {
       await dismissNotification(req.params.id, req.body);
       return { ok: true };
@@ -209889,23 +209822,23 @@ app.delete(
 );
 app.get(
   "/api/projects/:id/tags",
-  handle3((req) => listProjectTags(req.params.id))
+  handle4((req) => listProjectTags(req.params.id))
 );
 app.post(
   "/api/projects/:id/tags",
-  handle3((req) => createProjectTag(req.params.id, req.body), {
+  handle4((req) => createProjectTag(req.params.id, req.body), {
     mutates: true
   })
 );
 app.patch(
   "/api/projects/:id/tags/:tagId",
-  handle3((req) => updateProjectTag(req.params.id, req.params.tagId, req.body), {
+  handle4((req) => updateProjectTag(req.params.id, req.params.tagId, req.body), {
     mutates: true
   })
 );
 app.delete(
   "/api/projects/:id/tags/:tagId",
-  handle3(
+  handle4(
     async (req) => {
       await deleteProjectTag(req.params.id, req.params.tagId);
       return { ok: true };
@@ -209915,26 +209848,26 @@ app.delete(
 );
 app.get(
   "/api/projects/:id/resources",
-  handle3((req, res) => {
+  handle4((req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     return listProjectResources2(req.params.id);
   })
 );
 app.post(
   "/api/projects/:id/resources",
-  handle3((req) => createProjectResource(req.params.id, req.body), {
+  handle4((req) => createProjectResource(req.params.id, req.body), {
     mutates: true
   })
 );
 app.patch(
   "/api/projects/:id/resources/:resourceId",
-  handle3((req) => updateProjectResource(req.params.id, req.params.resourceId, req.body), {
+  handle4((req) => updateProjectResource(req.params.id, req.params.resourceId, req.body), {
     mutates: true
   })
 );
 app.delete(
   "/api/projects/:id/resources/:resourceId",
-  handle3(
+  handle4(
     async (req) => {
       await deleteProjectResource(req.params.id, req.params.resourceId);
       return { ok: true };
@@ -209944,7 +209877,7 @@ app.delete(
 );
 app.delete(
   "/api/projects/:id/resources/:resourceId/sources/:sourceId",
-  handle3(
+  handle4(
     async (req) => {
       await deleteProjectResourceSource(req.params.id, req.params.resourceId, req.params.sourceId);
       return { ok: true };
@@ -209954,7 +209887,7 @@ app.delete(
 );
 app.patch(
   "/api/projects/:id/resources/:resourceId/sources/:sourceId",
-  handle3(
+  handle4(
     (req) => updateProjectResourceSource(
       req.params.id,
       req.params.resourceId,
@@ -209966,7 +209899,7 @@ app.patch(
 );
 app.put(
   "/api/projects/:id/resources/:resourceId/sources/:sourceId/latch-host",
-  handle3(
+  handle4(
     (req, res) => {
       const controller = new AbortController();
       res.on("close", () => {
@@ -209985,7 +209918,7 @@ app.put(
 );
 app.post(
   "/api/projects/:id/repository-reads",
-  handle3((req, res) => {
+  handle4((req, res) => {
     const controller = new AbortController();
     res.on("close", () => {
       if (!res.writableEnded) controller.abort();
@@ -209999,14 +209932,14 @@ app.post(
 );
 app.get(
   "/api/projects/:id/resource-reads",
-  handle3((req, res) => {
+  handle4((req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     return getProjectResourceReadCatalog(req.params.id);
   })
 );
 app.post(
   "/api/projects/:id/resource-reads",
-  handle3((req, res) => {
+  handle4((req, res) => {
     res.setHeader("Cache-Control", "private, no-store");
     const controller = new AbortController();
     res.on("close", () => {
@@ -210021,7 +209954,7 @@ app.post(
 );
 app.get(
   "/api/projects/:id/repository",
-  handle3((req) => {
+  handle4((req) => {
     const executionTargetId = queryString(req, "executionTargetId", { first: false });
     const resourceKey = queryString(req, "resourceKey", { first: false });
     return getProjectRepository(req.params.id, executionTargetId, resourceKey);
@@ -210029,7 +209962,7 @@ app.get(
 );
 app.post(
   "/api/local-target/invoke",
-  handle3(
+  handle4(
     (req) => {
       const call = req.body;
       if (!call?.capability || !call?.input) {
@@ -210050,7 +209983,7 @@ app.get(
   // `GET /api/missions/:id/objectives` per mission.
   // `?includeAllCompleted=1` lifts the rolling completed-mission window that
   // otherwise bounds `complete`/`cancelled` missions (coo:941).
-  handle3(async (req, res) => {
+  handle4(async (req, res) => {
     const missions = await listMissions(req.params.id, {
       includeObjectives: queryFlag(req, "includeObjectives"),
       includeAllCompleted: queryFlag(req, "includeAllCompleted")
@@ -210062,39 +209995,39 @@ app.use(
   "/ext/everhour",
   requireAuthenticatedSession,
   projectAutomationRouteGuard,
-  createEverhourExtensionRouter(handle3, () => connectionsModule().profiles)
+  createEverhourExtensionRouter(handle4, () => connectionsModule().profiles)
 );
 app.use(
   "/ext/github",
   requireAuthenticatedSession,
   projectAutomationRouteGuard,
-  createGitHubExtensionRouter(handle3, { connections: () => connectionsModule().profiles })
+  createGitHubExtensionRouter(handle4, { connections: () => connectionsModule().profiles })
 );
 app.patch(
   "/api/projects/:id/board/reorder",
-  handle3((req) => reorderBoardColumn(req.params.id, req.body), {
+  handle4((req) => reorderBoardColumn(req.params.id, req.body), {
     mutates: true
   })
 );
 app.get(
   "/api/inbox",
-  handle3(() => listInboxItems())
+  handle4(() => listInboxItems())
 );
 app.post(
   "/api/inbox",
-  handle3((req) => createInboxItem(req.body), { mutates: true })
+  handle4((req) => createInboxItem(req.body), { mutates: true })
 );
 app.get(
   "/api/inbox/:id",
-  handle3((req) => getInboxItem(req.params.id))
+  handle4((req) => getInboxItem(req.params.id))
 );
 app.patch(
   "/api/inbox/:id",
-  handle3((req) => updateInboxItem(req.params.id, req.body), { mutates: true })
+  handle4((req) => updateInboxItem(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/inbox/:id",
-  handle3(
+  handle4(
     async (req) => {
       await deleteInboxItem(req.params.id);
       return { ok: true };
@@ -210104,13 +210037,13 @@ app.delete(
 );
 app.post(
   "/api/inbox/:id/promote",
-  handle3((req) => promoteInboxItem(req.params.id, String(req.body?.projectId ?? "")), {
+  handle4((req) => promoteInboxItem(req.params.id, String(req.body?.projectId ?? "")), {
     mutates: true
   })
 );
 app.get(
   "/api/missions/search",
-  handle3(async (req) => {
+  handle4(async (req) => {
     const { q: q2, projectId, statusTypes, limit: limit2 } = req.query;
     const options = parseMissionSearchOptions({ q: q2, projectId, statusTypes, limit: limit2 }, { version: 1 });
     return {
@@ -210125,19 +210058,19 @@ app.get(
 );
 app.get(
   "/api/missions/search/v2",
-  handle3(
+  handle4(
     (req) => searchMissionsAcrossWorkspacesV2(parseMissionSearchOptions(req.query, { version: 2 }))
   )
 );
 app.get(
   "/api/search/v3",
-  handle3(
+  handle4(
     (req) => searchMissionsAcrossWorkspacesV3(parseMissionSearchOptions(req.query, { version: 3 }))
   )
 );
 app.post(
   "/api/missions",
-  handle3((req) => createMission(req.body), { mutates: true })
+  handle4((req) => createMission(req.body), { mutates: true })
 );
 app.get(
   "/api/missions/:id",
@@ -210145,7 +210078,7 @@ app.get(
   // indicators seen (a no-op when none are unseen), then return detail. `mutates`
   // so the resulting change-feed entry is flushed to realtime clients and the
   // project board cards drop the corner dots immediately.
-  handle3(
+  handle4(
     async (req) => {
       if (getActiveTokenProjectIds() === null) await markMissionStatusesSeen(req.params.id);
       return getMissionDetail(req.params.id);
@@ -210155,101 +210088,101 @@ app.get(
 );
 app.patch(
   "/api/missions/:id",
-  handle3((req) => updateMission(req.params.id, req.body), { mutates: true })
+  handle4((req) => updateMission(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/missions/:id",
-  handle3((req) => deleteMission(req.params.id), { mutates: true })
+  handle4((req) => deleteMission(req.params.id), { mutates: true })
 );
 app.post(
   "/api/missions/:id/generate-title",
-  handle3((req) => generateMissionTitle(req.params.id), { mutates: true })
+  handle4((req) => generateMissionTitle(req.params.id), { mutates: true })
 );
 app.post(
   "/api/missions/:id/generate-commit-message",
-  handle3((req) => generateCommitMessage(req.params.id, req.body ?? {}))
+  handle4((req) => generateCommitMessage(req.params.id, req.body ?? {}))
 );
 app.get(
   "/api/missions/:id/objectives",
-  handle3((req) => listObjectives2(req.params.id))
+  handle4((req) => listObjectives2(req.params.id))
 );
 app.patch(
   "/api/missions/:id/objectives/reorder",
-  handle3((req) => reorderObjectives(req.params.id, req.body), { mutates: true })
+  handle4((req) => reorderObjectives(req.params.id, req.body), { mutates: true })
 );
 app.post(
   "/api/missions/:id/session-channel",
-  handle3((req) => prepareMissionSessionChannel(req.params.id, req.body ?? {}), { mutates: true })
+  handle4((req) => prepareMissionSessionChannel(req.params.id, req.body ?? {}), { mutates: true })
 );
 app.get(
   "/api/missions/:id/terminal-sessions/history",
-  handle3((req) => readMissionTerminalHistory(req.params.id, req.query))
+  handle4((req) => readMissionTerminalHistory(req.params.id, req.query))
 );
 app.post(
   "/api/missions/:id/terminal-sessions/forget",
-  handle3((req) => forgetMissionLatchSession(req.params.id, req.body ?? {}), { mutates: true })
+  handle4((req) => forgetMissionLatchSession(req.params.id, req.body ?? {}), { mutates: true })
 );
 app.post(
   "/api/missions/:id/terminal-sessions/end",
-  handle3((req) => endMissionLatchSession(req.params.id, req.body ?? {}), { mutates: true })
+  handle4((req) => endMissionLatchSession(req.params.id, req.body ?? {}), { mutates: true })
 );
 app.use(AGENT_REQUEST_HUMAN_ROUTE_PREFIX, createAgentRequestHumanRouter());
 app.use(AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX, createAgentSessionInputHumanRouter());
 app.get(
   "/api/missions/:id/events",
-  handle3((req) => listMissionEvents2(req.params.id))
+  handle4((req) => listMissionEvents2(req.params.id))
 );
 app.get(
   "/api/missions/:id/deliveries",
-  handle3((req) => listMissionDeliveries(req.params.id))
+  handle4((req) => listMissionDeliveries(req.params.id))
 );
 app.get(
   "/api/missions/:id/summary",
-  handle3((req) => getMissionSummary2(req.params.id))
+  handle4((req) => getMissionSummary2(req.params.id))
 );
 app.put(
   "/api/missions/:id/summary/seen",
-  handle3((req) => markMissionSummarySeen(req.params.id, req.body), { mutates: true })
+  handle4((req) => markMissionSummarySeen(req.params.id, req.body), { mutates: true })
 );
 app.get(
   "/api/missions/:id/artifacts",
-  handle3((req) => listArtifacts2(req.params.id))
+  handle4((req) => listArtifacts2(req.params.id))
 );
 app.get(
   "/api/missions/:id/context",
-  handle3((req) => listMissionSharedContext(req.params.id))
+  handle4((req) => listMissionSharedContext(req.params.id))
 );
 app.put(
   "/api/missions/:id/context",
-  handle3((req) => upsertMissionSharedContext(req.params.id, req.body), {
+  handle4((req) => upsertMissionSharedContext(req.params.id, req.body), {
     mutates: true,
     requires: PERMISSIONS.MISSION_UPDATE
   })
 );
 app.post(
   "/api/missions/:id/artifacts",
-  handle3((req) => createArtifact(req.params.id, req.body), {
+  handle4((req) => createArtifact(req.params.id, req.body), {
     mutates: true,
     requires: PERMISSIONS.ARTIFACT_CREATE
   })
 );
 app.patch(
   "/api/missions/:id/artifacts/:artifactId",
-  handle3((req) => updateArtifact(req.params.id, req.params.artifactId, req.body), {
+  handle4((req) => updateArtifact(req.params.id, req.params.artifactId, req.body), {
     mutates: true,
     requires: PERMISSIONS.MISSION_UPDATE
   })
 );
 app.delete(
   "/api/missions/:id/artifacts/:artifactId",
-  handle3((req) => deleteArtifact(req.params.id, req.params.artifactId), {
+  handle4((req) => deleteArtifact(req.params.id, req.params.artifactId), {
     mutates: true,
     requires: PERMISSIONS.MISSION_UPDATE
   })
 );
 app.get(
   "/api/missions/:id/file-changes",
-  handle3((req) => {
+  handle4((req) => {
     const objectiveId = req.query.objectiveId;
     if (objectiveId === void 0) return listMissionFileChanges(req.params.id);
     if (typeof objectiveId !== "string" || !objectiveId.trim()) {
@@ -210260,51 +210193,51 @@ app.get(
 );
 app.post(
   "/api/missions/schedule/preview",
-  handle3((req) => previewMissionSchedule(req.body), { requires: PERMISSIONS.MISSION_READ })
+  handle4((req) => previewMissionSchedule(req.body), { requires: PERMISSIONS.MISSION_READ })
 );
 app.get(
   "/api/missions/:id/schedule",
-  handle3((req) => getMissionSchedule2(req.params.id))
+  handle4((req) => getMissionSchedule2(req.params.id))
 );
 app.put(
   "/api/missions/:id/schedule",
-  handle3((req) => upsertMissionSchedule2(req.params.id, req.body), { mutates: true })
+  handle4((req) => upsertMissionSchedule2(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/missions/:id/schedule",
-  handle3((req) => clearMissionSchedule2(req.params.id), { mutates: true })
+  handle4((req) => clearMissionSchedule2(req.params.id), { mutates: true })
 );
 app.post(
   "/api/objectives",
-  handle3((req) => createObjective(req.body), { mutates: true })
+  handle4((req) => createObjective(req.body), { mutates: true })
 );
 app.patch(
   "/api/objectives/:id",
-  handle3((req) => updateObjective(req.params.id, req.body), { mutates: true })
+  handle4((req) => updateObjective(req.params.id, req.body), { mutates: true })
 );
 app.delete(
   "/api/objectives/:id",
-  handle3((req) => deleteObjective(req.params.id), { mutates: true })
+  handle4((req) => deleteObjective(req.params.id), { mutates: true })
 );
 app.post(
   "/api/objectives/:id/summary-requests",
-  handle3((req) => requestObjectiveSummary(req.params.id, req.body), { mutates: true })
+  handle4((req) => requestObjectiveSummary(req.params.id, req.body), { mutates: true })
 );
 app.post(
   "/api/objectives/:id/launch",
-  handle3((req) => launchObjective(req.params.id, req.body), { mutates: true })
+  handle4((req) => launchObjective(req.params.id, req.body), { mutates: true })
 );
 app.post(
   "/api/objectives/:id/session-channels",
-  handle3((req) => mintObjectiveSessionChannel(req.params.id, req.body), { mutates: true })
+  handle4((req) => mintObjectiveSessionChannel(req.params.id, req.body), { mutates: true })
 );
 app.get(
   "/api/objectives/:id/prompt",
-  handle3((req) => getObjectivePrompt(req.params.id))
+  handle4((req) => getObjectivePrompt(req.params.id))
 );
 app.get(
   "/api/objectives/:id/launch-command",
-  handle3(
+  handle4(
     (req) => getObjectiveLaunchCommand(req.params.id, {
       agent: queryString(req, "agent", { trim: false, first: false }) ?? "",
       model: queryString(req, "model", { trim: false, first: false }),
@@ -210315,7 +210248,7 @@ app.get(
 );
 app.get(
   "/api/objectives/:id/effective-launch-config",
-  handle3(
+  handle4(
     (req) => getObjectiveEffectiveLaunchConfig(req.params.id, {
       agent: queryString(req, "agent", { trim: false, first: false }) ?? "",
       executionTargetId: queryString(req, "executionTargetId", { trim: false, first: false })
@@ -210325,16 +210258,16 @@ app.get(
 var rawAttachmentBody = rawUploadBody(ATTACHMENT_UPLOAD_ROUTE);
 app.get(
   "/api/objectives/:id/report-drafts",
-  handle3((req) => listObjectiveReportDraftsForOperator(req.params.id))
+  handle4((req) => listObjectiveReportDraftsForOperator(req.params.id))
 );
 app.get(
   "/api/objectives/:id/attachments",
-  handle3((req) => listObjectiveAttachments(req.params.id))
+  handle4((req) => listObjectiveAttachments(req.params.id))
 );
 app.post(
   "/api/objectives/:id/attachments",
   rawAttachmentBody,
-  handle3(
+  handle4(
     (req) => {
       return uploadObjectiveAttachment({
         objectiveId: req.params.id,
@@ -210346,18 +210279,18 @@ app.post(
 );
 app.delete(
   "/api/objectives/:id/attachments/:attachmentId",
-  handle3((req) => deleteObjectiveAttachment(req.params.id, req.params.attachmentId), {
+  handle4((req) => deleteObjectiveAttachment(req.params.id, req.params.attachmentId), {
     mutates: true
   })
 );
 app.get(
   "/api/inbox/:id/attachments",
-  handle3((req) => listInboxItemAttachments(req.params.id))
+  handle4((req) => listInboxItemAttachments(req.params.id))
 );
 app.post(
   "/api/inbox/:id/attachments",
   rawAttachmentBody,
-  handle3(
+  handle4(
     (req) => {
       return uploadInboxItemAttachment({
         inboxItemId: req.params.id,
@@ -210369,35 +210302,35 @@ app.post(
 );
 app.delete(
   "/api/inbox/:id/attachments/:attachmentId",
-  handle3((req) => deleteInboxItemAttachment(req.params.id, req.params.attachmentId), {
+  handle4((req) => deleteInboxItemAttachment(req.params.id, req.params.attachmentId), {
     mutates: true
   })
 );
 app.get(
   "/api/agent-catalog",
-  handle3((req) => getAgentCatalog(queryString(req, "workspaceId", { first: false }) ?? void 0))
+  handle4((req) => getAgentCatalog(queryString(req, "workspaceId", { first: false }) ?? void 0))
 );
 app.post(
   "/api/agent-catalog/refresh",
-  handle3(
+  handle4(
     (req) => refreshAgentCatalog(queryString(req, "workspaceId", { first: false }) ?? void 0),
     { mutates: true }
   )
 );
 app.put(
   "/api/agent-catalog",
-  handle3(
+  handle4(
     (req) => updateAgentCatalog(req.body, queryString(req, "workspaceId", { first: false }) ?? void 0),
     { mutates: true }
   )
 );
 app.get(
   "/api/launch-settings",
-  handle3((req) => getLaunchSettings(queryString(req, "workspaceId", { first: false }) ?? void 0))
+  handle4((req) => getLaunchSettings(queryString(req, "workspaceId", { first: false }) ?? void 0))
 );
 app.patch(
   "/api/launch-settings/agents/:agentKey",
-  handle3(
+  handle4(
     (req) => updateAgentLaunchConfig(
       req.params.agentKey,
       req.body,
@@ -210408,7 +210341,7 @@ app.patch(
 );
 app.patch(
   "/api/launch-settings/terminal-profile",
-  handle3(
+  handle4(
     (req) => updateTerminalProfile2(
       req.body,
       queryString(req, "workspaceId", { first: false }) ?? void 0
@@ -210418,7 +210351,7 @@ app.patch(
 );
 app.patch(
   "/api/launch-settings/session-defaults",
-  handle3(
+  handle4(
     (req) => updateLaunchSessionDefaults(
       req.body,
       queryString(req, "workspaceId", { first: false }) ?? void 0
@@ -210428,7 +210361,7 @@ app.patch(
 );
 app.patch(
   "/api/launch-settings/worktree-branch-automation",
-  handle3(
+  handle4(
     (req) => updateWorktreeBranchAutomation(
       req.body,
       queryString(req, "workspaceId", { first: false }) ?? void 0
@@ -210438,45 +210371,45 @@ app.patch(
 );
 app.get(
   "/api/workspaces/:id/launch-settings",
-  handle3((req) => getLaunchSettings(req.params.id))
+  handle4((req) => getLaunchSettings(req.params.id))
 );
 app.patch(
   "/api/workspaces/:id/launch-settings/agents/:agentKey",
-  handle3((req) => updateAgentLaunchConfig(req.params.agentKey, req.body, req.params.id), {
+  handle4((req) => updateAgentLaunchConfig(req.params.agentKey, req.body, req.params.id), {
     mutates: true
   })
 );
 app.patch(
   "/api/workspaces/:id/launch-settings/terminal-profile",
-  handle3((req) => updateTerminalProfile2(req.body, req.params.id), { mutates: true })
+  handle4((req) => updateTerminalProfile2(req.body, req.params.id), { mutates: true })
 );
 app.patch(
   "/api/workspaces/:id/launch-settings/session-defaults",
-  handle3((req) => updateLaunchSessionDefaults(req.body, req.params.id), { mutates: true })
+  handle4((req) => updateLaunchSessionDefaults(req.body, req.params.id), { mutates: true })
 );
 app.patch(
   "/api/workspaces/:id/launch-settings/worktree-branch-automation",
-  handle3((req) => updateWorktreeBranchAutomation(req.body, req.params.id), { mutates: true })
+  handle4((req) => updateWorktreeBranchAutomation(req.body, req.params.id), { mutates: true })
 );
 app.get(
   "/api/projects/:id/launch-preference",
-  handle3((req) => getLaunchPreference(req.params.id))
+  handle4((req) => getLaunchPreference(req.params.id))
 );
 app.put(
   "/api/projects/:id/launch-preference",
-  handle3((req) => updateLaunchPreference(req.params.id, req.body), { mutates: true })
+  handle4((req) => updateLaunchPreference(req.params.id, req.body), { mutates: true })
 );
 app.get(
   "/api/projects/:id/execution-target",
-  handle3((req) => getProjectExecutionTarget(req.params.id))
+  handle4((req) => getProjectExecutionTarget(req.params.id))
 );
 app.put(
   "/api/projects/:id/execution-target",
-  handle3((req) => updateProjectExecutionTarget(req.params.id, req.body), { mutates: true })
+  handle4((req) => updateProjectExecutionTarget(req.params.id, req.body), { mutates: true })
 );
 app.post(
   "/api/execution-targets/:id/observations",
-  handle3(
+  handle4(
     (req) => postExecutionTargetObservations({
       executionTargetId: req.params.id,
       body: req.body
@@ -210486,7 +210419,7 @@ app.post(
 );
 app.post(
   "/api/execution-targets/:id/mission-branch-observations",
-  handle3(
+  handle4(
     (req) => postMissionBranchObservations({
       executionTargetId: req.params.id,
       body: req.body
@@ -210496,18 +210429,18 @@ app.post(
 );
 app.post(
   "/api/protocol/:subcommand",
-  handle3((req) => runProtocolSubcommand(req.params.subcommand, req.body ?? {}), { mutates: true })
+  handle4((req) => runProtocolSubcommand(req.params.subcommand, req.body ?? {}), { mutates: true })
 );
 app.get(
   "/api/runner/status",
-  handle3((req) => {
+  handle4((req) => {
     const projectId = queryString(req, "projectId", { first: false });
     return runnerStatus(projectId);
   }, {})
 );
 app.post(
   "/api/runner/claim",
-  handle3(
+  handle4(
     (req, res) => sendRunnerClaimResponse({
       res,
       claim: ({ onListenArmed }) => claimRunnerRequest({
@@ -210528,7 +210461,7 @@ app.post(
 );
 app.post(
   "/api/runner/clear",
-  handle3(
+  handle4(
     (req) => clearRunnerRequests({
       objectiveId: typeof req.body?.objectiveId === "string" ? req.body.objectiveId : null,
       projectId: typeof req.body?.projectId === "string" ? req.body.projectId : null
@@ -210538,13 +210471,13 @@ app.post(
 );
 app.post(
   "/api/runner/requests/:id/launching",
-  handle3((req) => updateRunnerRequestStatus({ requestId: req.params.id, status: "launching" }), {
+  handle4((req) => updateRunnerRequestStatus({ requestId: req.params.id, status: "launching" }), {
     mutates: true
   })
 );
 app.post(
   "/api/runner/requests/:id/launched",
-  handle3(
+  handle4(
     (req) => updateRunnerRequestStatus({
       requestId: req.params.id,
       status: "launched",
@@ -210557,7 +210490,7 @@ app.post(
 );
 app.post(
   "/api/runner/requests/:id/failed",
-  handle3(
+  handle4(
     (req) => updateRunnerRequestStatus({
       requestId: req.params.id,
       status: "failed",
@@ -210568,7 +210501,7 @@ app.post(
 );
 app.post(
   "/api/runner/requests/:id/completed",
-  handle3(
+  handle4(
     (req) => completeRunnerMutationRequest({
       requestId: req.params.id,
       mutationResult: req.body?.mutationResult
@@ -210578,7 +210511,7 @@ app.post(
 );
 app.post(
   "/api/missions/:id/branch-prepared",
-  handle3(
+  handle4(
     (req) => recordBranchPrepared({
       missionId: req.params.id,
       requestId: typeof req.body?.requestId === "string" ? req.body.requestId : null,
@@ -210589,32 +210522,32 @@ app.post(
 );
 app.post(
   "/api/missions/:id/branch/action",
-  handle3((req) => performBranchAction(req.params.id, req.body ?? {}), { mutates: true })
+  handle4((req) => performBranchAction(req.params.id, req.body ?? {}), { mutates: true })
 );
 app.get(
   "/api/missions/:id/branches",
-  handle3((req) => listMissionBranches(req.params.id))
+  handle4((req) => listMissionBranches(req.params.id))
 );
 app.get(
   "/api/worktrees",
-  handle3(() => listWorktrees(), { requires: PERMISSIONS.PROJECT_READ })
+  handle4(() => listWorktrees(), { requires: PERMISSIONS.PROJECT_READ })
 );
 app.post(
   "/api/worktrees/remove",
-  handle3((req) => removeWorktree(req.body ?? {}), {
+  handle4((req) => removeWorktree(req.body ?? {}), {
     mutates: true,
     requires: PERMISSIONS.PROJECT_UPDATE
   })
 );
 app.post(
   "/api/worktrees/purge-merged",
-  handle3((req) => purgeMergedWorktrees(req.body ?? {}), {
+  handle4((req) => purgeMergedWorktrees(req.body ?? {}), {
     mutates: true,
     requires: PERMISSIONS.PROJECT_UPDATE
   })
 );
 if (resolveServeSpa({ dialect: DATABASE_DIALECT }) && (0, import_node_fs23.existsSync)(distDir)) {
-  app.use(import_express7.default.static(distDir));
+  app.use(import_express9.default.static(distDir));
   app.get("*", (req, res, next) => {
     if (req.path.startsWith("/api/")) return next();
     res.sendFile(import_node_path36.default.join(distDir, "index.html"));
