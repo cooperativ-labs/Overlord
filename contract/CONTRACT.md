@@ -1,6 +1,6 @@
 # Overlord contract
 
-> Contract version: **182.13.0**
+> Contract version: **182.14.1**
 >
 > Status: the production baseline is `169.2.1`; approvals are recorded under [releases/](releases/README.md) (section 7)
 
@@ -205,14 +205,18 @@ generated from [api/openapi.yaml](api/openapi.yaml) are current and typecheck,
 ADR 0050), the REST route parity test (`yarn contract:parity`), and the backend
 test suite, which holds the request-validation tests and checks every response it
 produces against its OpenAPI operation (`yarn test:backend`, ADR 0051), through
-`.github/workflows/contract.yml`.
+`.github/workflows/contract.yml`. Pushes to `release` and `prod` are the
+exception: the release workflow runs the same checks before it publishes.
 
 ### Release gate
 
-Overlord has no staging promotion. Releases are manual: publish the CLI,
-publish the desktop app, deploy the backend, then publish the web app. The
+Overlord has no staging promotion. A release is a deliberate act: publish the
+CLI, publish the desktop app, deploy the backend, then publish the web app. The
 release gate wraps those steps with one command before and one after (ADR 0052;
-the procedure is [releases/README.md](releases/README.md)):
+the procedure is [releases/README.md](releases/README.md)). The steps run either
+in `.github/workflows/release.yml`, started by pushing `main` to the `release`
+branch, or by hand on the owner's machine; the rules below are the same for
+both (ADR 0115):
 
 1. A release is always of a committed SHA with a clean tree (no modified,
    staged or untracked files).
@@ -222,8 +226,14 @@ the procedure is [releases/README.md](releases/README.md)):
    `origin` to `HEAD` with the declared impact. Before that tag exists, the
    range starts at the SHA recorded in
    [releases/baseline.json](releases/baseline.json). On success it writes the
-   untracked stamp `.release/preflight.json`: the SHA, the declared impact, the
-   contract version, OpenAPI `info.version`, the range start and a timestamp.
+   untracked stamp `.release/preflight.json`: the SHA, the impact and whether it
+   was declared or detected, the contract version, OpenAPI `info.version`, the
+   range start and a timestamp. `yarn release:preflight auto` is the same
+   command with the impact detected instead of declared: it is the impact
+   computed from `VERSION` at the range start and at `HEAD` (rule 1 of the range
+   check below). A detected `major` is refused unless `--allow-major` is
+   passed; the release workflow passes it only when the owner started the run
+   by hand and approved a major release.
 3. `yarn cli:publish`, `yarn desktop:publish` and `yarn server:deploy` (the
    supported wrapper around `railway up`) refuse to run unless the tree is
    clean and the stamp's SHA equals `HEAD`. A dry run of each reports the
@@ -236,10 +246,19 @@ the procedure is [releases/README.md](releases/README.md)):
    refuses anything that is not a fast-forward of `prod`. The web app's
    production branch is `prod`, so the web app ships with the release.
 
+The release workflow adds three rules of its own. It releases only a commit
+that is on `main`. When the application version at `HEAD` equals the version at
+the `production` tag, it bumps it (`yarn version:update:minor`), pushes that
+commit to `main` and `release` together, and releases that commit. It marks the
+generated files that git tracks (`.yarn/install-state.gz`, `backend/dist-server/`)
+as unchanged before the clean-tree check, and nothing it releases is built from
+them.
+
 The range check refuses a release unless:
 
 1. the declared impact equals the impact computed from `VERSION` at the range
-   start and at the released SHA: a different MAJOR is `major`; otherwise a
+   start and at the released SHA (under `auto` it is that impact, so this rule
+   holds by construction): a different MAJOR is `major`; otherwise a
    different MINOR is `minor`; otherwise a different PATCH is `patch`; equal
    versions are `none`. Several increments in one range are compared by their
    combined delta;

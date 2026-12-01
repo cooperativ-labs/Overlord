@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "182.13.0";
+export const contractVersion = "182.14.1";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "7.9.0";
+export const apiVersion = "7.9.1";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -5102,12 +5102,15 @@ export interface AgentSessionChannelSelfDto {
    * Whether the channel is bound to an agent session.
    */
   bound: boolean;
-  missionId: string;
+  /**
+   * The mission the channel belongs to. The stored column is nullable, so this is null for a channel row with no mission; binding a session fills a null mission and never replaces one.
+   */
+  missionId: string | null;
   adapterKey: string | null;
   capabilities: JsonValue;
   leaseExpiresAt: DateTime | null;
 }
-export const agentSessionChannelSelfDtoSchema: z.ZodType<AgentSessionChannelSelfDto> = z.object({ "channelId": z.string(), "state": agentSessionChannelStateSchema, "bound": z.boolean(), "missionId": z.string(), "adapterKey": z.string().nullable(), "capabilities": jsonValueSchema, "leaseExpiresAt": dateTimeSchema.nullable() });
+export const agentSessionChannelSelfDtoSchema: z.ZodType<AgentSessionChannelSelfDto> = z.object({ "channelId": z.string(), "state": agentSessionChannelStateSchema, "bound": z.boolean(), "missionId": z.string().nullable(), "adapterKey": z.string().nullable(), "capabilities": jsonValueSchema, "leaseExpiresAt": dateTimeSchema.nullable() });
 
 export interface AgentSessionHeartbeatBody {
   /**

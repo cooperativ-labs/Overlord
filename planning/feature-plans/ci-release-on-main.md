@@ -7,6 +7,31 @@ Releases stay deliberate and human-started; CI only runs the existing gated step
 machines instead of the owner's Mac. CONTRACT.md section 5 and ADR 0052 need clarifying wording,
 not a new obligation. No module interface changes.
 
+## Implemented (2026-11-30, objective coo:1361.m2jp)
+
+Contract impact of the implementation: **minor** (182.14.0, ADR 0115), not the patch estimated
+below: `release:preflight auto` and the CI path are new supported behaviour.
+
+What was built differs from the decisions below in these ways:
+
+- **Trigger.** The owner asked to release by pushing `main` to a branch. The workflow runs on a
+  push to `release` (`git push origin main:release`). The branch is not `production` because the
+  `production` tag makes that push ambiguous, and not `prod` because Vercel deploys from it.
+  Starting the workflow by hand remains for `allow_major` and `dry_run`.
+- **Version commit.** Made only when the app version still equals the released one, and pushed to
+  `main` and `release` together.
+- **Clean tree.** `backend/dist-server/` was not removed from git, and `.yarn/install-state.gz`
+  turned out to be tracked and rewritten by every install. The workflow marks both
+  `skip-worktree`. Untracking them is still the better fix.
+- **Finish push.** Uses a deploy key (`RELEASE_DEPLOY_KEY`): the workflow token may not push a
+  range that changes workflow files.
+- **Notarization.** `electron-builder.yml` keeps `notarize: true` so the by-hand procedure is
+  unchanged; CI passes `--notarize` and verifies the ticket.
+- **Railway.** `railway up` with a project token. The service does not deploy on pushes to `main`
+  (checked 2026-11-30: source branch `main`, last deployment was the 2026-11-29 release).
+
+The procedure and the one-time setup are in `contract/releases/README.md`.
+
 ## Decisions taken (2026-11-22)
 
 - **Releasing is a separate workflow that you start by hand** (`workflow_dispatch` on

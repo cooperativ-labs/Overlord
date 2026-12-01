@@ -1,6 +1,14 @@
 # Releasing Overlord
 
-Overlord is released by hand. The release gate
+To release, push `main` to the `release` branch:
+
+```sh
+git push origin main:release
+```
+
+GitHub Actions then runs every step below ([Releasing from CI](#releasing-from-ci),
+[ADR 0115](../decisions/0115-release-branch-workflow.md)). The same steps can
+still be run by hand ([Releasing by hand](#releasing-by-hand)). Either way the release gate
 ([CONTRACT.md](../CONTRACT.md) section 5, [ADR 0052](../decisions/0052-manual-release-gate.md))
 adds one command before the publish steps and one after them. This directory
 holds this procedure, the first release's range start
@@ -12,7 +20,7 @@ text: changing only files here is a `none` change.
 
 | Command | Refuses unless |
 | --- | --- |
-| `yarn release:preflight <none\|patch\|minor\|major>` | `HEAD` is a commit and the tree is clean (no modified, staged or untracked files); `yarn contract:check`, `yarn api:generate:check` and `yarn check:conformance-versions` pass; and `scripts/contract-impact.mjs` accepts the range from the `production` tag on `origin` (before it exists: the SHA in [baseline.json](baseline.json)) to `HEAD` with the declared impact. On success it writes `.release/preflight.json` (untracked): SHA, impact, contract version, OpenAPI `info.version`, range start and its source, timestamp. `--dry-run` runs every check and writes nothing. |
+| `yarn release:preflight <none\|patch\|minor\|major\|auto>` | `HEAD` is a commit and the tree is clean (no modified, staged or untracked files); `yarn contract:check`, `yarn api:generate:check` and `yarn check:conformance-versions` pass; and `scripts/contract-impact.mjs` accepts the range from the `production` tag on `origin` (before it exists: the SHA in [baseline.json](baseline.json)) to `HEAD` with the declared impact. On success it writes `.release/preflight.json` (untracked): SHA, impact and whether it was declared or detected, contract version, OpenAPI `info.version`, range start and its source, timestamp. `--dry-run` runs every check and writes nothing. With `auto` the impact is read from `contract/VERSION` at the two ends of the range instead of being typed; a major range is then refused unless `--allow-major` is passed. |
 | `yarn cli:publish`, `yarn desktop:publish`, `yarn server:deploy` | The tree is clean and the stamp's SHA equals `HEAD`. With `--dry-run` they report a refusal and carry on with their own dry run. |
 | `yarn release:finish` | The tree is clean, the stamp's SHA equals `HEAD`, the `production` tag on `origin` is still where preflight found it, and `prod` (on `origin` and locally) is an ancestor of `HEAD`. It then pushes `HEAD` to `prod` and moves `production` to `HEAD` in one atomic push (the tag only from the value it read; `prod` only as a fast-forward), and updates the local `production` tag and `prod` branch. `--dry-run` prints the commands without running them. |
 
@@ -24,7 +32,77 @@ logged in and linked to the `overlord-backend` service (`railway link`). The
 [.railway/railway.ts](../../.railway/railway.ts), not the CLI.
 `OVERLORD_RAILWAY_BIN` overrides the executable.
 
-## Every release
+## Releasing from CI
+
+`.github/workflows/release.yml` runs on every push to `release`. It releases the
+commit you pushed, which must be on `main`.
+
+| Job | What it does |
+| --- | --- |
+| Validate | The checks every push runs (`contract.yml`): contract checks, route parity, backend tests. |
+| Version, preflight | Checks that the `release` environment has its secrets. Runs `yarn release:preflight auto --dry-run`. If the app version is still the released one, runs `yarn version:update:minor`, commits it as `Release <version>` and pushes that commit to `main` and `release`. Runs `yarn release:preflight auto` and hands the stamp to the later jobs. |
+| CLI → npm | `yarn cli:publish` with npm trusted publishing. Skips a version that is already on npm. |
+| Desktop → GitHub Releases | On a macOS runner: `yarn desktop:package:prod --notarize`, checks the signature and the notarization ticket, then `yarn desktop:publish`. Installed apps update from this release. |
+| Backend → Railway | `yarn server:deploy -- --service overlord-backend --ci`, after the CLI and the desktop app. |
+| Web app → prod, production tag | `yarn release:finish`. Vercel deploys the web app from `prod`. |
+
+The run summary shows the commit, the app version, the contract version and the
+detected impact.
+
+After a release, `main` has one commit you do not have locally (the version
+commit). Run `git pull` before you push again.
+
+**A major contract release** is refused on a push. Approve it by starting the
+workflow by hand: Actions → Release → Run workflow, branch `release`,
+`allow_major` ticked.
+
+**A rehearsal** publishes nothing: Actions → Release → Run workflow, branch
+`main` or `release`, `dry_run` ticked. It builds, signs and notarizes the desktop
+app (kept for three days as the `desktop-rehearsal` artifact), runs the other
+publish steps as dry runs, and skips the version commit and finish.
+
+**When a run fails.** Nothing after the failed job has run. Fix the cause and
+use "Re-run failed jobs"; steps that already succeeded are safe to repeat. If
+the fix needs a commit, push `main` to `release` again. The version commit may
+already be on `main` when a run fails; that is harmless.
+
+| Failure | What to do |
+| --- | --- |
+| `The 'release' environment is missing secrets` | Add the listed secrets (below). Nothing was published. |
+| `... is not on main` | Push `main`, not another branch, to `release`. |
+| Preflight refuses the range | See [When preflight fails](#when-preflight-fails). Fix on `main`, push to `release` again. |
+| `Could not push the version commit: main has moved on` | Someone pushed to `main` after you pushed to `release`. Push `main` to `release` again. |
+| `is a major contract release` | Start the workflow by hand with `allow_major`, as above. |
+| npm publish fails with an authentication error | The trusted publisher on npmjs.com does not match: repository `cooperativ-labs/Overlord`, workflow `release.yml`, environment `release`. |
+| Signing or notarization fails | Check `CSC_LINK`, `CSC_KEY_PASSWORD` and the Apple notarization secrets; run a rehearsal to test them. |
+
+### One-time setup for CI releases
+
+The workflow reads its credentials from a GitHub Environment named `release`
+(Settings → Environments), which only the `release` and `main` branches may use.
+`scripts/setup-release-ci.sh` creates that environment, the deploy key with its
+`RELEASE_DEPLOY_KEY` secret and the `release` branch, and prints the commands for
+the remaining secrets. It needs `gh` logged in as a repository admin and can be
+run again safely.
+
+| Secret | Value |
+| --- | --- |
+| `CSC_LINK` | The Developer ID Application certificate with its private key, exported as a `.p12` and base64-encoded (`base64 -i cert.p12 \| pbcopy`). |
+| `CSC_KEY_PASSWORD` | The password of that `.p12`. |
+| `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | An App Store Connect API key for notarization: the contents of the `.p8` file, its key ID and the issuer ID. Instead of these three, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` also work. |
+| `RAILWAY_TOKEN` | A Railway project token for the production environment of the project that holds `overlord-backend`. |
+| `RELEASE_DEPLOY_KEY` | The private half of a deploy key with write access. Finish pushes `prod` and the `production` tag with it, because the workflow's own token may not push a range that changes workflow files. |
+
+npm needs no secret. On npmjs.com, `overlord-cli` → Settings → Trusted publisher:
+GitHub Actions, organization `cooperativ-labs`, repository `Overlord`, workflow
+`release.yml`, environment `release`.
+
+`main`, `release` and `prod` must accept the pushes the workflow makes: the
+version commit to `main` and `release` (workflow token), and `prod` plus the
+`production` tag (deploy key). A branch protection rule or ruleset that blocks
+them stops the release.
+
+## Releasing by hand
 
 Run from a clone of `main` with `origin` reachable.
 
@@ -39,7 +117,7 @@ git add -A && git commit -m "Release <version>"
 git push origin main
 
 # 3. Check the range since the last release and stamp HEAD.
-yarn release:preflight <none|patch|minor|major>
+yarn release:preflight <none|patch|minor|major>   # or: auto
 
 # 4. Publish, in this order. Each refuses unless the stamp names HEAD.
 yarn cli:publish                   # builds the CLI, then npm publish (add --otp <code>)
@@ -85,7 +163,7 @@ preflight starts the range at the candidate SHA recorded in
    repository in [.railway/railway.ts](../../.railway/railway.ts)). If it deploys
    on pushes to `main`, those deployments bypass the gate; turn automatic
    deployment off or point it at `prod`.
-5. Then run "Every release" from step 1 with `yarn release:preflight patch`.
+5. Then run "Releasing by hand" from step 1 with `yarn release:preflight patch`.
    `yarn release:finish` creates the `production` tag and the `prod` branch on the
    baseline commit.
 6. Record the baseline SHA (`git rev-parse production`) and the preflight output

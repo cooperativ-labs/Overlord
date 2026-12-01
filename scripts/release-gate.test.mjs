@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import {
   BASELINE_PATH,
   createStamp,
+  detectImpact,
   dirtyTreeError,
   enforceReleaseGate,
   extractGateOverride,
@@ -52,13 +53,31 @@ describe('argument parsing', () => {
     assert.deepEqual(parsePreflightArgs(['patch']), {
       impact: 'patch',
       dryRun: false,
+      allowMajor: false,
       remote: 'origin'
     });
     assert.deepEqual(parsePreflightArgs(['--dry-run', 'none', '--remote', 'upstream']), {
       impact: 'none',
       dryRun: true,
+      allowMajor: false,
       remote: 'upstream'
     });
+  });
+
+  it('parses the detected-impact form and its major approval flag', () => {
+    assert.deepEqual(parsePreflightArgs(['auto']), {
+      impact: 'auto',
+      dryRun: false,
+      allowMajor: false,
+      remote: 'origin'
+    });
+    assert.deepEqual(parsePreflightArgs(['--allow-major', 'auto', '--dry-run']), {
+      impact: 'auto',
+      dryRun: true,
+      allowMajor: true,
+      remote: 'origin'
+    });
+    assert.throws(() => parsePreflightArgs(['auto', 'patch']), /Unexpected argument: patch/);
   });
 
   it('refuses a missing, unknown or repeated preflight impact', () => {
@@ -107,6 +126,7 @@ describe('stamp', () => {
       'schemaVersion',
       'sha',
       'impact',
+      'impactSource',
       'contractVersion',
       'openapiInfoVersion',
       'rangeStart',
@@ -114,6 +134,14 @@ describe('stamp', () => {
       'createdAt'
     ]);
     assert.equal(written.createdAt, '2026-11-12T12:00:00.000Z');
+  });
+
+  it('accepts a stamp without an impact source and refuses an unknown one', () => {
+    const legacy = stamp();
+    delete legacy.impactSource;
+    assert.deepEqual(stampErrors(legacy), []);
+    assert.deepEqual(stampErrors(stamp({ impactSource: 'detected' })), []);
+    assert.match(stampErrors(stamp({ impactSource: 'guessed' })).join(';'), /impactSource/);
   });
 
   it('refuses an unparseable or malformed stamp instead of ignoring it', () => {
@@ -130,6 +158,58 @@ describe('stamp', () => {
     assert.match(stampMismatch(null, SHA_A), /No release stamp/);
     assert.match(stampMismatch(stamp(), SHA_B), /is for a{40}, but HEAD is b{40}/);
     assert.equal(stampMismatch(stamp(), SHA_A), undefined);
+  });
+});
+
+describe('impact detection', () => {
+  const repository = versions => ({ readFile: sha => versions[sha] ?? null });
+
+  it('reads the impact from contract/VERSION at the two ends of the range', () => {
+    for (const [from, to, impact] of [
+      ['169.2.1', '169.2.1', 'none'],
+      ['169.2.1', '169.2.2', 'patch'],
+      ['169.2.1', '169.4.0', 'minor']
+    ]) {
+      assert.equal(
+        detectImpact({
+          rangeStart: SHA_B,
+          head: SHA_A,
+          repository: repository({ [SHA_B]: `${from}\n`, [SHA_A]: `${to}\n` })
+        }),
+        impact
+      );
+    }
+  });
+
+  it('refuses a major range unless it is allowed', () => {
+    const options = {
+      rangeStart: SHA_B,
+      head: SHA_A,
+      repository: repository({ [SHA_B]: '169.2.1\n', [SHA_A]: '170.0.0\n' })
+    };
+    assert.throws(() => detectImpact(options), /major contract release[\s\S]*--allow-major/);
+    assert.equal(detectImpact({ ...options, allowMajor: true }), 'major');
+  });
+
+  it('refuses a missing, malformed or decreasing version', () => {
+    assert.throws(
+      () =>
+        detectImpact({
+          rangeStart: SHA_B,
+          head: SHA_A,
+          repository: repository({ [SHA_A]: '169.2.1\n' })
+        }),
+      /range start[\s\S]*cannot be detected/
+    );
+    assert.throws(
+      () =>
+        detectImpact({
+          rangeStart: SHA_B,
+          head: SHA_A,
+          repository: repository({ [SHA_B]: '169.2.1\n', [SHA_A]: '169.2.0\n' })
+        }),
+      /decreased from 169\.2\.1 to 169\.2\.0/
+    );
   });
 });
 
@@ -326,7 +406,9 @@ describe('preflight, publish gate and finish against a throwaway repository', ()
     assert.equal(result.stamp.rangeStartSource, 'baseline');
     assert.equal(result.stamp.contractVersion, '169.2.1');
     assert.equal(result.stamp.openapiInfoVersion, '1.0.0');
-    assert.ok(logs.some(line => line.startsWith('Contract impact: patch (169.2.0 -> 169.2.1')));
+    assert.ok(
+      logs.some(line => line.startsWith('Contract impact: patch (declared; 169.2.0 -> 169.2.1'))
+    );
     assert.ok(logs.some(line => line.includes('was not written')));
   });
 
@@ -336,6 +418,40 @@ describe('preflight, publish gate and finish against a throwaway repository', ()
       /Declared contract impact none does not match the VERSION delta 169\.2\.0 -> 169\.2\.1/
     );
     assert.equal(existsSync(path.join(work, STAMP_PATH)), false);
+  });
+
+  it('auto detects the impact, records that it was detected, and keeps the other range rules', () => {
+    const result = preflight({ impact: 'auto', runCheck, ...context() });
+    assert.equal(result.written, true);
+    assert.equal(result.stamp.impact, 'patch');
+    assert.equal(result.stamp.impactSource, 'detected');
+    assert.equal(readStamp(work).impactSource, 'detected');
+    assert.ok(logs.some(line => line.startsWith('Contract impact: patch (detected; 169.2.0')));
+
+    // A contract edit without a version increment is still refused under auto.
+    commit({ 'contract/architecture.md': '# Architecture\n' }, 'unversioned contract edit');
+    git(work, 'push', '--quiet', 'origin', 'main');
+    assert.throws(
+      () => preflight({ impact: 'auto', runCheck, ...context() }),
+      /adds no decision record/
+    );
+  });
+
+  it('auto refuses a major range without --allow-major and stamps it with it', () => {
+    commit(contractFiles('170.0.0', '2.0.0'), 'major');
+    assert.throws(
+      () => preflight({ impact: 'auto', runCheck, ...context() }),
+      /major contract release/
+    );
+    assert.equal(existsSync(path.join(work, STAMP_PATH)), false);
+    const result = preflight({ impact: 'auto', allowMajor: true, runCheck, ...context() });
+    assert.equal(result.stamp.impact, 'major');
+    assert.equal(result.stamp.impactSource, 'detected');
+  });
+
+  it('a declared impact is stamped as declared', () => {
+    const result = preflight({ impact: 'patch', runCheck, ...context() });
+    assert.equal(result.stamp.impactSource, 'declared');
   });
 
   it('refuses when a mechanical check fails', () => {

@@ -151,3 +151,4 @@ record and the index disagree.
 - [0112 — Coordinator mission status](0112-coordinator-mission-status.md)
 - [0113 — Bounded mission runs](0113-bounded-mission-runs.md)
 - [0114 — Coordinator blockers and answer delivery](0114-coordinator-blockers.md)
+- [0115 — Pushing `main` to the `release` branch runs the release gate in CI](0115-release-branch-workflow.md)

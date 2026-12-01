@@ -228,8 +228,7 @@ export function createAgentSessionChannelRouter(): Router {
         channelId: current.id,
         state: current.state,
         bound: current.session_id !== null,
-        // The generated DTO says non-null; the column is nullable. Wire kept as-is (see F3 report).
-        missionId: current.mission_id as string,
+        missionId: current.mission_id,
         adapterKey: current.adapter_key,
         capabilities: JSON.parse(current.capabilities_json) as JsonValue,
         leaseExpiresAt: current.lease_expires_at

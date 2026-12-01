@@ -141,6 +141,13 @@ function ensureBuildOutput(): void {
   }
 }
 
+// A release that failed after this step is run again from the start (in CI: the
+// Release workflow re-run). npm refuses to publish over an existing version, so a
+// version that is already on the registry is treated as published.
+function alreadyPublished(version: string): boolean {
+  return runCapture('npm', ['view', `overlord-cli@${version}`, 'version']) === version;
+}
+
 function ensureLocalPublisher(): void {
   const npmUser = runCapture('npm', ['whoami']);
   if (!npmUser) {
@@ -187,6 +194,11 @@ function main(): void {
   if (args.dryRun) {
     console.log('\nDry run enabled; no npm publish was performed.');
     console.log(`Resolved command: npm ${publishArgs.join(' ')}`);
+    return;
+  }
+
+  if (alreadyPublished(version)) {
+    console.log(`\n✔ overlord-cli@${version} is already on npm; nothing to publish.\n`);
     return;
   }
 

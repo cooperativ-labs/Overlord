@@ -1,4 +1,4 @@
-contractVersion: "182.13.0"
+contractVersion: "182.14.1"
 componentType: connector
 componentKey: antigravity
 label: "Antigravity Connector"

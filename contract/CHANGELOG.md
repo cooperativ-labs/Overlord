@@ -5,6 +5,23 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.14.1] - 2026-11-30
+
+Contract impact: patch. `AgentSessionChannelSelfDto.missionId` (the
+`GET /api/agent-session-channels/v1/self` response) is declared nullable, matching the stored
+column and what the route already sent: a channel row with no mission answers `missionId: null`.
+The wire is unchanged; only the description is corrected. OpenAPI `info.version` 7.9.1.
+
+## [182.14.0] - 2026-11-30
+
+Contract impact: minor. The release gate can run in CI: pushing `main` to the `release`
+branch starts `.github/workflows/release.yml`, which runs the gate's existing steps in
+their existing order (ADR 0115, amending ADR 0052). `yarn release:preflight auto` detects
+the impact from `contract/VERSION` over the range instead of taking a declaration and
+refuses a major range without `--allow-major`; the stamp records whether the impact was
+declared or detected. The declared form, the range rules, the publish-step checks and
+`yarn release:finish` are unchanged. No REST, protocol, data or authorization change.
+
 ## [182.13.0] - 2026-11-30
 
 Contract impact: minor. `GET /api/agent-requests` and `GET /api/agent-session-inputs`

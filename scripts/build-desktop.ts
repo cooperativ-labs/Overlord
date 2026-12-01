@@ -14,8 +14,11 @@
  *   --sign                 sign with the Developer ID Application identity (default)
  *   --notarize             implies --sign; notarize + staple via notarytool
  *
- * Signing/notarization credentials come from the environment (the repo `.env.prod`):
+ * Signing/notarization credentials come from the environment (the repo `.env.prod`,
+ * or the `release` environment's secrets in .github/workflows/release.yml):
  *   APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
+ *   or an App Store Connect API key: APPLE_API_KEY (path to the .p8 file),
+ *   APPLE_API_KEY_ID, APPLE_API_ISSUER
  *   (and optionally CSC_LINK / CSC_KEY_PASSWORD for an explicit .p12 identity).
  *
  * Inputs are just our existing module outputs: the script builds them, bundles
@@ -209,11 +212,21 @@ function main(): void {
   ensureElectronBinary();
 
   if (args.notarize) {
-    const missing = ['APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID'].filter(
-      key => !process.env[key]
-    );
-    if (missing.length > 0) {
-      fail(`--notarize needs ${missing.join(', ')} in the environment (set them in .env.prod).`);
+    // electron-builder notarizes with either credential set; one complete set is enough.
+    const credentialSets = [
+      ['APPLE_ID', 'APPLE_APP_SPECIFIC_PASSWORD', 'APPLE_TEAM_ID'],
+      ['APPLE_API_KEY', 'APPLE_API_KEY_ID', 'APPLE_API_ISSUER']
+    ];
+    const complete = credentialSets.some(keys => keys.every(key => process.env[key]));
+    if (!complete) {
+      fail(
+        `--notarize needs ${credentialSets.map(keys => keys.join(', ')).join(' or ')} ` +
+          'in the environment (set them in .env.prod).'
+      );
+    }
+    const apiKeyFile = process.env.APPLE_API_KEY;
+    if (!process.env.APPLE_ID && apiKeyFile && !existsSync(apiKeyFile)) {
+      fail(`APPLE_API_KEY must be the path to the .p8 key file; ${apiKeyFile} does not exist.`);
     }
   }
 

@@ -1,0 +1,389 @@
+name: Release
+
+# Releases the whole system when `main` is pushed to the `release` branch:
+#
+#   git push origin main:release
+#
+# The run validates the commit, bumps the app version when it has not changed
+# since the last release, runs the release gate's preflight with the contract
+# impact detected from contract/VERSION, publishes the CLI to npm and the desktop
+# app to GitHub Releases, deploys the backend to Railway, and finishes by
+# fast-forwarding `prod` (which ships the web app through Vercel) and moving the
+# `production` tag. Procedure and setup: contract/releases/README.md, ADR 0115.
+#
+# The trigger branch is `release`, not `production`: a branch with the same name
+# as the `production` tag makes `git push origin main:production` ambiguous.
+#
+# Starting it by hand (Actions → Release → Run workflow) is for two cases:
+#   - on `release` with `allow_major` ticked, to approve a major contract release;
+#   - on `main` or `release` with `dry_run` ticked, to rehearse without publishing.
+
+on:
+  push:
+    branches:
+      - release
+  workflow_dispatch:
+    inputs:
+      allow_major:
+        description: Approve a major contract release (compatibility break)
+        type: boolean
+        default: false
+      dry_run:
+        description: Rehearse only; build and sign, but publish and push nothing
+        type: boolean
+        default: false
+
+# One release at a time. A second push waits for the first to finish.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+  NODE_VERSION: 26
+  DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
+  ALLOW_MAJOR: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_major && 'true' || 'false' }}
+  # Build outputs that are tracked in git although they are generated: `yarn install`
+  # rewrites the first and the server build rewrites the others. The release gate
+  # requires a clean tree, so each job tells git to disregard them once installed.
+  GENERATED_TRACKED_FILES: >-
+    .yarn/install-state.gz
+    backend/dist-server/index.cjs
+    backend/dist-server/index.cjs.map
+
+jobs:
+  # The same checks as every push (contract.yml), on the commit that was pushed.
+  # A real release runs only from `release`; `main` may only rehearse.
+  validate:
+    if: >-
+      github.ref == 'refs/heads/release' ||
+      (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    uses: ./.github/workflows/contract.yml
+
+  prepare:
+    name: Version, preflight
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    outputs:
+      sha: ${{ steps.release.outputs.sha }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      # The branch head, not the pushed SHA: a re-run must pick up the version
+      # commit that the first attempt added.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+
+      - name: Check the release configuration
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+        run: |
+          missing=()
+          for name in CSC_LINK CSC_KEY_PASSWORD RAILWAY_TOKEN RELEASE_DEPLOY_KEY; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_KEY_ID" ] && [ -n "$APPLE_API_ISSUER" ]; then
+            :
+          elif [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_SPECIFIC_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            :
+          else
+            missing+=("APPLE_API_KEY + APPLE_API_KEY_ID + APPLE_API_ISSUER (or APPLE_ID + APPLE_APP_SPECIFIC_PASSWORD + APPLE_TEAM_ID)")
+          fi
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::The 'release' environment is missing secrets. Nothing was published."
+            printf '  - %s\n' "${missing[@]}"
+            echo "See contract/releases/README.md, \"One-time setup for CI releases\"."
+            exit 1
+          fi
+
+      - name: Refuse a commit that is not on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::$(git rev-parse HEAD) is not on main. Release by pushing main: git push origin main:release"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" HEAD; then
+            echo "::error::The ${GITHUB_REF_NAME} branch no longer contains the commit this run was started for."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: Disregard generated files that are tracked
+        run: |
+          for file in $GENERATED_TRACKED_FILES; do
+            if git ls-files --error-unmatch "$file" >/dev/null 2>&1; then
+              git update-index --skip-worktree "$file"
+            fi
+          done
+
+      # Fails here, before anything is committed or published, when the range
+      # since the last release does not pass the gate.
+      - name: Check the range since the last release
+        run: yarn release:preflight auto --dry-run ${{ env.ALLOW_MAJOR == 'true' && '--allow-major' || '' }}
+
+      # The app version is bumped only when it still equals the released one, so a
+      # version bumped by hand is kept and a re-run does not bump twice. The commit
+      # goes to `main` and to this branch in one push; if `main` has moved on, the
+      # push is refused and nothing has been published.
+      - name: Bump the app version
+        if: env.DRY_RUN != 'true'
+        env:
+          # The version's middle segment is a local timestamp; releases made by
+          # hand use this zone, and the segment must keep increasing.
+          TZ: Europe/Amsterdam
+        run: |
+          current=$(node -p "require('./package.json').version")
+          released=$(git show refs/tags/production:package.json 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || true)
+          if [ -n "$released" ] && [ "$current" != "$released" ]; then
+            echo "The app version is already $current (released: $released); not bumping."
+            exit 0
+          fi
+          yarn version:update:minor
+          bumped=$(node -p "require('./package.json').version")
+          if [ "$(echo "$bumped" | cut -d. -f2)" -le "$(echo "$current" | cut -d. -f2)" ]; then
+            echo "::error::The new version $bumped is not newer than $current."
+            exit 1
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Release $bumped" -- package.json cli/package.json desktop/package.json webapp/package.json
+          yarn install --immutable
+          if ! git push --atomic origin "HEAD:refs/heads/main" "HEAD:refs/heads/${GITHUB_REF_NAME}"; then
+            echo "::error::Could not push the version commit: main has moved on since this release was started. Nothing was published. Push main to release again."
+            exit 1
+          fi
+
+      - name: Preflight
+        if: env.DRY_RUN != 'true'
+        run: yarn release:preflight auto ${{ env.ALLOW_MAJOR == 'true' && '--allow-major' || '' }}
+
+      - name: Describe the release
+        id: release
+        run: |
+          sha=$(git rev-parse HEAD)
+          version=$(node -p "require('./package.json').version")
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            if [ "$DRY_RUN" = 'true' ]; then echo "## Release rehearsal (nothing is published)"; else echo "## Release $version"; fi
+            echo
+            echo "- Commit: \`$sha\`"
+            echo "- App version: \`$version\`"
+            if [ -f .release/preflight.json ]; then
+              echo "- Contract: \`$(node -p "require('./.release/preflight.json').contractVersion")\`, impact **$(node -p "require('./.release/preflight.json').impact")** (detected)"
+              echo "- Range start: \`$(node -p "require('./.release/preflight.json').rangeStart")\`"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The stamp authorises the publish steps for exactly this commit.
+      - uses: actions/upload-artifact@v4
+        if: env.DRY_RUN != 'true'
+        with:
+          name: release-stamp
+          path: .release/preflight.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
+
+  cli:
+    name: CLI → npm
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: read
+      # npm trusted publishing (OIDC). No npm token is configured anywhere.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install --global npm@latest
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: Disregard generated files that are tracked
+        run: |
+          for file in $GENERATED_TRACKED_FILES; do
+            if git ls-files --error-unmatch "$file" >/dev/null 2>&1; then
+              git update-index --skip-worktree "$file"
+            fi
+          done
+      - uses: actions/download-artifact@v4
+        if: env.DRY_RUN != 'true'
+        with:
+          name: release-stamp
+          path: .release
+      - name: Build the workspace packages the CLI imports
+        run: yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn core:build:prod
+      # Skips a version that is already on npm, so a re-run is safe.
+      - name: Publish overlord-cli
+        run: yarn cli:publish ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
+
+  desktop:
+    name: Desktop → GitHub Releases
+    needs: prepare
+    # The package is Apple Silicon only.
+    runs-on: macos-15
+    # Notarization usually takes minutes; Apple is occasionally much slower.
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # node-gyp needs a Python that still has distutils.
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: Disregard generated files that are tracked
+        run: |
+          for file in $GENERATED_TRACKED_FILES; do
+            if git ls-files --error-unmatch "$file" >/dev/null 2>&1; then
+              git update-index --skip-worktree "$file"
+            fi
+          done
+      - uses: actions/download-artifact@v4
+        if: env.DRY_RUN != 'true'
+        with:
+          name: release-stamp
+          path: .release
+      - name: Build the workspace packages the desktop build imports
+        run: yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn core:build:prod
+
+      # electron-builder imports the Developer ID certificate (CSC_LINK, a
+      # base64 .p12) into a temporary keychain, signs, notarizes and staples.
+      - name: Build, sign and notarize
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_CONTENT: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          if [ -n "$APPLE_API_KEY_CONTENT" ]; then
+            # The API key is preferred; the tools want it as a file outside the checkout.
+            key_file="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY_ID}.p8"
+            printf '%s\n' "$APPLE_API_KEY_CONTENT" > "$key_file"
+            export APPLE_API_KEY="$key_file"
+            unset APPLE_ID APPLE_APP_SPECIFIC_PASSWORD APPLE_TEAM_ID
+          else
+            unset APPLE_API_KEY_ID APPLE_API_ISSUER
+          fi
+          unset APPLE_API_KEY_CONTENT
+          yarn desktop:package:prod --notarize
+
+      - name: Verify the signature and the notarization ticket
+        run: |
+          app="desktop/release/mac-arm64/Overlord.app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute --verbose=2 "$app"
+
+      - name: Show what the build changed
+        run: git status --porcelain --untracked-files=all
+
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: yarn desktop:publish --target ${{ needs.prepare.outputs.sha }} ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }}
+
+      # A rehearsal keeps the signed build for a few days so it can be installed and checked.
+      - uses: actions/upload-artifact@v4
+        if: env.DRY_RUN == 'true'
+        with:
+          name: desktop-rehearsal
+          path: |
+            desktop/release/*.dmg
+            desktop/release/latest-mac.yml
+          retention-days: 3
+
+  server:
+    name: Backend → Railway
+    # After the clients: the order is CLI, desktop, backend, then the web app.
+    needs: [prepare, cli, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        if: env.DRY_RUN != 'true'
+        with:
+          name: release-stamp
+          path: .release
+      - run: npm install --global @railway/cli
+      # The gate script has no dependencies, so the checkout stays untouched and
+      # Railway builds exactly the released commit (backend/Dockerfile.railway).
+      - name: Deploy overlord-backend
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: node scripts/server-deploy.mjs ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }} --service overlord-backend --ci
+
+  finish:
+    name: Web app → prod, production tag
+    needs: [prepare, cli, desktop, server]
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    steps:
+      # A deploy key, not the workflow token: the token may not push a range that
+      # changes files under .github/workflows, and a release range can.
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-stamp
+          path: .release
+      # Fast-forwards `prod` and moves the `production` tag in one atomic push.
+      # Vercel deploys the web app to production from `prod`.
+      - run: node scripts/release-gate.mjs finish
+      - run: echo "Released \`${{ needs.prepare.outputs.version }}\` — \`prod\` and the \`production\` tag are at \`${{ needs.prepare.outputs.sha }}\`." >> "$GITHUB_STEP_SUMMARY"

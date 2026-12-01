@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 
-// Release gate for Overlord's manual release (contract/CONTRACT.md section 5,
-// "Release gate"; ADR 0052). A release is always of a committed SHA with a clean
-// tree. The owner runs, in order:
+// Release gate for Overlord's release (contract/CONTRACT.md section 5,
+// "Release gate"; ADRs 0052 and 0115). A release is always of a committed SHA
+// with a clean tree. The owner, or .github/workflows/release.yml on a push to the
+// `release` branch, runs in order:
 //
 //   yarn release:preflight <none|patch|minor|major>   checks, then writes the stamp
+//   yarn release:preflight auto [--allow-major]       the same, with the impact detected
+//                                                     from contract/VERSION over the range
 //   yarn cli:publish / yarn desktop:publish / yarn server:deploy
 //                                                     each refuses without a stamp for HEAD
 //   yarn release:finish                               moves `production`, fast-forwards `prod`
@@ -28,7 +31,13 @@ import {
   gitRepository,
   parseContractImpact
 } from './contract-impact.mjs';
-import { CONTRACT_PATHS, isStrictSemver, openapiInfoVersion } from './version-contract.mjs';
+import {
+  compareVersions,
+  CONTRACT_PATHS,
+  impactBetween,
+  isStrictSemver,
+  openapiInfoVersion
+} from './version-contract.mjs';
 
 export const RELEASE_TAG = 'production';
 export const RELEASE_BRANCH = 'prod';
@@ -38,6 +47,10 @@ export const STAMP_SCHEMA_VERSION = 1;
 export const BASELINE_PATH = 'contract/releases/baseline.json';
 export const SKIP_GATE_FLAG = '--skip-release-gate';
 export const SKIP_GATE_ENV = 'OVERLORD_SKIP_RELEASE_GATE';
+// `yarn release:preflight auto` detects the impact instead of taking a declaration.
+export const AUTO_IMPACT = 'auto';
+export const ALLOW_MAJOR_FLAG = '--allow-major';
+export const IMPACT_SOURCES = Object.freeze(['declared', 'detected']);
 // Mechanical checks preflight runs, in order, before the range check.
 export const PREFLIGHT_CHECKS = Object.freeze([
   ['contract:check'],
@@ -58,24 +71,27 @@ export function fail(message) {
 // Argument parsing
 
 export function parsePreflightArgs(argv) {
-  const options = { impact: null, dryRun: false, remote: DEFAULT_REMOTE };
+  const options = { impact: null, dryRun: false, allowMajor: false, remote: DEFAULT_REMOTE };
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
     if (token === '--dry-run') {
       options.dryRun = true;
+    } else if (token === ALLOW_MAJOR_FLAG) {
+      options.allowMajor = true;
     } else if (token === '--remote') {
       options.remote = argv[(index += 1)] ?? fail('Missing value for --remote.');
     } else if (token.startsWith('-')) {
       fail(`Unknown argument: ${token}`);
     } else if (options.impact === null) {
-      options.impact = parseContractImpact(token);
+      options.impact = token === AUTO_IMPACT ? AUTO_IMPACT : parseContractImpact(token);
     } else {
       fail(`Unexpected argument: ${token}`);
     }
   }
   if (options.impact === null) {
     fail(
-      `Declare the contract impact of the release: yarn release:preflight <${CONTRACT_IMPACTS.join('|')}> [--dry-run]`
+      `Declare the contract impact of the release, or let preflight detect it: ` +
+        `yarn release:preflight <${CONTRACT_IMPACTS.join('|')}|${AUTO_IMPACT}> [${ALLOW_MAJOR_FLAG}] [--dry-run]`
     );
   }
   return options;
@@ -115,6 +131,7 @@ export function extractGateOverride(argv, env = {}) {
 export function createStamp({
   sha,
   impact,
+  impactSource = 'declared',
   contractVersion,
   openapiVersion,
   rangeStart,
@@ -125,6 +142,7 @@ export function createStamp({
     schemaVersion: STAMP_SCHEMA_VERSION,
     sha,
     impact,
+    impactSource,
     contractVersion,
     openapiInfoVersion: openapiVersion,
     rangeStart,
@@ -144,6 +162,10 @@ export function stampErrors(stamp) {
   if (!FULL_SHA_PATTERN.test(String(stamp.sha))) errors.push('sha must be a full commit SHA');
   if (!CONTRACT_IMPACTS.includes(stamp.impact))
     errors.push(`impact must be one of ${CONTRACT_IMPACTS.join(', ')}`);
+  // Optional: stamps written before `auto` existed carry no source and were declared.
+  if (stamp.impactSource !== undefined && !IMPACT_SOURCES.includes(stamp.impactSource)) {
+    errors.push(`impactSource must be one of ${IMPACT_SOURCES.join(', ')}`);
+  }
   if (!isStrictSemver(stamp.contractVersion))
     errors.push('contractVersion must be strict Semantic Versioning');
   if (!isStrictSemver(stamp.openapiInfoVersion)) {
@@ -190,7 +212,7 @@ export function readStamp(root) {
 // Returns undefined when the stamp authorises releasing `head`, otherwise why not.
 export function stampMismatch(stamp, head) {
   if (stamp === null) {
-    return `No release stamp (${STAMP_PATH}). Run yarn release:preflight <none|patch|minor|major> first.`;
+    return `No release stamp (${STAMP_PATH}). Run yarn release:preflight <none|patch|minor|major|auto> first.`;
   }
   if (stamp.sha !== head) {
     return (
@@ -412,8 +434,41 @@ function defaultRunCheck({ script, cwd }) {
   return result.status === 0;
 }
 
+// The impact of the range, read from contract/VERSION at its two ends (the same
+// computation the range check compares a declaration against). A major range is
+// a compatibility break that needs the owner's approval (CONTRACT.md section 5),
+// so it is refused unless the caller passed --allow-major.
+export function detectImpact({ rangeStart, head, repository, allowMajor = false }) {
+  const startVersion = repository.readFile(rangeStart, CONTRACT_PATHS.version)?.trim();
+  const headVersion = repository.readFile(head, CONTRACT_PATHS.version)?.trim();
+  for (const [label, sha, version] of [
+    ['the range start', rangeStart, startVersion],
+    ['HEAD', head, headVersion]
+  ]) {
+    if (!isStrictSemver(version)) {
+      fail(
+        `contract/VERSION at ${label} ${sha} is not strict Semantic Versioning: ${version}; ` +
+          'the contract impact cannot be detected.'
+      );
+    }
+  }
+  if (compareVersions(startVersion, headVersion) > 0) {
+    fail(`Contract version decreased from ${startVersion} to ${headVersion}.`);
+  }
+  const impact = impactBetween(startVersion, headVersion);
+  if (impact === 'major' && !allowMajor) {
+    fail(
+      `The range ${startVersion} -> ${headVersion} is a major contract release, which needs the owner's ` +
+        `approval. Run preflight again with ${ALLOW_MAJOR_FLAG} (in CI: start the Release workflow by hand ` +
+        'on the release branch with "allow_major" ticked).'
+    );
+  }
+  return impact;
+}
+
 export function preflight({
   impact,
+  allowMajor = false,
   dryRun = false,
   remote = DEFAULT_REMOTE,
   root = ROOT,
@@ -423,7 +478,8 @@ export function preflight({
   now = new Date(),
   log = message => process.stdout.write(`${message}\n`)
 }) {
-  const declared = parseContractImpact(impact);
+  const detect = impact === AUTO_IMPACT;
+  if (!detect) parseContractImpact(impact);
   const head = git.head();
   assertCleanTree(git);
 
@@ -458,6 +514,11 @@ export function preflight({
     if (!runCheck({ script, cwd: root })) fail(`yarn ${script.join(' ')} failed.`);
   }
 
+  // Detection replaces only the declaration; every other range rule still applies.
+  const declared = detect
+    ? detectImpact({ rangeStart: rangeStart.sha, head, repository, allowMajor })
+    : impact;
+  const impactSource = detect ? 'detected' : 'declared';
   const result = checkContractRange({
     rangeStart: rangeStart.sha,
     head,
@@ -465,7 +526,7 @@ export function preflight({
     repository
   });
   log(
-    `Contract impact: ${result.impact} (${result.startVersion} -> ${result.headVersion}, ${rangeStart.sha}..${head})`
+    `Contract impact: ${result.impact} (${impactSource}; ${result.startVersion} -> ${result.headVersion}, ${rangeStart.sha}..${head})`
   );
 
   // The checks must not have changed the tree (for example by regenerating a file).
@@ -475,6 +536,7 @@ export function preflight({
   const stamp = createStamp({
     sha: head,
     impact: declared,
+    impactSource,
     contractVersion: result.headVersion,
     openapiVersion,
     rangeStart: rangeStart.sha,
@@ -604,7 +666,7 @@ export function finish({
 // CLI
 
 const USAGE = `Usage:
-  node scripts/release-gate.mjs preflight <none|patch|minor|major> [--dry-run] [--remote <name>]
+  node scripts/release-gate.mjs preflight <none|patch|minor|major|auto> [--allow-major] [--dry-run] [--remote <name>]
   node scripts/release-gate.mjs finish [--dry-run] [--remote <name>]
   node scripts/release-gate.mjs verify`;
 
