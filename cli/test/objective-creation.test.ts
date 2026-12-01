@@ -1,9 +1,10 @@
 import {
   addObjectivesToMission,
   createMissionWithObjectives,
-  updateObjective
+  listObjectives
 } from '@overlord/core/service/missions';
 import { createProject } from '@overlord/core/service/projects';
+import { enqueueRunQueueEntry, removeRunQueueEntryForObjective } from '@overlord/core/service/run-queue';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -153,28 +154,22 @@ test('adding an objective rejects a model without an agent', async () => {
   await db.close();
 });
 
-test('updateObjective toggles autoAdvance on an existing objective', async () => {
+test('objective autoAdvance reflects run queue membership', async () => {
   const { db, ctx } = await createSeededCliContext();
-  const project = await createProject({ ctx, name: 'Update Objective Auto Advance' });
-  const { objectives } = await createMissionWithObjectives({
+  const project = await createProject({ ctx, name: 'Objective Run Queue Membership' });
+  const { mission, objectives } = await createMissionWithObjectives({
     ctx,
     projectId: project.id,
     objectives: [{ instructions: 'Existing draft' }]
   });
 
-  const updated = await updateObjective({
-    ctx,
-    objectiveId: objectives[0]!.id,
-    autoAdvance: true
-  });
-  assert.equal(updated.autoAdvance, true);
+  assert.equal((await listObjectives({ ctx, missionId: mission.id }))[0]?.autoAdvance, false);
 
-  const disabled = await updateObjective({
-    ctx,
-    objectiveId: objectives[0]!.id,
-    autoAdvance: false
-  });
-  assert.equal(disabled.autoAdvance, false);
+  await enqueueRunQueueEntry(db, project.id, objectives[0]!.id, { cascade: false });
+  assert.equal((await listObjectives({ ctx, missionId: mission.id }))[0]?.autoAdvance, true);
+
+  await removeRunQueueEntryForObjective(db, project.id, objectives[0]!.id);
+  assert.equal((await listObjectives({ ctx, missionId: mission.id }))[0]?.autoAdvance, false);
 
   await db.close();
 });
