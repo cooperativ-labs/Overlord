@@ -5,6 +5,7 @@ import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 import { compactRunQueueResponse } from '../mcp/run-queue-detail.ts';
 import { compactSearchResponse } from '../mcp/search-detail.ts';
@@ -410,6 +411,80 @@ test('hosted MCP widget resources are self-contained and readable', () => {
     assert.equal(loaded.mimeType, 'text/html;profile=mcp-app');
     assert.match(loaded.text, /ui\/notifications\/tool-result/);
     assert.doesNotMatch(loaded.text, /<iframe/i);
+  }
+});
+
+test('hosted MCP widgets initialize with the parent before rendering tool results', () => {
+  for (const resource of hostedMcpWidgetResources) {
+    const script = readHostedMcpWidget(resource.uri)?.text.match(
+      /<script>([\s\S]*?)<\/script>/
+    )?.[1];
+    assert.ok(script, resource.uri);
+
+    const sent: Array<Record<string, unknown>> = [];
+    const parent = {
+      postMessage(message: Record<string, unknown>) {
+        sent.push(structuredClone(message));
+      }
+    };
+    const status = { textContent: 'Waiting for Overlord data…' };
+    const content = { replaceChildren() {}, append() {} };
+    let receive: (event: { source: object; data: object }) => void = () => {
+      assert.fail('Widget did not register a message listener');
+    };
+    runInNewContext(script, {
+      window: {
+        parent,
+        addEventListener(type: string, listener: typeof receive) {
+          assert.equal(type, 'message');
+          receive = listener;
+        }
+      },
+      document: {
+        getElementById: (id: string) => (id === 'status' ? status : content),
+        createElement: () => ({ append() {} })
+      }
+    });
+
+    assert.equal(sent.length, 1, resource.uri);
+    const [initialize] = sent;
+    assert.deepEqual(initialize, {
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'ui/initialize',
+      params: {
+        appInfo: { name: 'Overlord', version: '1.0.0' },
+        appCapabilities: {},
+        protocolVersion: '2026-01-26'
+      }
+    });
+    const result = {
+      jsonrpc: '2.0',
+      id: initialize.id,
+      result: {
+        protocolVersion: '2026-01-26',
+        hostInfo: { name: 'Test host', version: '1.0.0' },
+        hostCapabilities: {},
+        hostContext: {}
+      }
+    };
+    const toolResult = {
+      jsonrpc: '2.0',
+      method: 'ui/notifications/tool-result',
+      params: { structuredContent: { project: 'Overlord' } }
+    };
+    receive({ source: {}, data: result });
+    receive({ source: parent, data: { ...result, id: 'unrelated' } });
+    receive({ source: parent, data: toolResult });
+    assert.equal(sent.length, 1);
+    assert.equal(status.textContent, 'Waiting for Overlord data…');
+
+    receive({ source: parent, data: result });
+    receive({ source: parent, data: result });
+    assert.deepEqual(sent.slice(1), [{ jsonrpc: '2.0', method: 'ui/notifications/initialized' }]);
+
+    receive({ source: parent, data: toolResult });
+    assert.equal(status.textContent, 'Overlord result');
   }
 });
 

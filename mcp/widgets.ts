@@ -64,7 +64,36 @@ function widgetHtml(title: string): string {
   function render(data) { content.replaceChildren(); status.textContent = 'Overlord result'; if (!data || typeof data !== 'object') { add('Result', data); return; }
     const entries = Array.isArray(data) ? data : Object.entries(data); for (const entry of entries) { if (Array.isArray(entry) && entry.length === 2) add(entry[0], entry[1]); else add('Result', entry); }
   }
-  window.addEventListener('message', event => { if (event.source !== window.parent) return; const message = event.data; if (!message || message.jsonrpc !== '2.0' || message.method !== 'ui/notifications/tool-result') return; render(message.params && message.params.structuredContent); }, { passive: true });
+  const host = window.parent;
+  const initializeId = 1;
+  let initialized = false;
+  window.addEventListener('message', event => {
+    if (event.source !== host) return;
+    const message = event.data;
+    if (message?.jsonrpc !== '2.0') return;
+
+    if (!initialized && message.id === initializeId && !message.method &&
+        typeof message.result?.protocolVersion === 'string') {
+      initialized = true;
+      host.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/initialized' }, '*');
+    }
+
+    if (initialized && message.method === 'ui/notifications/tool-result') {
+      render(message.params?.structuredContent);
+    }
+  }, { passive: true });
+
+  host.postMessage({
+    jsonrpc: '2.0',
+    id: initializeId,
+    method: 'ui/initialize',
+    params: {
+      appInfo: { name: 'Overlord', version: '1.0.0' },
+      appCapabilities: {},
+      protocolVersion: '2026-01-26'
+    }
+  }, '*');
+
   if (window.openai && window.openai.toolOutput) render(window.openai.toolOutput);
 </script></body></html>`;
 }
