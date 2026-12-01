@@ -76,6 +76,25 @@ Diagnose a missing answer from `delivery`, not from `resolved`:
 - A dismissed card (`dismissed: true`) is a per-member view preference. It does not close,
   answer, or hide the request from `status=open` reads.
 
+## Coordinator view and mission references
+
+- `ovld protocol mission-status` / `overlord_mission_status` projects the same request delivery
+  per objective: `pendingDecisions` (with `reason`, `actor`, `actions`, `humanRoute`) and
+  `answerDeliveries` (request id, stage, state, attempt, failure detail; never the answer text).
+  `resolve_request` is offered only while the delivery projection supports an answer and the
+  caller holds `session:attach`. Native permission prompts never carry an approval action for a
+  coordinator; follow `humanRoute`. A failed Latch answer may advertise the existing
+  compare-and-set redelivery while the worker is reachable (ADR 0114).
+- `GET /api/agent-requests` and `GET /api/agent-session-inputs` use the shared mission resolver
+  (contract 182.13.0): a display id that matches missions in more than one of the caller's
+  workspaces answers 409 rather than picking one. Retry with the mission UUID. Unknown missions
+  answer 404 `mission_not_found`; `session:read` is required in the mission's workspace.
+- Backend layout, for maintainers: `backend/agent-session-channel-routes.ts` serves the adapter
+  family under `/api/agent-session-channels/v1/*`, `backend/agent-request-routes.ts` serves the
+  human request inbox under `/api/agent-requests`, and `backend/agent-session-routes.ts` keeps the
+  session-input reader, the route prefixes, shared helpers, and the retired
+  `prepareMissionSessionChannel` stub (410 `session_controls_gone`).
+
 ## Claude Code
 
 **Shape:** callback plugin. **Observe (supported):** `UserPromptSubmit` and `PostToolUse` file edits;

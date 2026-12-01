@@ -732,6 +732,9 @@ EOF
 | `update-run-queue`               | Rename, pause, or resume a queue; requires `project:update`.                                      |
 | `delete-run-queue`               | Delete a queue definition; requires `project:update`.                                             |
 | `reorder-project-run-queues`     | Replace the complete queue-definition order; requires `project:update`.                           |
+| `auth-status`                    | Check backend and authentication readiness.                                                       |
+| `create-project`                 | Create a project in one authorized workspace.                                                     |
+| `delete-missions` / `delete-objectives` | Confirmed bulk soft-delete of 1–100 missions or objectives (requires `--confirm` after the user approves the resolved list). |
 | `discover-project`               | Resolve the project from cwd, id, or directory.                                                   |
 | `search`                           | Find missions by query, state, project; `--reference <token> --project-id <ref>` is the exhaustive exact-token mode (page with `--cursor` until `complete: true`).                                                         |
 | `statuses`                       | List one project's board columns.                                                                 |
@@ -748,6 +751,8 @@ EOF
 | `delivery-summary-context`       | Read your delivery's mission-summary publication opportunity and a fresh baseline.                |
 | `publish-delivery-summary`       | Publish one reconciled mission summary for your accepted delivery.                                |
 | `project-items`                  | Discover accepted open items of other missions in your project, ranked by changed files. Requires `--session-key`. |
+| `mission-status`                 | Read the mission's ordered roster, blockers, pending decisions and answer delivery; wait with `--cursor` and `--wait-ms` (≤ 5000). |
+| `mission-run`                    | Preview, start, inspect, or resume a bounded run of ordered objectives (`--action`, `--run-id`). |
 | `mission-items`                  | Read all open items of your mission with full detail, paged. Requires `--session-key`. |
 | `close-items`                    | Close 1–50 verified open items as `done` or `dismissed` with a reason, without delivering. Requires `--session-key`. |
 | `changes`                        | Local-only read of this checkout's recorded paths for an objective.                               |

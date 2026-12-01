@@ -270,6 +270,17 @@ resolution (`delivery.stage`) and reaches harnesses whose Latch conversation con
 `send_message` (Claude Code, Codex and Cursor). A connector needs no hook for this path. See
 ADR 0065 and `docs/src/content/docs/agent-sessions.mdx`.
 
+A coordinating agent can follow these decisions without polling each request:
+`ovld protocol mission-status` (MCP `overlord_mission_status`) reports each objective's
+pending decisions with the responsible actor, available actions and human route, plus
+`answerDeliveries` built from the same delivery projection (ADR 0114). Native permission
+prompts carry no coordinator approval action. On the backend, the module's routes are split
+across `backend/agent-session-channel-routes.ts` (adapter channel family),
+`backend/agent-request-routes.ts` (human request inbox) and `backend/agent-session-routes.ts`
+(session inputs, shared helpers and the retired channel-creation stub). Human request and
+input reads resolve a mission display id through the shared resolver and answer 409 when it
+is ambiguous across the caller's workspaces (contract 182.13.0).
+
 ### Stop Hook
 
 Future requirement:

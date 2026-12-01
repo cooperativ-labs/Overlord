@@ -187,6 +187,8 @@ Every command below is available from `ovld protocol help`.
 | `delivery-summary-context`         | Read your own accepted delivery's mission-summary publication opportunity and a fresh baseline. Requires `--mission-id`. |
 | `publish-delivery-summary`         | Publish one reconciled mission headline and summary for that delivery. Requires `--mission-id` and a caller-chosen `--operation-id`. |
 | `project-items`                    | List accepted open items of other missions in the attached session's project, ranked by changed files (`--kind`, `--query`, `--path`, `--limit`, `--offset`). Requires `--session-key`. |
+| `mission-status`                   | Read a mission's ordered objective roster, queue and launch blockers, pending decisions and answer delivery (`--mission-id`). Pass the saved `--cursor` with `--wait-ms <0..5000>` to wait for a change; on `cursor_expired`, read again without it. |
+| `mission-run`                      | Preview (`--action preview --objectives-json <ordered refs>`, optional `--parallelism`, `--reviews-json`), then `start`, `inspect`, or `resume` (`--approve-review <objective UUID>`) a bounded mission run by `--run-id`. Requires `--mission-id`. |
 | `mission-items`                    | Read all open items of the attached session's mission with full detail, paged. Requires `--session-key`. |
 | `close-items`                      | Close 1–50 verified open items as `done` or `dismissed` with a reason, without delivering (`--close-items-json` / `--close-items-file`). Requires `--session-key`. |
 | `resume-follow-up`                 | Reopen completed work for a follow-up.                                                                    |
