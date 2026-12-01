@@ -3,7 +3,11 @@ import {
   formatAgentLaunchFlagText,
   type ObjectiveState,
   parseObjectiveRef,
-  PROJECT_RESOURCE_READ_CAPABILITY
+  PROJECT_RESOURCE_BRANCH_CAPABILITY,
+  PROJECT_RESOURCE_CONFLICT_CAPABILITY,
+  PROJECT_RESOURCE_READ_CAPABILITY,
+  PROJECT_RESOURCE_SYNC_CAPABILITY,
+  PROJECT_RESOURCE_WRITE_CAPABILITY
 } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 
@@ -23,6 +27,7 @@ import { type ExecutionProviderSession, mergeProviderSessionIntoMetadata } from 
 import {
   LOCAL_TARGET_MUTATION_REQUESTED_SOURCE,
   localTargetMutationCapabilitySql,
+  localTargetMutationOperationSql,
   parseLocalTargetMutation,
   recordAnswerDeliveryForTerminalRequest
 } from './local-target-mutations.ts';
@@ -32,11 +37,17 @@ import {
 } from './objective-parallelism.js';
 import { resolveLaunchSessionForExecutionTarget } from './project-execution-target.js';
 import {
+  PROJECT_RESOURCE_BRANCH_OPERATIONS,
+  PROJECT_RESOURCE_CONFLICT_OPERATIONS,
   PROJECT_RESOURCE_READ_JOB_KEY,
   PROJECT_RESOURCE_READ_TIMEOUT_MS,
+  PROJECT_RESOURCE_SYNC_OPERATIONS,
+  PROJECT_RESOURCE_WRITE_JOB_KEY,
+  PROJECT_RESOURCE_WRITE_TIMEOUT_MS,
   type ProjectResourceReadSource,
   READ_PROJECT_RESOURCE,
-  resolveProjectResourceReadSource
+  resolveProjectResourceReadSource,
+  WRITE_PROJECT_RESOURCE
 } from './project-resource-read-bindings.ts';
 import { resolveObjectiveWorkingDirectory } from './projects.js';
 import { asRecord, parseMetadataJson } from './records.js';
@@ -766,6 +777,7 @@ export async function claimNextExecutionRequest({
     `(er.requested_source = ? OR o.state IN (${LAUNCHABLE_OBJECTIVE_STATES.map(() => '?').join(', ')}))`,
     '(er.execution_target_id IS NULL OR er.execution_target_id = ?)',
     `(er.background_probe_key IS NULL OR
+      (er.background_probe_key = ? AND er.created_at >= ?) OR
       (er.background_probe_key = ? AND er.created_at >= ?) OR er.created_at >= ?)`
   ];
   const params: string[] = [
@@ -775,6 +787,8 @@ export async function claimNextExecutionRequest({
     target.executionTargetId,
     PROJECT_RESOURCE_READ_JOB_KEY,
     new Date(Date.now() - PROJECT_RESOURCE_READ_TIMEOUT_MS).toISOString(),
+    PROJECT_RESOURCE_WRITE_JOB_KEY,
+    new Date(Date.now() - PROJECT_RESOURCE_WRITE_TIMEOUT_MS).toISOString(),
     new Date(Date.now() - TERMINAL_PROBE_TIMEOUT_MS).toISOString()
   ];
   const capability = localTargetMutationCapabilitySql(ctx.db.dialect);
@@ -806,6 +820,45 @@ export async function claimNextExecutionRequest({
   } else {
     conditions.push(`COALESCE(${capability}, '') <> ?`);
     params.push(READ_PROJECT_RESOURCE);
+  }
+  // Writes: only the target owner's own native runner that advertises them (ADR 0117).
+  if (
+    isOwnNativeRunner &&
+    runnerInput.capabilities?.[PROJECT_RESOURCE_READ_CAPABILITY] === true &&
+    runnerInput.capabilities?.[PROJECT_RESOURCE_WRITE_CAPABILITY] === true
+  ) {
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR EXISTS (
+      SELECT 1 FROM execution_targets owner_target
+       WHERE owner_target.id = er.execution_target_id
+         AND owner_target.workspace_id = er.workspace_id
+         AND owner_target.owner_workspace_user_id = ?
+    ))`);
+    params.push(WRITE_PROJECT_RESOURCE, requester);
+  } else {
+    conditions.push(`COALESCE(${capability}, '') <> ?`);
+    params.push(WRITE_PROJECT_RESOURCE);
+  }
+  // Fetch, pull and push only reach a runner that also advertises sync (ADR 0118):
+  // an older write-capable runner never claims an operation it does not know.
+  if (runnerInput.capabilities?.[PROJECT_RESOURCE_SYNC_CAPABILITY] !== true) {
+    const operation = localTargetMutationOperationSql(ctx.db.dialect);
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR
+      COALESCE(${operation}, '') NOT IN (${PROJECT_RESOURCE_SYNC_OPERATIONS.map(() => '?').join(', ')}))`);
+    params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_SYNC_OPERATIONS);
+  }
+  // Branch and worktree changes only reach a runner that advertises them (ADR 0119).
+  if (runnerInput.capabilities?.[PROJECT_RESOURCE_BRANCH_CAPABILITY] !== true) {
+    const operation = localTargetMutationOperationSql(ctx.db.dialect);
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR
+      COALESCE(${operation}, '') NOT IN (${PROJECT_RESOURCE_BRANCH_OPERATIONS.map(() => '?').join(', ')}))`);
+    params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_BRANCH_OPERATIONS);
+  }
+  // Conflict resolution only reaches a runner that advertises it (ADR 0120).
+  if (runnerInput.capabilities?.[PROJECT_RESOURCE_CONFLICT_CAPABILITY] !== true) {
+    const operation = localTargetMutationOperationSql(ctx.db.dialect);
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR
+      COALESCE(${operation}, '') NOT IN (${PROJECT_RESOURCE_CONFLICT_OPERATIONS.map(() => '?').join(', ')}))`);
+    params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_CONFLICT_OPERATIONS);
   }
   if (projectId) {
     conditions.push('er.project_id = ?');
@@ -841,12 +894,16 @@ export async function claimNextExecutionRequest({
     let resourceId: string | null;
     try {
       const mutation = parseLocalTargetMutation(candidate.metadata_json);
-      if (mutation?.capability === READ_PROJECT_RESOURCE) {
+      if (
+        mutation?.capability === READ_PROJECT_RESOURCE ||
+        mutation?.capability === WRITE_PROJECT_RESOURCE
+      ) {
         const source = await resolveProjectResourceReadSource({
           ctx: txCtx,
           projectId: candidate.project_id,
           source: mutation.input as ProjectResourceReadSource,
-          actor: candidate.requested_by_workspace_user_id
+          actor: candidate.requested_by_workspace_user_id,
+          access: mutation.capability === WRITE_PROJECT_RESOURCE ? 'write' : 'read'
         });
         if (!source || mutation.input.executionTargetId !== target.executionTargetId) {
           await markExecutionFailed({

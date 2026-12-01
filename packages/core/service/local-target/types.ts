@@ -21,6 +21,10 @@ import type {
   ProjectResourceReadInput,
   ProjectResourceReadValue
 } from './project-resource-read.ts';
+import type {
+  ProjectResourceWriteInput,
+  ProjectResourceWriteValue
+} from './project-resource-write-git.ts';
 
 // REST DTOs generated from contract/api/openapi.yaml (ADR 0006).
 export type { LocalTargetErrorCode, TargetObservationState } from '@overlord/contract';
@@ -538,6 +542,9 @@ export interface LocalTargetCapabilities {
   readProjectResource(
     input: ProjectResourceReadInput
   ): Promise<CapabilityResult<ProjectResourceReadValue>>;
+  writeProjectResource(
+    input: ProjectResourceWriteInput
+  ): Promise<CapabilityResult<ProjectResourceWriteValue>>;
   readonly target: TargetMetadata;
 
   writeProjectMetadata(
@@ -607,6 +614,7 @@ export const LOCAL_TARGET_CAPABILITY_NAMES = [
   'readCurrentDiff',
   'readGitStatus',
   'readProjectResource',
+  'writeProjectResource',
   'readRepositoryFile',
   'searchRepositoryText',
   'generateCommitMessageFromLocalDiff',

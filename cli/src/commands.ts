@@ -2629,7 +2629,10 @@ export async function runRunnerOnce({
       ? requestRecord.executionTargetId.trim()
       : '';
   const mutation = parseMutationFromMetadata(requestRecord.metadata);
-  const privateResourceRead = mutation?.capability === 'readProjectResource';
+  // Project resource reads and writes are private, owner-only jobs (ADR 0111, 0117).
+  const privateResourceRead =
+    mutation?.capability === 'readProjectResource' ||
+    mutation?.capability === 'writeProjectResource';
   if (projectId && executionTargetId && !privateResourceRead) {
     try {
       await reportRunnerResourceObservations({
@@ -2677,7 +2680,10 @@ export async function runRunnerOnce({
         mutationResult.code === 'LATCH_SESSION_ABSENT';
       if (privateResourceRead) {
         if (json) printJson({ requestId, processed: true });
-        else console.log(`Completed project resource read for ${requestRecord.projectId}`);
+        else
+          console.log(
+            `Completed project resource ${mutation.capability === 'writeProjectResource' ? 'write' : 'read'} for ${requestRecord.projectId}`
+          );
         return { launched: false, longPoll, processed: true };
       }
       if (!mutationResult.ok && !absentSession) {

@@ -4,6 +4,15 @@ import { projectResourceReadRequestSchema } from '@overlord/contract/api';
 
 import type { ServiceContext } from '../packages/core/service/context.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
+import {
+  isCommitId,
+  isSafeRefName
+} from '../packages/core/service/local-target/project-history-git.ts';
+import type {
+  AttributionCandidates,
+  BranchAttributionCandidate,
+  LedgerAttributionCandidate
+} from '../packages/core/service/local-target/project-resource-conflict-git.ts';
 import { targetMetadata } from '../packages/core/service/local-target/registry.ts';
 import { normalizeRepositoryRelativePath } from '../packages/core/service/local-target/repository-paths.ts';
 import { RunnerQueueProvider } from '../packages/core/service/local-target/runner-queue-provider.ts';
@@ -52,9 +61,167 @@ function normalizePaths(request: ProjectResourceReadRequest): ProjectResourceRea
         throw new ServiceError('A changed file path is required.', 'invalid_request', 400);
       }
       return request;
+    case 'log':
+      if (request.ref !== undefined && !isSafeRefName(request.ref)) {
+        throw new ServiceError('Use a plain branch name.', 'invalid_request', 400);
+      }
+      return request;
+    case 'commit':
+      if (!isCommitId(request.commit)) {
+        throw new ServiceError('Use a hexadecimal commit ID.', 'invalid_request', 400);
+      }
+      return request;
+    case 'publish_review':
+      if (!isSafeRefName(request.branch)) {
+        throw new ServiceError('Use a plain branch name.', 'invalid_request', 400);
+      }
+      return request;
+    case 'change_attribution': {
+      for (const entry of request.paths) {
+        const bare = entry.endsWith('/') ? entry.slice(0, -1) : entry;
+        if (!normalize(bare)) {
+          throw new ServiceError('Use exact resource-relative paths.', 'invalid_request', 400);
+        }
+      }
+      if (request.commits.some(sha => !isCommitId(sha))) {
+        throw new ServiceError('Use hexadecimal commit IDs.', 'invalid_request', 400);
+      }
+      return request;
+    }
     case 'git_status':
+    case 'branches':
+    case 'worktrees':
+    case 'sync_status':
+    case 'conflict_state':
       return request;
   }
+}
+
+/** Ledger rows and prepared branches shown to the runner for one attribution read, at most. */
+const ATTRIBUTION_LEDGER_LIMIT = 2_000;
+const ATTRIBUTION_BRANCH_LIMIT = 200;
+
+/**
+ * Overlord's own records that may attribute this checkout's changes to
+ * missions (ADR 0120): change-ledger rows for the listed paths on this
+ * resource, with the working directory of the session that made them when
+ * Overlord launched it on this target, and the branches Overlord prepared for
+ * objectives on this resource. The runner keeps only what it can verify.
+ */
+export async function attributionCandidates(
+  ctx: ServiceContext,
+  {
+    projectId,
+    resourceId,
+    resourceKey,
+    executionTargetId,
+    paths
+  }: {
+    projectId: string;
+    resourceId: string;
+    resourceKey: string;
+    executionTargetId: string;
+    paths: readonly string[];
+  }
+): Promise<AttributionCandidates> {
+  const ledger: LedgerAttributionCandidate[] = [];
+  const unique = [...new Set(paths)];
+  if (unique.length > 0) {
+    const rows = (await ctx.db.all(
+      `SELECT cf.file_path, cf.last_observed_at,
+              m.id AS mission_id, m.display_id, m.title AS mission_title,
+              o.id AS objective_id, o.display_key, o.title AS objective_title,
+              (SELECT er.resolved_working_directory FROM execution_requests er
+                WHERE er.workspace_id = cf.workspace_id AND er.launched_session_id = cf.session_id
+                  AND er.deleted_at IS NULL
+                  AND COALESCE(er.claimed_by_execution_target_id, er.execution_target_id) = ?
+                ORDER BY er.updated_at DESC LIMIT 1) AS working_directory,
+              (SELECT COUNT(*) FROM execution_requests er
+                WHERE er.workspace_id = cf.workspace_id AND er.launched_session_id = cf.session_id
+                  AND er.deleted_at IS NULL) AS launches,
+              (SELECT COUNT(*) FROM execution_requests er
+                WHERE er.workspace_id = cf.workspace_id AND er.launched_session_id = cf.session_id
+                  AND er.deleted_at IS NULL
+                  AND COALESCE(er.claimed_by_execution_target_id, er.execution_target_id) = ?) AS launches_here
+         FROM changed_files cf
+         JOIN objectives o ON o.id = cf.objective_id AND o.deleted_at IS NULL
+         JOIN missions m ON m.id = cf.mission_id AND m.deleted_at IS NULL
+        WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
+          AND cf.deleted_at IS NULL
+          AND cf.file_path IN (${unique.map(() => '?').join(', ')})
+        ORDER BY cf.last_observed_at DESC
+        LIMIT ${ATTRIBUTION_LEDGER_LIMIT}`,
+      [executionTargetId, executionTargetId, ctx.workspace.id, projectId, resourceId, ...unique]
+    )) as Array<{
+      file_path: string;
+      last_observed_at: string;
+      mission_id: string;
+      display_id: string;
+      mission_title: string;
+      objective_id: string;
+      display_key: string;
+      objective_title: string | null;
+      working_directory: string | null;
+      launches: number | string;
+      launches_here: number | string;
+    }>;
+    for (const row of rows) {
+      // A session Overlord launched only on other machines never worked in this checkout.
+      if (Number(row.launches) > 0 && Number(row.launches_here) === 0) continue;
+      ledger.push({
+        path: row.file_path,
+        workingDirectory: row.working_directory?.trim() || null,
+        observedAt: row.last_observed_at,
+        owner: {
+          missionId: row.mission_id,
+          missionDisplayId: row.display_id,
+          missionTitle: row.mission_title,
+          objectiveId: row.objective_id,
+          objectiveDisplayId: `${row.display_id}.${row.display_key}`,
+          objectiveTitle: row.objective_title
+        }
+      });
+    }
+  }
+  const branchRows = (await ctx.db.all(
+    `SELECT o.branch, m.id AS mission_id, m.display_id, m.title AS mission_title,
+            o.id AS objective_id, o.display_key, o.title AS objective_title,
+            COALESCE((SELECT MIN(er.claimed_at) FROM execution_requests er
+                       WHERE er.workspace_id = o.workspace_id AND er.objective_id = o.id
+                         AND er.deleted_at IS NULL AND er.claimed_at IS NOT NULL), o.created_at) AS since
+       FROM objectives o
+       JOIN missions m ON m.id = o.mission_id AND m.deleted_at IS NULL
+      WHERE o.workspace_id = ? AND o.project_id = ? AND o.deleted_at IS NULL
+        AND o.branch IS NOT NULL AND o.branch <> ''
+        AND (o.resource_key IS NULL OR o.resource_key = '' OR o.resource_key = ?)
+      ORDER BY o.created_at DESC
+      LIMIT ${ATTRIBUTION_BRANCH_LIMIT}`,
+    [ctx.workspace.id, projectId, resourceKey]
+  )) as Array<{
+    branch: string;
+    mission_id: string;
+    display_id: string;
+    mission_title: string;
+    objective_id: string;
+    display_key: string;
+    objective_title: string | null;
+    since: string;
+  }>;
+  const branches: BranchAttributionCandidate[] = branchRows
+    .filter(row => isSafeRefName(row.branch))
+    .map(row => ({
+      branch: row.branch,
+      since: row.since,
+      owner: {
+        missionId: row.mission_id,
+        missionDisplayId: row.display_id,
+        missionTitle: row.mission_title,
+        objectiveId: row.objective_id,
+        objectiveDisplayId: `${row.display_id}.${row.display_key}`,
+        objectiveTitle: row.objective_title
+      }
+    }));
+  return { ledger, branches };
 }
 
 const outcomeMessages = {
@@ -138,11 +305,22 @@ export async function postProjectResourceRead({
         createCompletionListener: createCompletionListenerFactory()
       }
     );
+    const attribution =
+      request.operation === 'change_attribution'
+        ? await attributionCandidates(ctx, {
+            projectId,
+            resourceId: source.resourceId,
+            resourceKey: request.resourceKey,
+            executionTargetId: request.executionTargetId,
+            paths: request.paths
+          })
+        : undefined;
     // The runner receives the path only from the exact claim-time binding.
     const answer = await provider.readProjectResource({
       ...request,
       repoPath: '',
-      resourceId: source.resourceId
+      resourceId: source.resourceId,
+      ...(attribution ? { attribution } : {})
     });
     const currentCtx = await projectReadContext(projectId);
     if (

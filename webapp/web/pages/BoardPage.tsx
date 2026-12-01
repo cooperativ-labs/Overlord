@@ -7,6 +7,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { NewMissionModal } from '@/components/NewMissionModal.tsx';
 import { uploadPendingAttachments } from '@/components/objectives/ObjectiveAttachments.tsx';
 
+import { useEditorLinks } from '../components/projects/git/editor-links.ts';
+import { ProjectGitWorkspace } from '../components/projects/git/ProjectGitWorkspace.tsx';
 import { ProjectSettingsSection } from '../components/projects/ProjectSettingsSection.tsx';
 import { Button, EmptyState, Spinner } from '../components/ui.tsx';
 import { firstObjectiveCreatePayload } from '../lib/project-resources.ts';
@@ -52,6 +54,7 @@ export function BoardPage() {
   const selectedMissionId = missionMatch?.params.missionId;
   const project = useProject(projectId);
   const workspaceId = project.data?.workspaceId ?? null;
+  const editorLink = useEditorLinks(projectId, workspaceId);
   const statusesQ = useProjectStatuses(projectId);
   const projectTagsQ = useProjectTags(projectId);
   const createMission = useCreateMission();
@@ -61,6 +64,9 @@ export function BoardPage() {
   const [modalOpen, setModalOpen] = useState(false);
   const [defaultDueDate, setDefaultDueDate] = useState<Date | null>(null);
   const [view, setView] = useState<BoardView>(() => readStoredBoardView(projectId));
+  // The Git workspace replaces the missions view without changing it, so
+  // closing Git returns to the same board, list or calendar and filters.
+  const [gitOpen, setGitOpen] = useState(false);
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
   const [selectedStatusIds, setSelectedStatusIds] = useState<string[]>([]);
   // Completed and cancelled missions accumulate without bound, so the board
@@ -90,6 +96,7 @@ export function BoardPage() {
 
   useEffect(() => {
     setView(readStoredBoardView(projectId));
+    setGitOpen(false);
     setSelectedTagIds([]);
     setSelectedStatusIds([]);
     setShowOlderCompleted(false);
@@ -415,8 +422,13 @@ export function BoardPage() {
           projectId={projectId}
           initialName={projectName}
           initialColor={projectColor}
+          gitOpen={gitOpen}
+          onGitToggle={() => setGitOpen(open => !open)}
         />
-        <div className="flex flex-wrap items-center gap-2  border-(--color-border) px-5 mt-5">
+        <div
+          hidden={gitOpen}
+          className="flex flex-wrap items-center gap-2  border-(--color-border) px-5 mt-5"
+        >
           <div className="flex flex-wrap items-center gap-2">
             <MissionsViewToggle value={view} onChange={handleViewChange} />
             <MissionStatusFilterDropdown
@@ -445,7 +457,12 @@ export function BoardPage() {
         </div>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-auto pt-3 px-5">
+      {gitOpen ? (
+        <div className="mt-3 flex min-h-0 flex-1 flex-col overflow-auto">
+          <ProjectGitWorkspace projectId={projectId} editorLink={editorLink} />
+        </div>
+      ) : null}
+      <div hidden={gitOpen} className="min-h-0 flex-1 overflow-auto pt-3 px-5">
         {missions.length === 0 ? (
           <EmptyState
             title="No missions in this project"

@@ -22,12 +22,19 @@ import {
   type LocalTargetMutationKind,
   waitForLocalTargetMutationResult
 } from '../local-target-mutations.ts';
-import { PROJECT_RESOURCE_READ_JOB_KEY } from '../project-resource-read-bindings.ts';
+import {
+  PROJECT_RESOURCE_READ_JOB_KEY,
+  PROJECT_RESOURCE_WRITE_JOB_KEY
+} from '../project-resource-read-bindings.ts';
 
 import {
   type ProjectResourceReadInput,
   type ProjectResourceReadValue
 } from './project-resource-read.ts';
+import {
+  type ProjectResourceWriteInput,
+  type ProjectResourceWriteValue
+} from './project-resource-write-git.ts';
 import { fail } from './result.ts';
 import type {
   BranchListResult,
@@ -151,6 +158,16 @@ export class RunnerQueueProvider implements LocalTargetCapabilities {
     return this.#call('readProjectResource', { ...input });
   }
 
+  /**
+   * One reviewed write. `operationId` is the queue idempotency key (the caller
+   * scopes it), so a retry waits on the first job and never writes twice.
+   */
+  writeProjectResource(
+    input: ProjectResourceWriteInput
+  ): Promise<CapabilityResult<ProjectResourceWriteValue>> {
+    return this.#call('writeProjectResource', { ...input });
+  }
+
   readonly target: TargetMetadata;
 
   constructor(
@@ -198,7 +215,11 @@ export class RunnerQueueProvider implements LocalTargetCapabilities {
         operationId: options.operationId ?? this.queue.operationId ?? null,
         resourceKey: this.queue.resourceKey ?? null,
         backgroundProbeKey:
-          capability === 'readProjectResource' ? PROJECT_RESOURCE_READ_JOB_KEY : null
+          capability === 'readProjectResource'
+            ? PROJECT_RESOURCE_READ_JOB_KEY
+            : capability === 'writeProjectResource'
+              ? PROJECT_RESOURCE_WRITE_JOB_KEY
+              : null
       });
       requestId = queued.id;
     } catch (error) {
@@ -224,7 +245,11 @@ export class RunnerQueueProvider implements LocalTargetCapabilities {
         createListener: this.queue.createCompletionListener ?? null,
         signal: this.queue.signal ?? null
       })) as CapabilityResult<T>;
-      if (capability === 'readLatchHostIdentity' && !result.ok) {
+      if (
+        (capability === 'readLatchHostIdentity' || capability === 'writeProjectResource') &&
+        !result.ok
+      ) {
+        // A write nobody claimed in time must not run after its caller gave up.
         await cancelQueuedLocalTargetMutation({ ctx: this.queue.ctx, requestId });
       }
       return result;

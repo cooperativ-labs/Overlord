@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "182.14.1";
+export const contractVersion = "182.19.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "7.9.1";
+export const apiVersion = "7.14.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -976,15 +976,39 @@ export type ProjectResourceReadCatalog = Array<{
    * A project-global Git source is configured for this resource.
    */
   hasGitSource: boolean;
+  /**
+   * The resource's project access mode from Settings → Resources.
+   */
+  accessMode: "read" | "read_write";
+  /**
+   * The resource is read-write and the caller holds `project:update`, so resource writes may be offered. Clients hide write controls when false.
+   */
+  canWrite: boolean;
   sources: Array<{
     sourceId: string;
     sourceRevision: number;
     executionTargetId: string;
     targetLabel: string;
     availability: "ready" | "target_offline" | "unsupported";
+    /**
+     * A live native runner on the owning target advertises project resource writes.
+     */
+    supportsWrites: boolean;
+    /**
+     * A live native runner on the owning target advertises fetch, pull and push (`projectResourceSync`).
+     */
+    supportsSync: boolean;
+    /**
+     * A live native runner on the owning target advertises branch and worktree changes (`projectResourceBranches`, ADR 0119). Publishing a branch also needs `supportsSync`.
+     */
+    supportsBranches: boolean;
+    /**
+     * A live native runner on the owning target advertises marking merge conflicts resolved and aborting or continuing an in-progress merge, rebase, cherry-pick or revert (`projectResourceConflicts`, ADR 0120).
+     */
+    supportsConflicts: boolean;
   }>;
 }>;
-export const projectResourceReadCatalogSchema: z.ZodType<ProjectResourceReadCatalog> = z.array(z.object({ "id": z.string(), "resourceKey": z.string(), "label": z.string().nullable(), "hasGitSource": z.boolean(), "sources": z.array(z.object({ "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "targetLabel": z.string(), "availability": z.enum(["ready", "target_offline", "unsupported"]) })) }));
+export const projectResourceReadCatalogSchema: z.ZodType<ProjectResourceReadCatalog> = z.array(z.object({ "id": z.string(), "resourceKey": z.string(), "label": z.string().nullable(), "hasGitSource": z.boolean(), "accessMode": z.enum(["read", "read_write"]), "canWrite": z.boolean(), "sources": z.array(z.object({ "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "targetLabel": z.string(), "availability": z.enum(["ready", "target_offline", "unsupported"]), "supportsWrites": z.boolean(), "supportsSync": z.boolean(), "supportsBranches": z.boolean(), "supportsConflicts": z.boolean() })) }));
 
 export type ProjectResourceReadRequest = ({
   operation: "git_status";
@@ -1015,8 +1039,314 @@ export type ProjectResourceReadRequest = ({
   sourceRevision: number;
   executionTargetId: string;
   relativePath: string;
+}) | ({
+  operation: "log";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  /**
+   * Local or remote branch name to list; HEAD when omitted. Letters, digits, `.`, `_`, `/` and `-`, starting with a letter or digit, without `..`; others answer 400.
+   */
+  ref?: string;
+  offset?: number;
+}) | ({
+  operation: "commit";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  /**
+   * Full or abbreviated lowercase hexadecimal commit ID (7–64 characters).
+   */
+  commit: string;
+}) | ({
+  operation: "branches" | "worktrees" | "sync_status";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+}) | ({
+  operation: "publish_review";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  branch: string;
+}) | ({
+  operation: "conflict_state";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+}) | ({
+  operation: "change_attribution";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  /**
+   * Exact resource-relative paths of changed files, as listed by `git_status`.
+   */
+  paths: string[];
+  /**
+   * Full commit IDs shown in History.
+   */
+  commits: string[];
 });
-export const projectResourceReadRequestSchema: z.ZodType<ProjectResourceReadRequest> = z.union([z.strictObject({ "operation": z.literal("git_status"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string() }), z.strictObject({ "operation": z.literal("diff"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "relativePath": z.string().min(1).max(1024), "scope": z.enum(["staged", "unstaged", "all"]) }), z.strictObject({ "operation": z.literal("list_directory"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "relativePath": z.exactOptional(z.string().max(1024)), "offset": z.exactOptional(z.int().min(0).max(9999)) }), z.strictObject({ "operation": z.literal("read_file"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "relativePath": z.string().min(1).max(1024) })]);
+export const projectResourceReadRequestSchema: z.ZodType<ProjectResourceReadRequest> = z.union([z.strictObject({ "operation": z.literal("git_status"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string() }), z.strictObject({ "operation": z.literal("diff"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "relativePath": z.string().min(1).max(1024), "scope": z.enum(["staged", "unstaged", "all"]) }), z.strictObject({ "operation": z.literal("list_directory"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "relativePath": z.exactOptional(z.string().max(1024)), "offset": z.exactOptional(z.int().min(0).max(9999)) }), z.strictObject({ "operation": z.literal("read_file"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "relativePath": z.string().min(1).max(1024) }), z.strictObject({ "operation": z.literal("log"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "ref": z.exactOptional(z.string().min(1).max(255)), "offset": z.exactOptional(z.int().min(0).max(9999)) }), z.strictObject({ "operation": z.literal("commit"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "commit": z.string().min(7).max(64) }), z.strictObject({ "operation": z.enum(["branches", "worktrees", "sync_status"]), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string() }), z.strictObject({ "operation": z.literal("publish_review"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "branch": z.string().min(1).max(255) }), z.strictObject({ "operation": z.literal("conflict_state"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string() }), z.strictObject({ "operation": z.literal("change_attribution"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "paths": z.array(z.string().min(1).max(1024)).max(500), "commits": z.array(z.string().min(40).max(64)).max(100) })]);
+
+export interface RepositoryCommitSummary {
+  sha: string;
+  parents: string[];
+  authorName: string;
+  authoredAt: string;
+  subject: string;
+  refs: Array<{
+    name: string;
+    kind: "head" | "branch" | "remote" | "tag";
+  }>;
+}
+export const repositoryCommitSummarySchema: z.ZodType<RepositoryCommitSummary> = z.object({ "sha": z.string(), "parents": z.array(z.string()), "authorName": z.string(), "authoredAt": z.string(), "subject": z.string(), "refs": z.array(z.object({ "name": z.string(), "kind": z.enum(["head", "branch", "remote", "tag"]) })) });
+
+export interface RepositoryCommitLogData {
+  ref: string | null;
+  commits: RepositoryCommitSummary[];
+  nextOffset: number | null;
+}
+export const repositoryCommitLogDataSchema: z.ZodType<RepositoryCommitLogData> = z.object({ "ref": z.string().nullable(), "commits": z.array(repositoryCommitSummarySchema).max(50), "nextOffset": z.int().min(0).max(9999).nullable() });
+
+export interface RepositoryCommitData {
+  commit: RepositoryCommitSummary;
+  body: string;
+  files: Array<{
+    path: string;
+    status: string;
+    additions: number | null;
+    deletions: number | null;
+  }>;
+  /**
+   * Unified diff against the first parent, sensitive sections withheld.
+   */
+  diff: string;
+  excludedPaths: string[];
+}
+export const repositoryCommitDataSchema: z.ZodType<RepositoryCommitData> = z.object({ "commit": repositoryCommitSummarySchema, "body": z.string(), "files": z.array(z.object({ "path": z.string(), "status": z.string(), "additions": z.int().min(0).nullable(), "deletions": z.int().min(0).nullable() })).max(500), "diff": z.string(), "excludedPaths": z.array(z.string()) });
+
+export interface RepositoryBranchListData {
+  branches: Array<{
+    name: string;
+    kind: "local" | "remote";
+    head: string;
+    current: boolean;
+    upstream: string | null;
+    ahead: number | null;
+    behind: number | null;
+    lastCommitAt: string | null;
+    subject: string;
+    /**
+     * The branch is checked out in another worktree of this repository.
+     */
+    checkedOutElsewhere: boolean;
+    /**
+     * Local branches only: the tip is reachable from the checkout's HEAD, so deleting the branch loses no commit. Omitted by runners from before ADR 0119.
+     */
+    merged?: boolean;
+  }>;
+}
+export const repositoryBranchListDataSchema: z.ZodType<RepositoryBranchListData> = z.object({ "branches": z.array(z.object({ "name": z.string(), "kind": z.enum(["local", "remote"]), "head": z.string(), "current": z.boolean(), "upstream": z.string().nullable(), "ahead": z.int().min(0).nullable(), "behind": z.int().min(0).nullable(), "lastCommitAt": z.string().nullable(), "subject": z.string(), "checkedOutElsewhere": z.boolean(), "merged": z.exactOptional(z.boolean()) })).max(500) });
+
+export interface RepositoryWorktreeListData {
+  worktrees: Array<{
+    name: string;
+    /**
+     * Path relative to the main worktree when inside it, else `~/`-relative or the folder name only; never another absolute path.
+     */
+    location: string;
+    isMain: boolean;
+    /**
+     * This worktree is the resource's checkout.
+     */
+    isCurrent: boolean;
+    head: string | null;
+    branch: string | null;
+    detached: boolean;
+    locked: boolean;
+    prunable: boolean;
+  }>;
+}
+export const repositoryWorktreeListDataSchema: z.ZodType<RepositoryWorktreeListData> = z.object({ "worktrees": z.array(z.object({ "name": z.string(), "location": z.string(), "isMain": z.boolean(), "isCurrent": z.boolean(), "head": z.string().nullable(), "branch": z.string().nullable(), "detached": z.boolean(), "locked": z.boolean(), "prunable": z.boolean() })).max(200) });
+
+/**
+ * The current branch's relation to its upstream as of the last fetch (`sync_status`, ADR 0118). Commit lists are bounded to 50 each; counts are exact.
+ */
+export interface RepositorySyncStatusData {
+  /**
+   * The checkout's folder name and whether it is the repository's main worktree; never a path.
+   */
+  worktree: {
+    name: string;
+    isMain: boolean;
+  };
+  branch: string | null;
+  head: string | null;
+  /**
+   * The branch's remote upstream; null without one (or with a local upstream).
+   */
+  upstream: {
+    /**
+     * Short name, for example `origin/main`.
+     */
+    name: string;
+    remote: string;
+    /**
+     * Exact ref on the remote, `refs/heads/<branch>`.
+     */
+    remoteRef: string;
+    /**
+     * Local remote-tracking ref, `refs/remotes/<remote>/<branch>`.
+     */
+    trackingRef: string;
+    /**
+     * The remote-tracking commit as of the last fetch; null when it is gone.
+     */
+    head: string | null;
+  } | null;
+  remotes: string[];
+  ahead: number | null;
+  behind: number | null;
+  /**
+   * The upstream commit is an ancestor of HEAD, so a push is a fast-forward.
+   */
+  fastForward: boolean | null;
+  /**
+   * Commits on HEAD that the upstream does not have (what a push sends).
+   */
+  outgoing: RepositoryCommitSummary[];
+  outgoingTruncated: boolean;
+  /**
+   * Commits on the upstream that HEAD does not have (what a pull brings in).
+   */
+  incoming: RepositoryCommitSummary[];
+  incomingTruncated: boolean;
+  lastFetchedAt: DateTime | null;
+  uncommittedCount: number;
+  operationInProgress: ("merge" | "rebase" | "cherry_pick" | "revert") | null;
+}
+export const repositorySyncStatusDataSchema: z.ZodType<RepositorySyncStatusData> = z.object({ "worktree": z.object({ "name": z.string(), "isMain": z.boolean() }), "branch": z.string().nullable(), "head": z.string().nullable(), "upstream": z.object({ "name": z.string(), "remote": z.string(), "remoteRef": z.string(), "trackingRef": z.string(), "head": z.string().nullable() }).nullable(), "remotes": z.array(z.string()).max(50), "ahead": z.int().min(0).nullable(), "behind": z.int().min(0).nullable(), "fastForward": z.boolean().nullable(), "outgoing": z.array(repositoryCommitSummarySchema).max(50), "outgoingTruncated": z.boolean(), "incoming": z.array(repositoryCommitSummarySchema).max(50), "incomingTruncated": z.boolean(), "lastFetchedAt": dateTimeSchema.nullable(), "uncommittedCount": z.int().min(0), "operationInProgress": z.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable() });
+
+/**
+ * What publishing one local branch would send (`publish_review`, ADR 0119), as of the last fetch. `commits` are on the branch and on no remote-tracking branch of `remote`; at most 50.
+ */
+export interface RepositoryPublishReviewData {
+  branch: string;
+  head: string;
+  /**
+   * The branch's configured upstream (short name); publishing needs none.
+   */
+  upstream: string | null;
+  remotes: string[];
+  /**
+   * The remote the review is for (`origin`, else the only remote); null without one.
+   */
+  remote: string | null;
+  /**
+   * `refs/remotes/<remote>/<branch>` exists here, so the remote already had the name at the last fetch.
+   */
+  remoteBranchExists: boolean;
+  commits: RepositoryCommitSummary[];
+  commitsTruncated: boolean;
+  /**
+   * The worktree folder name that has the branch checked out, or null.
+   */
+  worktree: string | null;
+  lastFetchedAt: DateTime | null;
+}
+export const repositoryPublishReviewDataSchema: z.ZodType<RepositoryPublishReviewData> = z.object({ "branch": z.string(), "head": z.string(), "upstream": z.string().nullable(), "remotes": z.array(z.string()).max(50), "remote": z.string().nullable(), "remoteBranchExists": z.boolean(), "commits": z.array(repositoryCommitSummarySchema).max(50), "commitsTruncated": z.boolean(), "worktree": z.string().nullable(), "lastFetchedAt": dateTimeSchema.nullable() });
+
+/**
+ * The checkout's in-progress merge, rebase, cherry-pick or revert (`conflict_state`, ADR 0120). `operation` is null when none is in progress. `conflicted` lists unmerged paths (at most 500) with their porcelain v2 columns; `markers` is true when the file still has `<<<<<<<` or `>>>>>>>` lines.
+ */
+export interface RepositoryConflictStateData {
+  operation: ("merge" | "rebase" | "cherry_pick" | "revert") | null;
+  /**
+   * The branch being merged into or rebased; null for a detached HEAD.
+   */
+  branch: string | null;
+  head: string | null;
+  /**
+   * The commit being merged, cherry-picked or reverted, or the rebase commit being applied, with the branch name Git recorded for it when known.
+   */
+  incoming: {
+    sha: string;
+    label: string | null;
+  } | null;
+  /**
+   * For a rebase, the commit the branch is being rebased onto; else null.
+   */
+  onto: string | null;
+  /**
+   * For a rebase, the commit being applied and the total; else null.
+   */
+  step: {
+    current: number;
+    total: number;
+  } | null;
+  /**
+   * The first line of the message Git prepared for the merge or commit, if any.
+   */
+  message: string | null;
+  conflicted: Array<{
+    path: string;
+    index: string;
+    worktree: string;
+    markers: boolean;
+  }>;
+  conflictedTruncated: boolean;
+  /**
+   * Paths already staged for the continuing commit.
+   */
+  stagedCount: number;
+}
+export const repositoryConflictStateDataSchema: z.ZodType<RepositoryConflictStateData> = z.object({ "operation": z.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable(), "branch": z.string().nullable(), "head": z.string().nullable(), "incoming": z.object({ "sha": z.string(), "label": z.string().nullable() }).nullable(), "onto": z.string().nullable(), "step": z.object({ "current": z.int().min(0), "total": z.int().min(0) }).nullable(), "message": z.string().max(200).nullable(), "conflicted": z.array(z.object({ "path": z.string(), "index": z.string().min(1).max(1), "worktree": z.string().min(1).max(1), "markers": z.boolean() })).max(500), "conflictedTruncated": z.boolean(), "stagedCount": z.int().min(0) });
+
+/**
+ * A mission objective that Overlord's records show touched a file or commit.
+ */
+export interface ProjectResourceMissionOwner {
+  missionId: string;
+  /**
+   * For example `coo:1374`.
+   */
+  missionDisplayId: string;
+  missionTitle: string;
+  objectiveId: string;
+  /**
+   * For example `coo:1374.fta1`.
+   */
+  objectiveDisplayId: string;
+  objectiveTitle: string | null;
+  /**
+   * `change_ledger`: the objective's change ledger records this path on this resource from a session working in this checkout, after the current HEAD commit. `mission_branch`: the commit was made on the branch Overlord prepared for the objective, after Overlord created it.
+   */
+  evidence: "change_ledger" | "mission_branch";
+}
+export const projectResourceMissionOwnerSchema: z.ZodType<ProjectResourceMissionOwner> = z.object({ "missionId": z.string(), "missionDisplayId": z.string(), "missionTitle": z.string(), "objectiveId": z.string(), "objectiveDisplayId": z.string(), "objectiveTitle": z.string().nullable(), "evidence": z.enum(["change_ledger", "mission_branch"]) });
+
+/**
+ * Verified mission attribution for changed files and commits (`change_attribution`, ADR 0120). Paths and commits without verified attribution are omitted.
+ */
+export interface RepositoryChangeAttributionData {
+  files: Array<{
+    path: string;
+    owners: ProjectResourceMissionOwner[];
+  }>;
+  commits: Array<{
+    sha: string;
+    owners: ProjectResourceMissionOwner[];
+  }>;
+}
+export const repositoryChangeAttributionDataSchema: z.ZodType<RepositoryChangeAttributionData> = z.object({ "files": z.array(z.object({ "path": z.string(), "owners": z.array(projectResourceMissionOwnerSchema).min(1).max(10) })).max(500), "commits": z.array(z.object({ "sha": z.string(), "owners": z.array(projectResourceMissionOwnerSchema).min(1).max(10) })).max(100) });
 
 export interface RepositoryDirectoryData {
   relativePath: string;
@@ -1036,11 +1366,231 @@ export interface ProjectResourceReadResult {
   branch: string | null;
   truncated: boolean;
   /**
-   * RepositoryGitStatusData, RepositoryDiffData or RepositoryFileData from packages/contract/src/chat.ts, RepositoryDirectoryData, or null.
+   * RepositoryGitStatusData, RepositoryDiffData or RepositoryFileData from packages/contract/src/chat.ts, RepositoryDirectoryData, RepositoryCommitLogData, RepositoryCommitData, RepositoryBranchListData, RepositoryWorktreeListData, RepositorySyncStatusData, RepositoryPublishReviewData, RepositoryConflictStateData, RepositoryChangeAttributionData, or null.
    */
   data: JsonValue;
 }
 export const projectResourceReadResultSchema: z.ZodType<ProjectResourceReadResult> = z.object({ "outcome": z.enum(["ok", "unavailable", "target_offline", "unsupported", "timeout", "denied", "binary", "oversized", "not_found", "not_git_repository"]), "message": z.string().nullable(), "observedAt": dateTimeSchema, "branch": z.string().nullable(), "truncated": z.boolean(), "data": jsonValueSchema });
+
+/**
+ * One changed path as the user reviewed it in `git_status`: its path, rename source and porcelain v2 index and worktree columns (`.` unchanged, `?` untracked). An untracked folder keeps its trailing `/`.
+ */
+export interface ProjectResourceWriteEntry {
+  path: string;
+  originalPath: string | null;
+  index: string;
+  worktree: string;
+}
+export const projectResourceWriteEntrySchema: z.ZodType<ProjectResourceWriteEntry> = z.strictObject({ "path": z.string().min(1).max(1024), "originalPath": z.string().min(1).max(1024).nullable(), "index": z.string().min(1).max(1), "worktree": z.string().min(1).max(1) });
+
+export type ProjectResourceWriteRequest = ({
+  operation: "stage" | "unstage";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  /**
+   * The HEAD commit the user reviewed; null for a branch with no commits yet.
+   */
+  expectedHead: string | null;
+  entries: ProjectResourceWriteEntry[];
+}) | ({
+  operation: "discard";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  expectedHead: string | null;
+  entries: ProjectResourceWriteEntry[];
+  /**
+   * Required (true) when any entry is untracked; the file is deleted.
+   */
+  confirmUntracked?: boolean;
+}) | ({
+  operation: "commit";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  expectedHead: string | null;
+  /**
+   * The complete staged set the user reviewed; the commit is refused if the index differs.
+   */
+  entries: ProjectResourceWriteEntry[];
+  subject: string;
+  description?: string;
+}) | ({
+  operation: "fetch";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+}) | ({
+  operation: "pull";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  expectedHead: string;
+  branch: string;
+  mode: "merge" | "rebase";
+  expectedUpstreamHead: string;
+}) | ({
+  operation: "push";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  expectedHead: string;
+  branch: string;
+  remote: string;
+  remoteRef: string;
+  expectedRemoteHead: string;
+}) | ({
+  operation: "branch_create";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  name: string;
+  startPoint: string;
+}) | ({
+  operation: "branch_switch";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  branch: string;
+  /**
+   * The branch checked out when the user reviewed; null for a detached HEAD.
+   */
+  expectedBranch: string | null;
+  expectedHead: string | null;
+  /**
+   * The user chose to carry uncommitted changes onto the other branch.
+   */
+  keepChanges: boolean;
+}) | ({
+  operation: "branch_publish";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  branch: string;
+  expectedHead: string;
+  remote: string;
+}) | ({
+  operation: "branch_delete";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  branch: string;
+  expectedHead: string;
+  /**
+   * The user confirmed deleting commits no other branch has.
+   */
+  allowUnmerged?: boolean;
+}) | ({
+  operation: "worktree_create";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  /**
+   * One folder name of letters, digits, `.`, `_` and `-`, starting with a letter or digit.
+   */
+  name: string;
+  branch: string;
+  newBranch?: boolean;
+  startPoint?: string;
+}) | ({
+  operation: "worktree_prune";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  location: string;
+}) | ({
+  operation: "conflict_resolve";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  expectedHead: string | null;
+  entries: ProjectResourceWriteEntry[];
+  /**
+   * The user confirmed staging a file that still has conflict markers.
+   */
+  allowMarkers?: boolean;
+}) | ({
+  operation: "conflict_abort";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  expectedOperation: "merge" | "rebase" | "cherry_pick" | "revert";
+  expectedHead: string | null;
+}) | ({
+  operation: "conflict_continue";
+  resourceKey: string;
+  sourceId: string;
+  sourceRevision: number;
+  executionTargetId: string;
+  operationId: string;
+  expectedOperation: "merge" | "rebase" | "cherry_pick" | "revert";
+  expectedHead: string | null;
+});
+export const projectResourceWriteRequestSchema: z.ZodType<ProjectResourceWriteRequest> = z.union([z.strictObject({ "operation": z.enum(["stage", "unstage"]), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "expectedHead": z.string().min(7).max(64).nullable(), "entries": z.array(projectResourceWriteEntrySchema).min(1).max(100) }), z.strictObject({ "operation": z.literal("discard"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "expectedHead": z.string().min(7).max(64).nullable(), "entries": z.array(projectResourceWriteEntrySchema).min(1).max(100), "confirmUntracked": z.exactOptional(z.boolean()) }), z.strictObject({ "operation": z.literal("commit"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "expectedHead": z.string().min(7).max(64).nullable(), "entries": z.array(projectResourceWriteEntrySchema).min(1).max(500), "subject": z.string().min(1).max(200), "description": z.exactOptional(z.string().max(10000)) }), z.strictObject({ "operation": z.literal("fetch"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128) }), z.strictObject({ "operation": z.literal("pull"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "expectedHead": z.string().min(7).max(64), "branch": z.string().min(1).max(255), "mode": z.enum(["merge", "rebase"]), "expectedUpstreamHead": z.string().min(40).max(64) }), z.strictObject({ "operation": z.literal("push"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "expectedHead": z.string().min(40).max(64), "branch": z.string().min(1).max(255), "remote": z.string().min(1).max(100), "remoteRef": z.string().min(12).max(266), "expectedRemoteHead": z.string().min(40).max(64) }), z.strictObject({ "operation": z.literal("branch_create"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "name": z.string().min(1).max(255), "startPoint": z.string().min(40).max(64) }), z.strictObject({ "operation": z.literal("branch_switch"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "branch": z.string().min(1).max(255), "expectedBranch": z.string().min(1).max(255).nullable(), "expectedHead": z.string().min(7).max(64).nullable(), "keepChanges": z.boolean() }), z.strictObject({ "operation": z.literal("branch_publish"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "branch": z.string().min(1).max(255), "expectedHead": z.string().min(40).max(64), "remote": z.string().min(1).max(100) }), z.strictObject({ "operation": z.literal("branch_delete"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "branch": z.string().min(1).max(255), "expectedHead": z.string().min(40).max(64), "allowUnmerged": z.exactOptional(z.boolean()) }), z.strictObject({ "operation": z.literal("worktree_create"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "name": z.string().min(1).max(64), "branch": z.string().min(1).max(255), "newBranch": z.exactOptional(z.boolean()), "startPoint": z.exactOptional(z.string().min(40).max(64)) }), z.strictObject({ "operation": z.literal("worktree_prune"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "location": z.string().min(1).max(4096) }), z.strictObject({ "operation": z.literal("conflict_resolve"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "expectedHead": z.string().min(7).max(64).nullable(), "entries": z.array(projectResourceWriteEntrySchema).min(1).max(100), "allowMarkers": z.exactOptional(z.boolean()) }), z.strictObject({ "operation": z.literal("conflict_abort"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "expectedOperation": z.enum(["merge", "rebase", "cherry_pick", "revert"]), "expectedHead": z.string().min(7).max(64).nullable() }), z.strictObject({ "operation": z.literal("conflict_continue"), "resourceKey": z.string().min(1), "sourceId": z.string(), "sourceRevision": z.int().min(1), "executionTargetId": z.string(), "operationId": z.string().min(8).max(128), "expectedOperation": z.enum(["merge", "rebase", "cherry_pick", "revert"]), "expectedHead": z.string().min(7).max(64).nullable() })]);
+
+export interface ProjectResourceWriteResult {
+  /**
+   * `precondition_failed`: HEAD or a reviewed path changed, refresh status and review again. `rejected`: the write does not apply to this state (for example a conflict, or an untracked folder to discard). `failed`: Git or a hook refused the write; `message` carries a bounded excerpt of its output.
+   */
+  outcome: "ok" | "precondition_failed" | "rejected" | "failed" | "unavailable" | "target_offline" | "unsupported" | "timeout" | "denied" | "not_git_repository";
+  message: string | null;
+  operationId: string;
+  observedAt: DateTime;
+  /**
+   * HEAD after the write, or as found when the write was refused.
+   */
+  head: string | null;
+  branch: string | null;
+  /**
+   * The new commit for a successful `commit`, else null.
+   */
+  commit: {
+    sha: string;
+    subject: string;
+  } | null;
+}
+export const projectResourceWriteResultSchema: z.ZodType<ProjectResourceWriteResult> = z.object({ "outcome": z.enum(["ok", "precondition_failed", "rejected", "failed", "unavailable", "target_offline", "unsupported", "timeout", "denied", "not_git_repository"]), "message": z.string().nullable(), "operationId": z.string(), "observedAt": dateTimeSchema, "head": z.string().nullable(), "branch": z.string().nullable(), "commit": z.object({ "sha": z.string(), "subject": z.string() }).nullable() });
+
+/**
+ * The stored outcome of one of the caller's writes, looked up by operation ID without resubmitting it (ADR 0118). `pending`: queued or running on the runner. `completed`: `result` holds the outcome. `not_run`: the write was withdrawn or expired before any runner claimed it, so it can never run. `unknown`: a runner claimed it but no result was stored; check the checkout before acting again. `not_found`: no write with this ID was received.
+ */
+export interface ProjectResourceWriteReceipt {
+  operationId: string;
+  state: "pending" | "completed" | "not_run" | "unknown" | "not_found";
+  operation: string | null;
+  submittedAt: DateTime | null;
+  result: ProjectResourceWriteResult | null;
+}
+export const projectResourceWriteReceiptSchema: z.ZodType<ProjectResourceWriteReceipt> = z.object({ "operationId": z.string(), "state": z.enum(["pending", "completed", "not_run", "unknown", "not_found"]), "operation": z.string().nullable(), "submittedAt": dateTimeSchema.nullable(), "result": projectResourceWriteResultSchema.nullable() });
 
 /**
  * One bounded, read-only repository read on a registered resource binding. Every variant carries the binding (`executionTargetId`, `projectId`, `resourceKey`) and an `operationId` matching `^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`, reused on retry. Paths are repository-relative; absolute or escaping paths answer 400.
@@ -7619,6 +8169,26 @@ export interface PostProjectsByIdResourceReadsPathParams {
 }
 export const postProjectsByIdResourceReadsPathParamsSchema: z.ZodType<PostProjectsByIdResourceReadsPathParams> = z.object({ "id": z.string() });
 
+export interface PostProjectsByIdResourceWritesPathParams {
+  /**
+   * Project UUID in the caller’s authorized workspace.
+   */
+  id: string;
+}
+export const postProjectsByIdResourceWritesPathParamsSchema: z.ZodType<PostProjectsByIdResourceWritesPathParams> = z.object({ "id": z.string() });
+
+export interface GetProjectsByIdResourceWritesByOperationIdPathParams {
+  /**
+   * Project UUID in the caller’s authorized workspace.
+   */
+  id: string;
+  /**
+   * The caller's operation ID for the write (`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`).
+   */
+  operationId: string;
+}
+export const getProjectsByIdResourceWritesByOperationIdPathParamsSchema: z.ZodType<GetProjectsByIdResourceWritesByOperationIdPathParams> = z.object({ "id": z.string(), "operationId": z.string().min(8).max(128) });
+
 export interface PostProjectsByIdRepositoryReadsPathParams {
   /**
    * Project UUID (display names and slugs are not accepted).
@@ -11979,7 +12549,7 @@ export const apiOperations = {
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceReadCatalogSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
-   * POST /api/projects/{id}/resource-reads: Read Git status, a file diff, a directory page or a text preview on a project checkout
+   * POST /api/projects/{id}/resource-reads: Read Git status, a file diff, history, a commit, branches, worktrees, conflicts, mission attribution, a directory page or a text preview on a project checkout
    */
   postProjectsByIdResourceReads: {
     operationId: "postProjectsByIdResourceReads",
@@ -11996,6 +12566,44 @@ export const apiOperations = {
     parameters: { path: postProjectsByIdResourceReadsPathParamsSchema, query: null, header: null },
     requestBody: { required: true, content: { "application/json": { kind: "json", schema: projectResourceReadRequestSchema } } },
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceReadResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/resource-writes: Change files, commits, sync, branches or conflicts on a project checkout
+   */
+  postProjectsByIdResourceWrites: {
+    operationId: "postProjectsByIdResourceWrites",
+    method: "POST",
+    path: "/api/projects/{id}/resource-writes",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
+    parameters: { path: postProjectsByIdResourceWritesPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: projectResourceWriteRequestSchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceWriteResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/resource-writes/{operationId}: Look up the receipt of one of the caller's project resource writes
+   */
+  getProjectsByIdResourceWritesByOperationId: {
+    operationId: "getProjectsByIdResourceWritesByOperationId",
+    method: "GET",
+    path: "/api/projects/{id}/resource-writes/{operationId}",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
+    parameters: { path: getProjectsByIdResourceWritesByOperationIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceWriteReceiptSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
    * POST /api/projects/{id}/repository-reads: Run a bounded read-only repository read on an execution target

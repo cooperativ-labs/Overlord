@@ -1,4 +1,10 @@
-import { PROJECT_RESOURCE_READ_CAPABILITY } from '@overlord/contract';
+import {
+  PROJECT_RESOURCE_BRANCH_CAPABILITY,
+  PROJECT_RESOURCE_CONFLICT_CAPABILITY,
+  PROJECT_RESOURCE_READ_CAPABILITY,
+  PROJECT_RESOURCE_SYNC_CAPABILITY,
+  PROJECT_RESOURCE_WRITE_CAPABILITY
+} from '@overlord/contract';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
@@ -99,6 +105,12 @@ export function runnerRegistrationPayload(
     ...(relationEnv ? { runnerRelation: relationEnv } : {}),
     runnerLabel: envValue('OVERLORD_DEVICE_LABEL') ?? hostname(),
     runnerVersion: getCliVersion(),
-    capabilities: { [PROJECT_RESOURCE_READ_CAPABILITY]: true }
+    capabilities: {
+      [PROJECT_RESOURCE_READ_CAPABILITY]: true,
+      [PROJECT_RESOURCE_WRITE_CAPABILITY]: true,
+      [PROJECT_RESOURCE_SYNC_CAPABILITY]: true,
+      [PROJECT_RESOURCE_BRANCH_CAPABILITY]: true,
+      [PROJECT_RESOURCE_CONFLICT_CAPABILITY]: true
+    }
   };
 }

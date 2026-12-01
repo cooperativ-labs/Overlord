@@ -5,6 +5,82 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.19.0] - 2026-12-01
+
+Contract impact: minor. `POST /api/projects/{id}/resource-writes` gains the operations
+`conflict_resolve` (stage reviewed unmerged files as they are; refused while a file has
+conflict markers unless `allowMarkers`), `conflict_abort` and `conflict_continue`
+(against the reviewed in-progress merge, rebase, cherry-pick or revert and HEAD; refused
+while an active agent session uses the checkout; continue also while conflicts remain)
+(ADR 0120). `POST /api/projects/{id}/resource-reads` gains the `conflict_state` read
+(schema `RepositoryConflictStateData`) and the `change_attribution` read (schemas
+`RepositoryChangeAttributionData`, `ProjectResourceMissionOwner`), which attributes changed
+files and commits to mission objectives only from Overlord's change ledger and prepared
+mission branches, verified on the runner. New runner capability flag
+`projectResourceConflicts`; a runner without it never claims these writes. Catalog sources
+gain `supportsConflicts`. Existing operations are unchanged. OpenAPI `info.version` 7.14.0.
+
+## [182.18.0] - 2026-12-01
+
+Contract impact: minor. `POST /api/projects/{id}/resource-writes` gains the operations
+`branch_create` (at an exact commit, without switching), `branch_switch` (against the
+reviewed branch and HEAD; uncommitted changes only when the user chooses to bring them),
+`branch_publish` (the reviewed commit to a remote branch that must not exist yet, then
+set as the upstream), `branch_delete` (against the reviewed tip; merged-only unless
+`allowUnmerged`), `worktree_create` (only in the sibling `<main>-worktrees/<name>`
+folder) and `worktree_prune` (only the record of a missing, unlocked worktree) (ADR
+0119). Switch, delete and prune are refused while an active agent session uses the
+worktree or branch; the backend attaches those sessions' working directories and
+branches. `POST /api/projects/{id}/resource-reads` gains the `publish_review` operation
+and schema `RepositoryPublishReviewData`; `RepositoryBranchListData` items gain optional
+`merged`. New runner capability flag `projectResourceBranches`; a runner without it never
+claims these writes. Catalog sources gain `supportsBranches`. Existing operations are
+unchanged. OpenAPI `info.version` 7.13.0.
+
+## [182.17.0] - 2026-12-01
+
+Contract impact: minor. `POST /api/projects/{id}/resource-writes` gains the operations
+`fetch`, `pull` (merge or rebase of the reviewed remote-tracking commit, keeping
+uncommitted changes and refusing to touch paths that active agent sessions on the
+resource are editing) and `push` (exactly the reviewed commit to the branch's exact
+upstream ref, only as a fast-forward while the remote still holds the reviewed commit;
+never forced) (ADR 0118). New `GET /api/projects/{id}/resource-writes/{operationId}`
+(`project:read`) answers the caller's own write receipt (`pending`, `completed`,
+`not_run`, `unknown`, `not_found`) without resubmitting it. A new write on a checkout
+that already has one queued or running answers `rejected`. `POST
+/api/projects/{id}/resource-reads` gains the read-only `sync_status` operation and
+schema `RepositorySyncStatusData`. New schema `ProjectResourceWriteReceipt`. New runner
+capability flag `projectResourceSync`; a write-capable runner without it never claims
+a sync write. Catalog sources gain `supportsSync`. Existing operations are unchanged.
+OpenAPI `info.version` 7.12.0.
+
+## [182.16.0] - 2026-12-01
+
+Contract impact: minor. New `POST /api/projects/{id}/resource-writes` (`project:update`,
+read-write resource) with operations `stage`, `unstage`, `discard` and `commit` on the
+exact-source binding used by resource reads (ADR 0117). New schemas
+`ProjectResourceWriteEntry`, `ProjectResourceWriteRequest` and
+`ProjectResourceWriteResult`. Each write carries `expectedHead` and the reviewed
+per-path status; the runner answers `precondition_failed` on any mismatch. A
+caller-scoped `operationId` replays the first result, and reuse with a different body
+answers 409. Discarding an untracked file requires `confirmUntracked: true`. New runner
+capability flag `projectResourceWrites`; only the target owner's native runner that
+advertises it claims writes. `ProjectResourceReadCatalog` items gain `accessMode` and
+`canWrite`, and sources gain `supportsWrites`. Read operations are unchanged. OpenAPI
+`info.version` 7.11.0.
+
+## [182.15.0] - 2026-12-01
+
+Contract impact: minor. `POST /api/projects/{id}/resource-reads` gains the read-only
+operations `log`, `commit`, `branches` and `worktrees` on the same exact-source binding,
+`project:read` authorization and private runner queue (ADR 0116, extending ADR 0111).
+New response data schemas `RepositoryCommitSummary`, `RepositoryCommitLogData`,
+`RepositoryCommitData`, `RepositoryBranchListData` and `RepositoryWorktreeListData`.
+`ref` and `commit` are validated on the backend (400) and again on the runner; worktree
+locations never disclose absolute paths outside the main worktree or home folder.
+Runners from before this version answer `unavailable` for the new operations. Existing
+operations and clients are unchanged. OpenAPI `info.version` 7.10.0.
+
 ## [182.14.1] - 2026-11-30
 
 Contract impact: patch. `AgentSessionChannelSelfDto.missionId` (the

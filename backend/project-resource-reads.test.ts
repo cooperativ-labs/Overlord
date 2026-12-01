@@ -301,6 +301,33 @@ test('web reads use the exact project source on its owning runner and discard pr
     'not_git_repository'
   );
 
+  // History, commit detail, branches and worktrees go through the same exact-source path.
+  assert.equal((await post({ ...repoSource, operation: 'log', ref: '--all' })).status, 400);
+  assert.equal((await post({ ...repoSource, operation: 'log', ref: 'a..b' })).status, 400);
+  assert.equal(
+    (await post({ ...repoSource, operation: 'commit', commit: 'HEAD~1xx' })).status,
+    400
+  );
+  const log = await runRead({ ...repoSource, operation: 'log' });
+  assert.equal(log.body.outcome, 'ok');
+  const commits = (log.body.data as { commits: Array<{ sha: string; subject: string }> }).commits;
+  assert.deepEqual(
+    commits.map(entry => entry.subject),
+    ['base']
+  );
+  const detail = await runRead({ ...repoSource, operation: 'commit', commit: commits[0]!.sha });
+  assert.equal(detail.body.outcome, 'ok');
+  assert.match(JSON.stringify(detail.body.data), /clean preview/);
+  const branches = await runRead({ ...repoSource, operation: 'branches' });
+  assert.match(JSON.stringify(branches.body.data), /"name":"main"/);
+  const worktrees = await runRead({ ...repoSource, operation: 'worktrees' });
+  assert.equal(worktrees.body.outcome, 'ok');
+  assert.ok(!JSON.stringify(worktrees.body.data).includes(tempDir));
+  assert.equal(
+    (await runRead({ ...binding('nested'), operation: 'log' })).body.outcome,
+    'not_git_repository'
+  );
+
   const clean = await runRead({ ...repoSource, operation: 'read_file', relativePath: 'clean.txt' });
   assert.match(JSON.stringify(clean.body.data), /clean preview/);
   assert.equal(

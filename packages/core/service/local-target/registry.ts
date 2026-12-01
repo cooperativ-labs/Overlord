@@ -6,6 +6,7 @@
 // far side of the runner queue.
 
 import { type ProjectResourceReadInput } from './project-resource-read.ts';
+import { type ProjectResourceWriteInput } from './project-resource-write-git.ts';
 import { fail } from './result.ts';
 import type {
   CapabilityFailure,
@@ -110,6 +111,10 @@ export function targetMetadata(
  */
 export class UnavailableProvider implements LocalTargetCapabilities {
   readProjectResource(_input: ProjectResourceReadInput) {
+    return this.#fail();
+  }
+
+  writeProjectResource(_input: ProjectResourceWriteInput) {
     return this.#fail();
   }
 

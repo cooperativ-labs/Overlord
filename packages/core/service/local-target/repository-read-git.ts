@@ -187,7 +187,7 @@ function interrupted<T>(
 
 // ---- git status ---------------------------------------------------------------
 
-function parseStatusV2(
+export function parseStatusV2(
   output: Buffer,
   limit: number,
   prefix: string

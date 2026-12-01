@@ -1593,7 +1593,83 @@ revision, resource key and target ID bind each request to one checkout.
   receives the directory from the claim. The browser can abandon a queued
   read. A late completion for a cleared read cannot restore its contents.
 - Git shows bounded worktree-root status and one tracked file diff at a time.
-  Status caps each change group at 50 entries. Files accepts ordinary
+  Status caps each change group at 50 entries. Git also reads history (ADR
+  0116): a log page of at most 50 commits for HEAD or one named branch, with a
+  continuation offset; one commit's metadata, changed files (at most 500) and
+  its diff against the first parent, within the diff byte bound and with
+  sensitive sections withheld on the target; the local and remote branch list
+  (at most 500) with upstream counts as of the last fetch; and the worktree
+  list (at most 200). Worktree locations are relative to the main worktree or
+  the home folder, else the folder name; no other absolute path is returned.
+  Branch names and commit IDs are validated on the backend and again on the
+  runner so Git never reads them as options or revision expressions. These
+  reads never fetch, check out or lock, and a runner from before them answers
+  `unavailable`.
+- Git writes (ADR 0117) use `POST /api/projects/{id}/resource-writes` on the same
+  binding. They need `project:update` and a read-write resource, checked on the
+  request and again at claim, and only the owner's native runner advertising
+  `projectResourceWrites` claims them. Whole-file stage, unstage and discard
+  (untracked deletion only when confirmed), and a commit of the reviewed staged
+  set. The runner re-reads HEAD and the reviewed paths' status and refuses with
+  `precondition_failed` on any difference. Pathspecs are literal after `--`.
+  Hooks, filters and credentials stay on the runner, and Git output returns only
+  as a bounded excerpt without the checkout path. A caller-scoped `operationId`
+  replays the first result instead of writing twice.
+- Git sync (ADR 0118) adds `fetch`, `pull` and `push` to the same write route,
+  claimed only by an owner runner that also advertises `projectResourceSync`.
+  The read-only `sync_status` read reports the upstream, ahead/behind counts,
+  outgoing and incoming commits (at most 50 each), the last fetch time and the
+  worktree name. Pull integrates exactly the reviewed remote-tracking commit,
+  never fetches, keeps uncommitted changes and refuses before touching any path
+  that an active agent session on the resource has recorded in `changed_files`
+  (sessions not ended, heartbeat within two hours). Push sends exactly the
+  reviewed commit to the branch's exact upstream ref with a lease on the
+  reviewed remote commit after a local fast-forward check, so it never forces
+  and never sends unreviewed commits. Network Git uses the runner machine's own
+  credential helpers and SSH agent with prompts disabled. A second write on a
+  checkout with one queued or running answers `rejected`. Clients persist the
+  operation ID before submitting; after a lost response they lock writes on that
+  worktree and resolve the outcome with `GET
+  /api/projects/{id}/resource-writes/{operationId}` (the caller's own receipts
+  only) instead of resubmitting.
+- Branches and worktrees (ADR 0119) add `branch_create`, `branch_switch`,
+  `branch_publish`, `branch_delete`, `worktree_create` and `worktree_prune` to the
+  same write route, claimed only by an owner runner that also advertises
+  `projectResourceBranches` (publish also needs `projectResourceSync`). Each
+  carries the reviewed branch tip or checkout state and is refused with
+  `precondition_failed` on a difference. Create never switches; switch refuses
+  tracked uncommitted changes unless the user chose to bring them; publish pushes
+  the reviewed commit only to a remote branch that does not exist yet and then
+  sets the upstream; delete is merged-only unless confirmed; a worktree is added
+  only in the sibling `<main>-worktrees/<name>` folder; prune removes only the
+  record of a missing, unlocked worktree. For switch, delete and prune the backend
+  attaches the working directories and branches of active agent sessions on the
+  owning target (a ledger-only session counts against the checkout), and the
+  runner refuses to move, prune or delete anything they use. The `branches` read
+  adds optional `merged`; the `publish_review` read reports what a publish sends.
+- Conflicts and mission attribution (ADR 0120) add `conflict_resolve`,
+  `conflict_abort` and `conflict_continue` to the same write route, claimed only by
+  an owner runner that also advertises `projectResourceConflicts`. Each carries the
+  reviewed HEAD (abort and continue also the reviewed in-progress operation) and is
+  refused with `precondition_failed` on a difference. Resolve stages each reviewed
+  unmerged file exactly as it is and refuses a file with conflict markers unless
+  `allowMarkers`; it never picks a side. Abort runs Git's own `--abort`; continue
+  refuses while conflicts remain and commits a merge with Git's prepared message or
+  continues the rebase, cherry-pick or revert. Abort and continue carry active agent
+  sessions' worktrees like a branch switch and are refused while one uses the
+  checkout. The `conflict_state` read reports the in-progress operation, its
+  conflicted files and their markers. The `change_attribution` read attributes
+  changed files and commits to mission objectives only from Overlord's records,
+  verified on the runner: the backend attaches change-ledger rows for the listed
+  paths on the resource (with the working directory of a session Overlord launched
+  on the owning target; rows from sessions launched only elsewhere are left out) and
+  the branches Overlord prepared for objectives on the resource. A file is
+  attributed only when it is changed now, the ledger observed it no earlier than the
+  HEAD commit, and the session worked in this checkout (an unknown directory counts
+  only when the repository has a single worktree). A commit is attributed only when
+  it lies on a prepared branch after the branch's creation reflog entry and after
+  the objective started. Unverified items are omitted, never guessed from names.
+- Files accepts ordinary
   directories and regular files, including in non-Git resources. It omits
   symlinks and sensitive paths and checks physical containment before and after
   each file or directory read. A directory page has at most 100 entries and a

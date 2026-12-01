@@ -31,11 +31,19 @@ import { readCurrentDiffGit } from './current-diff-git.ts';
 import { runLocalTargetDoctorChecks } from './doctor-checks.ts';
 import { runGit } from './git-run.ts';
 import { writeProjectJson } from './project-metadata.ts';
+import { branchProjectResourceGit, isBranchInput } from './project-resource-branch-git.ts';
+import { conflictProjectResourceGit, isConflictInput } from './project-resource-conflict-git.ts';
 import {
   type ProjectResourceReadInput,
   type ProjectResourceReadValue,
   readProjectResource
 } from './project-resource-read.ts';
+import { isSyncInput, syncProjectResourceGit } from './project-resource-sync-git.ts';
+import {
+  type ProjectResourceWriteInput,
+  type ProjectResourceWriteValue,
+  writeProjectResourceGit
+} from './project-resource-write-git.ts';
 import { normalizeRepositoryRelativePath } from './repository-paths.ts';
 import {
   readGitStatusGit,
@@ -127,6 +135,30 @@ function failLatchCommand({
 export class InProcessProvider implements LocalTargetCapabilities {
   readProjectResource(input: ProjectResourceReadInput) {
     return this.#read<ProjectResourceReadValue>(readProjectResource(input));
+  }
+
+  writeProjectResource(input: ProjectResourceWriteInput) {
+    if (isBranchInput(input)) {
+      return this.#read<ProjectResourceWriteValue>(branchProjectResourceGit(input));
+    }
+    if (isSyncInput(input)) {
+      return this.#read<ProjectResourceWriteValue>(syncProjectResourceGit(input));
+    }
+    if (isConflictInput(input)) {
+      return this.#read<ProjectResourceWriteValue>(conflictProjectResourceGit(input));
+    }
+    switch (input.operation) {
+      case 'stage':
+      case 'unstage':
+      case 'discard':
+      case 'commit':
+        return this.#read<ProjectResourceWriteValue>(writeProjectResourceGit(input));
+      default:
+        // A write this runner does not know must never report success.
+        return Promise.resolve(
+          fail(this.target, 'LOCAL_TARGET_UNSUPPORTED', 'This runner cannot make that change.')
+        );
+    }
   }
 
   constructor(readonly target: TargetMetadata) {}

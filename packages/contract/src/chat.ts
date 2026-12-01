@@ -324,6 +324,18 @@ export const REPOSITORY_READ_OPERATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]
 /** `unstaged`: worktree vs index; `staged`: index vs HEAD; `all`: worktree vs HEAD. */
 export const PROJECT_RESOURCE_READ_CAPABILITY = 'projectResourceReads';
 
+/** Runner capability flag: whole-file stage, unstage, discard and commit on project resources (ADR 0117). */
+export const PROJECT_RESOURCE_WRITE_CAPABILITY = 'projectResourceWrites';
+
+/** Runner capability flag: fetch, pull and push on project resources (ADR 0118). */
+export const PROJECT_RESOURCE_SYNC_CAPABILITY = 'projectResourceSync';
+
+/** Runner capability flag: branch and worktree changes on project resources (ADR 0119). */
+export const PROJECT_RESOURCE_BRANCH_CAPABILITY = 'projectResourceBranches';
+
+/** Runner capability flag: mark conflicts resolved and abort or continue a merge, rebase, cherry-pick or revert (ADR 0120). */
+export const PROJECT_RESOURCE_CONFLICT_CAPABILITY = 'projectResourceConflicts';
+
 export type RepositoryDiffScope = 'unstaged' | 'staged' | 'all';
 
 export interface RepositoryReadBinding {

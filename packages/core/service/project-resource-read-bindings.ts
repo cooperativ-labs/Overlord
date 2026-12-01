@@ -1,6 +1,10 @@
 import { defaultAuthorizer, makeActor, PERMISSIONS, type Role } from '@overlord/auth';
 import {
+  PROJECT_RESOURCE_BRANCH_CAPABILITY,
+  PROJECT_RESOURCE_CONFLICT_CAPABILITY,
   PROJECT_RESOURCE_READ_CAPABILITY,
+  PROJECT_RESOURCE_SYNC_CAPABILITY,
+  PROJECT_RESOURCE_WRITE_CAPABILITY,
   type ProjectResourceReadCatalog,
   type ProjectResourceReadRequest
 } from '@overlord/contract';
@@ -13,13 +17,70 @@ import { asRecord, parseMetadataJson } from './records.ts';
 export const READ_PROJECT_RESOURCE = 'readProjectResource';
 export const PROJECT_RESOURCE_READ_JOB_KEY = 'project-resource-read';
 export const PROJECT_RESOURCE_READ_TIMEOUT_MS = 30_000;
+export const WRITE_PROJECT_RESOURCE = 'writeProjectResource';
+export const PROJECT_RESOURCE_WRITE_JOB_KEY = 'project-resource-write';
+/** How long a queued write may wait for its runner, and the caller for its answer. */
+export const PROJECT_RESOURCE_WRITE_TIMEOUT_MS = 60_000;
+/**
+ * How long the caller waits for a fetch, pull or push (network and hooks
+ * included). A queued sync write must still be claimed within the write
+ * timeout above; this only extends the wait for a claimed one (ADR 0118).
+ */
+export const PROJECT_RESOURCE_SYNC_TIMEOUT_MS = 150_000;
+/** Write operations that need a runner advertising `projectResourceSync`. */
+export const PROJECT_RESOURCE_SYNC_OPERATIONS = ['fetch', 'pull', 'push'] as const;
+/**
+ * Write operations that need a runner advertising `projectResourceBranches`
+ * (ADR 0119). `branch_publish` reaches the network, so it also needs sync.
+ */
+export const PROJECT_RESOURCE_BRANCH_OPERATIONS = [
+  'branch_create',
+  'branch_switch',
+  'branch_publish',
+  'branch_delete',
+  'worktree_create',
+  'worktree_prune'
+] as const;
+/**
+ * Write operations that need a runner advertising `projectResourceConflicts`
+ * (ADR 0120): mark conflicts resolved, abort or continue a merge or rebase.
+ */
+export const PROJECT_RESOURCE_CONFLICT_OPERATIONS = [
+  'conflict_resolve',
+  'conflict_abort',
+  'conflict_continue'
+] as const;
+
+/** A private project resource job: its claim, payload and completion are owner-only. */
+export function isPrivateProjectResourceJob(key: string | null | undefined): boolean {
+  return key === PROJECT_RESOURCE_READ_JOB_KEY || key === PROJECT_RESOURCE_WRITE_JOB_KEY;
+}
+
+async function actorCan(
+  ctx: ServiceContext,
+  actor: string,
+  permission: (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
+): Promise<boolean> {
+  const roles = await ctx.db.all<{ role_key: Role }>(
+    `SELECT role_key FROM role_assignments
+      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
+    [ctx.workspace.id, actor]
+  );
+  return defaultAuthorizer.can(
+    makeActor(
+      actor,
+      roles.map(row => row.role_key)
+    ),
+    permission
+  ).allowed;
+}
 
 export async function listProjectResourceReadCatalog(
   ctx: ServiceContext,
   projectId: string
 ): Promise<ProjectResourceReadCatalog> {
   const rows = (await ctx.db.all(
-    `SELECT pr.id AS resource_id, pr.resource_key, pr.label,
+    `SELECT pr.id AS resource_id, pr.resource_key, pr.label, pr.access_mode,
             CASE WHEN EXISTS (
               SELECT 1 FROM project_resource_sources git
                WHERE git.resource_id = pr.id AND git.project_id = pr.project_id
@@ -51,6 +112,7 @@ export async function listProjectResourceReadCatalog(
     resource_id: string;
     resource_key: string;
     label: string | null;
+    access_mode: string | null;
     has_git: number;
     source_id: string | null;
     source_revision: number | null;
@@ -60,6 +122,10 @@ export async function listProjectResourceReadCatalog(
 
   const targetIds = [...new Set(rows.flatMap(row => (row.target_id ? [row.target_id] : [])))];
   const live = new Map<string, boolean>();
+  const writes = new Map<string, boolean>();
+  const syncs = new Map<string, boolean>();
+  const branches = new Map<string, boolean>();
+  const conflicts = new Map<string, boolean>();
   if (targetIds.length > 0) {
     const registrations = (await ctx.db.all(
       `SELECT r.execution_target_id, r.capabilities_json
@@ -83,18 +149,50 @@ export async function listProjectResourceReadCatalog(
         registration.execution_target_id,
         supported || live.get(registration.execution_target_id) === true
       );
+      writes.set(
+        registration.execution_target_id,
+        (supported && capabilities[PROJECT_RESOURCE_WRITE_CAPABILITY] === true) ||
+          writes.get(registration.execution_target_id) === true
+      );
+      syncs.set(
+        registration.execution_target_id,
+        (supported &&
+          capabilities[PROJECT_RESOURCE_WRITE_CAPABILITY] === true &&
+          capabilities[PROJECT_RESOURCE_SYNC_CAPABILITY] === true) ||
+          syncs.get(registration.execution_target_id) === true
+      );
+      branches.set(
+        registration.execution_target_id,
+        (supported &&
+          capabilities[PROJECT_RESOURCE_WRITE_CAPABILITY] === true &&
+          capabilities[PROJECT_RESOURCE_BRANCH_CAPABILITY] === true) ||
+          branches.get(registration.execution_target_id) === true
+      );
+      conflicts.set(
+        registration.execution_target_id,
+        (supported &&
+          capabilities[PROJECT_RESOURCE_WRITE_CAPABILITY] === true &&
+          capabilities[PROJECT_RESOURCE_CONFLICT_CAPABILITY] === true) ||
+          conflicts.get(registration.execution_target_id) === true
+      );
     }
   }
 
+  const mayUpdate =
+    ctx.actorWorkspaceUserId !== null &&
+    (await actorCan(ctx, ctx.actorWorkspaceUserId, PERMISSIONS.PROJECT_UPDATE));
   const resources = new Map<string, ProjectResourceReadCatalog[number]>();
   for (const row of rows) {
     let resource = resources.get(row.resource_id);
     if (!resource) {
+      const accessMode = row.access_mode === 'read' ? 'read' : 'read_write';
       resource = {
         id: row.resource_id,
         resourceKey: row.resource_key,
         label: row.label,
         hasGitSource: Boolean(row.has_git),
+        accessMode,
+        canWrite: mayUpdate && accessMode === 'read_write',
         sources: []
       };
       resources.set(row.resource_id, resource);
@@ -112,7 +210,11 @@ export async function listProjectResourceReadCatalog(
         executionTargetId: row.target_id,
         targetLabel: row.target_label,
         availability:
-          supported === undefined ? 'target_offline' : supported ? 'ready' : 'unsupported'
+          supported === undefined ? 'target_offline' : supported ? 'ready' : 'unsupported',
+        supportsWrites: writes.get(row.target_id) === true,
+        supportsSync: syncs.get(row.target_id) === true,
+        supportsBranches: branches.get(row.target_id) === true,
+        supportsConflicts: conflicts.get(row.target_id) === true
       });
     }
   }
@@ -128,16 +230,19 @@ export async function resolveProjectResourceReadSource({
   ctx,
   projectId,
   source,
-  actor = ctx.actorWorkspaceUserId
+  actor = ctx.actorWorkspaceUserId,
+  access = 'read'
 }: {
   ctx: ServiceContext;
   projectId: string;
   source: ProjectResourceReadSource;
   actor?: string | null;
+  /** `write` also requires `project:update` and a read-write resource (ADR 0117). */
+  access?: 'read' | 'write';
 }): Promise<{ resourceId: string; repoPath: string } | null> {
   if (!actor) return null;
   const row = (await ctx.db.get(
-    `SELECT pr.id AS resource_id, s.descriptor_json
+    `SELECT pr.id AS resource_id, pr.access_mode, s.descriptor_json
        FROM project_resource_sources s
        JOIN projects p ON p.id = s.project_id AND p.workspace_id = s.workspace_id AND p.deleted_at IS NULL
        JOIN project_resources pr ON pr.id = s.resource_id AND pr.project_id = s.project_id
@@ -162,22 +267,18 @@ export async function resolveProjectResourceReadSource({
       source.sourceId,
       source.sourceRevision
     ]
-  )) as { resource_id: string; descriptor_json: string | object } | undefined;
+  )) as
+    | { resource_id: string; access_mode: string | null; descriptor_json: string | object }
+    | undefined;
   if (!row) return null;
-  // Queued reads can outlive the HTTP authorization snapshot.
-  const roles = await ctx.db.all<{ role_key: Role }>(
-    `SELECT role_key FROM role_assignments
-      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-    [ctx.workspace.id, actor]
-  );
+  if (access === 'write' && row.access_mode === 'read') return null;
+  // Queued reads and writes can outlive the HTTP authorization snapshot.
   if (
-    !defaultAuthorizer.can(
-      makeActor(
-        actor,
-        roles.map(row => row.role_key)
-      ),
-      PERMISSIONS.PROJECT_READ
-    ).allowed
+    !(await actorCan(
+      ctx,
+      actor,
+      access === 'write' ? PERMISSIONS.PROJECT_UPDATE : PERMISSIONS.PROJECT_READ
+    ))
   ) {
     return null;
   }

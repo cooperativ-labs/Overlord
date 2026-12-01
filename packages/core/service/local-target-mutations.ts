@@ -36,7 +36,10 @@ import {
   READ_LATCH_HOST_IDENTITY
 } from './latch-host-identity.ts';
 import { forgetAbsentLatchProviderSessions } from './latch-provider-session.ts';
-import { PROJECT_RESOURCE_READ_JOB_KEY } from './project-resource-read-bindings.ts';
+import {
+  PROJECT_RESOURCE_READ_JOB_KEY,
+  PROJECT_RESOURCE_WRITE_JOB_KEY
+} from './project-resource-read-bindings.ts';
 import { parseMetadataJson } from './records.ts';
 import { newId, nowIso } from './util.ts';
 
@@ -45,6 +48,13 @@ export function localTargetMutationCapabilitySql(dialect: string): string {
   return dialect === 'postgres'
     ? `er.metadata_json->'${LOCAL_TARGET_MUTATION_METADATA_KEY}'->>'capability'`
     : `json_extract(er.metadata_json, '$."${LOCAL_TARGET_MUTATION_METADATA_KEY}".capability')`;
+}
+
+/** The queued capability input's `operation`, for claim filters (ADR 0118). */
+export function localTargetMutationOperationSql(dialect: string): string {
+  return dialect === 'postgres'
+    ? `er.metadata_json->'${LOCAL_TARGET_MUTATION_METADATA_KEY}'->'input'->>'operation'`
+    : `json_extract(er.metadata_json, '$."${LOCAL_TARGET_MUTATION_METADATA_KEY}".input.operation')`;
 }
 
 export const LOCAL_TARGET_MUTATION_REQUESTED_SOURCE = 'local_target_mutation';
@@ -492,6 +502,7 @@ export async function completeLocalTargetMutationRequest({
     return mutation;
   const targetId = row.claimed_by_execution_target_id;
   const privateResourceRead = row.background_probe_key === PROJECT_RESOURCE_READ_JOB_KEY;
+  const privateResourceWrite = row.background_probe_key === PROJECT_RESOURCE_WRITE_JOB_KEY;
   const latchIdentity = mutation?.capability === READ_LATCH_HOST_IDENTITY;
   const canComplete = row.status === 'launching' || row.status === 'claimed';
   const acknowledgeLateRead =
@@ -504,7 +515,7 @@ export async function completeLocalTargetMutationRequest({
     );
   }
 
-  if (latchIdentity || privateResourceRead) {
+  if (latchIdentity || privateResourceRead || privateResourceWrite) {
     const registered =
       targetId &&
       row.claimed_by_runner_registration_id &&
@@ -537,7 +548,7 @@ export async function completeLocalTargetMutationRequest({
       throw new ServiceError(
         latchIdentity
           ? 'Latch host identity must come from the target owner’s native runner.'
-          : 'Project resource reads must come from the target owner’s native runner.',
+          : 'Project resource reads and writes must come from the target owner’s native runner.',
         latchIdentity ? 'latch_host_unverified' : 'project_resource_runner_unverified',
         403
       );
@@ -811,6 +822,27 @@ export async function cancelQueuedLocalTargetMutation({
     });
     return { cancelled: true };
   });
+}
+
+/**
+ * Drop the claim-resolved directory of a finished write. The stored result
+ * (HEAD, branch, new commit) stays so a retry with the same operation ID
+ * replays it instead of writing again.
+ */
+export async function clearProjectResourceWriteDirectory({
+  ctx,
+  requestId
+}: {
+  ctx: ServiceContext;
+  requestId: string;
+}): Promise<void> {
+  await ctx.db.run(
+    `UPDATE execution_requests
+        SET resolved_working_directory = NULL, updated_at = ?
+      WHERE workspace_id = ? AND id = ? AND background_probe_key = ?
+        AND status NOT IN ('queued', 'claimed', 'launching') AND deleted_at IS NULL`,
+    [nowIso(), ctx.workspace.id, requestId, PROJECT_RESOURCE_WRITE_JOB_KEY]
+  );
 }
 
 /** Remove checkout material after the sole caller receives or abandons the result. */

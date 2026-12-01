@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 7.9.1
+  version: 7.14.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 182.14.1
+  x-overlord-contract-version: 182.19.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -6060,7 +6060,7 @@ paths:
       x-overlord-permission: project:read
       x-overlord-edition: both
       x-overlord-consumers: [webapp]
-      summary: Read Git status, a file diff, a directory page or a text preview on a project checkout
+      summary: Read Git status, a file diff, history, a commit, branches, worktrees, conflicts, mission attribution, a directory page or a text preview on a project checkout
       description: >-
         Requires the exact current source ID, revision, resource key and execution target from the
         catalog. A missing, changed or unauthorized source answers 404. A live native runner on
@@ -6083,6 +6083,92 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  "/api/projects/{id}/resource-writes":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Project UUID in the caller’s authorized workspace.
+        schema: { type: string, format: uuid }
+    post:
+      operationId: postProjectsByIdResourceWrites
+      tags: [projects]
+      x-overlord-permission: project:update
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Change files, commits, sync, branches or conflicts on a project checkout
+      description: >-
+        Requires `project:update`, a read-write project resource and the exact current source ID,
+        revision, resource key and execution target from the read catalog. A missing, changed or
+        unauthorized source answers 404; a read-only resource or missing permission answers 403.
+        Every write carries the HEAD and the per-path status the user reviewed; the runner refuses
+        with `precondition_failed` when the checkout no longer matches, and the client refreshes
+        status. `operationId` (`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`) is the caller's
+        idempotency key: a retry with the same ID and body returns the first write's result instead
+        of writing again, and the same ID with a different body answers 409. Discarding an
+        untracked file requires `confirmUntracked: true`. `conflict_resolve`, `conflict_abort` and
+        `conflict_continue` (ADR 0120) need a runner advertising `projectResourceConflicts`; abort
+        and continue are refused while an active agent session uses the worktree. `fetch`, `pull` and `push` (ADR 0118)
+        need a runner advertising `projectResourceSync`; pull and push carry the reviewed branch,
+        HEAD and remote-tracking commit. A new write on a checkout that already has one queued or
+        running answers `rejected`. Credentials, signing keys and hooks stay on the runner. Target
+        outcomes answer 200. Responses are private and must not be stored.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProjectResourceWriteRequest' }
+      responses:
+        '200':
+          description: The write outcome on the selected checkout.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectResourceWriteResult' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  "/api/projects/{id}/resource-writes/{operationId}":
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: Project UUID in the caller’s authorized workspace.
+        schema: { type: string, format: uuid }
+      - name: operationId
+        in: path
+        required: true
+        description: The caller's operation ID for the write (`^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$`).
+        schema: { type: string, minLength: 8, maxLength: 128 }
+    get:
+      operationId: getProjectsByIdResourceWritesByOperationId
+      tags: [projects]
+      x-overlord-permission: project:read
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Look up the receipt of one of the caller's project resource writes
+      description: >-
+        Answers the state and stored result of a write the caller submitted with this operation
+        ID, without submitting or repeating it (ADR 0118). Only the caller's own writes are
+        visible; another member's operation ID answers `not_found`. A client that lost the
+        response to a write uses this instead of resubmitting. Responses are private and must not
+        be stored.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
+      responses:
+        '200':
+          description: The receipt for this operation ID.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProjectResourceWriteReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
   "/api/projects/{id}/repository-reads":
     parameters:
@@ -13200,7 +13286,7 @@ components:
       type: array
       items:
         type: object
-        required: [id, resourceKey, label, hasGitSource, sources]
+        required: [id, resourceKey, label, hasGitSource, accessMode, canWrite, sources]
         properties:
           id: { type: string }
           resourceKey: { type: string }
@@ -13209,17 +13295,43 @@ components:
           hasGitSource:
             type: boolean
             description: A project-global Git source is configured for this resource.
+          accessMode:
+            type: string
+            enum: [read, read_write]
+            description: The resource's project access mode from Settings → Resources.
+          canWrite:
+            type: boolean
+            description: >-
+              The resource is read-write and the caller holds `project:update`, so resource writes
+              may be offered. Clients hide write controls when false.
           sources:
             type: array
             items:
               type: object
-              required: [sourceId, sourceRevision, executionTargetId, targetLabel, availability]
+              required: [sourceId, sourceRevision, executionTargetId, targetLabel, availability, supportsWrites, supportsSync, supportsBranches, supportsConflicts]
               properties:
                 sourceId: { type: string }
                 sourceRevision: { type: integer, minimum: 1 }
                 executionTargetId: { type: string }
                 targetLabel: { type: string }
                 availability: { type: string, enum: [ready, target_offline, unsupported] }
+                supportsWrites:
+                  type: boolean
+                  description: A live native runner on the owning target advertises project resource writes.
+                supportsSync:
+                  type: boolean
+                  description: A live native runner on the owning target advertises fetch, pull and push (`projectResourceSync`).
+                supportsBranches:
+                  type: boolean
+                  description: >-
+                    A live native runner on the owning target advertises branch and worktree changes
+                    (`projectResourceBranches`, ADR 0119). Publishing a branch also needs `supportsSync`.
+                supportsConflicts:
+                  type: boolean
+                  description: >-
+                    A live native runner on the owning target advertises marking merge conflicts
+                    resolved and aborting or continuing an in-progress merge, rebase, cherry-pick or
+                    revert (`projectResourceConflicts`, ADR 0120).
     ProjectResourceReadRequest:
       oneOf:
         - type: object
@@ -13263,6 +13375,412 @@ components:
             sourceRevision: { type: integer, minimum: 1 }
             executionTargetId: { type: string, format: uuid }
             relativePath: { type: string, minLength: 1, maxLength: 1024 }
+        - type: object
+          additionalProperties: false
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId]
+          properties:
+            operation: { const: log }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            ref:
+              description: >-
+                Local or remote branch name to list; HEAD when omitted. Letters, digits, `.`, `_`,
+                `/` and `-`, starting with a letter or digit, without `..`; others answer 400.
+              type: string
+              minLength: 1
+              maxLength: 255
+            offset: { type: integer, minimum: 0, maximum: 9999 }
+        - type: object
+          additionalProperties: false
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, commit]
+          properties:
+            operation: { const: commit }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            commit:
+              description: Full or abbreviated lowercase hexadecimal commit ID (7–64 characters).
+              type: string
+              minLength: 7
+              maxLength: 64
+        - type: object
+          additionalProperties: false
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId]
+          properties:
+            operation: { type: string, enum: [branches, worktrees, sync_status] }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+        - type: object
+          additionalProperties: false
+          description: >-
+            The review behind publishing a local branch (ADR 0119): what a push of the branch to a
+            remote would send. Runners from before this read answer `unavailable`.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, branch]
+          properties:
+            operation: { const: publish_review }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            branch: { type: string, minLength: 1, maxLength: 255 }
+        - type: object
+          additionalProperties: false
+          description: >-
+            The in-progress merge, rebase, cherry-pick or revert and its conflicted files
+            (`conflict_state`, ADR 0120). Runners from before this read answer `unavailable`.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId]
+          properties:
+            operation: { const: conflict_state }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+        - type: object
+          additionalProperties: false
+          description: >-
+            Which missions and objectives Overlord's own records show touched the listed changed
+            files and commits of this checkout (`change_attribution`, ADR 0120). Only verified
+            attributions are returned; anything else is left out. Runners from before this read
+            answer `unavailable`.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, paths, commits]
+          properties:
+            operation: { const: change_attribution }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            paths:
+              description: Exact resource-relative paths of changed files, as listed by `git_status`.
+              type: array
+              maxItems: 500
+              items: { type: string, minLength: 1, maxLength: 1024 }
+            commits:
+              description: Full commit IDs shown in History.
+              type: array
+              maxItems: 100
+              items: { type: string, minLength: 40, maxLength: 64 }
+    RepositoryCommitSummary:
+      type: object
+      required: [sha, parents, authorName, authoredAt, subject, refs]
+      properties:
+        sha: { type: string }
+        parents: { type: array, items: { type: string } }
+        authorName: { type: string }
+        authoredAt: { type: string }
+        subject: { type: string }
+        refs:
+          type: array
+          items:
+            type: object
+            required: [name, kind]
+            properties:
+              name: { type: string }
+              kind: { type: string, enum: [head, branch, remote, tag] }
+    RepositoryCommitLogData:
+      type: object
+      required: [ref, commits, nextOffset]
+      properties:
+        ref:
+          oneOf: [ { type: string }, { type: 'null' } ]
+        commits:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/RepositoryCommitSummary' }
+        nextOffset:
+          oneOf: [ { type: integer, minimum: 0, maximum: 9999 }, { type: 'null' } ]
+    RepositoryCommitData:
+      type: object
+      required: [commit, body, files, diff, excludedPaths]
+      properties:
+        commit: { $ref: '#/components/schemas/RepositoryCommitSummary' }
+        body: { type: string }
+        files:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [path, status, additions, deletions]
+            properties:
+              path: { type: string }
+              status: { type: string }
+              additions:
+                oneOf: [ { type: integer, minimum: 0 }, { type: 'null' } ]
+              deletions:
+                oneOf: [ { type: integer, minimum: 0 }, { type: 'null' } ]
+        diff:
+          description: Unified diff against the first parent, sensitive sections withheld.
+          type: string
+        excludedPaths: { type: array, items: { type: string } }
+    RepositoryBranchListData:
+      type: object
+      required: [branches]
+      properties:
+        branches:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [name, kind, head, current, upstream, ahead, behind, lastCommitAt, subject, checkedOutElsewhere]
+            properties:
+              name: { type: string }
+              kind: { type: string, enum: [local, remote] }
+              head: { type: string }
+              current: { type: boolean }
+              upstream:
+                oneOf: [ { type: string }, { type: 'null' } ]
+              ahead:
+                oneOf: [ { type: integer, minimum: 0 }, { type: 'null' } ]
+              behind:
+                oneOf: [ { type: integer, minimum: 0 }, { type: 'null' } ]
+              lastCommitAt:
+                oneOf: [ { type: string }, { type: 'null' } ]
+              subject: { type: string }
+              checkedOutElsewhere:
+                description: The branch is checked out in another worktree of this repository.
+                type: boolean
+              merged:
+                description: >-
+                  Local branches only: the tip is reachable from the checkout's HEAD, so deleting
+                  the branch loses no commit. Omitted by runners from before ADR 0119.
+                type: boolean
+    RepositoryWorktreeListData:
+      type: object
+      required: [worktrees]
+      properties:
+        worktrees:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [name, location, isMain, isCurrent, head, branch, detached, locked, prunable]
+            properties:
+              name: { type: string }
+              location:
+                description: >-
+                  Path relative to the main worktree when inside it, else `~/`-relative or the folder
+                  name only; never another absolute path.
+                type: string
+              isMain: { type: boolean }
+              isCurrent: { type: boolean, description: This worktree is the resource's checkout. }
+              head:
+                oneOf: [ { type: string }, { type: 'null' } ]
+              branch:
+                oneOf: [ { type: string }, { type: 'null' } ]
+              detached: { type: boolean }
+              locked: { type: boolean }
+              prunable: { type: boolean }
+    RepositorySyncStatusData:
+      description: >-
+        The current branch's relation to its upstream as of the last fetch (`sync_status`, ADR
+        0118). Commit lists are bounded to 50 each; counts are exact.
+      type: object
+      required: [branch, head, worktree, upstream, remotes, ahead, behind, fastForward, outgoing, outgoingTruncated, incoming, incomingTruncated, lastFetchedAt, uncommittedCount, operationInProgress]
+      properties:
+        worktree:
+          description: The checkout's folder name and whether it is the repository's main worktree; never a path.
+          type: object
+          required: [name, isMain]
+          properties:
+            name: { type: string }
+            isMain: { type: boolean }
+        branch:
+          oneOf: [ { type: string }, { type: 'null' } ]
+        head:
+          oneOf: [ { type: string }, { type: 'null' } ]
+        upstream:
+          description: The branch's remote upstream; null without one (or with a local upstream).
+          oneOf:
+            - type: object
+              required: [name, remote, remoteRef, trackingRef, head]
+              properties:
+                name: { type: string, description: 'Short name, for example `origin/main`.' }
+                remote: { type: string }
+                remoteRef: { type: string, description: 'Exact ref on the remote, `refs/heads/<branch>`.' }
+                trackingRef: { type: string, description: 'Local remote-tracking ref, `refs/remotes/<remote>/<branch>`.' }
+                head:
+                  description: The remote-tracking commit as of the last fetch; null when it is gone.
+                  oneOf: [ { type: string }, { type: 'null' } ]
+            - type: 'null'
+        remotes:
+          type: array
+          maxItems: 50
+          items: { type: string }
+        ahead:
+          oneOf: [ { type: integer, minimum: 0 }, { type: 'null' } ]
+        behind:
+          oneOf: [ { type: integer, minimum: 0 }, { type: 'null' } ]
+        fastForward:
+          description: The upstream commit is an ancestor of HEAD, so a push is a fast-forward.
+          oneOf: [ { type: boolean }, { type: 'null' } ]
+        outgoing:
+          description: Commits on HEAD that the upstream does not have (what a push sends).
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/RepositoryCommitSummary' }
+        outgoingTruncated: { type: boolean }
+        incoming:
+          description: Commits on the upstream that HEAD does not have (what a pull brings in).
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/RepositoryCommitSummary' }
+        incomingTruncated: { type: boolean }
+        lastFetchedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        uncommittedCount: { type: integer, minimum: 0 }
+        operationInProgress:
+          oneOf:
+            - { type: string, enum: [merge, rebase, cherry_pick, revert] }
+            - { type: 'null' }
+    RepositoryPublishReviewData:
+      description: >-
+        What publishing one local branch would send (`publish_review`, ADR 0119), as of the last
+        fetch. `commits` are on the branch and on no remote-tracking branch of `remote`; at most 50.
+      type: object
+      required: [branch, head, upstream, remotes, remote, remoteBranchExists, commits, commitsTruncated, worktree, lastFetchedAt]
+      properties:
+        branch: { type: string }
+        head: { type: string }
+        upstream:
+          description: The branch's configured upstream (short name); publishing needs none.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        remotes:
+          type: array
+          maxItems: 50
+          items: { type: string }
+        remote:
+          description: The remote the review is for (`origin`, else the only remote); null without one.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        remoteBranchExists:
+          description: '`refs/remotes/<remote>/<branch>` exists here, so the remote already had the name at the last fetch.'
+          type: boolean
+        commits:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/RepositoryCommitSummary' }
+        commitsTruncated: { type: boolean }
+        worktree:
+          description: The worktree folder name that has the branch checked out, or null.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        lastFetchedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+    RepositoryConflictStateData:
+      description: >-
+        The checkout's in-progress merge, rebase, cherry-pick or revert (`conflict_state`, ADR
+        0120). `operation` is null when none is in progress. `conflicted` lists unmerged paths
+        (at most 500) with their porcelain v2 columns; `markers` is true when the file still has
+        `<<<<<<<` or `>>>>>>>` lines.
+      type: object
+      required: [operation, branch, head, incoming, onto, step, message, conflicted, conflictedTruncated, stagedCount]
+      properties:
+        operation:
+          oneOf:
+            - { type: string, enum: [merge, rebase, cherry_pick, revert] }
+            - { type: 'null' }
+        branch:
+          description: The branch being merged into or rebased; null for a detached HEAD.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        head:
+          oneOf: [ { type: string }, { type: 'null' } ]
+        incoming:
+          description: >-
+            The commit being merged, cherry-picked or reverted, or the rebase commit being applied,
+            with the branch name Git recorded for it when known.
+          oneOf:
+            - type: object
+              required: [sha, label]
+              properties:
+                sha: { type: string }
+                label: { oneOf: [ { type: string }, { type: 'null' } ] }
+            - type: 'null'
+        onto:
+          description: For a rebase, the commit the branch is being rebased onto; else null.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        step:
+          description: For a rebase, the commit being applied and the total; else null.
+          oneOf:
+            - type: object
+              required: [current, total]
+              properties:
+                current: { type: integer, minimum: 0 }
+                total: { type: integer, minimum: 0 }
+            - type: 'null'
+        message:
+          description: The first line of the message Git prepared for the merge or commit, if any.
+          oneOf: [ { type: string, maxLength: 200 }, { type: 'null' } ]
+        conflicted:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [path, index, worktree, markers]
+            properties:
+              path: { type: string }
+              index: { type: string, minLength: 1, maxLength: 1 }
+              worktree: { type: string, minLength: 1, maxLength: 1 }
+              markers: { type: boolean }
+        conflictedTruncated: { type: boolean }
+        stagedCount:
+          description: Paths already staged for the continuing commit.
+          type: integer
+          minimum: 0
+    ProjectResourceMissionOwner:
+      description: A mission objective that Overlord's records show touched a file or commit.
+      type: object
+      required: [missionId, missionDisplayId, missionTitle, objectiveId, objectiveDisplayId, objectiveTitle, evidence]
+      properties:
+        missionId: { type: string }
+        missionDisplayId: { type: string, description: 'For example `coo:1374`.' }
+        missionTitle: { type: string }
+        objectiveId: { type: string }
+        objectiveDisplayId: { type: string, description: 'For example `coo:1374.fta1`.' }
+        objectiveTitle:
+          oneOf: [ { type: string }, { type: 'null' } ]
+        evidence:
+          type: string
+          enum: [change_ledger, mission_branch]
+          description: >-
+            `change_ledger`: the objective's change ledger records this path on this resource from
+            a session working in this checkout, after the current HEAD commit. `mission_branch`:
+            the commit was made on the branch Overlord prepared for the objective, after Overlord
+            created it.
+    RepositoryChangeAttributionData:
+      description: >-
+        Verified mission attribution for changed files and commits (`change_attribution`, ADR
+        0120). Paths and commits without verified attribution are omitted.
+      type: object
+      required: [files, commits]
+      properties:
+        files:
+          type: array
+          maxItems: 500
+          items:
+            type: object
+            required: [path, owners]
+            properties:
+              path: { type: string }
+              owners:
+                type: array
+                minItems: 1
+                maxItems: 10
+                items: { $ref: '#/components/schemas/ProjectResourceMissionOwner' }
+        commits:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [sha, owners]
+            properties:
+              sha: { type: string }
+              owners:
+                type: array
+                minItems: 1
+                maxItems: 10
+                items: { $ref: '#/components/schemas/ProjectResourceMissionOwner' }
     RepositoryDirectoryData:
       type: object
       required: [relativePath, entries, nextOffset]
@@ -13296,8 +13814,355 @@ components:
         data:
           description: >-
             RepositoryGitStatusData, RepositoryDiffData or RepositoryFileData from
-            packages/contract/src/chat.ts, RepositoryDirectoryData, or null.
+            packages/contract/src/chat.ts, RepositoryDirectoryData, RepositoryCommitLogData,
+            RepositoryCommitData, RepositoryBranchListData, RepositoryWorktreeListData,
+            RepositorySyncStatusData, RepositoryPublishReviewData, RepositoryConflictStateData,
+            RepositoryChangeAttributionData, or null.
           $ref: '#/components/schemas/JsonValue'
+    ProjectResourceWriteEntry:
+      type: object
+      additionalProperties: false
+      required: [path, originalPath, index, worktree]
+      description: >-
+        One changed path as the user reviewed it in `git_status`: its path, rename source and
+        porcelain v2 index and worktree columns (`.` unchanged, `?` untracked). An untracked
+        folder keeps its trailing `/`.
+      properties:
+        path: { type: string, minLength: 1, maxLength: 1024 }
+        originalPath:
+          oneOf: [ { type: string, minLength: 1, maxLength: 1024 }, { type: 'null' } ]
+        index: { type: string, minLength: 1, maxLength: 1 }
+        worktree: { type: string, minLength: 1, maxLength: 1 }
+    ProjectResourceWriteRequest:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, expectedHead, entries]
+          properties:
+            operation: { type: string, enum: [stage, unstage] }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            expectedHead:
+              description: The HEAD commit the user reviewed; null for a branch with no commits yet.
+              oneOf: [ { type: string, minLength: 7, maxLength: 64 }, { type: 'null' } ]
+            entries:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: { $ref: '#/components/schemas/ProjectResourceWriteEntry' }
+        - type: object
+          additionalProperties: false
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, expectedHead, entries]
+          properties:
+            operation: { const: discard }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            expectedHead:
+              oneOf: [ { type: string, minLength: 7, maxLength: 64 }, { type: 'null' } ]
+            entries:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: { $ref: '#/components/schemas/ProjectResourceWriteEntry' }
+            confirmUntracked:
+              type: boolean
+              description: Required (true) when any entry is untracked; the file is deleted.
+        - type: object
+          additionalProperties: false
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, expectedHead, entries, subject]
+          properties:
+            operation: { const: commit }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            expectedHead:
+              oneOf: [ { type: string, minLength: 7, maxLength: 64 }, { type: 'null' } ]
+            entries:
+              description: The complete staged set the user reviewed; the commit is refused if the index differs.
+              type: array
+              minItems: 1
+              maxItems: 500
+              items: { $ref: '#/components/schemas/ProjectResourceWriteEntry' }
+            subject: { type: string, minLength: 1, maxLength: 200 }
+            description: { type: string, maxLength: 10000 }
+        - type: object
+          additionalProperties: false
+          description: Fetch the current branch's upstream remote (or `origin`). Requires a runner advertising `projectResourceSync`.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId]
+          properties:
+            operation: { const: fetch }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+        - type: object
+          additionalProperties: false
+          description: >-
+            Merge or rebase exactly the reviewed remote-tracking commit into the reviewed branch,
+            keeping uncommitted changes. Refused when it would touch a path an active agent
+            session on this resource is editing.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, expectedHead, branch, mode, expectedUpstreamHead]
+          properties:
+            operation: { const: pull }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            expectedHead: { type: string, minLength: 7, maxLength: 64 }
+            branch: { type: string, minLength: 1, maxLength: 255 }
+            mode: { type: string, enum: [merge, rebase] }
+            expectedUpstreamHead: { type: string, minLength: 40, maxLength: 64 }
+        - type: object
+          additionalProperties: false
+          description: >-
+            Push exactly `expectedHead` to `remoteRef` on `remote`, only while the remote still
+            holds `expectedRemoteHead` and the push is a fast-forward. Never forces.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, expectedHead, branch, remote, remoteRef, expectedRemoteHead]
+          properties:
+            operation: { const: push }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            expectedHead: { type: string, minLength: 40, maxLength: 64 }
+            branch: { type: string, minLength: 1, maxLength: 255 }
+            remote: { type: string, minLength: 1, maxLength: 100 }
+            remoteRef: { type: string, minLength: 12, maxLength: 266 }
+            expectedRemoteHead: { type: string, minLength: 40, maxLength: 64 }
+        - type: object
+          additionalProperties: false
+          description: >-
+            Create local branch `name` at the exact commit `startPoint` without switching to it or
+            setting an upstream. Refused when the name exists. Requires `projectResourceBranches` (ADR 0119).
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, name, startPoint]
+          properties:
+            operation: { const: branch_create }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            name: { type: string, minLength: 1, maxLength: 255 }
+            startPoint: { type: string, minLength: 40, maxLength: 64 }
+        - type: object
+          additionalProperties: false
+          description: >-
+            Switch the resource's checkout from the reviewed branch and HEAD to `branch`. Refused with
+            uncommitted changes unless `keepChanges` (Git still refuses to overwrite them), during a
+            merge or rebase, and while an active agent session is using this worktree.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, branch, expectedBranch, expectedHead, keepChanges]
+          properties:
+            operation: { const: branch_switch }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            branch: { type: string, minLength: 1, maxLength: 255 }
+            expectedBranch:
+              description: The branch checked out when the user reviewed; null for a detached HEAD.
+              oneOf: [ { type: string, minLength: 1, maxLength: 255 }, { type: 'null' } ]
+            expectedHead:
+              oneOf: [ { type: string, minLength: 7, maxLength: 64 }, { type: 'null' } ]
+            keepChanges:
+              type: boolean
+              description: The user chose to carry uncommitted changes onto the other branch.
+        - type: object
+          additionalProperties: false
+          description: >-
+            Publish a local branch with no upstream: push exactly `expectedHead` to
+            `refs/heads/<branch>` on `remote` only while the remote has no branch of that name, then
+            set it as the upstream. Requires `projectResourceSync` and `projectResourceBranches`.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, branch, expectedHead, remote]
+          properties:
+            operation: { const: branch_publish }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            branch: { type: string, minLength: 1, maxLength: 255 }
+            expectedHead: { type: string, minLength: 40, maxLength: 64 }
+            remote: { type: string, minLength: 1, maxLength: 100 }
+        - type: object
+          additionalProperties: false
+          description: >-
+            Delete local branch `branch` only while its tip is `expectedHead`. Refused for the
+            checked-out branch, a branch checked out in any worktree or used by an active agent
+            session, and, unless `allowUnmerged`, a tip not reachable from HEAD or its upstream.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, branch, expectedHead]
+          properties:
+            operation: { const: branch_delete }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            branch: { type: string, minLength: 1, maxLength: 255 }
+            expectedHead: { type: string, minLength: 40, maxLength: 64 }
+            allowUnmerged:
+              type: boolean
+              description: The user confirmed deleting commits no other branch has.
+        - type: object
+          additionalProperties: false
+          description: >-
+            Add a worktree in the folder `<main worktree>-worktrees/<name>` beside the main
+            worktree, on existing branch `branch`, or on a new branch `branch` at `startPoint`
+            when `newBranch`. The runner chooses the location; it never takes a path.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, name, branch]
+          properties:
+            operation: { const: worktree_create }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            name:
+              description: One folder name of letters, digits, `.`, `_` and `-`, starting with a letter or digit.
+              type: string
+              minLength: 1
+              maxLength: 64
+            branch: { type: string, minLength: 1, maxLength: 255 }
+            newBranch: { type: boolean }
+            startPoint: { type: string, minLength: 40, maxLength: 64 }
+        - type: object
+          additionalProperties: false
+          description: >-
+            Remove the record of one worktree whose folder no longer exists, named by its
+            `location` from the `worktrees` read. Refused when the folder exists, the record is
+            locked, or an active agent session uses that worktree.
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, location]
+          properties:
+            operation: { const: worktree_prune }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            location: { type: string, minLength: 1, maxLength: 4096 }
+        - type: object
+          additionalProperties: false
+          description: >-
+            Mark conflicted files resolved by staging them as they are now. Each entry carries the
+            unmerged status columns the user reviewed. Refused when no merge, rebase, cherry-pick
+            or revert is in progress, HEAD moved, an entry is no longer conflicted with those
+            columns, or a file still has conflict markers unless `allowMarkers`. Requires
+            `projectResourceConflicts` (ADR 0120).
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, expectedHead, entries]
+          properties:
+            operation: { const: conflict_resolve }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            expectedHead:
+              oneOf: [ { type: string, minLength: 7, maxLength: 64 }, { type: 'null' } ]
+            entries:
+              type: array
+              minItems: 1
+              maxItems: 100
+              items: { $ref: '#/components/schemas/ProjectResourceWriteEntry' }
+            allowMarkers:
+              type: boolean
+              description: The user confirmed staging a file that still has conflict markers.
+        - type: object
+          additionalProperties: false
+          description: >-
+            Abort the reviewed in-progress `expectedOperation` and return the checkout to where it
+            started (`git merge|rebase|cherry-pick|revert --abort`). Refused when another or no
+            operation is in progress, HEAD moved, or an active agent session uses this worktree.
+            Requires `projectResourceConflicts` (ADR 0120).
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, expectedOperation, expectedHead]
+          properties:
+            operation: { const: conflict_abort }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            expectedOperation: { type: string, enum: [merge, rebase, cherry_pick, revert] }
+            expectedHead:
+              oneOf: [ { type: string, minLength: 7, maxLength: 64 }, { type: 'null' } ]
+        - type: object
+          additionalProperties: false
+          description: >-
+            Continue the reviewed in-progress `expectedOperation` once no conflicted file remains:
+            commit the merge with Git's prepared message, or continue the rebase, cherry-pick or
+            revert. A rebase may stop again at a later conflict. Refused when conflicts remain,
+            another or no operation is in progress, HEAD moved, or an active agent session uses
+            this worktree. Requires `projectResourceConflicts` (ADR 0120).
+          required: [operation, resourceKey, sourceId, sourceRevision, executionTargetId, operationId, expectedOperation, expectedHead]
+          properties:
+            operation: { const: conflict_continue }
+            resourceKey: { type: string, minLength: 1 }
+            sourceId: { type: string, format: uuid }
+            sourceRevision: { type: integer, minimum: 1 }
+            executionTargetId: { type: string, format: uuid }
+            operationId: { type: string, minLength: 8, maxLength: 128 }
+            expectedOperation: { type: string, enum: [merge, rebase, cherry_pick, revert] }
+            expectedHead:
+              oneOf: [ { type: string, minLength: 7, maxLength: 64 }, { type: 'null' } ]
+    ProjectResourceWriteReceipt:
+      description: >-
+        The stored outcome of one of the caller's writes, looked up by operation ID without
+        resubmitting it (ADR 0118). `pending`: queued or running on the runner. `completed`:
+        `result` holds the outcome. `not_run`: the write was withdrawn or expired before any
+        runner claimed it, so it can never run. `unknown`: a runner claimed it but no result was
+        stored; check the checkout before acting again. `not_found`: no write with this ID was
+        received.
+      type: object
+      required: [operationId, state, operation, submittedAt, result]
+      properties:
+        operationId: { type: string }
+        state: { type: string, enum: [pending, completed, not_run, unknown, not_found] }
+        operation:
+          oneOf: [ { type: string }, { type: 'null' } ]
+        submittedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        result:
+          oneOf: [ { $ref: '#/components/schemas/ProjectResourceWriteResult' }, { type: 'null' } ]
+    ProjectResourceWriteResult:
+      type: object
+      required: [outcome, message, operationId, observedAt, head, branch, commit]
+      properties:
+        outcome:
+          type: string
+          description: >-
+            `precondition_failed`: HEAD or a reviewed path changed, refresh status and review again.
+            `rejected`: the write does not apply to this state (for example a conflict, or an
+            untracked folder to discard). `failed`: Git or a hook refused the write; `message`
+            carries a bounded excerpt of its output.
+          enum: [ok, precondition_failed, rejected, failed, unavailable, target_offline, unsupported, timeout, denied, not_git_repository]
+        message:
+          oneOf: [ { type: string }, { type: 'null' } ]
+        operationId: { type: string }
+        observedAt: { $ref: '#/components/schemas/DateTime' }
+        head:
+          description: HEAD after the write, or as found when the write was refused.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        branch:
+          oneOf: [ { type: string }, { type: 'null' } ]
+        commit:
+          description: The new commit for a successful `commit`, else null.
+          oneOf:
+            - type: object
+              required: [sha, subject]
+              properties:
+                sha: { type: string }
+                subject: { type: string }
+            - type: 'null'
     RepositoryReadRequest:
       description: >-
         One bounded, read-only repository read on a registered resource binding. Every variant carries

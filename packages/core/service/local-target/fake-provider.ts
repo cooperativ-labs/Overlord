@@ -8,6 +8,10 @@ import {
   type ProjectResourceReadInput,
   type ProjectResourceReadValue
 } from './project-resource-read.ts';
+import {
+  type ProjectResourceWriteInput,
+  type ProjectResourceWriteValue
+} from './project-resource-write-git.ts';
 import { fail, ok } from './result.ts';
 import type {
   BranchListResult,
@@ -80,6 +84,16 @@ export class FakeLocalTargetProvider implements LocalTargetCapabilities {
     return (
       this.#handlers.readProjectResource?.(input) ??
       fail(this.target, 'CAPABILITY_NOT_IMPLEMENTED', 'No project resource read fixture.')
+    );
+  }
+
+  async writeProjectResource(
+    input: ProjectResourceWriteInput
+  ): Promise<CapabilityResult<ProjectResourceWriteValue>> {
+    this.#record('writeProjectResource', [input]);
+    return (
+      this.#handlers.writeProjectResource?.(input) ??
+      fail(this.target, 'CAPABILITY_NOT_IMPLEMENTED', 'No project resource write fixture.')
     );
   }
 

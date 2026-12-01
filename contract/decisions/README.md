@@ -152,3 +152,8 @@ record and the index disagree.
 - [0113 — Bounded mission runs](0113-bounded-mission-runs.md)
 - [0114 — Coordinator blockers and answer delivery](0114-coordinator-blockers.md)
 - [0115 — Pushing `main` to the `release` branch runs the release gate in CI](0115-release-branch-workflow.md)
+- [0116 — Project resource reads include Git history, commits, branches and worktrees](0116-project-git-history-reads.md)
+- [0117 — Project resource writes: whole-file stage, unstage, discard and commit](0117-project-resource-writes.md)
+- [0118 — Project Git sync: fetch, pull and reviewed push with receipt recovery](0118-project-git-sync.md)
+- [0119 — Project Git branches and worktrees from the desktop workspace](0119-project-git-branches-and-worktrees.md)
+- [0120 — Project Git merge conflicts and mission attribution](0120-project-git-conflicts-and-attribution.md)

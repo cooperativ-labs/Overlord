@@ -1,8 +1,32 @@
-import type { ProjectResourceReadRequest, RepositoryDirectoryData } from '@overlord/contract';
+import type {
+  ProjectResourceReadRequest,
+  RepositoryBranchListData,
+  RepositoryChangeAttributionData,
+  RepositoryCommitData,
+  RepositoryCommitLogData,
+  RepositoryConflictStateData,
+  RepositoryDirectoryData,
+  RepositoryPublishReviewData,
+  RepositorySyncStatusData,
+  RepositoryWorktreeListData
+} from '@overlord/contract';
 import { opendirSync } from 'node:fs';
 import path from 'node:path';
 
 import { readCurrentDiffGit } from './current-diff-git.ts';
+import {
+  readBranchesGit,
+  readCommitGit,
+  readCommitLogGit,
+  readWorktreesGit
+} from './project-history-git.ts';
+import { readPublishReviewGit } from './project-resource-branch-git.ts';
+import {
+  type AttributionCandidates,
+  readChangeAttributionGit,
+  readConflictStateGit
+} from './project-resource-conflict-git.ts';
+import { readSyncStatusGit } from './project-resource-sync-git.ts';
 import {
   configuredSensitiveGlobs,
   isSensitiveRepositoryPath,
@@ -21,9 +45,23 @@ import type {
 export type ProjectResourceReadInput = ProjectResourceReadRequest & {
   repoPath: string;
   resourceId: string;
+  /** Overlord's records for `change_attribution` (added by the backend, ADR 0120). */
+  attribution?: AttributionCandidates;
 };
 export type ProjectResourceReadValue = RepositoryReadTargetValue<
-  CurrentDiffData | GitStatusData | RepositoryFileData | RepositoryDirectoryData | null
+  | CurrentDiffData
+  | GitStatusData
+  | RepositoryFileData
+  | RepositoryDirectoryData
+  | RepositoryCommitLogData
+  | RepositoryCommitData
+  | RepositoryBranchListData
+  | RepositoryWorktreeListData
+  | RepositorySyncStatusData
+  | RepositoryPublishReviewData
+  | RepositoryConflictStateData
+  | RepositoryChangeAttributionData
+  | null
 >;
 
 const DIRECTORY_PAGE_SIZE = 100;
@@ -120,6 +158,22 @@ export async function readProjectResource(input: ProjectResourceReadInput) {
       return readRepositoryFileGit({ ...input, filesystemOnly: true });
     case 'list_directory':
       return listDirectory(input);
+    case 'log':
+      return readCommitLogGit(input);
+    case 'commit':
+      return readCommitGit(input);
+    case 'branches':
+      return readBranchesGit(input);
+    case 'worktrees':
+      return readWorktreesGit(input);
+    case 'sync_status':
+      return readSyncStatusGit(input);
+    case 'publish_review':
+      return readPublishReviewGit(input);
+    case 'conflict_state':
+      return readConflictStateGit(input);
+    case 'change_attribution':
+      return readChangeAttributionGit(input);
     default:
       return readResult('unavailable');
   }

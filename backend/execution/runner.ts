@@ -36,7 +36,10 @@ import {
 } from '../../packages/core/service/local-target-mutations.ts';
 import { upsertMissionBranchObservationTx } from '../../packages/core/service/mission-branch-observations.ts';
 import { resolveClaimLaunchConfig } from '../../packages/core/service/project-execution-target.ts';
-import { READ_PROJECT_RESOURCE } from '../../packages/core/service/project-resource-read-bindings.ts';
+import {
+  READ_PROJECT_RESOURCE,
+  WRITE_PROJECT_RESOURCE
+} from '../../packages/core/service/project-resource-read-bindings.ts';
 import { parseMetadataJson } from '../../packages/core/service/records.ts';
 import type { BranchAutomationAction } from '../branch-planning.ts';
 import { recordRunnerBranchEvent } from '../branching/branch-activity.ts';
@@ -420,9 +423,10 @@ export async function completeRunnerMutationRequest({
   }
   const request = await getExecutionRequest({ ctx, id: requestId });
   const dto = serviceSummaryToDto(request);
-  const isResourceRead =
-    (completed ?? parseLocalTargetMutation(request.metadata))?.capability === READ_PROJECT_RESOURCE;
-  return isResourceRead ? { ...dto, metadata: {}, workingDirectory: null } : dto;
+  const capability = (completed ?? parseLocalTargetMutation(request.metadata))?.capability;
+  const isResourceJob =
+    capability === READ_PROJECT_RESOURCE || capability === WRITE_PROJECT_RESOURCE;
+  return isResourceJob ? { ...dto, metadata: {}, workingDirectory: null } : dto;
 }
 
 /** Every `BranchAutomationAction`; the `Record` keeps this exhaustive at compile time. */

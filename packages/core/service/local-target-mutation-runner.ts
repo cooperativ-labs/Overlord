@@ -89,6 +89,7 @@ const RESOURCE_BINDINGS: Partial<
     projects: [{ primaryRepoPath: dir }]
   }),
   readProjectResource: (input, dir) => ({ ...input, repoPath: dir }),
+  writeProjectResource: (input, dir) => ({ ...input, repoPath: dir }),
   readGitStatus: (input, dir) => ({ ...input, repoPath: dir }),
   readCurrentDiff: (input, dir) => ({ ...input, repoPath: dir }),
   readRepositoryFile: (input, dir) => ({ ...input, repoPath: dir }),
@@ -118,7 +119,10 @@ export async function executeLocalTargetMutation({
     );
   }
   let input = INPUT_PRE_HOOKS[capability]?.(mutation.input) ?? mutation.input;
-  if (capability === 'readProjectResource' && !mutation.resourceKey) {
+  if (
+    (capability === 'readProjectResource' || capability === 'writeProjectResource') &&
+    !mutation.resourceKey
+  ) {
     return fail(provider.target, 'RESOURCE_MISSING', 'A project resource binding is required.');
   }
   if (mutation.resourceKey) {

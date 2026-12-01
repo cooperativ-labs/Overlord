@@ -192,6 +192,10 @@ import {
   getProjectResourceReadCatalog,
   postProjectResourceRead
 } from './project-resource-reads.ts';
+import {
+  getProjectResourceWriteReceipt,
+  postProjectResourceWrite
+} from './project-resource-writes.ts';
 import { runProtocolSubcommand } from './protocol.ts';
 import { pushNotificationDispatcher } from './push-notification-dispatcher.ts';
 import {
@@ -1700,6 +1704,31 @@ app.post(
       projectId: req.params.id,
       body: req.body,
       signal: controller.signal
+    });
+  })
+);
+app.post(
+  '/api/projects/:id/resource-writes',
+  handle((req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    const controller = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    return postProjectResourceWrite({
+      projectId: req.params.id,
+      body: req.body,
+      signal: controller.signal
+    });
+  })
+);
+app.get(
+  '/api/projects/:id/resource-writes/:operationId',
+  handle((req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    return getProjectResourceWriteReceipt({
+      projectId: req.params.id,
+      operationId: req.params.operationId
     });
   })
 );

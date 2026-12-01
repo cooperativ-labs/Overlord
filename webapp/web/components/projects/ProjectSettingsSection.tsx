@@ -1,4 +1,4 @@
-import { Settings } from 'lucide-react';
+import { GitBranch, Settings } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ProjectTimerPopover } from '@/components/everhour/ProjectTimerPopover';
@@ -8,7 +8,6 @@ import {
 } from '@/components/projects/ProjectColorSetter';
 import { ProjectExecutionTargetSelector } from '@/components/projects/ProjectExecutionTargetSelector';
 import { ProjectOpenInIdeButton } from '@/components/projects/ProjectOpenInIdeButton';
-import { ProjectResourceBrowser } from '@/components/projects/ProjectResourceBrowser';
 import { useProjectSettings } from '@/components/projects/ProjectSettingsContext';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,12 +24,17 @@ type ProjectSettingsSectionProps = {
   projectId: string;
   initialName: string;
   initialColor: string | null;
+  /** Whether the project's Git workspace is showing in place of the missions view. */
+  gitOpen?: boolean;
+  onGitToggle?: () => void;
 };
 
 export function ProjectSettingsSection({
   projectId,
   initialName,
-  initialColor
+  initialColor,
+  gitOpen = false,
+  onGitToggle
 }: ProjectSettingsSectionProps) {
   const updateProject = useUpdateProject(projectId);
   const projectSettings = useProjectSettings();
@@ -176,7 +180,20 @@ export function ProjectSettingsSection({
             </div>
           </div>
         </div>
-        <ProjectResourceBrowser projectId={projectId} />
+        {onGitToggle ? (
+          <Button
+            type="button"
+            variant={gitOpen ? 'default' : 'ghost'}
+            size="icon-sm"
+            className="shrink-0"
+            aria-label="Project Git"
+            aria-pressed={gitOpen}
+            title={gitOpen ? 'Back to missions' : 'Project Git'}
+            onClick={onGitToggle}
+          >
+            <GitBranch className="h-4 w-4" />
+          </Button>
+        ) : null}
       </div>
 
       {nameError ? <p className="text-xs text-destructive">{nameError}</p> : null}

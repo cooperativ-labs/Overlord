@@ -10,6 +10,9 @@ import type {
   ProjectResourceReadCatalog,
   ProjectResourceReadRequest,
   ProjectResourceReadResult,
+  ProjectResourceWriteReceipt,
+  ProjectResourceWriteRequest,
+  ProjectResourceWriteResult,
   ProjectStatusDto,
   ProjectTagDto,
   RecordMissionBranchObservationsBody,
@@ -70,6 +73,16 @@ export const projectsApi = {
       'POST',
       `/api/projects/${id}/resource-reads`,
       body,
+      undefined,
+      signal
+    ),
+  writeProjectResource: (id: string, body: ProjectResourceWriteRequest) =>
+    request<ProjectResourceWriteResult>('POST', `/api/projects/${id}/resource-writes`, body),
+  getProjectResourceWriteReceipt: (id: string, operationId: string, signal?: AbortSignal) =>
+    request<ProjectResourceWriteReceipt>(
+      'GET',
+      `/api/projects/${id}/resource-writes/${encodeURIComponent(operationId)}`,
+      undefined,
       undefined,
       signal
     ),
