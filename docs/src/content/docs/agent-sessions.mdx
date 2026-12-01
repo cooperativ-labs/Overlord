@@ -135,6 +135,25 @@ only. The question stays open, stays listed in its objective, and can still be a
 members still see it, and the card returns if the request changes. REST:
 `POST` / `DELETE /api/agent-requests/:id/dismissal` (`session:read`).
 
+### Following decisions from mission status
+
+A coordinator does not need to poll each request. `ovld protocol mission-status --mission-id <ref>`
+(MCP `overlord_mission_status`) reports, per objective, the open `pendingDecisions` with the
+`actor` who must act, the `actions` available to the caller, and a `humanRoute` pointing to the
+mission (or to the worker's terminal for a terminal-only decision). It also reports
+`answerDeliveries`: the same delivery stage, attempt and failure detail as the request read, without
+the answer text. A question or choice advertises `resolve_request` only while the answer can be
+delivered and the caller holds `session:attach`. A native permission prompt is always a human
+decision; coordinators receive no approval action and should hand it to the person on the route.
+
+### Mission references in session reads
+
+`ovld requests --mission-id`, `ovld inputs list`, `GET /api/agent-requests` and
+`GET /api/agent-session-inputs` resolve the mission the same way as every other mission route: by
+UUID, or by display id among your active workspaces. A display id that matches missions in more
+than one of your workspaces answers 409; pass the mission UUID instead. An unknown mission answers
+404 `mission_not_found`, and you need `session:read` in the mission's workspace.
+
 The static capability catalog is diagnostic evidence; it does not manufacture a request when the
 live harness never opened one.
 

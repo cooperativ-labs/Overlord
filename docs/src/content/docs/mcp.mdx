@@ -48,6 +48,8 @@ The hosted server advertises these mission-lifecycle tools:
 | `overlord_reorder_objectives`        | Replaces one mission's complete draft/submitted objective order.                                                                             |
 | `overlord_delete_missions`           | Soft-deletes 1–100 missions (also soft-deletes their live objectives) atomically. Requires `confirm: true` after the resolved list is shown to and approved by the user.    |
 | `overlord_delete_objectives`         | Soft-deletes 1–100 objectives (also removes their live Run Queue membership) atomically. Requires `confirm: true` after the resolved list is shown to and approved by the user. |
+| `overlord_mission_status`            | Reads a mission's whole ordered objective roster with queue and launch blockers (actor, available actions, human route), pending decisions and worker answer delivery. Save the returned `cursor` and pass it back with `waitMs` (0–5000) to wait for a change; on `cursor_expired`, read again without a cursor. |
+| `overlord_mission_run`               | Coordinates a bounded mission run: `action: "preview"` with ordered `objectiveIds` (optional `parallelism`, `reviewAfter`) shows assignments, targets, queue effects and review stops; `start` accepts the preview by `runId`; `inspect` reads it from a fresh chat; `resume` continues past a review stop with `approveReview`. |
 | `overlord_list_run_queues`           | Reads compact or full live Run Queue state before a mutation.                                                                                |
 | `overlord_reorder_run_queue`         | Atomically replaces every entry in one Run Queue.                                                                                            |
 | `overlord_queue_objective`           | Adds, moves, or removes one objective in the project Run Queue, including front or rank placement. Requires `objectiveId`.                   |
@@ -101,6 +103,16 @@ Read tools may also render Overlord MCP Apps widgets (`ui://overlord/*`) for pro
 selection, mission lists, objective viewers, and file-change summaries. Hosted MCP
 does not expose local filesystem, runner, or branch actions — those stay on the
 desktop CLI and connectors.
+
+To coordinate several objectives on one mission, read the roster with
+`overlord_mission_status`, preview the ordered scope with `overlord_mission_run`
+(`action: "preview"`), and start exactly that preview with `action: "start"` and
+its `runId` (reuse the same `runId` after an uncertain start). Then wait with
+`overlord_mission_status`, its latest `cursor` and `waitMs`. Each blocker and
+pending decision names who must act; a native permission prompt is a human
+decision, so coordinators get no approval action and should hand it to the
+person on the reported human route. Runs reuse the normal Run Queue and runner
+path and the caller's normal permissions.
 
 For Run Queues, read with `overlord_list_run_queues` before changing state.
 `overlord_reorder_run_queue` requires every live entry exactly once and reports
