@@ -31,6 +31,7 @@ export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'hook-event',
   'launch-objective',
   'list-deliveries',
+  'list-items',
   'load-context',
   'objective-changes',
   'prompt',
@@ -42,6 +43,7 @@ export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'reorder-objectives',
   'reorder-project-run-queues',
   'reorder-run-queue',
+  'resolve-items',
   'run-queue',
   'queue-objective',
   'resume-follow-up',
@@ -52,6 +54,7 @@ export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'update',
   'update-artifact',
   'update-objective',
+  'update-mission-due-date',
   'update-run-queue',
   'write-context'
 ] as const;
@@ -127,6 +130,7 @@ Subcommands:
   discuss-objective      Mark a draft objective as submitted (does not start execution)
   add-objectives         Append ordered objectives to an existing mission
   update-objective       Set title, summary, auto-advance, instruction text, and/or agent on an objective
+  update-mission-due-date Set or clear a mission due date
   delete-missions        Confirmed bulk soft-delete of missions
   delete-objectives      Confirmed bulk soft-delete of objectives
   create                 Create a draft mission without attaching
@@ -152,6 +156,8 @@ Subcommands:
   mission-status        Read all objectives or wait for a change from a saved cursor
   mission-items         Page full open-item detail (--limit 1..200 --offset 0); requires a session
   close-items           Close verified same-project items (--close-items-json or --close-items-file); requires a session
+  list-items            List live open items of a project or mission (--project-id or --mission-id); no session
+  resolve-items         Close verified open items as your own decision (--close-items-json or --close-items-file); no session
   objective-changes      Read the objective's synchronized evidence across sessions and devices
   read-context           Read shared persistent context for this mission
   write-context          Write shared persistent context for future sessions
@@ -387,6 +393,40 @@ close-items:
     [{ missionDisplayId, closed }]. Other missions require mission:update. Out-of-scope,
     already-closed and person-restored foreign items are skipped. Delivered sessions
     must resume follow-up first. Standalone closes link at first delivery acceptance.
+
+list-items:
+  Purpose:
+    List the live open risks, human actions and suggested objectives of a project or one
+    mission with full text and detail, without an attached session (triage routines).
+  Required (one of):
+    --project-id <ref>          Project UUID, slug or name (every mission in the project)
+    --mission-id <ref>          Mission UUID or display id; or --objective-id <display id>
+  Optional:
+    --workspace-id <ref>        Only to answer project_selection_required
+    --kind <risk,human_action,suggestion>
+                                Comma-separated; default all
+    --query <text>              Case-insensitive substring of text or detail, max 200
+    --limit <n>                 1..200, default 50
+    --offset <n>                Default 0
+  Returns:
+    responseShapeVersion 1: { projectId, missionId, kinds, query, total, items, limit,
+    offset, nextOffset, truncated }. Each item: id, kind, text, detail, blocking,
+    mission { id, displayId, title }, objective { id, displayId }, deliveryId, reportedAt.
+    Blocking human actions first, then newest delivery. Requires mission:read.
+    Follow nextOffset until null; restart at 0 after resolving items.
+
+resolve-items:
+  Purpose:
+    Close open items you verified as done or no longer relevant, as your own decision,
+    without an attached session. Dismissing a suggestion removes it from open lists.
+  Required:
+    --close-items-json <json> / --close-items-file <path|->
+                                1..50 entries { id, status: done|dismissed, reason <= 280 }
+  Returns:
+    responseShapeVersion 1: { closed [{ id, kind, status, reason, missionId,
+    missionDisplayId }], skipped [{ id, problem, currentStatus?, message }] }. problem is
+    not_found, forbidden (needs mission:update), not_open (already decided), superseded
+    or duplicate. Each entry is authorized and written on its own; only open items close.
 
 report-draft:
   Purpose:
@@ -814,6 +854,20 @@ update-objective:
     summarySuppressed), plus "warnings": advisory summary_style issues,
     summary_suppressed and objective_fields_swapped. autoAdvance is
     deprecated and derived from live queueEntry membership.
+
+update-mission-due-date:
+  Purpose:
+    Set, change or remove the due date on a mission.
+  Required:
+    --mission-id <id>
+    Exactly one of:
+      --due-datetime <ISO-8601 datetime>
+      --clear-due-date
+  Rules:
+    Requires mission:update. A cleared due date is stored as null. This does
+    not change a linked schedule.
+  Returns:
+    The updated mission JSON.
 
 delete-missions:
   Purpose:

@@ -34,6 +34,7 @@ import {
   listMissionDeliveries,
   reorderObjectives,
   requestObjectiveSummary,
+  updateMission,
   updateObjectiveWithWarnings
 } from '../repository.ts';
 
@@ -431,6 +432,21 @@ export const missionSubcommands: SubcommandTable = {
         );
       }
       return { ...objective, warnings };
+    }
+  },
+
+  'update-mission-due-date': {
+    permission: PERMISSIONS.MISSION_UPDATE,
+    projectAutomation: 'denied',
+    handler: async (_ctx, body) => {
+      const dueDatetime = strFlag(body, '--due-datetime');
+      const clearDueDate = boolFlag(body, '--clear-due-date');
+      if ((dueDatetime !== undefined) === clearDueDate) {
+        throw new ApiError(400, 'Provide exactly one of --due-datetime or --clear-due-date');
+      }
+      return updateMission(missionRefFlag(body), {
+        dueDatetime: clearDueDate ? null : dueDatetime!
+      });
     }
   },
 

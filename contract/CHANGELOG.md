@@ -5,6 +5,32 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.21.0] - 2026-12-02
+
+### Version
+
+- Minor contract version 182.21.0, from 182.20.0.
+
+Contract impact: minor. Added Protocol `update-mission-due-date` and MCP
+`overlord_update_mission_due_date` to set, change, or clear a mission due date
+under `mission:update`. Clearing the due date leaves any linked schedule intact.
+The CLI accepts `--due-datetime` or `--clear-due-date`; MCP accepts
+`dueDatetime` or `clearDueDate: true`. No migration; other modules keep their
+existing behavior.
+
+## [182.20.0] - 2026-12-02
+
+Contract impact: minor. Two session-less protocol subcommands for triaging mission items
+without an attached session (ADR 0121), exposed through the CLI and the MCP tools
+`overlord_list_items` and `overlord_resolve_items`. `list-items` (`mission:read`) reads
+the live open risks, human actions and suggestions of one project or one mission with full
+detail, filtered by kind and text, offset-paged (default 50, maximum 200). `resolve-items`
+closes 1..50 open items as `done` or `dismissed` with a required reason, authorized per
+item by `mission:update` and recorded as the caller's person decision (entity-change
+source `protocol`); refusals skip per item, and only open items close. Both deny the
+`project_automation` preset. No migration; existing commands are unchanged. OpenAPI
+`info.version` 7.15.0.
+
 ## [182.19.0] - 2026-12-01
 
 Contract impact: minor. `POST /api/projects/{id}/resource-writes` gains the operations

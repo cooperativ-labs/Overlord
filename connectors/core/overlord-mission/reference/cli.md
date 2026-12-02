@@ -1,5 +1,12 @@
 # CLI Command Reference
 
+## Mission due dates
+
+Set or change a due date with `ovld protocol update-mission-due-date
+--mission-id <id> --due-datetime <ISO-8601 datetime>`. Remove it with
+`--clear-due-date`. Exactly one action is required, and the caller needs
+`mission:update`. Clearing the due date leaves any linked schedule unchanged.
+
 ## Addressing a mission or an objective
 
 Every `ovld protocol` subcommand that takes `--mission-id` also takes

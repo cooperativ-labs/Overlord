@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "182.19.0";
+export const contractVersion = "182.21.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "7.14.0";
+export const apiVersion = "7.15.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;

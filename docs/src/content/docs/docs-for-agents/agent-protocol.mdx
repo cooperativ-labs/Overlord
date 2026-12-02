@@ -755,6 +755,8 @@ EOF
 | `mission-run`                    | Preview, start, inspect, or resume a bounded run of ordered objectives (`--action`, `--run-id`). |
 | `mission-items`                  | Read all open items of your mission with full detail, paged. Requires `--session-key`. |
 | `close-items`                    | Close 1–50 verified open items as `done` or `dismissed` with a reason, without delivering. Requires `--session-key`. |
+| `list-items`                     | List live open items of a project (`--project-id`) or one mission, with full detail. No session needed. |
+| `resolve-items`                  | Close 1–50 verified open items as `done` or `dismissed` with a reason, as your own decision. No session needed. |
 | `changes`                        | Local-only read of this checkout's recorded paths for an objective.                               |
 | `objective-changes`              | Server read of an objective's changed files across sessions and devices.                          |
 | `resume-follow-up`               | Reopen a delivered objective for follow-up.                                                       |
@@ -789,3 +791,17 @@ same-project items. Retain the same delivery operation id and semantic body for
 uncertain-response replay. Accepted withheld prose uses `delivery-summary-context`
 and `publish-delivery-summary` with fresh content/evidence bases and a separate
 retained publication operation id. Never send closes to publication.
+
+### Triage items without a session
+
+A routine that is not working inside a mission (for example a periodic sweep for
+applied migrations, fixed risks and obsolete suggested objectives) uses the
+session-less pair. `ovld protocol list-items --project-id <project>` (or
+`--mission-id <id>`) returns the live open items with full detail; filter with
+`--kind human_action` and `--query migration`, page with `--limit 1..200` (default 50)
+and `--offset`. Verify each item, then close it with
+`ovld protocol resolve-items --close-items-json '[{"id":"…","status":"done","reason":"…"}]'`.
+`done` means the work or action is complete; `dismissed` means it no longer applies, and a
+dismissed suggestion leaves every open list. Each item needs `mission:update` on its
+mission and is decided as your own decision; refusals come back per item in `skipped`.
+MCP: `overlord_list_items` and `overlord_resolve_items`.

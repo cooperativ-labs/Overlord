@@ -861,6 +861,14 @@ missionDiscovery:
     sideEffects:
       - creates-objectives-in-draft-state
 
+  updateMissionDueDate:
+    description: Set, change, or clear a mission due date.
+    requiredFlags: [--mission-id]
+    optionalFlags: [--due-datetime, --clear-due-date]
+    responseShapeVersion: 1
+    sideEffects: [mission_update, entity_change_append]
+    notes:
+      - 'Requires mission:update; project_automation is denied. Exactly one of --due-datetime (ISO-8601 datetime) or --clear-due-date is required. Clearing stores null and does not change a linked schedule. Returns the updated MissionDetailDto.'
   updateObjective:
     description: 'Update title, summary, auto-advance, instruction text and/or agent on an existing objective, or request a generated summary'
     requiredFlags:
@@ -945,6 +953,31 @@ missionDiscovery:
       - creates-delivery-record-without-session-attribution
       - records-explicit-declared-paths
       - emits-scoped-changed-file-entity-changes
+
+  listItems:
+    description: 'list-items: read the live open items (risks, human actions, suggestions) of one project or one mission without an attached session (ADR 0121)'
+    optionalFlags: [--project-id, --workspace-id, --mission-id, --objective-id, --kind, --query, --limit, --offset]
+    responseShapeVersion: 1
+    sideEffects: []
+    rules:
+      - 'Requires --project-id or a mission reference (--mission-id, or an objective display id as --objective-id); with both, the mission must belong to that project (else 404 mission_not_found). An ambiguous project name answers project_selection_required.'
+      - 'Requires mission:read in the resolved workspace; a token reads only its projects. Denied for a project_automation USER_TOKEN. No session, objective or delivery state is read or changed.'
+      - 'Open means status open with a live source delivery, mission and objective, in the resolved workspace. --kind is comma-separated risk,human_action,suggestion (default all). --query is a case-insensitive substring of the item text or its serialized detail, at most 200 characters; LIKE wildcards are matched literally.'
+      - 'Order: blocking human actions first, then newest delivery, kind, report position, id. --limit 1..200 (default 50), --offset non-negative (default 0). Offset paging is live: restart at 0 after writes.'
+      - 'Response: responseShapeVersion 1, projectId, missionId (null for a project read), kinds, query (null when absent), total (every matching row), items, limit, offset, nextOffset, truncated. Each item has id, kind, untrimmed text, detail object, blocking (boolean or null), mission {id, displayId, title}, objective {id, displayId}, deliveryId and reportedAt.'
+
+  resolveItems:
+    description: 'resolve-items: close open items as the caller''s own decision without an attached session (ADR 0121)'
+    requiredFlags:
+      - --close-items-json | --close-items-file
+    responseShapeVersion: 1
+    sideEffects: [mission_item_update, entity_change_append]
+    rules:
+      - 'Accepts 1..50 entries { id, status: done|dismissed, reason }; reason is required, trimmed, 1..280 characters. Any invalid entry answers 400 invalid_input before any write.'
+      - 'Each entry is authorized and written independently: mission:update on the item mission (intersected with token consent and project scope) and a live source delivery. Unknown, out-of-scope or deleted-source ids are skipped as not_found and permission denial as forbidden; neither blocks the other entries. Denied for a project_automation USER_TOKEN.'
+      - 'Only open items close. Already decided items are skipped as not_open and superseded items as superseded, each with currentStatus; an earlier decision is never overwritten. Repeated ids in one call are skipped as duplicate.'
+      - 'A close is recorded as a person decision (resolved_by_kind person, the caller''s workspace membership), the same row the webapp PUT /api/mission-items/{id}/resolution writes, with a mission_item entity change of source protocol. A dismissed suggestion leaves every open list; rows are never deleted, and a person may restore them in the webapp.'
+      - 'Response: responseShapeVersion 1, closed [{ id, kind, status, reason, missionId, missionDisplayId }] and skipped [{ id, problem: not_found|forbidden|not_open|superseded|duplicate, currentStatus?, message }]. Closing never changes mission narrative, publication or session state.'
 
 artifacts:
   addArtifact:

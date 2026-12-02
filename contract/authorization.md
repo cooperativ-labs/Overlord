@@ -239,6 +239,16 @@ The project_automation protocol allowlist excludes discovery despite its read gr
 The ended-session exception is still exclusive to publication/receipt operations;
 no discovery authority is added. Attach counts are scoped to its authorized project.
 
+### Session-less item triage (ADR 0121)
+
+`list-items` requires `mission:read` in the workspace its project or mission resolves to,
+with token project scope. `resolve-items` authorizes every entry on its own exactly as
+`PUT /api/mission-items/{id}/resolution`: `mission:update` on the item's mission,
+intersected with token consent and project scope, and a live source delivery; unknown,
+out-of-scope and deleted-source ids read uniformly as `not_found`, denial as `forbidden`.
+Closes are attributed to the caller's workspace membership as person decisions. The
+`project_automation` preset is denied both commands. No permission or role grant is added.
+
 ### Project-resource Latch host links
 
 ADR 0109 binds a local checkout source only for its owning target's Overlord

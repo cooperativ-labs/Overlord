@@ -65,6 +65,25 @@ describe('REST mission creation', () => {
     assert.equal(mission.dueDatetime, null);
   });
 
+  it('sets and clears a mission due date through Protocol', async () => {
+    const project = await createProject({ name: 'Protocol Due Date' });
+    const mission = await createMission({ projectId: project.id, firstObjective: 'Do work' });
+    const { runProtocolSubcommand } = await import('./protocol.ts');
+
+    const set = (await runProtocolSubcommand('update-mission-due-date', {
+      flags: {
+        '--mission-id': mission.id,
+        '--due-datetime': '2026-12-10T09:30:00.000Z'
+      }
+    })) as { dueDatetime: string | null };
+    assert.equal(set.dueDatetime, '2026-12-10T09:30:00.000Z');
+
+    const cleared = (await runProtocolSubcommand('update-mission-due-date', {
+      flags: { '--mission-id': mission.id, '--clear-due-date': true }
+    })) as { dueDatetime: string | null };
+    assert.equal(cleared.dueDatetime, null);
+  });
+
   it('honours an explicit null assignee', async () => {
     const project = await createProject({ name: 'REST Create Unassigned' });
     const mission = await createMission({

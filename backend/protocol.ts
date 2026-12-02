@@ -9,6 +9,7 @@ import {
 } from './protocol/addressing.ts';
 import { artifactSubcommands } from './protocol/artifacts.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './protocol/flags.ts';
+import { itemSubcommands } from './protocol/items.ts';
 import { missionSubcommands } from './protocol/missions.ts';
 import { ProjectSelectionRequiredError } from './protocol/project-refs.ts';
 import { projectSubcommands } from './protocol/projects.ts';
@@ -124,6 +125,7 @@ function mergeSubcommandTables(...tables: SubcommandTable[]): SubcommandTable {
 
 const SUBCOMMANDS = mergeSubcommandTables(
   sessionSubcommands,
+  itemSubcommands,
   missionSubcommands,
   searchSubcommands,
   runQueueSubcommands,

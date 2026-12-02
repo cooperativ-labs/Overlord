@@ -21,7 +21,15 @@ function help(subcommand?: string): string {
 
 // Read the real dispatch tables without booting a backend/database in a CLI help test.
 const backendCommands = new Map<string, ts.ObjectLiteralExpression>();
-for (const group of ['session', 'missions', 'projects', 'artifacts', 'run-queue', 'search']) {
+for (const group of [
+  'session',
+  'items',
+  'missions',
+  'projects',
+  'artifacts',
+  'run-queue',
+  'search'
+]) {
   const source = readFileSync(
     new URL(`../../backend/protocol/${group}.ts`, import.meta.url),
     'utf8'

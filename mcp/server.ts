@@ -753,6 +753,30 @@ const toolHandlers: Record<string, ToolHandler> = {
         '--close-items-json': JSON.stringify(args.closeItems)
       })
     ),
+  overlord_list_items: args =>
+    runProtocolSubcommand(
+      'list-items',
+      protocolBody({
+        ...(optionalString(args, 'projectId')
+          ? { '--project-id': requiredString(args, 'projectId') }
+          : {}),
+        ...(optionalString(args, 'workspaceId')
+          ? { '--workspace-id': requiredString(args, 'workspaceId') }
+          : {}),
+        ...(optionalString(args, 'missionId') || optionalString(args, 'objectiveId')
+          ? missionScopeFlags(args)
+          : {}),
+        ...(args.kinds !== undefined ? { '--kind': (args.kinds as string[]).join(',') } : {}),
+        ...(args.query !== undefined ? { '--query': String(args.query) } : {}),
+        ...(args.limit !== undefined ? { '--limit': String(args.limit) } : {}),
+        ...(args.offset !== undefined ? { '--offset': String(args.offset) } : {})
+      })
+    ),
+  overlord_resolve_items: args =>
+    runProtocolSubcommand(
+      'resolve-items',
+      protocolBody({ '--close-items-json': JSON.stringify(args.closeItems) })
+    ),
   overlord_changes: args =>
     runProtocolSubcommand(
       'objective-changes',
@@ -1061,7 +1085,7 @@ export async function dispatchMcpRequest(
       case 'initialize':
         return success(request.id, {
           protocolVersion: MCP_PROTOCOL_VERSION,
-          serverInfo: { name: 'overlord', version: '0.3.88' },
+          serverInfo: { name: 'overlord', version: '0.3.89' },
           instructions:
             'Overlord manages explicit user-authorized work. Resolve project identity before creating work, use read tools before writes, and call session lifecycle tools only when the user explicitly asks to begin, update, or deliver mission work.',
           capabilities: {

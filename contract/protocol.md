@@ -673,6 +673,28 @@ Compact attach adds only `missionSummary.otherMissionOpenItems`, an exact count
 of other missions' accepted live open items. Only a positive count adds discovery
 guidance, in the connection method's CLI or MCP vocabulary. Lists stay out of attach.
 
+### Session-less item triage (ADR 0121)
+
+`list-items` and `resolve-items` (MCP `overlord_list_items`, `overlord_resolve_items`)
+need no attached session, objective or delivery state; a periodic triage routine or a
+person uses them to find stale risks, human actions and suggested objectives and retire
+them. Both deny the `project_automation` preset.
+
+- `list-items` requires `--project-id` or a mission reference and `mission:read` in the
+  resolved workspace, narrowed to a token's projects. It returns the open items whose
+  source delivery, mission and objective are live, with full text and detail, filtered by
+  `--kind` and a case-insensitive `--query` over text and detail. Ordering and paging
+  follow `mission-items` (blocking human actions first; limit 1..200, default 50).
+- `resolve-items --close-items-json|--close-items-file` accepts the close-entry shape
+  `{ id, status: done|dismissed, reason }` (1..50, reason required). Each entry is
+  authorized like the webapp item resolution route (`mission:update` on its mission) and
+  written on its own; refusals are reported per entry and never block the rest. Only open
+  items close. The decision is recorded as the caller's person decision, never as agent
+  provenance. A dismissed suggestion leaves every open list; rows are never deleted.
+
+Shapes and skip problems are specified in `protocol-commands.yaml`. Neither command
+changes narrative, publication, seen state or any session.
+
 ### Coordinator mission status (ADR 0112)
 
 `mission-status --mission-id <ref>` reads a mission and its entire ordered objective roster in

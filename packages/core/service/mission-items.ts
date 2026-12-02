@@ -490,8 +490,11 @@ async function scopedItem(
  *   optional. A suggestion promoted into a mission or objective is closed
  *   `done` with an `outcome`.
  *
- * `missionId`, when given, limits the write to that mission's items. A refused
- * write changes nothing and reports why; invalid input throws `invalid_input`.
+ * `missionId`, when given, limits the write to that mission's items. `openOnly`
+ * holds a person to the agent rule (close `open` items only), so an unattended
+ * caller never overwrites an earlier decision or decides a superseded row. A
+ * refused write changes nothing and reports why; invalid input throws
+ * `invalid_input`.
  */
 export async function closeMissionItem(
   db: DatabaseClient,
@@ -504,10 +507,12 @@ export async function closeMissionItem(
     outcome = null,
     outcomeRef = null,
     attribution,
+    openOnly = false,
     now = nowIso()
   }: {
     itemId: string;
     missionId?: string;
+    openOnly?: boolean;
     status: MissionItemClosedStatus;
     reason?: string | null;
     resolver: MissionItemResolver;
@@ -550,7 +555,7 @@ export async function closeMissionItem(
       return { ok: false, problem: 'restored_by_person', item: scoped };
     }
     const from: readonly MissionItemStatus[] =
-      resolver.kind === 'agent' ? ['open'] : MISSION_ITEM_STATUSES;
+      resolver.kind === 'agent' || openOnly ? ['open'] : MISSION_ITEM_STATUSES;
     if (!from.includes(scoped.status)) {
       return {
         ok: false,
@@ -744,6 +749,10 @@ export async function listMissionItems(
     limit?: number;
     order?: 'reported' | 'resolved' | 'blocking';
     offset?: number;
+    /** Case-insensitive substring of the item text or its detail (escaped; no wildcards). */
+    query?: string;
+    /** Also exclude items whose mission or objective was deleted. */
+    liveSourcesOnly?: boolean;
   }
 ): Promise<{ items: MissionItem[]; truncated: boolean; total: number }> {
   const kinds = scope.kinds ?? MISSION_ITEM_KINDS;
@@ -780,6 +789,20 @@ export async function listMissionItems(
   if (scope.workspaceId !== undefined) {
     where.push('mission_items.workspace_id = ?');
     params.push(scope.workspaceId);
+  }
+  const query = scope.query?.trim().toLowerCase();
+  if (query) {
+    const pattern = `%${query.replace(/[\\%_]/g, match => `\\${match}`)}%`;
+    where.push(
+      `(LOWER(mission_items.text) LIKE ? ESCAPE '\\' OR LOWER(CAST(mission_items.detail_json AS text)) LIKE ? ESCAPE '\\')`
+    );
+    params.push(pattern, pattern);
+  }
+  if (scope.liveSourcesOnly) {
+    where.push(
+      `EXISTS (SELECT 1 FROM missions lm WHERE lm.id = mission_items.mission_id AND lm.deleted_at IS NULL)`,
+      `EXISTS (SELECT 1 FROM objectives lo WHERE lo.id = mission_items.objective_id AND lo.deleted_at IS NULL)`
+    );
   }
 
   const count = await db.get<{ total: number | string }>(

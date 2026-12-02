@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '182.19.0'
+contractVersion: '182.21.0'
 
 components:
   protocol:
@@ -43,6 +43,7 @@ components:
       - 'create/prompt/add-objectives per-item agent/model selection: optional agent persists as assigned_agent and optional model as model; a model requires a non-empty agent and omitted fields preserve project launch-preference defaults. All three also accept --objective-agent/--objective-model, which seed only items that name no agent of their own and are distinct from --agent (creation provenance, and the attaching agent on prompt)'
       - 'explicitly confirmed bulk deletion: delete-missions and delete-objectives accept one to 100 unique UUID/display-id references plus required --confirm, preflight authorization and existence for every target before any write, then soft-delete atomically; agents must show the resolved target list and obtain an affirmative user response before calling either command'
       - 'agent-facing mission lifecycle commands only; runner queue/device/project-resource management commands live on CLI/Runner/REST surfaces'
+      - 'session-less item triage (ADR 0121): list-items reads live open mission_items of one project or mission (mission:read, kind/text filters, offset paging, default 50, max 200); resolve-items closes 1..50 open items as done|dismissed with a required reason as the caller''s person decision, authorized and written per item by mission:update on its mission, skipping not_found|forbidden|not_open|superseded|duplicate entries; both deny project_automation'
       - 'protocol create checks mission:create against its resolved target project for every caller (contract v151; the gate was previously null). A project_automation USER_TOKEN may call only create (project form), load-context, search, discover-project (--project-id form), statuses, list-deliveries, attachment-list, attachment-download-url, and auth-status; create --unassigned-to-project, prompt, record-work, add-objectives, and every session, launch, queue, artifact-write, context read/write, deletion, and project-management subcommand is denied for that preset before any row is written. Missions created through create by a direct out_ bearer carry created_by_token_id/created_by_token_label'
     dependsOn:
       - database
@@ -434,6 +435,8 @@ components:
       - 'mapping MCP tool calls to existing service/protocol operations'
       - 'the one MCP tool catalog (contract v164): names, titles, descriptions, input/output schemas, and safety annotations live in @overlord/contract/mcp-tools; hosted MCP adds only widget _meta, and the local connector shim tools array is generated from it without outputSchema (yarn connectors:mcp-tools, checked by connectors:check)'
       - 'hosted overlord_update_artifact tool forwarding to Protocol update-artifact'
+      - 'hosted and local overlord_list_items / overlord_resolve_items forward to Protocol list-items / resolve-items without a session key (ADR 0121)'
+      - 'hosted and local overlord_update_mission_due_date forwards due-date edits to Protocol update-mission-due-date, requiring mission:update and preserving schedule state when clearing a due date'
       - 'hosted overlord_add_artifact tool forwarding to Protocol add-artifact'
       - 'project_automation callers (contract v151): hosted MCP needs no new tool input; overlord_create_mission, overlord_load_mission_context, overlord_search_missions, overlord_resolve_project, overlord_list_project_statuses, overlord_list_deliveries, and overlord_changes work only for the token selected projects, and every other tool (inbox, add-objectives, launch, queue, session, artifact, delete, project-create, record-work) returns the Protocol denial for that preset before any write'
       - 'additive assignedTo input on overlord_create_mission, forwarded to the same service-layer member resolver as Protocol --assigned-to (workspace_users.id, profile UUID, orgid:username, bare username, or email); an unresolvable member is an error, never a silent fallback to unassigned'

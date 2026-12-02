@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 7.14.0
+  version: 7.15.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 182.19.0
+  x-overlord-contract-version: 182.21.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -11136,6 +11136,10 @@ paths:
             nextOffset for a matching live session. `close-items` returns closedItemIds and
             warnings using delivery closure validation and agent objective provenance, without
             a delivery or narrative write. Both preserve workspace/project/session scope.
+            `list-items` (mission:read, no session) returns version-1 full open items of one project
+            or mission with total and offset paging; `resolve-items` (mission:update per item, no
+            session) closes open items as the caller's own decision and returns closed and skipped
+            entries (ADR 0121).
             `deliver` and `record-work` accept a caller-retained `operationId` (ADR 0075): a retry
             with the same id and request returns the stored acceptance receipt with `replayed:
             true`; the same id with a different request answers 409 `delivery_operation_conflict`,

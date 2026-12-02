@@ -924,6 +924,109 @@ const tools = [
     }
   },
   {
+    name: 'overlord_list_items',
+    title: 'List live mission items',
+    description:
+      'Use this to triage the open risks, human actions (for example a migration to apply) and suggested objectives recorded on missions, without an attached session. Give projectId for every mission in a project, or missionId (or an objective display id) for one mission. Returns full text and detail with the source mission and objective, blocking human actions first, then newest delivery. Filter with kinds and a case-insensitive text query. Default 50, max 200; follow nextOffset until null and restart at offset 0 after closing items. Verify each item against the code or the user before deciding it with overlord_resolve_items.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: {
+          type: 'string',
+          description:
+            'Project UUID, slug or name. Give this or missionId; with both, the mission must be in that project.'
+        },
+        workspaceId: {
+          type: 'string',
+          description: 'Workspace id, slug or name; only to answer project_selection_required.'
+        },
+        missionId: {
+          type: 'string',
+          description: 'Mission UUID or display id, to read one mission.'
+        },
+        objectiveId: {
+          type: 'string',
+          description: 'Objective display id such as coo:756.k7xm, naming its mission.'
+        },
+        kinds: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'string',
+            enum: ['risk', 'human_action', 'suggestion']
+          },
+          description: 'Item kinds to return; default all. suggestion is a suggested objective.'
+        },
+        query: {
+          type: 'string',
+          maxLength: 200,
+          description: 'Case-insensitive substring of the item text or detail.'
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          default: 50
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0
+        }
+      },
+      required: [],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_resolve_items',
+    title: 'Resolve live mission items',
+    description:
+      'Use this to close open items you verified are finished or no longer relevant, without an attached session: done when the work or human action is complete, dismissed when a risk or suggested objective no longer applies (a dismissed suggestion is removed from every open list). Recorded as your own decision with the reason. Each item needs mission:update on its mission; refusals are skipped per item and never block the rest. Only open items close; an earlier decision is never overwritten. 1-50 entries per call. Returns closed and skipped [{ id, problem, currentStatus?, message }].',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        closeItems: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 50,
+          items: {
+            type: 'object',
+            properties: {
+              id: {
+                type: 'string',
+                description: 'Open item id from overlord_list_items.'
+              },
+              status: {
+                type: 'string',
+                enum: ['done', 'dismissed']
+              },
+              reason: {
+                type: 'string',
+                minLength: 1,
+                maxLength: 280,
+                description: 'Why the item is finished or no longer applies, naming the evidence.'
+              }
+            },
+            required: ['id', 'status', 'reason'],
+            additionalProperties: false
+          }
+        }
+      },
+      required: ['closeItems'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
     name: 'overlord_changes',
     title: 'List objective file changes',
     description:
@@ -1086,6 +1189,36 @@ const tools = [
         }
       },
       required: ['objectives'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_update_mission_due_date',
+    title: 'Update mission due date',
+    description:
+      'Set, change, or remove a mission due date. Requires mission:update. Clearing the due date does not change a linked schedule.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        missionId: {
+          type: 'string',
+          description: 'Mission UUID or workspace display id.'
+        },
+        dueDatetime: {
+          type: 'string',
+          description: 'ISO-8601 due date and time to set.'
+        },
+        clearDueDate: {
+          type: 'boolean',
+          description: 'Set true to remove the due date.'
+        }
+      },
+      required: [],
       additionalProperties: false
     },
     annotations: {
@@ -2347,6 +2480,30 @@ async function callOverlordTool(name, args) {
       JSON.stringify(args.closeItems)
     );
   }
+  if (name === 'overlord_list_items') {
+    return runProtocol('list-items', {
+      ...(optionalString(args, 'projectId')
+        ? { 'project-id': requiredString(args, 'projectId') }
+        : {}),
+      ...(optionalString(args, 'workspaceId')
+        ? { 'workspace-id': requiredString(args, 'workspaceId') }
+        : {}),
+      ...(optionalString(args, 'missionId') || optionalString(args, 'objectiveId')
+        ? missionScopeFlags(args)
+        : {}),
+      ...(args.kinds !== undefined ? { kind: args.kinds.join(',') } : {}),
+      ...(args.query !== undefined ? { query: String(args.query) } : {}),
+      ...(args.limit !== undefined ? { limit: String(args.limit) } : {}),
+      ...(args.offset !== undefined ? { offset: String(args.offset) } : {})
+    });
+  }
+  if (name === 'overlord_resolve_items') {
+    return runProtocol(
+      'resolve-items',
+      { 'close-items-file': '-' },
+      JSON.stringify(args.closeItems)
+    );
+  }
   if (name === 'overlord_changes') {
     return runProtocol('objective-changes', {
       ...missionScopeFlags(args),
@@ -2421,6 +2578,16 @@ async function callOverlordTool(name, args) {
       ...(typeof args.reasoningEffort === 'string'
         ? { 'objective-reasoning-effort': args.reasoningEffort }
         : {})
+    });
+  }
+  if (name === 'overlord_update_mission_due_date') {
+    const hasDueDatetime = typeof args.dueDatetime === 'string';
+    if (hasDueDatetime === (args.clearDueDate === true)) {
+      throw new Error('Provide exactly one of dueDatetime or clearDueDate: true');
+    }
+    return runProtocol('update-mission-due-date', {
+      'mission-id': requiredString(args, 'missionId'),
+      ...(hasDueDatetime ? { 'due-datetime': args.dueDatetime } : { 'clear-due-date': true })
     });
   }
   if (name === 'overlord_delete_missions') {
@@ -3290,7 +3457,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.88' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.89' }
       }
     });
     return;

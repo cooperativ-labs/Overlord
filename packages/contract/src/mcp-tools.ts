@@ -651,6 +651,74 @@ export function overlordMcpToolDefinitions({
       annotations: writeAction
     },
     {
+      name: 'overlord_list_items',
+      title: 'List live mission items',
+      description:
+        'Use this to triage the open risks, human actions (for example a migration to apply) and suggested objectives recorded on missions, without an attached session. Give projectId for every mission in a project, or missionId (or an objective display id) for one mission. Returns full text and detail with the source mission and objective, blocking human actions first, then newest delivery. Filter with kinds and a case-insensitive text query. Default 50, max 200; follow nextOffset until null and restart at offset 0 after closing items. Verify each item against the code or the user before deciding it with overlord_resolve_items.',
+      inputSchema: objectSchema({
+        projectId: stringProperty(
+          'Project UUID, slug or name. Give this or missionId; with both, the mission must be in that project.'
+        ),
+        workspaceId: stringProperty(
+          'Workspace id, slug or name; only to answer project_selection_required.'
+        ),
+        missionId: stringProperty('Mission UUID or display id, to read one mission.'),
+        objectiveId: stringProperty(
+          'Objective display id such as coo:756.k7xm, naming its mission.'
+        ),
+        kinds: {
+          type: 'array',
+          minItems: 1,
+          items: { type: 'string', enum: ['risk', 'human_action', 'suggestion'] },
+          description: 'Item kinds to return; default all. suggestion is a suggested objective.'
+        },
+        query: {
+          type: 'string',
+          maxLength: 200,
+          description: 'Case-insensitive substring of the item text or detail.'
+        },
+        limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+        offset: { type: 'integer', minimum: 0 }
+      }),
+      outputSchema: protocolOutputSchema(
+        'Shape version 1: projectId, missionId, kinds, query, total, items [{ id, kind, text, detail, blocking, mission { id, displayId, title }, objective { id, displayId }, deliveryId, reportedAt }], limit, offset, nextOffset, truncated.'
+      ),
+      annotations: readOnly
+    },
+    {
+      name: 'overlord_resolve_items',
+      title: 'Resolve live mission items',
+      description:
+        'Use this to close open items you verified are finished or no longer relevant, without an attached session: done when the work or human action is complete, dismissed when a risk or suggested objective no longer applies (a dismissed suggestion is removed from every open list). Recorded as your own decision with the reason. Each item needs mission:update on its mission; refusals are skipped per item and never block the rest. Only open items close; an earlier decision is never overwritten. 1-50 entries per call. Returns closed and skipped [{ id, problem, currentStatus?, message }].',
+      inputSchema: objectSchema(
+        {
+          closeItems: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 50,
+            items: objectSchema(
+              {
+                id: stringProperty('Open item id from overlord_list_items.'),
+                status: { type: 'string', enum: ['done', 'dismissed'] },
+                reason: {
+                  type: 'string',
+                  minLength: 1,
+                  maxLength: 280,
+                  description: 'Why the item is finished or no longer applies, naming the evidence.'
+                }
+              },
+              ['id', 'status', 'reason']
+            )
+          }
+        },
+        ['closeItems']
+      ),
+      outputSchema: protocolOutputSchema(
+        'Shape version 1: closed [{ id, kind, status, reason, missionId, missionDisplayId }] and skipped [{ id, problem: not_found|forbidden|not_open|superseded|duplicate, currentStatus?, message }].'
+      ),
+      annotations: writeAction
+    },
+    {
       name: 'overlord_changes',
       title: 'List objective file changes',
       description:
@@ -761,6 +829,19 @@ export function overlordMcpToolDefinitions({
       outputSchema: protocolOutputSchema(
         'The mission with the appended draft objectives. Inspect each returned ObjectiveDto assignedAgent, model, resourceKey, and queueEntry/autoAdvance fields to verify the persisted launch settings.'
       ),
+      annotations: writeAction
+    },
+    {
+      name: 'overlord_update_mission_due_date',
+      title: 'Update mission due date',
+      description:
+        'Set, change, or remove a mission due date. Requires mission:update. Clearing the due date does not change a linked schedule.',
+      inputSchema: objectSchema({
+        missionId: stringProperty('Mission UUID or workspace display id.'),
+        dueDatetime: stringProperty('ISO-8601 due date and time to set.'),
+        clearDueDate: booleanProperty('Set true to remove the due date.')
+      }),
+      outputSchema: protocolOutputSchema('The updated mission, including its dueDatetime.'),
       annotations: writeAction
     },
     {
