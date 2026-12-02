@@ -112989,13 +112989,13 @@ function finalizeNextStatusTypeSqlite(db) {
         WHERE status_id IN (SELECT id FROM project_statuses WHERE type = 'next')`);
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_project_statuses_active_next
          ON project_statuses (project_id) WHERE type = 'next' AND deleted_at IS NULL`);
-    const invalid6 = db.prepare(`SELECT 1 FROM projects p
+    const invalid7 = db.prepare(`SELECT 1 FROM projects p
           LEFT JOIN project_statuses ps ON ps.project_id = p.id AND ps.deleted_at IS NULL
          WHERE p.deleted_at IS NULL
          GROUP BY p.id
         HAVING SUM(ps.type = 'next') != 1
          LIMIT 1`).get();
-    if (invalid6)
+    if (invalid7)
       throw new Error("Next-status migration could not establish one next status per project");
     db.exec("COMMIT");
   } catch (error64) {
@@ -113404,10 +113404,10 @@ async function finalizeProjectStatusesPostgres(client) {
     await tx.exec(`ALTER TABLE my_mission_positions ALTER COLUMN project_id SET NOT NULL`);
     await tx.exec(`ALTER TABLE my_mission_positions ADD FOREIGN KEY (project_id,status_id) REFERENCES project_statuses(project_id,id) ON DELETE CASCADE`);
     await tx.exec(`ALTER TABLE my_mission_positions ADD FOREIGN KEY (project_id,mission_id) REFERENCES missions(project_id,id) ON DELETE CASCADE`);
-    const invalid6 = await tx.get(`SELECT 1 FROM missions m LEFT JOIN project_statuses ps ON ps.project_id=m.project_id AND ps.id=m.status_id WHERE ps.id IS NULL LIMIT 1`);
+    const invalid7 = await tx.get(`SELECT 1 FROM missions m LEFT JOIN project_statuses ps ON ps.project_id=m.project_id AND ps.id=m.status_id WHERE ps.id IS NULL LIMIT 1`);
     const singleton = await tx.get(`SELECT 1 FROM projects p LEFT JOIN project_statuses ps ON ps.project_id=p.id AND ps.deleted_at IS NULL WHERE p.deleted_at IS NULL GROUP BY p.id HAVING COUNT(*) FILTER (WHERE ps.is_default) != 1 OR COUNT(*) FILTER (WHERE ps.type='execute') != 1 OR COUNT(*) FILTER (WHERE ps.type='review') != 1 LIMIT 1`);
     const fanout = await tx.get(`SELECT 1 FROM (SELECT p.workspace_id,COUNT(*) projects FROM projects p GROUP BY p.workspace_id) p LEFT JOIN (SELECT workspace_id,COUNT(*) statuses FROM workspace_statuses WHERE deleted_at IS NULL GROUP BY workspace_id) ws USING (workspace_id) LEFT JOIN (SELECT workspace_id,COUNT(*) statuses FROM project_statuses GROUP BY workspace_id) ps USING (workspace_id) WHERE COALESCE(ps.statuses,0) != p.projects * COALESCE(ws.statuses,0) LIMIT 1`);
-    if (invalid6 || singleton || fanout)
+    if (invalid7 || singleton || fanout)
       throw new Error("Project-status migration verification failed");
     await tx.exec("ALTER TABLE workspace_statuses RENAME TO workspace_statuses_legacy");
   });
@@ -116400,10 +116400,10 @@ function decodeProtectedHeader(token) {
       encodedProtectedHeader = token.protected;
     else
       throw new TypeError("Token does not contain a Protected Header");
-  const invalid6 = "Invalid Token or Protected Header formatting";
+  const invalid7 = "Invalid Token or Protected Header formatting";
   if (typeof encodedProtectedHeader != "string" || !encodedProtectedHeader)
-    throw new TypeError(invalid6);
-  return parseJoseHeader(encodedProtectedHeader, TypeError, invalid6);
+    throw new TypeError(invalid7);
+  return parseJoseHeader(encodedProtectedHeader, TypeError, invalid7);
 }
 
 // ../node_modules/jose/dist/webapi/util/decode_jwt.js
@@ -131986,8 +131986,8 @@ Most of the features of Better Auth will not work correctly.`);
   checkEndpointConflicts(options, logger3);
   const trustedProxies = options.advanced?.ipAddress?.trustedProxies;
   if (trustedProxies && trustedProxies.length > 0) {
-    const invalid6 = findInvalidTrustedProxies(trustedProxies);
-    if (invalid6.length > 0) logger3.warn(`Ignoring invalid \`advanced.ipAddress.trustedProxies\` entries: ${invalid6.join(", ")}. Each entry must be an IP address or CIDR range.`);
+    const invalid7 = findInvalidTrustedProxies(trustedProxies);
+    if (invalid7.length > 0) logger3.warn(`Ignoring invalid \`advanced.ipAddress.trustedProxies\` entries: ${invalid7.join(", ")}. Each entry must be an IP address or CIDR range.`);
   }
   const cookies = getCookies(options);
   const tables = getAuthTables(options);
@@ -151025,8 +151025,8 @@ async function writeProjectResourceGit(input2) {
     observedAt: (/* @__PURE__ */ new Date()).toISOString(),
     commit: commit2
   });
-  const invalid6 = invalidWriteEntries(input2.entries);
-  if (invalid6) return answer("rejected", invalid6);
+  const invalid7 = invalidWriteEntries(input2.entries);
+  if (invalid7) return answer("rejected", invalid7);
   const commit = input2.operation === "commit";
   const status = await readStatus(cwd, commit ? null : pathspecs(input2.entries), deadline);
   if (!status) return answer("failed", "Git status could not be read on the target.");
@@ -160580,6 +160580,7 @@ async function closeMissionItem(db, {
   outcome: outcome2 = null,
   outcomeRef = null,
   attribution,
+  openOnly = false,
   now: now2 = nowIso()
 }) {
   if (!MISSION_ITEM_CLOSED_STATUSES.includes(status)) {
@@ -160608,7 +160609,7 @@ async function closeMissionItem(db, {
     if (resolver.kind === "agent" && resolver.missionId && resolver.missionId !== scoped.missionId && scoped.restoredAt) {
       return { ok: false, problem: "restored_by_person", item: scoped };
     }
-    const from = resolver.kind === "agent" ? ["open"] : MISSION_ITEM_STATUSES;
+    const from = resolver.kind === "agent" || openOnly ? ["open"] : MISSION_ITEM_STATUSES;
     if (!from.includes(scoped.status)) {
       return {
         ok: false,
@@ -160770,6 +160771,20 @@ async function listMissionItems(db, scope2) {
   if (scope2.workspaceId !== void 0) {
     where.push("mission_items.workspace_id = ?");
     params.push(scope2.workspaceId);
+  }
+  const query = scope2.query?.trim().toLowerCase();
+  if (query) {
+    const pattern = `%${query.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
+    where.push(
+      `(LOWER(mission_items.text) LIKE ? ESCAPE '\\' OR LOWER(CAST(mission_items.detail_json AS text)) LIKE ? ESCAPE '\\')`
+    );
+    params.push(pattern, pattern);
+  }
+  if (scope2.liveSourcesOnly) {
+    where.push(
+      `EXISTS (SELECT 1 FROM missions lm WHERE lm.id = mission_items.mission_id AND lm.deleted_at IS NULL)`,
+      `EXISTS (SELECT 1 FROM objectives lo WHERE lo.id = mission_items.objective_id AND lo.deleted_at IS NULL)`
+    );
   }
   const count = await db.get(
     `SELECT COUNT(*) AS total FROM mission_items
@@ -168730,8 +168745,8 @@ async function searchMissionReferencesInProject({
   cursor: cursor3,
   limit: limit2
 }) {
-  const invalid6 = invalidMissionReference(reference);
-  if (invalid6) throw new ServiceError(invalid6, "validation_error");
+  const invalid7 = invalidMissionReference(reference);
+  if (invalid7) throw new ServiceError(invalid7, "validation_error");
   const pageSize = normalizeMissionReferenceLimit(limit2);
   const after = cursor3 ? decodeCursor(cursor3, projectId, reference) : null;
   const pattern = likePattern(reference);
@@ -179776,6 +179791,426 @@ var artifactSubcommands = {
   }
 };
 
+// ../packages/core/service/open-items.ts
+var LIST_ITEMS_DEFAULT_LIMIT = 50;
+var LIST_ITEMS_MAX_LIMIT = 200;
+var LIST_ITEMS_QUERY_MAX_LENGTH = 200;
+function invalid3(message2) {
+  return new ServiceError(message2, "invalid_input", 400);
+}
+function parseKinds(kinds) {
+  if (kinds === void 0) return [...MISSION_ITEM_KINDS];
+  const unique = [...new Set(kinds.map((kind) => kind.trim()).filter(Boolean))];
+  if (unique.length === 0)
+    throw invalid3("--kind needs at least one of risk,human_action,suggestion");
+  for (const kind of unique) {
+    if (!MISSION_ITEM_KINDS.includes(kind)) {
+      throw invalid3(`Unknown item kind '${kind}'; use risk, human_action or suggestion`);
+    }
+  }
+  return unique;
+}
+async function listOpenItems({
+  ctx,
+  missionRef,
+  projectRef,
+  kinds,
+  query,
+  limit: limit2 = LIST_ITEMS_DEFAULT_LIMIT,
+  offset = 0
+}) {
+  if (!missionRef && !projectRef) {
+    throw invalid3("list-items needs --project-id or --mission-id");
+  }
+  if (!Number.isSafeInteger(limit2) || limit2 < 1 || limit2 > LIST_ITEMS_MAX_LIMIT) {
+    throw invalid3(`--limit must be an integer 1..${LIST_ITEMS_MAX_LIMIT}`);
+  }
+  if (!Number.isSafeInteger(offset) || offset < 0) {
+    throw invalid3("--offset must be a non-negative integer");
+  }
+  const trimmedQuery = query?.trim() || null;
+  if (trimmedQuery && trimmedQuery.length > LIST_ITEMS_QUERY_MAX_LENGTH) {
+    throw invalid3(`--query must be at most ${LIST_ITEMS_QUERY_MAX_LENGTH} characters`);
+  }
+  const kindList = parseKinds(kinds);
+  const mission = missionRef ? await resolveMissionId(ctx, missionRef) : null;
+  const projectId = mission ? mission.projectId : await resolveProjectId(ctx, projectRef);
+  if (mission && projectRef) {
+    const named = await resolveProjectId(ctx, projectRef);
+    if (named !== mission.projectId) {
+      throw new ServiceError("Mission not found in that project", "mission_not_found", 404);
+    }
+  }
+  const page = await listMissionItems(ctx.db, {
+    ...mission ? { missionId: mission.id } : { projectId },
+    workspaceId: ctx.workspace.id,
+    kinds: kindList,
+    query: trimmedQuery ?? void 0,
+    liveSourcesOnly: true,
+    order: "blocking",
+    limit: limit2,
+    offset
+  });
+  const items = await withSources(ctx, page.items);
+  return {
+    responseShapeVersion: 1,
+    projectId,
+    missionId: mission?.id ?? null,
+    kinds: kindList,
+    query: trimmedQuery,
+    total: page.total,
+    items,
+    limit: limit2,
+    offset,
+    nextOffset: page.truncated ? offset + items.length : null,
+    truncated: page.truncated
+  };
+}
+function isoString(value2) {
+  return value2 instanceof Date ? value2.toISOString() : String(value2);
+}
+async function withSources(ctx, items) {
+  if (items.length === 0) return [];
+  const missionIds = [...new Set(items.map((item) => item.missionId))];
+  const objectiveIds = [...new Set(items.map((item) => item.objectiveId))];
+  const missions = await ctx.db.all(
+    `SELECT id, display_id, title FROM missions WHERE id IN (${sqlPlaceholders(missionIds.length)})`,
+    missionIds
+  );
+  const objectives = await ctx.db.all(
+    `SELECT id, display_key FROM objectives WHERE id IN (${sqlPlaceholders(objectiveIds.length)})`,
+    objectiveIds
+  );
+  const missionById = new Map(missions.map((row) => [row.id, row]));
+  const keyById2 = new Map(objectives.map((row) => [row.id, row.display_key]));
+  return items.map((item) => {
+    const mission = missionById.get(item.missionId);
+    const key = keyById2.get(item.objectiveId);
+    return {
+      id: item.id,
+      kind: item.kind,
+      text: item.text,
+      detail: item.detail,
+      blocking: typeof item.detail.blocking === "boolean" ? item.detail.blocking : null,
+      mission: {
+        id: item.missionId,
+        displayId: mission?.display_id ?? "",
+        title: mission?.title ?? ""
+      },
+      objective: {
+        id: item.objectiveId,
+        displayId: mission && key ? `${mission.display_id}.${key}` : null
+      },
+      deliveryId: item.deliveryId,
+      reportedAt: isoString(item.reportedAt)
+    };
+  });
+}
+
+// mission-item-resolutions.ts
+async function personActor(workspaceId2, fallback2) {
+  const profileId = await resolveActiveProfileId();
+  if (!profileId) return fallback2;
+  return await findActiveMembershipId(workspaceId2, profileId) ?? fallback2;
+}
+function writeFailure(result2, openOnly = false) {
+  if (openOnly && (result2.problem === "not_open" || result2.problem === "superseded")) {
+    return new ApiError(
+      409,
+      `The item is ${result2.item?.status ?? "no longer open"}; only open items are closed here.`,
+      void 0,
+      result2.problem === "superseded" ? "mission_item_superseded" : "mission_item_not_open"
+    );
+  }
+  switch (result2.problem) {
+    case "not_found":
+    case "other_mission":
+    case "forbidden":
+    case "restored_by_person":
+      return new ApiError(404, "Mission item not found");
+    case "superseded":
+      return new ApiError(
+        409,
+        "A superseded item cannot be restored",
+        void 0,
+        "mission_item_superseded"
+      );
+    case "not_open":
+      return new ApiError(409, "The item changed while this request ran. Reload it and try again.");
+  }
+}
+async function closeMissionItemAsPerson(input2) {
+  const actor = await personActor(input2.workspaceId, input2.workspaceUserId);
+  const now2 = nowIso();
+  return requireDatabaseClient().transaction(async (tx) => {
+    const item = await getMissionItem(tx, input2.itemId);
+    if (!item) throw new ApiError(404, "Mission item not found");
+    await lockMissionObjectiveQueue(tx, item.missionId);
+    const result2 = await closeMissionItem(tx, {
+      itemId: input2.itemId,
+      status: input2.status,
+      reason: input2.reason ?? null,
+      resolver: { kind: "person", workspaceUserId: actor },
+      outcome: input2.outcome ?? null,
+      outcomeRef: input2.outcomeRef ?? null,
+      openOnly: input2.openOnly ?? false,
+      attribution: {
+        ...await restChangeAttribution(input2.workspaceId, tx, actor),
+        source: input2.source ?? "webapp"
+      },
+      now: now2
+    });
+    if (!result2.ok) throw writeFailure(result2, input2.openOnly ?? false);
+    return result2.item;
+  });
+}
+async function restoreMissionItemAsPerson({
+  itemId,
+  workspaceId: workspaceId2,
+  workspaceUserId,
+  supersededUnchanged = false
+}) {
+  const actor = await personActor(workspaceId2, workspaceUserId);
+  const now2 = nowIso();
+  return requireDatabaseClient().transaction(async (tx) => {
+    const item = await getMissionItem(tx, itemId);
+    if (!item) throw new ApiError(404, "Mission item not found");
+    await lockMissionObjectiveQueue(tx, item.missionId);
+    const result2 = await restoreMissionItem(tx, {
+      itemId,
+      attribution: await restChangeAttribution(workspaceId2, tx, actor),
+      now: now2
+    });
+    if (!result2.ok) {
+      if (supersededUnchanged && result2.problem === "superseded" && result2.item) {
+        return result2.item;
+      }
+      throw writeFailure(result2);
+    }
+    return result2.item;
+  });
+}
+function toMissionItemDto(item) {
+  return {
+    id: item.id,
+    missionId: item.missionId,
+    objectiveId: item.objectiveId,
+    deliveryId: item.deliveryId,
+    kind: item.kind,
+    text: item.text,
+    status: item.status,
+    reason: item.statusReason,
+    resolvedBy: item.resolvedBy ? toResolverDto(item.resolvedBy, item.missionId) : null,
+    resolvedAt: item.resolvedAt,
+    outcome: item.outcome,
+    outcomeRef: item.outcome === null ? null : item.outcomeRef,
+    reportedAt: item.reportedAt,
+    revision: item.revision
+  };
+}
+async function requireWritableItem(itemId) {
+  const db = requireDatabaseClient();
+  const item = typeof itemId === "string" && itemId ? await getMissionItem(db, itemId) : null;
+  const liveDelivery = item && await db.get(`SELECT 1 FROM deliveries WHERE id = ? AND deleted_at IS NULL`, [
+    item.deliveryId
+  ]);
+  if (!item || !liveDelivery) throw new ApiError(404, "Mission item not found");
+  try {
+    const scope2 = await requireMissionPermission({
+      missionRef: item.missionId,
+      permission: PERMISSIONS.MISSION_UPDATE,
+      db
+    });
+    return { item, workspaceId: scope2.workspaceId, workspaceUserId: scope2.workspaceUserId };
+  } catch (error64) {
+    if (error64 instanceof ApiError && error64.status === 404) {
+      throw new ApiError(404, "Mission item not found");
+    }
+    throw error64;
+  }
+}
+function parseItemResolution(body) {
+  const input2 = body && typeof body === "object" ? body : {};
+  const { status, reason } = input2;
+  if (typeof status !== "string" || !RESOLUTION_STATUSES.has(status)) {
+    throw new ApiError(400, "status must be 'done' or 'dismissed'");
+  }
+  if (reason !== void 0 && reason !== null && typeof reason !== "string") {
+    throw new ApiError(400, "reason must be a string");
+  }
+  const trimmed = reason?.trim() ?? "";
+  if (trimmed.length > MISSION_ITEM_STATUS_REASON_MAX_LENGTH) {
+    throw new ApiError(
+      400,
+      `reason must be at most ${MISSION_ITEM_STATUS_REASON_MAX_LENGTH} characters`
+    );
+  }
+  return { status, reason: trimmed || null };
+}
+async function resolveMissionItem(itemId, body) {
+  const { status, reason } = parseItemResolution(body);
+  const { item, workspaceId: workspaceId2, workspaceUserId } = await requireWritableItem(itemId);
+  return toMissionItemDto(
+    await closeMissionItemAsPerson({
+      itemId: item.id,
+      workspaceId: workspaceId2,
+      workspaceUserId,
+      status,
+      reason
+    })
+  );
+}
+async function restoreMissionItemResolution(itemId) {
+  const { item, workspaceId: workspaceId2, workspaceUserId } = await requireWritableItem(itemId);
+  return toMissionItemDto(
+    await restoreMissionItemAsPerson({ itemId: item.id, workspaceId: workspaceId2, workspaceUserId })
+  );
+}
+var RESOLVE_ITEMS_MAX_ENTRIES = 50;
+function parseResolveItemsEntries(raw) {
+  const invalid7 = (message2) => new ApiError(400, message2, void 0, "invalid_input");
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > RESOLVE_ITEMS_MAX_ENTRIES) {
+    throw invalid7(`closeItems must contain 1..${RESOLVE_ITEMS_MAX_ENTRIES} entries`);
+  }
+  return raw.map((entry, index) => {
+    const value2 = entry && typeof entry === "object" ? entry : null;
+    const id2 = typeof value2?.id === "string" ? value2.id.trim() : "";
+    if (!id2) throw invalid7(`closeItems[${index}].id must be a non-empty string`);
+    const status = value2?.status;
+    if (typeof status !== "string" || !RESOLUTION_STATUSES.has(status)) {
+      throw invalid7(`closeItems[${index}].status must be 'done' or 'dismissed'`);
+    }
+    const reason = typeof value2?.reason === "string" ? value2.reason.trim() : "";
+    if (!reason || reason.length > MISSION_ITEM_STATUS_REASON_MAX_LENGTH) {
+      throw invalid7(
+        `closeItems[${index}].reason is required, at most ${MISSION_ITEM_STATUS_REASON_MAX_LENGTH} characters`
+      );
+    }
+    return { id: id2, status, reason };
+  });
+}
+function skippedFor(id2, item, problem) {
+  const messages = {
+    not_found: "No live item with this id is visible to you. Re-read open items and retry.",
+    forbidden: "You lack mission:update on this item\u2019s mission; ask a person to decide it.",
+    not_open: "The item was already decided. Leave it; re-read open items for current work.",
+    superseded: "A later delivery of its objective replaced this item; nothing to decide.",
+    duplicate: "This id appeared earlier in the same call and was handled there."
+  };
+  return {
+    id: id2,
+    problem,
+    ...item && problem !== "not_found" && problem !== "forbidden" ? { currentStatus: item.status } : {},
+    message: messages[problem]
+  };
+}
+async function resolveMissionItemsAsPerson(entries) {
+  const result2 = { responseShapeVersion: 1, closed: [], skipped: [] };
+  const seen = /* @__PURE__ */ new Set();
+  for (const entry of entries) {
+    if (seen.has(entry.id)) {
+      result2.skipped.push(skippedFor(entry.id, null, "duplicate"));
+      continue;
+    }
+    seen.add(entry.id);
+    let target;
+    try {
+      target = await requireWritableItem(entry.id);
+    } catch (error64) {
+      if (error64 instanceof ApiError && (error64.status === 404 || error64.status === 403)) {
+        result2.skipped.push(
+          skippedFor(entry.id, null, error64.status === 403 ? "forbidden" : "not_found")
+        );
+        continue;
+      }
+      throw error64;
+    }
+    if (target.item.status !== "open") {
+      const problem = target.item.status === "superseded" ? "superseded" : "not_open";
+      result2.skipped.push(skippedFor(entry.id, target.item, problem));
+      continue;
+    }
+    let closed;
+    try {
+      closed = await closeMissionItemAsPerson({
+        itemId: target.item.id,
+        workspaceId: target.workspaceId,
+        workspaceUserId: target.workspaceUserId,
+        status: entry.status,
+        reason: entry.reason,
+        openOnly: true,
+        source: "protocol"
+      });
+    } catch (error64) {
+      if (error64 instanceof ApiError && (error64.status === 409 || error64.status === 404)) {
+        const current = await getMissionItem(requireDatabaseClient(), entry.id);
+        const problem = error64.status === 404 || !current ? "not_found" : current.status === "superseded" ? "superseded" : "not_open";
+        result2.skipped.push(skippedFor(entry.id, current, problem));
+        continue;
+      }
+      throw error64;
+    }
+    const mission = await requireDatabaseClient().get(
+      `SELECT display_id FROM missions WHERE id = ?`,
+      [closed.missionId]
+    );
+    result2.closed.push({
+      id: closed.id,
+      kind: closed.kind,
+      status: closed.status,
+      reason: closed.statusReason,
+      missionId: closed.missionId,
+      missionDisplayId: mission?.display_id ?? null
+    });
+  }
+  return result2;
+}
+
+// protocol/items.ts
+var itemSubcommands = {
+  "list-items": {
+    // Dispatch checks mission:read in the workspace the project or mission
+    // resolves to; the resolvers narrow a token to its projects.
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: "denied",
+    handler: (ctx, body) => {
+      const { missionRef, projectRef } = readProtocolAddress(body);
+      return listOpenItems({
+        ctx,
+        missionRef,
+        projectRef,
+        kinds: strFlag(body, "--kind")?.split(","),
+        query: strFlag(body, "--query") ?? null,
+        limit: integerFlag(body, "--limit", { fallback: LIST_ITEMS_DEFAULT_LIMIT }),
+        offset: integerFlag(body, "--offset", { fallback: 0 })
+      });
+    }
+  },
+  "resolve-items": {
+    // Entries may span workspaces; each is authorized on its own mission.
+    permission: PERMISSIONS.MISSION_UPDATE,
+    projectAutomation: "denied",
+    dispatchGate: "handler",
+    handler: async (_ctx, body) => {
+      const raw = parseJsonArrayInput(
+        body,
+        "--close-items-json",
+        "--close-items-file",
+        "closeItems"
+      );
+      if (raw === void 0) {
+        throw new ApiError(
+          400,
+          "resolve-items requires --close-items-json or --close-items-file",
+          void 0,
+          "invalid_input"
+        );
+      }
+      return resolveMissionItemsAsPerson(parseResolveItemsEntries(raw));
+    }
+  }
+};
+
 // ../packages/core/service/mission-run.ts
 var import_node_crypto28 = require("node:crypto");
 
@@ -181327,6 +181762,20 @@ var missionSubcommands = {
         );
       }
       return { ...objective, warnings };
+    }
+  },
+  "update-mission-due-date": {
+    permission: PERMISSIONS.MISSION_UPDATE,
+    projectAutomation: "denied",
+    handler: async (_ctx, body) => {
+      const dueDatetime = strFlag(body, "--due-datetime");
+      const clearDueDate = boolFlag(body, "--clear-due-date");
+      if (dueDatetime !== void 0 === clearDueDate) {
+        throw new ApiError(400, "Provide exactly one of --due-datetime or --clear-due-date");
+      }
+      return updateMission(missionRefFlag(body), {
+        dueDatetime: clearDueDate ? null : dueDatetime
+      });
     }
   },
   "delete-missions": {
@@ -189197,6 +189646,7 @@ function mergeSubcommandTables(...tables) {
 }
 var SUBCOMMANDS = mergeSubcommandTables(
   sessionSubcommands,
+  itemSubcommands,
   missionSubcommands,
   searchSubcommands,
   runQueueSubcommands,
@@ -189870,6 +190320,56 @@ function overlordMcpToolDefinitions({ defaultAgent }) {
       annotations: writeAction
     },
     {
+      name: "overlord_list_items",
+      title: "List live mission items",
+      description: "Use this to triage the open risks, human actions (for example a migration to apply) and suggested objectives recorded on missions, without an attached session. Give projectId for every mission in a project, or missionId (or an objective display id) for one mission. Returns full text and detail with the source mission and objective, blocking human actions first, then newest delivery. Filter with kinds and a case-insensitive text query. Default 50, max 200; follow nextOffset until null and restart at offset 0 after closing items. Verify each item against the code or the user before deciding it with overlord_resolve_items.",
+      inputSchema: objectSchema({
+        projectId: stringProperty("Project UUID, slug or name. Give this or missionId; with both, the mission must be in that project."),
+        workspaceId: stringProperty("Workspace id, slug or name; only to answer project_selection_required."),
+        missionId: stringProperty("Mission UUID or display id, to read one mission."),
+        objectiveId: stringProperty("Objective display id such as coo:756.k7xm, naming its mission."),
+        kinds: {
+          type: "array",
+          minItems: 1,
+          items: { type: "string", enum: ["risk", "human_action", "suggestion"] },
+          description: "Item kinds to return; default all. suggestion is a suggested objective."
+        },
+        query: {
+          type: "string",
+          maxLength: 200,
+          description: "Case-insensitive substring of the item text or detail."
+        },
+        limit: { type: "integer", minimum: 1, maximum: 200, default: 50 },
+        offset: { type: "integer", minimum: 0 }
+      }),
+      outputSchema: protocolOutputSchema("Shape version 1: projectId, missionId, kinds, query, total, items [{ id, kind, text, detail, blocking, mission { id, displayId, title }, objective { id, displayId }, deliveryId, reportedAt }], limit, offset, nextOffset, truncated."),
+      annotations: readOnly
+    },
+    {
+      name: "overlord_resolve_items",
+      title: "Resolve live mission items",
+      description: "Use this to close open items you verified are finished or no longer relevant, without an attached session: done when the work or human action is complete, dismissed when a risk or suggested objective no longer applies (a dismissed suggestion is removed from every open list). Recorded as your own decision with the reason. Each item needs mission:update on its mission; refusals are skipped per item and never block the rest. Only open items close; an earlier decision is never overwritten. 1-50 entries per call. Returns closed and skipped [{ id, problem, currentStatus?, message }].",
+      inputSchema: objectSchema({
+        closeItems: {
+          type: "array",
+          minItems: 1,
+          maxItems: 50,
+          items: objectSchema({
+            id: stringProperty("Open item id from overlord_list_items."),
+            status: { type: "string", enum: ["done", "dismissed"] },
+            reason: {
+              type: "string",
+              minLength: 1,
+              maxLength: 280,
+              description: "Why the item is finished or no longer applies, naming the evidence."
+            }
+          }, ["id", "status", "reason"])
+        }
+      }, ["closeItems"]),
+      outputSchema: protocolOutputSchema("Shape version 1: closed [{ id, kind, status, reason, missionId, missionDisplayId }] and skipped [{ id, problem: not_found|forbidden|not_open|superseded|duplicate, currentStatus?, message }]."),
+      annotations: writeAction
+    },
+    {
       name: "overlord_changes",
       title: "List objective file changes",
       description: 'Use this to read the synchronized changed-file evidence of one objective across every session, resource, and device. Returns ObjectiveFileChangesDto { scope: "server_objective", items, total, limit, truncated, capture }: compact rows (resourceKey, filePath, source declared_edit | agent_declared | null for unknown, observedAt, hookHealth) ordered by resource then path and capped at 200, total as the pre-cap count, and persisted capture diagnostics with warnings, plus instruction (how to declare missed paths) when a warning needs action. It never includes unsynchronized local evidence, needs no attached session, and does not mutate anything.',
@@ -189931,6 +190431,18 @@ function overlordMcpToolDefinitions({ defaultAgent }) {
         }
       }, ["objectives"]),
       outputSchema: protocolOutputSchema("The mission with the appended draft objectives. Inspect each returned ObjectiveDto assignedAgent, model, resourceKey, and queueEntry/autoAdvance fields to verify the persisted launch settings."),
+      annotations: writeAction
+    },
+    {
+      name: "overlord_update_mission_due_date",
+      title: "Update mission due date",
+      description: "Set, change, or remove a mission due date. Requires mission:update. Clearing the due date does not change a linked schedule.",
+      inputSchema: objectSchema({
+        missionId: stringProperty("Mission UUID or workspace display id."),
+        dueDatetime: stringProperty("ISO-8601 due date and time to set."),
+        clearDueDate: booleanProperty("Set true to remove the due date.")
+      }),
+      outputSchema: protocolOutputSchema("The updated mission, including its dueDatetime."),
       annotations: writeAction
     },
     {
@@ -190855,6 +191367,22 @@ var toolHandlers = {
       "--close-items-json": JSON.stringify(args.closeItems)
     })
   ),
+  overlord_list_items: (args) => runProtocolSubcommand(
+    "list-items",
+    protocolBody({
+      ...optionalString(args, "projectId") ? { "--project-id": requiredString2(args, "projectId") } : {},
+      ...optionalString(args, "workspaceId") ? { "--workspace-id": requiredString2(args, "workspaceId") } : {},
+      ...optionalString(args, "missionId") || optionalString(args, "objectiveId") ? missionScopeFlags(args) : {},
+      ...args.kinds !== void 0 ? { "--kind": args.kinds.join(",") } : {},
+      ...args.query !== void 0 ? { "--query": String(args.query) } : {},
+      ...args.limit !== void 0 ? { "--limit": String(args.limit) } : {},
+      ...args.offset !== void 0 ? { "--offset": String(args.offset) } : {}
+    })
+  ),
+  overlord_resolve_items: (args) => runProtocolSubcommand(
+    "resolve-items",
+    protocolBody({ "--close-items-json": JSON.stringify(args.closeItems) })
+  ),
   overlord_changes: (args) => runProtocolSubcommand(
     "objective-changes",
     protocolBody({ ...missionScopeFlags(args), "--connection-method": "mcp" })
@@ -191106,7 +191634,7 @@ async function dispatchMcpRequest(request) {
       case "initialize":
         return success2(request.id, {
           protocolVersion: MCP_PROTOCOL_VERSION,
-          serverInfo: { name: "overlord", version: "0.3.88" },
+          serverInfo: { name: "overlord", version: "0.3.89" },
           instructions: "Overlord manages explicit user-authorized work. Resolve project identity before creating work, use read tools before writes, and call session lifecycle tools only when the user explicitly asks to begin, update, or deliver mission work.",
           capabilities: {
             tools: {},
@@ -193841,38 +194369,38 @@ async function postExecutionTargetObservations({
 
 // ../packages/core/service/repository-reads.ts
 var import_node_crypto36 = require("node:crypto");
-function invalid3(message2) {
+function invalid4(message2) {
   throw new ServiceError(message2, "invalid_request", 400);
 }
 function requiredString3(body, key) {
   const value2 = body[key];
-  if (typeof value2 !== "string" || value2.trim() === "") invalid3(`${key} is required.`);
+  if (typeof value2 !== "string" || value2.trim() === "") invalid4(`${key} is required.`);
   return value2.trim();
 }
 function optionalRelativePath(body, key) {
   if (body[key] === void 0 || body[key] === null) return void 0;
   const checked = normalizeRepositoryRelativePath(body[key]);
-  if (!checked.ok) invalid3(`${key}: ${checked.reason}`);
+  if (!checked.ok) invalid4(`${key}: ${checked.reason}`);
   return checked.relativePath;
 }
 function optionalPositiveInt(body, key) {
   const value2 = body[key];
   if (value2 === void 0 || value2 === null) return void 0;
   if (typeof value2 !== "number" || !Number.isInteger(value2) || value2 < 1) {
-    invalid3(`${key} must be a positive integer.`);
+    invalid4(`${key} must be a positive integer.`);
   }
   return value2;
 }
 function parseRepositoryReadRequest(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) invalid3("A JSON object is required.");
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) invalid4("A JSON object is required.");
   const body = raw;
   const operation2 = body.operation;
   if (!REPOSITORY_READ_OPERATIONS.includes(operation2)) {
-    invalid3(`operation must be one of ${REPOSITORY_READ_OPERATIONS.join(", ")}.`);
+    invalid4(`operation must be one of ${REPOSITORY_READ_OPERATIONS.join(", ")}.`);
   }
   const operationId = requiredString3(body, "operationId");
   if (!REPOSITORY_READ_OPERATION_ID_PATTERN.test(operationId)) {
-    invalid3('operationId must be 8-128 characters of letters, digits, ".", "_", ":" or "-".');
+    invalid4('operationId must be 8-128 characters of letters, digits, ".", "_", ":" or "-".');
   }
   const binding = {
     executionTargetId: requiredString3(body, "executionTargetId"),
@@ -193899,17 +194427,17 @@ function parseRepositoryReadRequest(raw) {
     case "diff": {
       const scope2 = body.scope;
       if (scope2 !== "unstaged" && scope2 !== "staged" && scope2 !== "all") {
-        invalid3("scope must be unstaged, staged or all.");
+        invalid4("scope must be unstaged, staged or all.");
       }
       let relativePaths;
       if (body.relativePaths !== void 0 && body.relativePaths !== null) {
-        if (!Array.isArray(body.relativePaths)) invalid3("relativePaths must be an array.");
+        if (!Array.isArray(body.relativePaths)) invalid4("relativePaths must be an array.");
         if (body.relativePaths.length > REPOSITORY_READ_DEFAULT_BOUNDS.diffPaths) {
-          invalid3(`At most ${REPOSITORY_READ_DEFAULT_BOUNDS.diffPaths} paths are allowed.`);
+          invalid4(`At most ${REPOSITORY_READ_DEFAULT_BOUNDS.diffPaths} paths are allowed.`);
         }
         relativePaths = body.relativePaths.map((entry, index) => {
           const checked = normalizeRepositoryRelativePath(entry);
-          if (!checked.ok) invalid3(`relativePaths[${index}]: ${checked.reason}`);
+          if (!checked.ok) invalid4(`relativePaths[${index}]: ${checked.reason}`);
           return checked.relativePath || ".";
         });
       }
@@ -193922,11 +194450,11 @@ function parseRepositoryReadRequest(raw) {
     }
     case "read_file": {
       const relativePath = optionalRelativePath(body, "relativePath");
-      if (!relativePath) invalid3("relativePath is required.");
+      if (!relativePath) invalid4("relativePath is required.");
       const startLine = optionalPositiveInt(body, "startLine");
       const endLine = optionalPositiveInt(body, "endLine");
       if (startLine && endLine && endLine < startLine)
-        invalid3("endLine must not precede startLine.");
+        invalid4("endLine must not precede startLine.");
       return {
         ...binding,
         operation: "read_file",
@@ -193938,13 +194466,13 @@ function parseRepositoryReadRequest(raw) {
     case "search_text": {
       const query = body.query;
       if (typeof query !== "string" || query.length === 0 || query.length > REPOSITORY_READ_DEFAULT_BOUNDS.searchQueryChars || /[\0\r\n]/.test(query)) {
-        invalid3(
+        invalid4(
           `query must be 1-${REPOSITORY_READ_DEFAULT_BOUNDS.searchQueryChars} characters on one line.`
         );
       }
       const relativePath = optionalRelativePath(body, "relativePath");
       if (body.caseSensitive !== void 0 && typeof body.caseSensitive !== "boolean") {
-        invalid3("caseSensitive must be a boolean.");
+        invalid4("caseSensitive must be a boolean.");
       }
       return {
         ...binding,
@@ -194702,8 +195230,8 @@ var ChatToolGateway = class {
     const declaration = args.declared.find((d5) => d5.name === args.name);
     if (!declaration || args.name === ASK_USER_TOOL || args.name === PREPARE_PROPOSAL_TOOL)
       return failure3("unknown_tool", "No such read tool is available.");
-    const invalid6 = validateToolArguments(declaration.parameters, args.arguments ?? {});
-    if (invalid6) return failure3("invalid_arguments", invalid6);
+    const invalid7 = validateToolArguments(declaration.parameters, args.arguments ?? {});
+    if (invalid7) return failure3("invalid_arguments", invalid7);
     const input2 = args.arguments ?? {};
     switch (args.name) {
       case "overlord_list_projects":
@@ -196435,16 +196963,16 @@ var GeminiRunSession = class {
         );
         continue;
       }
-      const invalid6 = validateToolArguments(
+      const invalid7 = validateToolArguments(
         this.declared.find((d5) => d5.name === ASK_USER_TOOL).parameters,
         call.args
       );
-      if (invalid6) {
+      if (invalid7) {
         await this.runs.toolResult(
           this.attempt,
           call.operationId,
           this.stored(
-            { outcome: "invalid_arguments", content: { error: invalid6 }, sources: [] },
+            { outcome: "invalid_arguments", content: { error: invalid7 }, sources: [] },
             []
           ),
           "invalid_arguments"
@@ -196538,12 +197066,12 @@ var GeminiRunSession = class {
   async read(call) {
     if (call.name === EXPAND_CAPABILITIES_TOOL) {
       const declaration = this.declared.find((d5) => d5.name === EXPAND_CAPABILITIES_TOOL);
-      const invalid6 = declaration ? validateToolArguments(declaration.parameters, call.args) : "unknown_tool";
-      if (invalid6)
+      const invalid7 = declaration ? validateToolArguments(declaration.parameters, call.args) : "unknown_tool";
+      if (invalid7)
         return this.stored(
           {
             outcome: declaration ? "invalid_arguments" : "unknown_tool",
-            content: { error: invalid6 },
+            content: { error: invalid7 },
             sources: []
           },
           []
@@ -196569,10 +197097,10 @@ var GeminiRunSession = class {
     }
     if (call.name === PREPARE_PROPOSAL_TOOL) {
       const declaration = this.declared.find((d5) => d5.name === PREPARE_PROPOSAL_TOOL);
-      const invalid6 = declaration ? validateToolArguments(declaration.parameters, call.args) : "unknown_tool";
-      if (invalid6)
+      const invalid7 = declaration ? validateToolArguments(declaration.parameters, call.args) : "unknown_tool";
+      if (invalid7)
         return this.stored(
-          { outcome: "invalid_arguments", content: { error: invalid6 }, sources: [] },
+          { outcome: "invalid_arguments", content: { error: invalid7 }, sources: [] },
           []
         );
       try {
@@ -198738,8 +199266,8 @@ var KnowledgebaseMcp = class {
       return { ...base, outcome: "reauthorization_required", detail: "connection_not_ready" };
     if (JSON.stringify(args ?? null).length > reviewed.maxArgumentBytes)
       return { ...base, outcome: "invalid_arguments", detail: "arguments_too_large" };
-    const invalid6 = validateArguments(reviewed.inputSchema, args);
-    if (invalid6) return { ...base, outcome: "invalid_arguments", detail: invalid6 };
+    const invalid7 = validateArguments(reviewed.inputSchema, args);
+    if (invalid7) return { ...base, outcome: "invalid_arguments", detail: invalid7 };
     const input2 = args;
     const workspace2 = typeof input2.workspace === "string" ? input2.workspace : null;
     base.workspace = workspace2;
@@ -204356,17 +204884,17 @@ function encodeAgentRequestCursor(cursor3) {
   return Buffer.from(JSON.stringify(cursor3), "utf8").toString("base64url");
 }
 function decodeAgentRequestCursor(raw, scope2) {
-  const invalid6 = invalidPageInput("cursor is not a valid agent-request cursor");
+  const invalid7 = invalidPageInput("cursor is not a valid agent-request cursor");
   let parsed;
   try {
-    if (!/^[A-Za-z0-9_-]+$/.test(raw)) throw invalid6;
+    if (!/^[A-Za-z0-9_-]+$/.test(raw)) throw invalid7;
     parsed = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
   } catch {
-    throw invalid6;
+    throw invalid7;
   }
   const value2 = asRecord(parsed);
   if (value2.v !== 1 || typeof value2.m !== "string" || !(value2.o === null || typeof value2.o === "string") || !(value2.s === null || PAGED_REQUEST_STATUSES.includes(value2.s)) || typeof value2.t !== "string" || !ISO_CURSOR_TIMESTAMP.test(value2.t) || typeof value2.i !== "string" || value2.i.length === 0) {
-    throw invalid6;
+    throw invalid7;
   }
   if (value2.m !== scope2.missionId || value2.o !== scope2.objectiveId || value2.s !== scope2.status) {
     throw invalidPageInput("cursor was issued for a different mission, objective or status");
@@ -206988,154 +207516,6 @@ var ChatNotificationDispatcher = class extends PollLoop {
   }
 };
 
-// mission-item-resolutions.ts
-async function personActor(workspaceId2, fallback2) {
-  const profileId = await resolveActiveProfileId();
-  if (!profileId) return fallback2;
-  return await findActiveMembershipId(workspaceId2, profileId) ?? fallback2;
-}
-function writeFailure(result2) {
-  switch (result2.problem) {
-    case "not_found":
-    case "other_mission":
-    case "forbidden":
-    case "restored_by_person":
-      return new ApiError(404, "Mission item not found");
-    case "superseded":
-      return new ApiError(
-        409,
-        "A superseded item cannot be restored",
-        void 0,
-        "mission_item_superseded"
-      );
-    case "not_open":
-      return new ApiError(409, "The item changed while this request ran. Reload it and try again.");
-  }
-}
-async function closeMissionItemAsPerson(input2) {
-  const actor = await personActor(input2.workspaceId, input2.workspaceUserId);
-  const now2 = nowIso();
-  return requireDatabaseClient().transaction(async (tx) => {
-    const item = await getMissionItem(tx, input2.itemId);
-    if (!item) throw new ApiError(404, "Mission item not found");
-    await lockMissionObjectiveQueue(tx, item.missionId);
-    const result2 = await closeMissionItem(tx, {
-      itemId: input2.itemId,
-      status: input2.status,
-      reason: input2.reason ?? null,
-      resolver: { kind: "person", workspaceUserId: actor },
-      outcome: input2.outcome ?? null,
-      outcomeRef: input2.outcomeRef ?? null,
-      attribution: await restChangeAttribution(input2.workspaceId, tx, actor),
-      now: now2
-    });
-    if (!result2.ok) throw writeFailure(result2);
-    return result2.item;
-  });
-}
-async function restoreMissionItemAsPerson({
-  itemId,
-  workspaceId: workspaceId2,
-  workspaceUserId,
-  supersededUnchanged = false
-}) {
-  const actor = await personActor(workspaceId2, workspaceUserId);
-  const now2 = nowIso();
-  return requireDatabaseClient().transaction(async (tx) => {
-    const item = await getMissionItem(tx, itemId);
-    if (!item) throw new ApiError(404, "Mission item not found");
-    await lockMissionObjectiveQueue(tx, item.missionId);
-    const result2 = await restoreMissionItem(tx, {
-      itemId,
-      attribution: await restChangeAttribution(workspaceId2, tx, actor),
-      now: now2
-    });
-    if (!result2.ok) {
-      if (supersededUnchanged && result2.problem === "superseded" && result2.item) {
-        return result2.item;
-      }
-      throw writeFailure(result2);
-    }
-    return result2.item;
-  });
-}
-function toMissionItemDto(item) {
-  return {
-    id: item.id,
-    missionId: item.missionId,
-    objectiveId: item.objectiveId,
-    deliveryId: item.deliveryId,
-    kind: item.kind,
-    text: item.text,
-    status: item.status,
-    reason: item.statusReason,
-    resolvedBy: item.resolvedBy ? toResolverDto(item.resolvedBy, item.missionId) : null,
-    resolvedAt: item.resolvedAt,
-    outcome: item.outcome,
-    outcomeRef: item.outcome === null ? null : item.outcomeRef,
-    reportedAt: item.reportedAt,
-    revision: item.revision
-  };
-}
-async function requireWritableItem(itemId) {
-  const db = requireDatabaseClient();
-  const item = typeof itemId === "string" && itemId ? await getMissionItem(db, itemId) : null;
-  const liveDelivery = item && await db.get(`SELECT 1 FROM deliveries WHERE id = ? AND deleted_at IS NULL`, [
-    item.deliveryId
-  ]);
-  if (!item || !liveDelivery) throw new ApiError(404, "Mission item not found");
-  try {
-    const scope2 = await requireMissionPermission({
-      missionRef: item.missionId,
-      permission: PERMISSIONS.MISSION_UPDATE,
-      db
-    });
-    return { item, workspaceId: scope2.workspaceId, workspaceUserId: scope2.workspaceUserId };
-  } catch (error64) {
-    if (error64 instanceof ApiError && error64.status === 404) {
-      throw new ApiError(404, "Mission item not found");
-    }
-    throw error64;
-  }
-}
-function parseItemResolution(body) {
-  const input2 = body && typeof body === "object" ? body : {};
-  const { status, reason } = input2;
-  if (typeof status !== "string" || !RESOLUTION_STATUSES.has(status)) {
-    throw new ApiError(400, "status must be 'done' or 'dismissed'");
-  }
-  if (reason !== void 0 && reason !== null && typeof reason !== "string") {
-    throw new ApiError(400, "reason must be a string");
-  }
-  const trimmed = reason?.trim() ?? "";
-  if (trimmed.length > MISSION_ITEM_STATUS_REASON_MAX_LENGTH) {
-    throw new ApiError(
-      400,
-      `reason must be at most ${MISSION_ITEM_STATUS_REASON_MAX_LENGTH} characters`
-    );
-  }
-  return { status, reason: trimmed || null };
-}
-async function resolveMissionItem(itemId, body) {
-  const { status, reason } = parseItemResolution(body);
-  const { item, workspaceId: workspaceId2, workspaceUserId } = await requireWritableItem(itemId);
-  return toMissionItemDto(
-    await closeMissionItemAsPerson({
-      itemId: item.id,
-      workspaceId: workspaceId2,
-      workspaceUserId,
-      status,
-      reason
-    })
-  );
-}
-async function restoreMissionItemResolution(itemId) {
-  const { item, workspaceId: workspaceId2, workspaceUserId } = await requireWritableItem(itemId);
-  return toMissionItemDto(
-    await restoreMissionItemAsPerson({ itemId: item.id, workspaceId: workspaceId2, workspaceUserId })
-  );
-}
-
 // deferred-work-resolutions.ts
 var OUTCOME_REF_MAX_LENGTH = 64;
 async function loadDelivery(deliveryId) {
@@ -209530,40 +209910,40 @@ var objectiveBriefComposeWorker = new ObjectiveBriefComposeWorker();
 // ../packages/core/service/objective-transcript.ts
 var UUID3 = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 var ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-function invalid4() {
+function invalid5() {
   throw new ServiceError("Invalid objective transcript query", "invalid_request", 400);
 }
 function cursor2(key) {
   return Buffer.from(JSON.stringify([1, key.at, key.id])).toString("base64url");
 }
 function decode4(value2) {
-  if (typeof value2 !== "string" || value2.length > 256 || !/^[\w-]+$/.test(value2)) invalid4();
+  if (typeof value2 !== "string" || value2.length > 256 || !/^[\w-]+$/.test(value2)) invalid5();
   try {
     const key = JSON.parse(Buffer.from(value2, "base64url").toString());
     if (!Array.isArray(key) || key.length !== 3 || key[0] !== 1 || typeof key[1] !== "string" || !ISO.test(key[1]) || !Number.isFinite(Date.parse(key[1])) || new Date(key[1]).toISOString() !== key[1] || typeof key[2] !== "string" || !UUID3.test(key[2]))
-      invalid4();
+      invalid5();
     const result2 = { at: key[1], id: key[2] };
-    if (cursor2(result2) !== value2) invalid4();
+    if (cursor2(result2) !== value2) invalid5();
     return result2;
   } catch {
-    return invalid4();
+    return invalid5();
   }
 }
 function parseTranscriptRead(query) {
-  if (Object.keys(query).some((key) => !["limit", "before", "after", "ids"].includes(key))) invalid4();
+  if (Object.keys(query).some((key) => !["limit", "before", "after", "ids"].includes(key))) invalid5();
   if ([query.before, query.after, query.ids].filter((value2) => value2 !== void 0).length > 1)
-    invalid4();
+    invalid5();
   const rawLimit = query.limit ?? "50";
-  if (typeof rawLimit !== "string" || !/^[1-9]\d{0,2}$/.test(rawLimit)) invalid4();
+  if (typeof rawLimit !== "string" || !/^[1-9]\d{0,2}$/.test(rawLimit)) invalid5();
   const limit2 = Number(rawLimit);
-  if (limit2 > 100) invalid4();
+  if (limit2 > 100) invalid5();
   let ids2 = null;
   if (query.ids !== void 0) {
     if (typeof query.ids !== "string" || query.ids.length > 3699 || query.limit !== void 0)
-      invalid4();
+      invalid5();
     ids2 = query.ids.split(",");
     if (ids2.length > 100 || ids2.some((id2) => !UUID3.test(id2)) || new Set(ids2).size !== ids2.length)
-      invalid4();
+      invalid5();
   }
   return {
     limit: limit2,
@@ -210021,7 +210401,7 @@ var outcomeMessages2 = {
   not_git_repository: "The linked directory is not a Git worktree root.",
   failed: "Git refused the change."
 };
-function invalid5(message2) {
+function invalid6(message2) {
   throw new ServiceError(message2, "invalid_request", 400);
 }
 var SYNC_OPERATIONS2 = new Set(PROJECT_RESOURCE_SYNC_OPERATIONS);
@@ -210051,90 +210431,90 @@ function reachesNetwork(request) {
 }
 function checkRequest(request) {
   if (!REPOSITORY_READ_OPERATION_ID_PATTERN.test(request.operationId)) {
-    invalid5("Use an operation ID of 8\u2013128 letters, digits, `.`, `_`, `:` or `-`.");
+    invalid6("Use an operation ID of 8\u2013128 letters, digits, `.`, `_`, `:` or `-`.");
   }
   if (request.operation === "fetch") return;
   switch (request.operation) {
     case "branch_create":
-      if (!isSafeRefName(request.name)) invalid5("Use a plain branch name.");
-      if (!isCommitId(request.startPoint)) invalid5("Use a hexadecimal commit ID.");
+      if (!isSafeRefName(request.name)) invalid6("Use a plain branch name.");
+      if (!isCommitId(request.startPoint)) invalid6("Use a hexadecimal commit ID.");
       return;
     case "branch_switch":
-      if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
+      if (!isSafeRefName(request.branch)) invalid6("Use a plain branch name.");
       if (request.expectedBranch !== null && !isSafeRefName(request.expectedBranch)) {
-        invalid5("Use a plain branch name.");
+        invalid6("Use a plain branch name.");
       }
       if (request.expectedHead !== null && !isCommitId(request.expectedHead)) {
-        invalid5("Use a hexadecimal commit ID.");
+        invalid6("Use a hexadecimal commit ID.");
       }
       return;
     case "branch_publish":
-      if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
-      if (!isCommitId(request.expectedHead)) invalid5("Use a hexadecimal commit ID.");
-      if (!isSafeRemoteName(request.remote)) invalid5("Use a plain remote name.");
+      if (!isSafeRefName(request.branch)) invalid6("Use a plain branch name.");
+      if (!isCommitId(request.expectedHead)) invalid6("Use a hexadecimal commit ID.");
+      if (!isSafeRemoteName(request.remote)) invalid6("Use a plain remote name.");
       return;
     case "branch_delete":
-      if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
-      if (!isCommitId(request.expectedHead)) invalid5("Use a hexadecimal commit ID.");
+      if (!isSafeRefName(request.branch)) invalid6("Use a plain branch name.");
+      if (!isCommitId(request.expectedHead)) invalid6("Use a hexadecimal commit ID.");
       return;
     case "worktree_create":
       if (!isWorktreeFolderName(request.name)) {
-        invalid5("Use a worktree folder name of letters, digits, `.`, `_` and `-`.");
+        invalid6("Use a worktree folder name of letters, digits, `.`, `_` and `-`.");
       }
-      if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
+      if (!isSafeRefName(request.branch)) invalid6("Use a plain branch name.");
       if (request.newBranch === true) {
         if (!request.startPoint || !isCommitId(request.startPoint)) {
-          invalid5("A new branch needs the commit to start from.");
+          invalid6("A new branch needs the commit to start from.");
         }
       } else if (request.startPoint !== void 0) {
-        invalid5("A start commit applies only to a new branch.");
+        invalid6("A start commit applies only to a new branch.");
       }
       return;
     case "worktree_prune":
       if (request.location.includes("\0") || request.location.includes("\n")) {
-        invalid5("Use the worktree location as listed.");
+        invalid6("Use the worktree location as listed.");
       }
       return;
     case "conflict_resolve": {
       const entries2 = invalidWriteEntries(request.entries);
-      if (entries2) invalid5(entries2);
+      if (entries2) invalid6(entries2);
       if (request.entries.some((entry) => entry.originalPath !== null || entry.index === "?")) {
-        invalid5("Use the conflicted entries from Git status.");
+        invalid6("Use the conflicted entries from Git status.");
       }
       if (request.expectedHead !== null && !isCommitId(request.expectedHead)) {
-        invalid5("Use a hexadecimal commit ID.");
+        invalid6("Use a hexadecimal commit ID.");
       }
       return;
     }
     case "conflict_abort":
     case "conflict_continue":
       if (request.expectedHead !== null && !isCommitId(request.expectedHead)) {
-        invalid5("Use a hexadecimal commit ID.");
+        invalid6("Use a hexadecimal commit ID.");
       }
       return;
   }
   if (request.operation === "pull" || request.operation === "push") {
-    if (!isSafeRefName(request.branch)) invalid5("Use a plain branch name.");
-    if (!isCommitId(request.expectedHead)) invalid5("Use a hexadecimal commit ID.");
+    if (!isSafeRefName(request.branch)) invalid6("Use a plain branch name.");
+    if (!isCommitId(request.expectedHead)) invalid6("Use a hexadecimal commit ID.");
     if (request.operation === "pull" && !isCommitId(request.expectedUpstreamHead)) {
-      invalid5("Use a hexadecimal commit ID.");
+      invalid6("Use a hexadecimal commit ID.");
     }
     if (request.operation === "push") {
       if (!isCommitId(request.expectedHead) || !isCommitId(request.expectedRemoteHead)) {
-        invalid5("Use a hexadecimal commit ID.");
+        invalid6("Use a hexadecimal commit ID.");
       }
-      if (!isSafeRemoteName(request.remote)) invalid5("Use a plain remote name.");
-      if (!isRemoteBranchRef(request.remoteRef)) invalid5("Push only to a `refs/heads/` branch.");
+      if (!isSafeRemoteName(request.remote)) invalid6("Use a plain remote name.");
+      if (!isRemoteBranchRef(request.remoteRef)) invalid6("Push only to a `refs/heads/` branch.");
     }
     return;
   }
   const entries = invalidWriteEntries(request.entries);
-  if (entries) invalid5(entries);
+  if (entries) invalid6(entries);
   if (request.operation === "discard" && request.entries.some((entry) => entry.worktree === "?") && request.confirmUntracked !== true) {
-    invalid5("Discarding an untracked file deletes it; confirm with confirmUntracked.");
+    invalid6("Discarding an untracked file deletes it; confirm with confirmUntracked.");
   }
   if (request.operation === "commit" && (request.subject.includes("\n") || !request.subject.trim())) {
-    invalid5("The commit subject must be one non-empty line.");
+    invalid6("The commit subject must be one non-empty line.");
   }
 }
 function unavailable3(outcome2, operationId, message2 = outcomeMessages2[outcome2]) {
@@ -210301,7 +210681,7 @@ async function postProjectResourceWrite({
   });
   const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, void 0, workspaceUserId);
   const parsed = projectResourceWriteRequestSchema.safeParse(body);
-  if (!parsed.success) invalid5("A valid project source and write operation are required.");
+  if (!parsed.success) invalid6("A valid project source and write operation are required.");
   const request = parsed.data;
   checkRequest(request);
   const actor = ctx.actorWorkspaceUserId;
@@ -210405,7 +210785,7 @@ async function getProjectResourceWriteReceipt({
     permission: PERMISSIONS.PROJECT_READ
   });
   if (!REPOSITORY_READ_OPERATION_ID_PATTERN.test(operationId)) {
-    invalid5("Use an operation ID of 8\u2013128 letters, digits, `.`, `_`, `:` or `-`.");
+    invalid6("Use an operation ID of 8\u2013128 letters, digits, `.`, `_`, `:` or `-`.");
   }
   const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, void 0, workspaceUserId);
   const actor = ctx.actorWorkspaceUserId;
