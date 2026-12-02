@@ -835,7 +835,7 @@ export function overlordMcpToolDefinitions({
       name: 'overlord_update_mission_due_date',
       title: 'Update mission due date',
       description:
-        'Set, change, or remove a mission due date. Requires mission:update. Clearing the due date does not change a linked schedule.',
+        'Use this to set, change, or remove a mission due date. Provide either dueDatetime or clearDueDate set to true. Requires mission:update. Clearing the due date preserves any linked schedule.',
       inputSchema: objectSchema({
         missionId: stringProperty('Mission UUID or workspace display id.'),
         dueDatetime: stringProperty('ISO-8601 due date and time to set.'),

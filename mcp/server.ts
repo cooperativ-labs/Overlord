@@ -821,6 +821,17 @@ const toolHandlers: Record<string, ToolHandler> = {
       fileInputs: { '--objectives-file': JSON.stringify(args.objectives) }
     });
   },
+  overlord_update_mission_due_date: args =>
+    runProtocolSubcommand(
+      'update-mission-due-date',
+      protocolBody({
+        '--mission-id': requiredString(args, 'missionId'),
+        ...(args.dueDatetime !== undefined
+          ? { '--due-datetime': requiredString(args, 'dueDatetime') }
+          : {}),
+        ...(args.clearDueDate === true ? { '--clear-due-date': true } : {})
+      })
+    ),
   overlord_update_objective: args =>
     runProtocolSubcommand('update-objective', updateObjectiveProtocolBody(args)),
   overlord_delete_missions: args => {
@@ -1085,7 +1096,7 @@ export async function dispatchMcpRequest(
       case 'initialize':
         return success(request.id, {
           protocolVersion: MCP_PROTOCOL_VERSION,
-          serverInfo: { name: 'overlord', version: '0.3.89' },
+          serverInfo: { name: 'overlord', version: '0.3.90' },
           instructions:
             'Overlord manages explicit user-authorized work. Resolve project identity before creating work, use read tools before writes, and call session lifecycle tools only when the user explicitly asks to begin, update, or deliver mission work.',
           capabilities: {

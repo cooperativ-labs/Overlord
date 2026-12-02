@@ -1,4 +1,4 @@
-contractVersion: "182.20.0"
+contractVersion: "182.21.0"
 componentType: connector
 componentKey: opencode
 label: "OpenCode Connector"

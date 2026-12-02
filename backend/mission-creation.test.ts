@@ -84,6 +84,40 @@ describe('REST mission creation', () => {
     assert.equal(cleared.dueDatetime, null);
   });
 
+  it('sets, changes and clears a mission due date through hosted MCP', async () => {
+    const project = await createProject({ name: 'Hosted MCP Due Date' });
+    const mission = await createMission({ projectId: project.id, firstObjective: 'Do work' });
+    const { dispatchMcpRequest } = await import('../mcp/server.ts');
+
+    async function call(args: Record<string, unknown>) {
+      const response = await dispatchMcpRequest({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'overlord_update_mission_due_date',
+          arguments: { missionId: mission.displayId, ...args }
+        }
+      });
+      assert.equal(response?.error, undefined);
+      assert.ok(response?.result);
+      return response.result as {
+        isError?: boolean;
+        structuredContent?: { dueDatetime: string | null };
+      };
+    }
+
+    for (const dueDatetime of ['2026-12-10T09:30:00.000Z', '2026-12-11T09:30:00.000Z']) {
+      assert.equal((await call({ dueDatetime })).structuredContent?.dueDatetime, dueDatetime);
+    }
+    assert.equal((await call({})).isError, true);
+    assert.equal(
+      (await call({ dueDatetime: '2026-12-12T09:30:00.000Z', clearDueDate: true })).isError,
+      true
+    );
+    assert.equal((await call({ clearDueDate: true })).structuredContent?.dueDatetime, null);
+  });
+
   it('honours an explicit null assignee', async () => {
     const project = await createProject({ name: 'REST Create Unassigned' });
     const mission = await createMission({

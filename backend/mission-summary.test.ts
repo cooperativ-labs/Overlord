@@ -406,12 +406,14 @@ test('item closures update risks and actions immediately and resolved history is
   const insert = db.prepare(
     `INSERT INTO mission_items (${columns.join(',')}) VALUES (${columns.map(() => '?').join(',')})`
   );
+  // Seed strictly after the real closes above (stamped with the current clock).
+  const syntheticBase = Date.now() + 60 * 60 * 1000;
   for (let i = 0; i < 105; i++) {
     const row = {
       ...risk,
       id: `closed-${i}`,
       item_ref: `closed-${i}`,
-      resolved_at: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString()
+      resolved_at: new Date(syntheticBase + i * 60 * 1000).toISOString()
     };
     insert.run(...columns.map(key => row[key as keyof typeof row]));
   }

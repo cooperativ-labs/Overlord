@@ -1201,7 +1201,7 @@ const tools = [
     name: 'overlord_update_mission_due_date',
     title: 'Update mission due date',
     description:
-      'Set, change, or remove a mission due date. Requires mission:update. Clearing the due date does not change a linked schedule.',
+      'Use this to set, change, or remove a mission due date. Provide either dueDatetime or clearDueDate set to true. Requires mission:update. Clearing the due date preserves any linked schedule.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -3457,7 +3457,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.89' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.90' }
       }
     });
     return;
