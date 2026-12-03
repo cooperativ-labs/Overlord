@@ -12,6 +12,17 @@ export function fromDateInputValue(value: string): Date {
   return new Date(year ?? 0, (month ?? 1) - 1, day ?? 1);
 }
 
+/**
+ * True once a date input holds a whole, plausible date. A native date input
+ * reports every keystroke while a year is typed (`0002`, `0020`, `0202`), so
+ * auto-saving editors skip those partial years instead of saving them.
+ */
+export function isCompleteInputDate(date: Date | undefined): date is Date {
+  if (!date || Number.isNaN(date.getTime())) return false;
+  const year = date.getFullYear();
+  return year >= 1900 && year <= 9999;
+}
+
 export function buildDueDatetime({
   selectedDate,
   currentDueDatetime

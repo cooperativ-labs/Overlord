@@ -79,11 +79,11 @@ afterEach(() => {
 });
 
 describe('MissionDueDatePopover', () => {
-  it('saves a picked date without touching the schedule', async () => {
+  it('saves a picked date immediately, without a Save button', async () => {
     renderPopover({});
     fireEvent.click(screen.getByRole('button', { name: 'No due date' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Tomorrow' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    assert.equal(screen.queryByRole('button', { name: 'Save' }), null);
 
     await waitFor(() => assert.equal(writes().length, 1));
     const [write] = writes();
@@ -92,12 +92,32 @@ describe('MissionDueDatePopover', () => {
     assert.equal(typeof (write?.body as { dueDatetime: unknown }).dueDatetime, 'string');
   });
 
-  it('creates a schedule when Repeat is switched on', async () => {
+  it('saves a typed date once the field holds a whole date', async () => {
+    renderPopover({});
+    fireEvent.click(screen.getByRole('button', { name: 'No due date' }));
+    const input = await screen.findByLabelText('Due date');
+    fireEvent.change(input, { target: { value: '0002-11-05' } });
+    fireEvent.change(input, { target: { value: '2027-11-05' } });
+
+    await waitFor(() => assert.equal(writes().length, 1));
+    const body = writes()[0]?.body as { dueDatetime: string };
+    assert.ok(body.dueDatetime.startsWith('2027-11-0'));
+  });
+
+  it('clears the due date from the clear button', async () => {
+    renderPopover({ dueDatetime: '2026-11-02T09:00:00.000Z' });
+    fireEvent.click(screen.getByRole('button', { name: /^Due / }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear due date' }));
+
+    await waitFor(() => assert.equal(writes().length, 1));
+    assert.deepEqual(writes()[0]?.body, { dueDatetime: null });
+  });
+
+  it('creates a schedule as soon as Repeat is switched on', async () => {
     renderPopover({});
     fireEvent.click(screen.getByRole('button', { name: 'No due date' }));
     fireEvent.click(await screen.findByRole('switch', { name: 'Repeat' }));
     assert.ok(await screen.findByLabelText('Repeat interval'));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => assert.equal(writes().length, 1));
     const [write] = writes();
@@ -112,7 +132,6 @@ describe('MissionDueDatePopover', () => {
     const toggle = await screen.findByRole('switch', { name: 'Repeat' });
     await waitFor(() => assert.equal(toggle.getAttribute('aria-checked'), 'true'));
     fireEvent.click(toggle);
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
 
     await waitFor(() => assert.equal(writes().length, 2));
     const [clearWrite, restoreWrite] = writes();
@@ -120,5 +139,20 @@ describe('MissionDueDatePopover', () => {
     assert.equal(clearWrite?.path, '/api/missions/mission-1/schedule');
     assert.equal(restoreWrite?.method, 'PATCH');
     assert.deepEqual(restoreWrite?.body, { dueDatetime: '2026-11-02T09:00:00.000Z' });
+  });
+
+  it('saves recurrence edits after a pause, once per burst', async () => {
+    stubFetch({ schedule: weeklySchedule });
+    renderPopover({ scheduleId: 'schedule-1', dueDatetime: '2026-11-02T09:00:00.000Z' });
+    fireEvent.click(await screen.findByRole('button', { name: /Repeats: Weekly on Mon/ }));
+    const interval = await screen.findByLabelText('Repeat interval');
+    fireEvent.change(interval, { target: { value: '2' } });
+    fireEvent.change(interval, { target: { value: '3' } });
+
+    await waitFor(() => assert.equal(writes().length, 1), { timeout: 2000 });
+    const [write] = writes();
+    assert.equal(write?.method, 'PUT');
+    assert.equal(write?.path, '/api/missions/mission-1/schedule');
+    assert.equal((write?.body as { periodInterval: number }).periodInterval, 3);
   });
 });

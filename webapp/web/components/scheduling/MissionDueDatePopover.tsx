@@ -6,20 +6,18 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildDueDatetime,
   fromDateInputValue,
+  isCompleteInputDate,
   parseDueDate,
   toDateInputValue
 } from '../../lib/due-datetime.ts';
 import {
   useClearMissionSchedule,
   useMissionSchedule,
-  usePreviewScheduleDueDatetime,
   useUpdateMission,
   useUpsertMissionSchedule
 } from '../../lib/queries.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
-import type { ButtonLoadingState } from '../ui/loading-button.tsx';
-import { LoadingButton } from '../ui/loading-button.tsx';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
 import { Switch } from '../ui/switch.tsx';
 
@@ -34,6 +32,12 @@ import {
   stateToInput
 } from './schedule-editor-helpers.ts';
 import { summarizeSchedule } from './schedule-utils.ts';
+import { autoSaveStatusText, useAutoSave } from './use-auto-save.ts';
+
+/** Typing in the date field waits this long for the next keystroke before saving. */
+const TYPING_SAVE_DELAY_MS = 500;
+/** Recurrence edits (weekday toggles, interval) are batched over this window. */
+const SCHEDULE_SAVE_DELAY_MS = 600;
 
 function stateFromScheduleDto(schedule: ScheduleDto): ScheduleState {
   return createStateFromInitialSchedule({
@@ -100,13 +104,13 @@ const QUICK_PICKS = [
 /**
  * One header control for "when is this due" and "does it repeat". The trigger
  * shows the next due date (plus a repeat glyph when a schedule exists); the
- * popover edits both as a single draft committed by one Save:
+ * popover saves every change as it is made — there is no Save button:
  *
- * - **Due** — the next due date. While Repeat is on and the date is untouched it
- *   follows the schedule's computed next occurrence; picking a date by hand
- *   overrides only that occurrence.
- * - **Repeat** — a switch that reveals the recurrence form. Turning it off
- *   removes the schedule but keeps the shown due date.
+ * - **Due** — the next due date. Picking or clearing a date saves it at once.
+ *   While Repeat is on, a picked date overrides only the next occurrence.
+ * - **Repeat** — switching it on saves a schedule (which sets the next due
+ *   date); editing the recurrence saves after a short pause once it is valid;
+ *   switching it off removes the schedule but keeps the shown due date.
  */
 export function MissionDueDatePopover({ mission }: { mission: MissionDetailDto }) {
   const hasSchedule = mission.scheduleId !== null;
@@ -114,11 +118,10 @@ export function MissionDueDatePopover({ mission }: { mission: MissionDetailDto }
   const currentDate = parseDueDate(currentDueDatetime);
 
   const scheduleQ = useMissionSchedule(mission.id, { enabled: hasSchedule });
-  const updateMission = useUpdateMission(mission.id);
-  const upsertSchedule = useUpsertMissionSchedule(mission.id);
-  const clearSchedule = useClearMissionSchedule(mission.id);
-  const { mutateAsync: previewScheduleDueDatetime, isPending: isPreviewPending } =
-    usePreviewScheduleDueDatetime();
+  const { mutateAsync: updateMission } = useUpdateMission(mission.id);
+  const { mutateAsync: upsertSchedule } = useUpsertMissionSchedule(mission.id);
+  const { mutateAsync: clearSchedule } = useClearMissionSchedule(mission.id);
+  const autoSave = useAutoSave();
 
   const savedSchedule = useMemo(
     () =>
@@ -130,126 +133,128 @@ export function MissionDueDatePopover({ mission }: { mission: MissionDetailDto }
   const scheduleLoading = hasSchedule && scheduleQ.isPending;
 
   const [open, setOpen] = useState(false);
-  const [draftDate, setDraftDate] = useState<Date | undefined>(currentDate);
-  const [dateTouched, setDateTouched] = useState(false);
+  // A date picked in this popover that the mission does not reflect yet; null
+  // shows the saved due date.
+  const [draftDate, setDraftDate] = useState<{ value: Date | undefined } | null>(null);
   const [repeatOn, setRepeatOn] = useState(hasSchedule);
   const [draftSchedule, setDraftSchedule] = useState<ScheduleState | null>(savedSchedule);
-  const [previewDueDatetime, setPreviewDueDatetime] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [saveButtonState, setSaveButtonState] = useState<ButtonLoadingState>('default');
 
-  // Each open starts a fresh draft from the saved values. The schedule half
-  // waits for the saved schedule to load, and is seeded only once per open so
-  // a background refetch never wipes in-progress edits.
+  // Saves run after a delay and in order, so they read these refs rather than
+  // the render that queued them.
+  const dueDatetimeRef = useRef(currentDueDatetime);
+  dueDatetimeRef.current = currentDueDatetime;
+  const draftDateRef = useRef(draftDate);
+  draftDateRef.current = draftDate;
+  /** Whether the server holds a schedule once every queued save has run. */
+  const scheduleExistsRef = useRef(hasSchedule);
+  /** The schedule last saved (or loaded), so an unchanged draft is not re-saved. */
+  const lastSavedScheduleRef = useRef<ScheduleState | null>(savedSchedule);
+
+  // Each open starts from the saved values. The schedule half waits for the
+  // saved schedule to load, and is seeded only once per open so a background
+  // refetch never wipes in-progress edits.
   const scheduleSeededRef = useRef(false);
 
   function handleOpenChange(nextOpen: boolean) {
     setOpen(nextOpen);
     if (!nextOpen) {
       scheduleSeededRef.current = false;
+      autoSave.flush();
       return;
     }
-    setDraftDate(parseDueDate(currentDueDatetime));
-    setDateTouched(false);
+    setDraftDate(null);
     setRepeatOn(hasSchedule);
-    setErrorMessage(null);
-    setSaveButtonState('default');
+    scheduleExistsRef.current = hasSchedule;
+    autoSave.reset();
   }
 
   useEffect(() => {
     if (!open || scheduleSeededRef.current || scheduleLoading) return;
     scheduleSeededRef.current = true;
     setDraftSchedule(savedSchedule);
+    lastSavedScheduleRef.current = savedSchedule;
   }, [open, savedSchedule, scheduleLoading]);
 
-  const scheduleDirty = repeatOn && !sameState(draftSchedule, savedSchedule);
-  const removingSchedule = !repeatOn && hasSchedule;
-  const dateDirty = dateTouched && !sameDay(draftDate, currentDate);
-  const hasChanges = scheduleDirty || removingSchedule || dateDirty;
   const validationMessage = repeatOn && draftSchedule ? getValidationMessage(draftSchedule) : null;
+  const shownDate = draftDate ? draftDate.value : currentDate;
 
-  useEffect(() => {
-    if (!open || !scheduleDirty || !draftSchedule || getValidationMessage(draftSchedule)) {
-      setPreviewDueDatetime(null);
+  function saveDate(next: Date | undefined) {
+    return async () => {
+      const current = dueDatetimeRef.current;
+      const dueDatetime = next
+        ? buildDueDatetime({ selectedDate: next, currentDueDatetime: current })
+        : null;
+      if (dueDatetime !== current) await updateMission({ dueDatetime });
+    };
+  }
+
+  function pickDate(next: Date | undefined, delayMs = 0) {
+    const draft = { value: next };
+    setDraftDate(draft);
+    if (next !== undefined && !isCompleteInputDate(next)) {
+      autoSave.cancel('date');
       return;
     }
+    autoSave.schedule(
+      'date',
+      async () => {
+        await saveDate(next)();
+        // Show the saved value again unless a newer pick replaced this one.
+        if (draftDateRef.current === draft) setDraftDate(null);
+      },
+      delayMs
+    );
+  }
 
-    let cancelled = false;
-    const timeout = window.setTimeout(() => {
-      previewScheduleDueDatetime({
-        schedule: stateToInput(draftSchedule),
-        itemDueDatetime: currentDueDatetime
-      })
-        .then(result => {
-          if (!cancelled) setPreviewDueDatetime(result.dueDatetime);
-        })
-        .catch(() => {
-          if (!cancelled) setPreviewDueDatetime(null);
-        });
-    }, 300);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-    };
-  }, [currentDueDatetime, draftSchedule, open, previewScheduleDueDatetime, scheduleDirty]);
-
-  // Until the user picks a date by hand, a changed schedule drives the date shown.
-  const followsSchedule = repeatOn && !dateTouched && scheduleDirty;
-  const shownDate = followsSchedule ? (parseDueDate(previewDueDatetime) ?? draftDate) : draftDate;
-
-  function pickDate(next: Date | undefined) {
-    setDraftDate(next);
-    setDateTouched(true);
-    setErrorMessage(null);
-    setSaveButtonState('default');
+  function saveSchedule(next: ScheduleState) {
+    if (getValidationMessage(next)) {
+      autoSave.cancel('schedule');
+      return;
+    }
+    autoSave.schedule(
+      'schedule',
+      async () => {
+        if (scheduleExistsRef.current && sameState(next, lastSavedScheduleRef.current)) return;
+        await upsertSchedule(stateToInput(normalizeState(next)));
+        scheduleExistsRef.current = true;
+        lastSavedScheduleRef.current = next;
+        // The schedule sets the next due date; show that instead of a stale pick.
+        setDraftDate(null);
+      },
+      SCHEDULE_SAVE_DELAY_MS
+    );
   }
 
   function toggleRepeat(checked: boolean) {
     setRepeatOn(checked);
-    if (checked && !draftSchedule) setDraftSchedule(savedSchedule ?? createDefaultState());
-    setErrorMessage(null);
-    setSaveButtonState('default');
+    if (checked) {
+      const next = draftSchedule ?? savedSchedule ?? createDefaultState();
+      setDraftSchedule(next);
+      saveSchedule(next);
+      autoSave.flush();
+      return;
+    }
+
+    // Removing the schedule also clears the due date server-side, so put back
+    // the date the popover was showing.
+    const keptDueDatetime = draftDate
+      ? draftDate.value
+        ? buildDueDatetime({ selectedDate: draftDate.value, currentDueDatetime })
+        : null
+      : currentDueDatetime;
+    autoSave.cancel('schedule');
+    autoSave.schedule('schedule', async () => {
+      if (!scheduleExistsRef.current) return;
+      await clearSchedule();
+      scheduleExistsRef.current = false;
+      lastSavedScheduleRef.current = null;
+      if (keptDueDatetime) await updateMission({ dueDatetime: keptDueDatetime });
+    });
   }
 
   function changeSchedule(next: ScheduleState) {
     setDraftSchedule(next);
-    setErrorMessage(null);
-    setSaveButtonState('default');
-  }
-
-  async function handleSave() {
-    if (validationMessage) {
-      setErrorMessage(validationMessage);
-      setSaveButtonState('error');
-      return;
-    }
-
-    setSaveButtonState('loading');
-    setErrorMessage(null);
-    try {
-      if (scheduleDirty && draftSchedule) {
-        await upsertSchedule.mutateAsync(stateToInput(normalizeState(draftSchedule)));
-      }
-      if (removingSchedule) {
-        // Clearing a schedule also clears the due date server-side.
-        await clearSchedule.mutateAsync();
-      }
-      // A hand-picked date overrides the schedule's next occurrence; removing a
-      // schedule restores whatever date the popover was showing.
-      if (dateDirty || (removingSchedule && draftDate)) {
-        await updateMission.mutateAsync({
-          dueDatetime: draftDate
-            ? buildDueDatetime({ selectedDate: draftDate, currentDueDatetime })
-            : null
-        });
-      }
-      setSaveButtonState('success');
-      handleOpenChange(false);
-    } catch {
-      setSaveButtonState('error');
-      setErrorMessage('We could not save these changes. Please try again.');
-    }
+    saveSchedule(next);
   }
 
   const triggerSummary = savedSchedule ? summarizeSchedule(stateToInput(savedSchedule)) : null;
@@ -265,14 +270,9 @@ export function MissionDueDatePopover({ mission }: { mission: MissionDetailDto }
     .filter(Boolean)
     .join(' · ');
 
-  let dateHint: string | null = null;
-  if (repeatOn && followsSchedule) {
-    dateHint = isPreviewPending ? 'Calculating from the schedule…' : 'Set by the repeat schedule.';
-  } else if (repeatOn && dateTouched) {
-    dateHint = 'Overrides the next occurrence only; the schedule continues after it.';
-  } else if (repeatOn) {
-    dateHint = 'Next occurrence. Pick a date to override it once.';
-  }
+  const dateHint = repeatOn
+    ? 'Next occurrence. Picking a date overrides it once; the schedule continues after it.'
+    : null;
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
@@ -310,9 +310,16 @@ export function MissionDueDatePopover({ mission }: { mission: MissionDetailDto }
               type="date"
               aria-label="Due date"
               value={shownDate ? toDateInputValue(shownDate) : ''}
-              onChange={event =>
-                pickDate(event.target.value ? fromDateInputValue(event.target.value) : undefined)
-              }
+              onChange={event => {
+                // An empty field only clears through the clear button: a native
+                // date input also reports empty while a date segment is mid-edit.
+                if (!event.target.value) {
+                  setDraftDate({ value: undefined });
+                  autoSave.cancel('date');
+                  return;
+                }
+                pickDate(fromDateInputValue(event.target.value), TYPING_SAVE_DELAY_MS);
+              }}
               className="h-8 min-w-0 flex-1 rounded-md border border-input bg-background px-2.5 text-sm"
             />
             <Button
@@ -322,7 +329,7 @@ export function MissionDueDatePopover({ mission }: { mission: MissionDetailDto }
               className="h-8 w-8"
               aria-label="Clear due date"
               title="Clear due date"
-              disabled={!shownDate}
+              disabled={!shownDate && !currentDate}
               onClick={() => pickDate(undefined)}
             >
               <X className="h-3.5 w-3.5" />
@@ -383,34 +390,21 @@ export function MissionDueDatePopover({ mission }: { mission: MissionDetailDto }
               onChange={changeSchedule}
             />
           ) : null}
-
-          {removingSchedule ? (
-            <p className="text-[11px] text-muted-foreground">
-              Saving removes the schedule. The due date above is kept.
-            </p>
-          ) : null}
         </section>
 
-        <footer className="flex items-center gap-2 border-t px-4 py-3">
-          {errorMessage ? (
-            <p className="min-w-0 flex-1 text-[11px] text-destructive">{errorMessage}</p>
-          ) : (
-            <span className="flex-1" />
-          )}
-          <Button type="button" variant="ghost" size="sm" onClick={() => handleOpenChange(false)}>
-            Cancel
-          </Button>
-          <LoadingButton
-            buttonState={hasChanges || saveButtonState !== 'default' ? saveButtonState : 'disabled'}
-            setButtonState={setSaveButtonState}
-            size="sm"
-            text="Save"
-            loadingText="Saving..."
-            successText="Saved"
-            errorText="Save failed"
-            reset
-            onClick={handleSave}
-          />
+        <footer className="border-t px-4 py-2">
+          <p
+            role="status"
+            aria-live="polite"
+            className={cn(
+              'text-[11px]',
+              validationMessage || autoSave.status === 'error'
+                ? 'text-destructive'
+                : 'text-muted-foreground'
+            )}
+          >
+            {validationMessage ?? autoSaveStatusText(autoSave.status)}
+          </p>
         </footer>
       </PopoverContent>
     </Popover>

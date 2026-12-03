@@ -1,26 +1,31 @@
 import { CalendarDays, X } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   buildDueDatetime,
   formatDueDateLabel,
   formatOrdinalDayOfMonth,
   fromDateInputValue,
+  isCompleteInputDate,
   parseDueDate,
   toDateInputValue
 } from '../../lib/due-datetime.ts';
 import { cn } from '../../lib/utils.ts';
-import type { ButtonLoadingState } from '../ui/loading-button.tsx';
-import { LoadingButton } from '../ui/loading-button.tsx';
+import { Button } from '../ui/button.tsx';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover.tsx';
+
+import { autoSaveStatusText, useAutoSave } from './use-auto-save.ts';
+
+/** Typing in the date field waits this long for the next keystroke before saving. */
+const TYPING_SAVE_DELAY_MS = 500;
 
 type DueDatePickerButtonProps = {
   /** Current due datetime as stored (ISO-8601) or `null` when unset. */
   value: string | null;
   /**
-   * Commit a new due datetime, or `null` to clear it. May be async; the popover
-   * keeps its Save / Clear button in a loading state until the promise settles
-   * and stays open when it rejects so the choice is not silently lost.
+   * Commit a new due datetime, or `null` to clear it. Called as soon as a date
+   * is picked or cleared — there is no Save button. May be async; the popover
+   * shows a saving state until the promise settles and an error when it rejects.
    */
   onChange: (next: string | null) => void | Promise<void>;
   disabled?: boolean;
@@ -39,8 +44,8 @@ type DueDatePickerButtonProps = {
 };
 
 /**
- * Shared due-date control: a trigger button that opens a date picker with Save
- * and Clear actions. Purely controlled — the caller owns persistence, so the
+ * Shared due-date control: a trigger button that opens a date picker that saves
+ * each pick as it is made, plus a Clear action. Purely controlled — the caller owns persistence, so the
  * same button serves saved missions, Inbox captures, and not-yet-created work.
  */
 export function DueDatePickerButton({
@@ -54,45 +59,54 @@ export function DueDatePickerButton({
 }: DueDatePickerButtonProps) {
   const [open, setOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(() => parseDueDate(value));
-  const [saveButtonState, setSaveButtonState] = useState<ButtonLoadingState>('default');
-  const [clearButtonState, setClearButtonState] = useState<ButtonLoadingState>('default');
+  const autoSave = useAutoSave();
+  // Saves run after a delay, so read the latest value and callback when they do.
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
   useEffect(() => {
     setSelectedDate(parseDueDate(value));
   }, [value]);
 
-  async function handleSaveDueDate() {
-    if (!selectedDate) return;
-
-    setSaveButtonState('loading');
-
-    try {
-      await onChange(buildDueDatetime({ selectedDate, currentDueDatetime: value }));
-      setSaveButtonState('success');
-      setOpen(false);
-    } catch {
-      setSaveButtonState('error');
+  function handleOpenChange(nextOpen: boolean) {
+    setOpen(nextOpen);
+    if (nextOpen) {
+      setSelectedDate(parseDueDate(value));
+      autoSave.reset();
+    } else {
+      autoSave.flush();
     }
   }
 
-  async function handleClearDueDate() {
-    setClearButtonState('loading');
-
-    try {
-      await onChange(null);
-      setSelectedDate(undefined);
-      setClearButtonState('success');
-      setOpen(false);
-    } catch {
-      setClearButtonState('error');
+  function commit(next: Date | undefined, delayMs: number) {
+    setSelectedDate(next);
+    // An empty field only clears through the Clear button: a native date input
+    // also reports empty while a date segment is mid-edit.
+    if (next !== undefined && !isCompleteInputDate(next)) {
+      autoSave.cancel('due');
+      return;
     }
+    autoSave.schedule(
+      'due',
+      () => {
+        const current = valueRef.current;
+        const nextValue = next
+          ? buildDueDatetime({ selectedDate: next, currentDueDatetime: current })
+          : null;
+        if (nextValue === current) return;
+        return onChangeRef.current(nextValue);
+      },
+      delayMs
+    );
   }
 
   const label = formatDueDateLabel(value, emptyLabel);
   const badgeDate = size === 'badge' ? parseDueDate(value) : undefined;
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger
         render={
           <button
@@ -142,45 +156,38 @@ export function DueDatePickerButton({
             aria-label="Due date"
             value={selectedDate ? toDateInputValue(selectedDate) : ''}
             onChange={event => {
-              setSelectedDate(
-                event.target.value ? fromDateInputValue(event.target.value) : undefined
-              );
+              if (!event.target.value) {
+                setSelectedDate(undefined);
+                autoSave.cancel('due');
+                return;
+              }
+              commit(fromDateInputValue(event.target.value), TYPING_SAVE_DELAY_MS);
             }}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
           />
         </div>
 
-        <div className="flex items-center justify-between gap-2 border-t px-3 py-3">
-          <LoadingButton
-            buttonState={clearButtonState}
-            setButtonState={setClearButtonState}
+        <div className="flex items-center justify-between gap-2 border-t px-3 py-2">
+          <p
+            role="status"
+            aria-live="polite"
+            className={cn(
+              'min-w-0 flex-1 text-[11px]',
+              autoSave.status === 'error' ? 'text-destructive' : 'text-muted-foreground'
+            )}
+          >
+            {autoSaveStatusText(autoSave.status)}
+          </p>
+          <Button
+            type="button"
             variant="ghost"
             size="sm"
-            text={
-              <>
-                <X className="h-3.5 w-3.5" />
-                Clear
-              </>
-            }
-            loadingText="Clearing..."
-            successText="Cleared"
-            errorText="Clear failed"
-            reset
-            disabled={!value}
-            onClick={handleClearDueDate}
-          />
-          <LoadingButton
-            buttonState={saveButtonState}
-            setButtonState={setSaveButtonState}
-            size="sm"
-            text="Save due date"
-            loadingText="Saving..."
-            successText="Saved"
-            errorText="Save failed"
-            reset
-            disabled={!selectedDate}
-            onClick={handleSaveDueDate}
-          />
+            disabled={!value && !selectedDate}
+            onClick={() => commit(undefined, 0)}
+          >
+            <X className="h-3.5 w-3.5" />
+            Clear
+          </Button>
         </div>
       </PopoverContent>
     </Popover>
