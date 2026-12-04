@@ -4,7 +4,7 @@
 #
 # Validate with: ovld contract check conformance-manifest.yaml
 
-contractVersion: "182.21.0"
+contractVersion: "182.24.0"
 componentType: connector
 componentKey: claude
 label: "Claude Code Connector"

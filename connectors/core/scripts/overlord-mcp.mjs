@@ -3457,7 +3457,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.90' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.91' }
       }
     });
     return;

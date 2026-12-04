@@ -294,22 +294,26 @@ export async function createSessionChannel({
 export async function authenticateChannelCredential({
   db,
   rawToken,
-  now = nowIso()
+  now,
+  lock = false
 }: {
   db: DatabaseClient;
   rawToken: string;
   now?: string;
+  /** Transaction-only, for mutations that must serialize with credential revocation. */
+  lock?: boolean;
 }): Promise<AgentSessionChannelRow | null> {
   const trimmed = rawToken.trim();
   if (!trimmed) return null;
   const row = await db.get<AgentSessionChannelRow>(
     `SELECT ${CHANNEL_COLUMNS} FROM agent_session_channels
-       WHERE credential_hash = ? AND deleted_at IS NULL`,
+       WHERE credential_hash = ? AND deleted_at IS NULL${lock && db.dialect === 'postgres' ? ' FOR UPDATE' : ''}`,
     [hashSessionChannelToken(trimmed)]
   );
   if (!row) return null;
   if (row.credential_revoked_at !== null) return null;
-  if (row.credential_expires_at !== null && row.credential_expires_at <= now) return null;
+  if (row.credential_expires_at !== null && row.credential_expires_at <= (now ?? nowIso()))
+    return null;
   if (!LIVE_STATES.includes(row.state)) return null;
   return row;
 }

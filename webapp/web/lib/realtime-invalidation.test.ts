@@ -323,3 +323,18 @@ test('holds activity-feed invalidations while the feed is loading, then applies 
   t.mock.timers.tick(500);
   assert.equal(calls.filter(call => JSON.stringify(call) === '["activity-feed"]').length, 1);
 });
+
+test('refreshes mission detail after capture of a private session reference', () => {
+  const { client, calls } = fakeClient();
+  const mode = invalidateRealtimeChanges(client, [
+    change({
+      entityType: 'agent_session',
+      entityId: 'session-1',
+      objectiveId: 'objective-1',
+      changedFields: ['conversation_links']
+    })
+  ]);
+
+  assert.equal(mode, 'targeted');
+  assert.deepEqual(calls, [['mission', 'mission-1']]);
+});

@@ -1300,6 +1300,30 @@ Indexes:
 - `(mission_id, started_at)`.
 - `(external_session_id)` where present.
 
+### `agent_session_conversation_links`
+
+Private captured conversation references (ADR 0122). The session supplies the
+current project, mission and objective. The owner and launch target are fixed
+at capture. No existing sessions are backfilled.
+
+| Column | Type | Required | Notes |
+| --- | --- | --- | --- |
+| `id` | Id | yes | Opaque reference identifier. |
+| `workspace_id`, `session_id` | Id | yes | Composite FK to the same-workspace `agent_sessions` row, cascade on hard deletion. |
+| `owner_workspace_user_id` | Id | yes | FK to the attaching member, cascade on hard deletion. |
+| `execution_target_id` | Id | yes | FK to the verified local launch target, cascade on hard deletion. |
+| `kind` | text | yes | Currently `codex_local_thread`, with provider `codex`. |
+| `url` | text | yes | Private canonical Codex desktop route. |
+| `captured_at` | TimestampUTC | yes | Time of the first accepted write. |
+
+The service validates the full scope and URL before insertion. Unique
+`(session_id, kind)` admits one root per session. An identical retry returns the
+original ID, while a changed replay conflicts. Ended sessions retain their
+references. Deleted sessions, objectives, missions, members and targets are
+excluded from the projection. The owner lookup index covers workspace, member
+and session. The table is private to the core service and its authorized REST
+projection.
+
 ## Activity, Context, Attachments, And Review Records
 
 ### `mission_events`

@@ -1,3 +1,4 @@
+import type { AgentRequestOption } from '@overlord/contract';
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -66,7 +67,13 @@ type Delivery = {
   confirmationRequired: boolean;
   sessionState: string | null;
 };
-type RequestBody = { id: string; status: string; revision: number; delivery: Delivery };
+type RequestBody = {
+  id: string;
+  status: string;
+  revision: number;
+  options: AgentRequestOption[];
+  delivery: Delivery;
+};
 
 async function operatorCtx() {
   return await dbModule.buildWebappServiceContextForWorkspace(
@@ -82,8 +89,9 @@ async function operatorCtx() {
  */
 async function fixture({
   providerSessionId = SESSION_ID,
-  question = 'Which database should I use?'
-}: { providerSessionId?: string; question?: string } = {}) {
+  question = 'Which database should I use?',
+  options = []
+}: { providerSessionId?: string; question?: string; options?: AgentRequestOption[] } = {}) {
   const ctx = await operatorCtx();
   const target = await ensureCallerDeviceTarget({ ctx });
   await recordRunnerHeartbeat({
@@ -129,7 +137,8 @@ async function fixture({
     ctx: { ...ctx, source: 'protocol' },
     missionId: mission.id,
     sessionKey: attached.sessionKey,
-    question
+    question,
+    options
   });
   const row = await client.get<{ id: string }>(
     `SELECT id FROM agent_requests WHERE mission_id = ? AND deleted_at IS NULL`,
@@ -339,6 +348,69 @@ test('an ask from a launched session is answerable, and the answer reaches Latch
     assert.equal(gateway.received.length, 1);
   } finally {
     await gateway.close();
+  }
+});
+
+test('a later blocking-question option reaches Latch when the supplied IDs are missing or duplicated', async () => {
+  const options = [
+    { optionId: 'undefined', label: 'SQLite', kind: 'choice' },
+    { optionId: 'undefined', label: 'Postgres', kind: 'choice' },
+    { optionId: 'option-2', label: 'MySQL', kind: 'choice' }
+  ];
+  for (const legacy of [false, true]) {
+    // Older asks stored a missing option ID as the literal string "undefined".
+    const f = await fixture({
+      options: legacy
+        ? []
+        : options.map(({ label, kind }, index) =>
+            index < 2 ? ({ label, kind } as AgentRequestOption) : options[index]!
+          )
+    });
+    if (legacy) {
+      await client.run('UPDATE agent_requests SET options_json = ? WHERE id = ?', [
+        JSON.stringify(options),
+        f.requestId
+      ]);
+    }
+
+    const before = await read(f);
+    assert.deepEqual(
+      before.options.map(option => option.label),
+      ['SQLite', 'Postgres', 'MySQL']
+    );
+    assert.equal(new Set(before.options.map(option => option.optionId)).size, 3);
+    assert.equal(before.options[2]?.optionId, 'option-2');
+    const stale = await post(`${f.requestId}/resolve`, {
+      expectedRevision: before.revision,
+      resolution: { optionId: 'undefined' }
+    });
+    assert.equal(stale.status, 400, JSON.stringify(stale.json));
+
+    const gateway = await acceptingGateway();
+    try {
+      const result = await withRunner(f, gateway, () =>
+        post(`${f.requestId}/resolve`, {
+          expectedRevision: before.revision,
+          resolution: { optionId: before.options[1]!.optionId }
+        })
+      );
+      assert.equal(result.status, 200, JSON.stringify(result.json));
+      assert.equal(result.json.request!.delivery.stage, 'confirmed');
+      assert.deepEqual(gateway.received, [
+        {
+          type: 'send_message',
+          operationEpoch: 'epoch-1',
+          operationId: f.requestId,
+          text: 'Postgres'
+        }
+      ]);
+      assert.deepEqual(
+        (await answerEvents(f.mission.id)).map(event => event.summary),
+        ['Postgres']
+      );
+    } finally {
+      await gateway.close();
+    }
   }
 });
 

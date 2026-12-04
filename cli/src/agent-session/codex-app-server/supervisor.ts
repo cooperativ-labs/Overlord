@@ -124,6 +124,14 @@ export type SupervisorOptions = {
   now?: () => Date;
   /** Called once the thread can be resumed by another client (terminal attach). */
   onThreadReady?: (threadId: string) => void;
+  /** Publish the exact private-server root before its first turn starts. */
+  onRootThread?: (threadId: string) => void;
+  /** Provide capture input only after verifying the root rollout and local attach receipt. */
+  conversationCapture?: {
+    sessionId: () => string | null;
+    verifyRollout: (thread: unknown, threadId: string) => boolean;
+    deviceFingerprint: string;
+  };
   /** Stop after the session delivered and the thread stayed idle this long. 0 disables. */
   idleAfterDeliveryMs?: number;
   /** Delay between the first `turn/started` of a new thread and `onThreadReady`. */
@@ -192,6 +200,8 @@ export async function runCodexAppServerSupervisor(
     sleep
   });
   let promptSent = Boolean(options.threadId);
+  let conversationCaptured = false;
+  let nextConversationCheck = 0;
   let threadReadyReported = false;
   const reportThreadReady = (delayMs: number): void => {
     if (threadReadyReported || !tracker.threadId || !options.onThreadReady) return;
@@ -295,6 +305,40 @@ export async function runCodexAppServerSupervisor(
           includeTurns: false
         })
       )?.thread;
+    let checkingConversation = false;
+    const captureConversation = async (): Promise<void> => {
+      const threadId = tracker.threadId;
+      const capture = options.conversationCapture;
+      if (
+        !capture ||
+        !threadId ||
+        remoteControlStatus !== 'disabled' ||
+        conversationCaptured ||
+        checkingConversation ||
+        Date.now() < nextConversationCheck ||
+        endedAs !== null
+      )
+        return;
+      const sessionId = capture.sessionId();
+      if (!sessionId) return;
+      checkingConversation = true;
+      nextConversationCheck = Date.now() + 15_000;
+      try {
+        if (!capture.verifyRollout(await readThread(threadId), threadId) || endedAs !== null)
+          return;
+        const response = await options.client.post<{ conversationCaptured?: boolean }>(
+          '/heartbeat',
+          {
+            codexConversation: { threadId, sessionId, deviceFingerprint: capture.deviceFingerprint }
+          }
+        );
+        conversationCaptured = response.ok && response.value.conversationCaptured === true;
+      } catch {
+        // A missing rollout, older backend or unavailable host cannot affect the session.
+      } finally {
+        checkingConversation = false;
+      }
+    };
     /** Is this thread part of the session? Unknown threads are looked up once. */
     const belongs = async (threadId: string | null): Promise<boolean> => {
       if (!threadId || !tree.rootId || tree.has(threadId)) return true;
@@ -388,6 +432,7 @@ export async function runCodexAppServerSupervisor(
         reportThreadReady(options.rolloutReadyDelayMs ?? ROLLOUT_READY_DELAY_MS);
       }
       if (isRoot && (method === 'turn/started' || method === 'turn/completed')) drain();
+      if (isRoot && method === 'turn/completed') void captureConversation();
       if (
         method === 'thread/closed' &&
         (params as { threadId?: unknown } | null)?.threadId === tracker.threadId
@@ -507,6 +552,7 @@ export async function runCodexAppServerSupervisor(
       continue;
     }
     result.threadId = tracker.threadId;
+    options.onRootThread?.(tracker.threadId);
 
     // The heartbeat records the thread id as the channel's native session alias.
     const beat = await options.client.post('/heartbeat', { nativeSessionId: tracker.threadId });
@@ -559,13 +605,22 @@ export async function runCodexAppServerSupervisor(
                 finish({ kind: 'channel-ended' });
               } else if (response.ok && lifecycleEnded(response.value)) {
                 finish({ kind: 'objective-ended' });
+              } else if (response.ok) {
+                void captureConversation();
               }
             });
         }, heartbeatMs)
       );
     }
     const injectMs = options.injectIntervalMs ?? 1000;
-    if (injectMs > 0) timers.push(setInterval(drain, injectMs));
+    if (injectMs > 0) {
+      timers.push(
+        setInterval(() => {
+          drain();
+          void captureConversation();
+        }, injectMs)
+      );
+    }
     if (reconciling) {
       timers.push(
         setTimeout(

@@ -34,6 +34,8 @@ export type CodexSessionState = {
   channelId: string;
   missionId: string | null;
   objectiveId: string | null;
+  executionRequestId?: string | null;
+  rootThreadId?: string | null;
   cwd: string;
   socketPath: string | null;
   /** Set once the thread's rollout exists, so `codex --remote … resume <threadId>` can succeed. */
@@ -82,6 +84,9 @@ function parseState(text: string): CodexSessionState | null {
       channelId: value.channelId,
       missionId: typeof value.missionId === 'string' ? value.missionId : null,
       objectiveId: typeof value.objectiveId === 'string' ? value.objectiveId : null,
+      executionRequestId:
+        typeof value.executionRequestId === 'string' ? value.executionRequestId : null,
+      rootThreadId: typeof value.rootThreadId === 'string' ? value.rootThreadId : null,
       cwd: value.cwd,
       socketPath: typeof value.socketPath === 'string' ? value.socketPath : null,
       threadId: typeof value.threadId === 'string' ? value.threadId : null,
@@ -108,6 +113,29 @@ export function readSessionState(channelId: string, home?: string): CodexSession
 
 export function removeSessionState(channelId: string, home?: string): void {
   rmSync(stateFilePath(channelId, home), { force: true });
+  rmSync(attachReceiptPath(channelId, home), { force: true });
+}
+
+function attachReceiptPath(channelId: string, home?: string): string {
+  return path.join(socketDirectory(home), `${stateFileName(channelId)}.attached`);
+}
+
+/** An attach receipt contains only the server-resolved session ID, never its key. */
+export function writeCodexAttachReceipt(channelId: string, sessionId: string): void {
+  try {
+    // The first successful binding owns the channel. A later attach cannot replace it.
+    writeFileSync(attachReceiptPath(channelId), sessionId, { mode: 0o600, flag: 'wx' });
+  } catch {
+    // Capture is optional, including when a receipt already exists or the sidecar has exited.
+  }
+}
+
+export function readCodexAttachReceipt(channelId: string, home?: string): string | null {
+  try {
+    return readFileSync(attachReceiptPath(channelId, home), 'utf8');
+  } catch {
+    return null;
+  }
 }
 
 /** Every readable session state on this machine, newest first. */

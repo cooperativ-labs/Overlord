@@ -41,6 +41,7 @@ import {
   releaseRequestToTerminal
 } from '../packages/core/service/agent-session/index.ts';
 import { type ServiceContext } from '../packages/core/service/context.ts';
+import { recordAttachedCodexConversation } from '../packages/core/service/conversation-links.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
 import { asRecord } from '../packages/core/service/execution-requests.ts';
 
@@ -255,7 +256,36 @@ export function createAgentSessionChannelRouter(): Router {
       // delivered and gone idle (ADR 0092); the hook adapters ignore these fields.
       const bound = await getChannel({ ctx, channelId: channel.id });
       const lifecycle = await readChannelLifecycle({ ctx, channel: bound });
-      return { ok: true, ...lease, ...lifecycle };
+      const capture = asRecord(body.codexConversation);
+      const credential = extractChannelCredential(req);
+      let conversationCaptured = false;
+      if (
+        credential &&
+        bound.session_id === capture.sessionId &&
+        typeof capture.sessionId === 'string' &&
+        typeof capture.threadId === 'string' &&
+        typeof capture.deviceFingerprint === 'string'
+      ) {
+        try {
+          await recordAttachedCodexConversation({
+            db: ctx.db,
+            channelCredential: credential,
+            sessionId: capture.sessionId,
+            threadId: capture.threadId,
+            deviceFingerprint: capture.deviceFingerprint
+          });
+          conversationCaptured = true;
+        } catch (error) {
+          if (!(error instanceof ServiceError) || ![400, 404, 409].includes(error.status))
+            throw error;
+        }
+      }
+      return {
+        ok: true,
+        ...lease,
+        ...lifecycle,
+        ...(conversationCaptured ? { conversationCaptured: true } : {})
+      };
     })
   );
 

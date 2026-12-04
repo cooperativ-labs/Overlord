@@ -1877,9 +1877,10 @@ app.get(
   // so the resulting change-feed entry is flushed to realtime clients and the
   // project board cards drop the corner dots immediately.
   handle(
-    async req => {
+    async (req, res) => {
+      res.set('Cache-Control', 'private, no-store');
       if (getActiveTokenProjectIds() === null) await markMissionStatusesSeen(req.params.id);
-      return getMissionDetail(req.params.id);
+      return getMissionDetail(req.params.id, { includeConversationLinks: true });
     },
     { mutates: true }
   )

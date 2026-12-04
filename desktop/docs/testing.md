@@ -35,6 +35,10 @@ build:server` then `node backend/dist-server/index.cjs` against a fresh
 - **esbuild bundles + typecheck.** `yarn workspace @overlord/desktop build` emits
   `dist-electron/{main,preload}.cjs`; `yarn workspace @overlord/desktop typecheck`
   passes against the Electron type defs.
+- **Saved Codex conversations.** `yarn test:desktop` covers the opener's
+  authenticated mission lookup, exact target and route checks, rejected frames,
+  and OS failure. The objective row tests cover absent and older projections,
+  one and several links, and the existing menu actions.
 
 ## Manual smoke tests
 
@@ -46,6 +50,10 @@ build:server` then `node backend/dist-server/index.cjs` against a fresh
 3. **Security.** External links open in the system browser; a second launch
    focuses the existing window; the renderer has no Node access
    (`window.require` is undefined).
+   On macOS, open a captured synthetic Codex thread from the objective menu.
+   Compare the receiving app's copied deep link with the pinned fixture ID and
+   repeat with the receiving app closed. Separately check the menu on a
+   different execution target and with the OS handler unavailable.
 4. **Backend-profile process/memory measurement.** With the app running, take a
    labelled snapshot, perform the transition, then take another:
 

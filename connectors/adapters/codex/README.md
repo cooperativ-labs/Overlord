@@ -11,6 +11,7 @@ Codex plugin that exposes the Overlord local mission workflow to Codex chat sess
   - [Headless `codex exec`](#headless-codex-exec)
   - [Permission warmup](#permission-warmup)
   - [Status line (optional)](#status-line-optional)
+  - [Private conversation links](#private-conversation-links)
   - [Namespaced components](#namespaced-components)
 - [For Developers](#for-developers)
   - [Overlord layer map](#overlord-layer-map)
@@ -70,6 +71,15 @@ ovld agent-setup codex --status-line
 This sets `tui_extensions_statusline = true` under `[features]` and `status_line_provider = { server = "overlord", tool = "overlord_status_line" }` under `[tui]` in `~/.codex/config.toml`, only when you have not selected a provider and have not turned the feature off. Codex reads the selection only from user config. Restart Codex, then check `/statusline` → "Choose a status line provider" → "Overlord mission".
 
 The provider replaces Codex's built-in footer, so it shows the model and effort, folder and context left, then `ovld <mission> <title> › <objective> <title>` and the state (awaiting answer or approval, blocked, delivered). A thread shows the mission once its agent ran `ovld protocol attach` (which records the Codex session id), or when Overlord runs it in app-server mode. Other threads show only the built-in items. The provider answers each read at once from a local cache and never fails a read, so Codex keeps polling. Choose another provider in `/statusline` to turn it off.
+
+### Private conversation links
+
+A supported local Mac run started by Overlord's Codex app-server supervisor
+can save a private link when attach runs from the bound native root thread.
+Start the attachment with `ovld protocol attach` in that thread's shell,
+using the objective address supplied by the launch. The local MCP bridge
+can use the same path when Codex supplies the exact root identity to its
+process. Other Codex setups continue to support ordinary attach.
 
 ### Namespaced components
 

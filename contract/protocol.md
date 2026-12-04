@@ -104,6 +104,21 @@ Command names, flags and response shapes are in
   work must not continue until follow-up execution is explicitly started. There is no
   `ovld protocol permission-request` subcommand; permission requests are the agent-session
   Decide capability (`ovld agent-session request`).
+- **Private conversation references (ADRs 0122 and 0123).** Attach binds the launch
+  channel and execution request to the resolved session. For a live Codex
+  control-plane channel, the internal capture service requires the channel
+  credential, the exact attached session, the original attaching member and
+  the runner's matching claim on a local target. The trusted supervisor must
+  supply its observed root thread. Ambient aliases and explicit protocol
+  target flags confer no capture authority. Commit emits an `agent_session`
+  change scoped to workspace, project, mission and objective with the
+  `conversation_links` field marker. Attach accepts no capture input and
+  returns no conversation links. On a supported Mac, the private supervisor
+  uses its scoped REST channel heartbeat to submit the exact attached session,
+  verified root thread, and local device fingerprint. The CLI supplies the
+  session ID through an owner-only local receipt after native-root attach.
+  A missing receipt, unsupported profile, or refused capture preserves normal
+  session lifecycle. Hosted MCP and ordinary native hooks submit no reference.
 - **Queue work.** Runner queue, device, and project-resource operations are management
   surfaces, not part of the agent protocol. Agents never claim queue work through
   `ovld protocol`; a user-facing agent may use `launch-objective` to create the same

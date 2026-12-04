@@ -19,6 +19,7 @@ import {
 } from './backend-token-store.js';
 import { syncSessionTokenToCliAuth } from './cli-auth-sync.js';
 import type { CliUpdater } from './cli-updater.js';
+import { openCodexConversation } from './conversation-opener.js';
 import { readDesktopDeviceIdentity } from './device-identity.js';
 import { createDesktopDiagnostics, performanceTracePath } from './diagnostics.js';
 import { invokeDesktopLocalTarget } from './local-target-bridge.js';
@@ -58,15 +59,20 @@ export function registerIpc({
   const diagnostics = createDesktopDiagnostics(
     () => getPublicActiveBackend({ shellOrigin: getShellOrigin() }).mode
   );
+  const isShellSender = (event: Electron.IpcMainInvokeEvent) => {
+    const contents = getWindow()?.webContents;
+    const frame = event.senderFrame;
+    return Boolean(
+      contents &&
+      frame &&
+      event.sender === contents &&
+      frame === contents.mainFrame &&
+      URL.parse(frame.url)?.origin === getShellOrigin()
+    );
+  };
   // Restrict profiling/file reveal to our main document, never child frames or popups.
   const requireShell = (event: Electron.IpcMainInvokeEvent) => {
-    const contents = getWindow()?.webContents;
-    if (
-      !contents ||
-      event.sender !== contents ||
-      event.senderFrame !== contents.mainFrame ||
-      new URL(event.senderFrame.url).origin !== getShellOrigin()
-    ) {
+    if (!isShellSender(event)) {
       throw new Error('Diagnostics are available only in the main Overlord window.');
     }
   };
@@ -209,6 +215,33 @@ export function registerIpc({
     await shell.openExternal(url);
     return true;
   });
+
+  ipcMain.handle('overlord:open-codex-conversation', (event, payload: unknown) =>
+    openCodexConversation({
+      payload,
+      isTrustedSender: () => isShellSender(event),
+      platform: process.platform,
+      readApi: async path => {
+        const active = getPublicActiveBackend({ shellOrigin: getShellOrigin() });
+        const token = active.mode === 'remote' ? readSessionTokenForProfile(active.id) : null;
+        if (active.mode === 'remote' && !token) return null;
+        const response = await event.sender.session.fetch(new URL(path, active.apiBaseUrl).href, {
+          credentials: active.mode === 'local' ? 'include' : 'omit',
+          redirect: 'error',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5_000),
+          headers: token
+            ? {
+                Authorization: `Bearer ${token}`,
+                'x-overlord-device-fingerprint': readDesktopDeviceIdentity().deviceFingerprint
+              }
+            : undefined
+        });
+        return response.ok ? response.json() : null;
+      },
+      openExternal: url => shell.openExternal(url)
+    })
+  );
 
   // Reveal a path in the OS file manager (Finder).
   ipcMain.handle('overlord:reveal', (_event, targetPath: unknown) => {

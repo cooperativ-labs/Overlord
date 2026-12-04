@@ -47,6 +47,11 @@ export {
 } from './agent-launch-flags.js';
 export { normalizeBaseUrl } from './base-url.js';
 export * from './chat.js';
+export type {
+  OpenCodexConversationRequest,
+  OpenCodexConversationResult
+} from './conversation-links.js';
+export { isCodexLocalThreadUrl } from './conversation-links.js';
 export * from './report-draft.js';
 // Every REST DTO is generated from contract/api/openapi.yaml (ADR 0006). The
 // chat, search and extension DTOs are re-exported from their own modules.
@@ -178,6 +183,7 @@ export type {
   MissionBranchDto,
   MissionBranchListDto,
   MissionBranchStatus,
+  MissionConversationLinkDto,
   MissionCreatedFromDto,
   MissionCreatorTokenDto,
   MissionDeliveriesDto,

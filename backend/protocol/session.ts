@@ -148,6 +148,8 @@ export const sessionSubcommands: SubcommandTable = {
       })
   },
   // Session lifecycle ------------------------------------------------------
+  // Attach resolves the session, objective and launch binding. Conversation capture
+  // is a separate scoped adapter heartbeat after that binding and takes no protocol flags.
   attach: {
     permission: PERMISSIONS.SESSION_ATTACH,
     projectAutomation: 'denied',

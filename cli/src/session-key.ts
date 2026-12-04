@@ -23,14 +23,17 @@ const MAX_SESSION_KEY_CACHE_SCAN_ENTRIES = 4_096;
 function sessionKeyCachePath({
   missionId,
   workingDirectory,
-  objectiveId
+  objectiveId,
+  launchChannelId
 }: {
   missionId: string;
   workingDirectory: string;
   objectiveId: string;
+  launchChannelId?: string;
 }): string {
   const resolved = canonicalDirectory(workingDirectory);
-  const material = `${resolved}\0${missionId}\0${objectiveId.trim()}`;
+  const objectiveKey = `${resolved}\0${missionId}\0${objectiveId.trim()}`;
+  const material = launchChannelId ? `${objectiveKey}\0${launchChannelId}` : objectiveKey;
   const key = createHash('sha256').update(material).digest('hex');
   return path.join(resolveGlobalDataDir(), 'protocol-session-keys', key);
 }
@@ -53,14 +56,18 @@ function readSessionKeyFile(filePath: string): string | undefined {
 export function readCachedSessionKey({
   missionId,
   workingDirectory,
-  objectiveId
+  objectiveId,
+  launchChannelId
 }: {
   missionId: string;
   workingDirectory: string;
   objectiveId: string;
+  launchChannelId?: string;
 }): string | undefined {
   if (!objectiveId.trim()) return undefined;
-  return readSessionKeyFile(sessionKeyCachePath({ missionId, workingDirectory, objectiveId }));
+  return readSessionKeyFile(
+    sessionKeyCachePath({ missionId, workingDirectory, objectiveId, launchChannelId })
+  );
 }
 
 function writeSessionKeyFile({
@@ -81,18 +88,20 @@ export function writeCachedSessionKey({
   missionId,
   workingDirectory,
   sessionKey,
-  objectiveId
+  objectiveId,
+  launchChannelId
 }: {
   missionId: string;
   workingDirectory: string;
   sessionKey: string;
   objectiveId: string;
+  launchChannelId?: string;
 }): void {
   try {
     const trimmed = sessionKey.trim();
     if (!trimmed || !objectiveId.trim()) return;
     writeSessionKeyFile({
-      filePath: sessionKeyCachePath({ missionId, workingDirectory, objectiveId }),
+      filePath: sessionKeyCachePath({ missionId, workingDirectory, objectiveId, launchChannelId }),
       sessionKey: trimmed
     });
   } catch {

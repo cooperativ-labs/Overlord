@@ -148,6 +148,17 @@ export interface AgentSessionChannels {
   workspace_id: string;
 }
 
+export interface AgentSessionConversationLinks {
+  captured_at: string;
+  execution_target_id: string;
+  id: string;
+  kind: string;
+  owner_workspace_user_id: string;
+  session_id: string;
+  url: string;
+  workspace_id: string;
+}
+
 export interface AgentSessionEvents {
   actionability: string | null;
   adapter_key: string;
@@ -1937,6 +1948,7 @@ export interface DB {
   agent_request_dismissals: AgentRequestDismissals;
   agent_requests: AgentRequests;
   agent_session_channels: AgentSessionChannels;
+  agent_session_conversation_links: AgentSessionConversationLinks;
   agent_session_events: AgentSessionEvents;
   agent_session_inputs: AgentSessionInputs;
   agent_sessions: AgentSessions;

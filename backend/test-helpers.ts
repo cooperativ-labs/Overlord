@@ -403,7 +403,8 @@ export async function seedChatIdentities(
  */
 export async function createConformanceDatabase(
   adapter: ConformanceAdapter,
-  prefix: string
+  prefix: string,
+  options: Parameters<typeof migratePostgres>[1] = {}
 ): Promise<{ db: DatabaseClient; cleanup: () => Promise<void> }> {
   if (adapter === 'sqlite') {
     const raw = openInMemoryDatabase();
@@ -433,7 +434,7 @@ export async function createConformanceDatabase(
     await pool.end();
   };
   try {
-    await migratePostgres(db);
+    await migratePostgres(db, options);
   } catch (error) {
     await cleanup();
     throw error;

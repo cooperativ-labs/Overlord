@@ -158,3 +158,6 @@ record and the index disagree.
 - [0119 — Project Git branches and worktrees from the desktop workspace](0119-project-git-branches-and-worktrees.md)
 - [0120 — Project Git merge conflicts and mission attribution](0120-project-git-conflicts-and-attribution.md)
 - [0121 — Session-less mission item triage](0121-sessionless-item-triage.md)
+- [0122 — Persist private conversation references by attached session](0122-private-session-conversation-references.md)
+- [0123 — Capture the attached local Codex root from its supervisor](0123-capture-local-codex-root.md)
+- [0124 — Open saved Codex conversations on desktop](0124-open-saved-codex-conversations-on-desktop.md)

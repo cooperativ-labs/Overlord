@@ -18,7 +18,13 @@ import { launchSessionSnapshotFromMetadata } from '@overlord/core/service/termin
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { resolveCodexAttachBinding } from './agent-session/codex-app-server/conversation.js';
 import { resolveCodexHarnessMode } from './agent-session/codex-app-server/launch.js';
+import {
+  CODEX_APP_SERVER_ADAPTER_KEY,
+  CONTROL_PLANE_SURFACE_ENV
+} from './agent-session/codex-app-server/protocol.js';
+import { writeCodexAttachReceipt } from './agent-session/codex-app-server/state.js';
 import { readBoundedPayloadFile, readBoundedStdin } from './agent-session/event.js';
 import { clearActiveMissionPointer, writeActiveMissionPointer } from './active-mission.js';
 import {
@@ -1039,6 +1045,33 @@ export async function runProtocolCommand({
   const workingDirectory = process.cwd();
   const flags = Object.fromEntries(parsed.flags);
   const explicitMissionId = flagValue(parsed.flags, '--mission-id') ?? parsed.positional[0];
+  const codexControlPlane = process.env[CONTROL_PLANE_SURFACE_ENV] === CODEX_APP_SERVER_ADAPTER_KEY;
+  const nativeBinding =
+    subcommand === 'attach' && codexControlPlane ? resolveCodexAttachBinding() : null;
+  const requestedObjective = flagValue(parsed.flags, '--objective-id');
+  const exactCodexAttach =
+    nativeBinding &&
+    (!explicitMissionId || explicitMissionId === nativeBinding.missionId) &&
+    (!requestedObjective || requestedObjective === nativeBinding.objectiveId) &&
+    !flags['--session-channel-id'] &&
+    !flags['--execution-request-id'] &&
+    !flags['--external-session-id'] &&
+    !flags['--session-key'] &&
+    !flags['--execution-target-id']
+      ? nativeBinding
+      : null;
+  if (exactCodexAttach) {
+    flags['--session-channel-id'] = exactCodexAttach.channelId;
+    flags['--execution-request-id'] = exactCodexAttach.executionRequestId;
+    flags['--objective-id'] = exactCodexAttach.objectiveId;
+    const cached = readCachedSessionKey({
+      missionId: exactCodexAttach.missionId,
+      objectiveId: exactCodexAttach.objectiveId,
+      workingDirectory: exactCodexAttach.workingDirectory,
+      launchChannelId: exactCodexAttach.channelId
+    });
+    if (cached) flags['--session-key'] = cached;
+  }
   const mayInheritObjective = (objectiveId: string): boolean =>
     !READ_ONLY_MISSION_SUBCOMMANDS.has(subcommand) ||
     explicitMissionId === undefined ||
@@ -1101,7 +1134,7 @@ export async function runProtocolCommand({
         process.env.MISSION_ID ??
         process.env.OVERLORD_MISSION_ID ??
         null;
-      if (missionHint) {
+      if (missionHint && !(codexControlPlane && subcommand === 'attach')) {
         const recovered = recoverLaunchBootstrapFromProjectTmp({
           workingDirectory,
           missionId: missionHint
@@ -1435,14 +1468,17 @@ export async function runProtocolCommand({
     flags,
     fileInputs,
     externalSessionId:
+      exactCodexAttach?.rootThreadId ??
       flagValue(parsed.flags, '--external-session-id') ??
-      resolveNativeSessionId({
-        explicit: undefined,
-        agent: flagValue(parsed.flags, '--agent') ?? 'unknown',
-        missionId: missionId ?? 'unknown',
-        workingDirectory,
-        objectiveId: objectiveRef
-      })
+      (codexControlPlane && subcommand === 'attach'
+        ? undefined
+        : resolveNativeSessionId({
+            explicit: undefined,
+            agent: flagValue(parsed.flags, '--agent') ?? 'unknown',
+            missionId: missionId ?? 'unknown',
+            workingDirectory,
+            objectiveId: objectiveRef
+          }))
   };
 
   const protocolPath = `/api/protocol/${encodeURIComponent(subcommand)}`;
@@ -1486,6 +1522,24 @@ export async function runProtocolCommand({
 
   if (attempt) markAttemptAccepted(attempt, result);
   const resultRecord = asRecord(result);
+  if (exactCodexAttach && flags['--execution-request-id'] === exactCodexAttach.executionRequestId) {
+    const attachedSession = asRecord(resultRecord.session);
+    const attachedObjective = asRecord(resultRecord.objective);
+    if (
+      typeof attachedSession.id === 'string' &&
+      typeof resultRecord.sessionKey === 'string' &&
+      attachedObjective.displayId === exactCodexAttach.objectiveId
+    ) {
+      writeCachedSessionKey({
+        missionId: exactCodexAttach.missionId,
+        objectiveId: exactCodexAttach.objectiveId,
+        workingDirectory: exactCodexAttach.workingDirectory,
+        launchChannelId: exactCodexAttach.channelId,
+        sessionKey: resultRecord.sessionKey
+      });
+      writeCodexAttachReceipt(exactCodexAttach.channelId, attachedSession.id);
+    }
+  }
 
   if (subcommand === 'sync-changes' && missionId && explicitSyncIdentity) {
     const outcomes = asRecord(resultRecord).outcomes;

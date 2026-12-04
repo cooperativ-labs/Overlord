@@ -122,8 +122,8 @@ function boundedSummary(value: string): string {
  * Never expose an option kind the effective adapter cannot apply. A greyed-out control is a
  * design problem; a control that appears to work and silently does nothing is a trust problem.
  */
-function boundedOptions(options: AgentRequestOption[] | null | undefined): string {
-  if (!options || options.length === 0) return '[]';
+function boundedOptions(options: AgentRequestOption[] | null | undefined): AgentRequestOption[] {
+  if (!options) return [];
   if (options.length > MAX_REQUEST_OPTIONS) {
     throw new ServiceError(
       `A request may carry at most ${MAX_REQUEST_OPTIONS} options`,
@@ -131,19 +131,41 @@ function boundedOptions(options: AgentRequestOption[] | null | undefined): strin
       400
     );
   }
-  return JSON.stringify(
-    options.map(option => ({
-      optionId: String(option.optionId).slice(0, 64),
-      label: String(option.label).slice(0, 200),
-      kind: String(option.kind).slice(0, 64)
-    }))
-  );
+  return options.map(option => ({
+    optionId: String(option.optionId).slice(0, 64),
+    label: String(option.label).slice(0, 200),
+    kind: String(option.kind).slice(0, 64)
+  }));
+}
+
+function isProtocolQuestion(kind: AgentRequestKind, details: Record<string, unknown>): boolean {
+  return (kind === 'question' || kind === 'choice') && typeof details.missionEventId === 'string';
+}
+
+/** Give each protocol answer its own ID, including asks from agents that omit IDs. */
+function protocolQuestionOptions(options: AgentRequestOption[]): AgentRequestOption[] {
+  const counts = new Map<string, number>();
+  const ids = options.map(option => option.optionId.trim());
+  for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  return options.map((option, index) => {
+    const id = ids[index]!;
+    if (id && id !== 'undefined' && id !== 'null' && counts.get(id) === 1) {
+      return { ...option, optionId: id };
+    }
+
+    // Replace every occurrence of an ambiguous ID so a stale click cannot select the first.
+    let optionId = `option-${index + 1}`;
+    while (counts.has(optionId)) optionId += '-';
+    counts.set(optionId, 1);
+    return { ...option, optionId };
+  });
 }
 
 export function requestOptions(request: AgentRequestRow): AgentRequestOption[] {
+  let options: AgentRequestOption[];
   try {
     const parsed = JSON.parse(request.options_json) as unknown;
-    return Array.isArray(parsed)
+    options = Array.isArray(parsed)
       ? parsed.filter(
           (option): option is AgentRequestOption =>
             option !== null &&
@@ -156,6 +178,21 @@ export function requestOptions(request: AgentRequestRow): AgentRequestOption[] {
   } catch {
     return [];
   }
+
+  if (!isProtocolQuestion(request.kind, parseMetadataJson(request.details_json))) return options;
+
+  // Keep the original label mapping for already recorded answers, including their redelivery.
+  // A newly resolved legacy request uses a generated ID if its original ID was ambiguous.
+  if (request.status === 'resolved' && request.resolution_json) {
+    const recordedId = parseMetadataJson(request.resolution_json).optionId;
+    if (
+      typeof recordedId === 'string' &&
+      options.some(option => option.optionId === recordedId.trim())
+    ) {
+      return options;
+    }
+  }
+  return protocolQuestionOptions(options);
 }
 
 export async function getRequest({
@@ -243,6 +280,10 @@ export async function createRequest({
 
   const now = nowIso();
   const id = newId();
+  const bounded = boundedOptions(options);
+  const storedOptions = isProtocolQuestion(kind, details)
+    ? protocolQuestionOptions(bounded)
+    : bounded;
   await ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
     await tx.run(
@@ -267,7 +308,7 @@ export async function createRequest({
         nativeCallId,
         boundedSummary(summary),
         JSON.stringify(details ?? {}),
-        boundedOptions(options),
+        JSON.stringify(storedOptions),
         allowsFreeText ? 1 : 0,
         expiresAt,
         windowExpiresAt,
@@ -484,8 +525,8 @@ export async function resolveRequest({
 
     if (isQuestion && existing.mission_id && existing.project_id && existing.session_id) {
       const details = parseMetadataJson(existing.details_json);
-      const optionId = typeof resolution.optionId === 'string' ? resolution.optionId : null;
-      const options = parseOptions(existing.options_json);
+      const optionId = typeof resolution.optionId === 'string' ? resolution.optionId.trim() : null;
+      const options = requestOptions(existing);
       const option = optionId ? options.find(candidate => candidate.optionId === optionId) : null;
       const text = typeof resolution.text === 'string' ? resolution.text.trim() : '';
       const answerEventId = newId();
@@ -552,15 +593,6 @@ export async function resolveRequest({
     }
     return { resolved: true, request: await getRequest({ ctx: txCtx, requestId }) };
   });
-}
-
-function parseOptions(value: string): AgentRequestOption[] {
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return Array.isArray(parsed) ? (parsed as AgentRequestOption[]) : [];
-  } catch {
-    return [];
-  }
 }
 
 /**

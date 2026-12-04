@@ -5,6 +5,41 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.24.0] - 2026-12-04
+
+### Version
+
+- Minor contract version 182.24.0, from 182.23.0.
+
+Contract impact: minor. The macOS objective menu can open a saved Codex
+conversation through an optional bridge. Electron rechecks the signed-in
+owner's mission detail, workspace-local target and exact route before OS
+dispatch (ADR 0124). OpenAPI records Electron main as a consumer of the
+existing reads.
+
+## [182.23.0] - 2026-12-04
+
+### Version
+
+- Minor contract version 182.23.0, from 182.22.0.
+
+Contract impact: minor. A scoped Codex supervisor heartbeat can save the
+verified root thread for the exact attached session and local device (ADR
+0123). The backend constructs the canonical link and returns a boolean
+receipt. The owner-only mission detail projection remains the read surface.
+
+## [182.22.0] - 2026-12-04
+
+### Version
+
+- Minor contract version 182.22.0, from 182.21.0.
+
+Contract impact: minor. Added private storage for a verified local Codex thread
+per attached session (ADR 0122). The mission-detail GET optionally returns
+owner-only links grouped by objective. The session change feed carries a
+field marker for refresh. Both database adapters start with empty reference
+storage. Capture ingress and desktop opening require separate integrations.
+
 ## [182.21.0] - 2026-12-02
 
 ### Version

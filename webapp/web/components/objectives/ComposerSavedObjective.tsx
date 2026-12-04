@@ -250,6 +250,7 @@ export function ComposerSavedObjective({
               objectiveId={objective.id}
               displayId={objective.displayId}
               state={objective.state}
+              mission={mission}
               onDeleted={onDeleted}
             />
             {QUEUE_CONTROL_STATES.has(objective.state) || objective.queueEntry ? (

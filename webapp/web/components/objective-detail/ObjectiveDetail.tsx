@@ -596,6 +596,7 @@ function DetailMenu(props: LayoutProps & { triggerClassName?: string }) {
       objectiveId={objective.id}
       displayId={objective.displayId}
       state={objective.state}
+      mission={props.mission}
       resumeCommand={buildAgentResumeCommand({
         agent: objective.assignedAgent,
         sessionId: objective.externalSessionId

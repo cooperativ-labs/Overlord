@@ -174,6 +174,10 @@ function routeChange(change: EntityChangeDto): QueryKey[] | null {
       return [keys.missionFileChanges(missionId)];
     }
     case 'agent_session': {
+      if (change.changedFields.includes('conversation_links')) {
+        const missionId = missionIdFor(change);
+        return missionId ? [keys.mission(missionId)] : null;
+      }
       // Capture binding, first callback and health live on the session row and
       // ride on the objective file-change read, so refresh it with the workflow.
       // A session ending turns its unsealed draft from open to abandoned, and

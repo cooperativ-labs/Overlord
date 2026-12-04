@@ -67,6 +67,24 @@ resources are self-contained and have an empty resource/network/frame CSP.
 This matches OpenAI's current requirement for OAuth 2.1 MCP authorization,
 protected-resource metadata, PKCE, and resource binding. [OpenAI authentication guide](https://developers.openai.com/apps-sdk/build/auth)
 
+## Private conversation capture
+
+As of 2026-12-04, `overlord_attach_session` attaches the objective through
+ordinary hosted MCP. ChatGPT conversation capture is disabled on all hosts.
+In the signed-in host trial, Work web sometimes returned a matching private
+URL through `openExternal`, and signed-in iPhone Safari reopened that chat.
+The Mac and iPhone apps omitted the URL. The callback accepted a substituted
+candidate, so a valid private URL and an authenticated Overlord owner do not
+prove which ChatGPT conversation invoked attach. `openai/session` is an
+anonymized correlation marker. [OpenAI plugin reference](https://developers.openai.com/plugins/reference)
+
+Before enabling capture for a host, verify a documented provider mechanism
+that binds the exact private conversation to the attach request. Verify both a
+fresh and a refreshed staging app registration. If the supported mechanism
+uses a widget, check the authored domain and generated sandbox origin, keep
+capture data in widget-only result `_meta`, and verify the HTTPS callback
+origin in `openai/widgetCSP.redirect_domains`.
+
 ## Deployment and reviewer setup
 
 1. Deploy the backend on a public HTTPS domain with `OVERLORD_MCP_ENABLED=true`.

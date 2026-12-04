@@ -1,3 +1,4 @@
+import type { OpenCodexConversationRequest, OpenCodexConversationResult } from '@overlord/contract';
 import { contextBridge, ipcRenderer } from 'electron';
 
 import type { LocalTargetBridgeCall } from '../../packages/core/service/local-target/desktop-bridge.ts';
@@ -134,6 +135,10 @@ const api = {
   /** Open an http(s) URL in the system browser. */
   openExternal: (url: string): Promise<boolean> =>
     ipcRenderer.invoke('overlord:open-external', url),
+  openCodexConversation: (
+    request: OpenCodexConversationRequest
+  ): Promise<OpenCodexConversationResult> =>
+    ipcRenderer.invoke('overlord:open-codex-conversation', request),
   /** Reveal a path in the OS file manager. */
   revealInFinder: (path: string): Promise<boolean> => ipcRenderer.invoke('overlord:reveal', path),
   /** Show a native desktop notification. */

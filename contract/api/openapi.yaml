@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 7.15.0
+  version: 7.17.1
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 182.21.0
+  x-overlord-contract-version: 182.24.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -789,7 +789,9 @@ paths:
         channel's creation). Non-null `capabilities`, `nativeSessionId` and `adapterVersion` replace the
         stored values. A channel that is no longer live answers 409 `channel_not_live`. Channel-credential
         only: the route acts on the channel the credential belongs to; no channel id is accepted in the
-        path or body.
+        path or body. An eligible local Codex supervisor can also report its verified root thread
+        after attach (ADR 0123). An unavailable or conflicting reference leaves the lease response
+        unchanged and never replaces an existing link.
       security: [ { channelCredential: [] } ]
       requestBody:
         required: false
@@ -8437,16 +8439,21 @@ paths:
       x-overlord-permission: unknown
       x-overlord-permission-candidates: [mission:read, objective:read]
       x-overlord-edition: both
-      x-overlord-consumers: [cli, mobile, webapp]
+      x-overlord-consumers: [cli, desktop, mobile, webapp]
       summary: Read a mission's detail
       description: >-
         Requires `mission:read` and `objective:read` on the mission's workspace. Except for a
         project_automation token, reading also marks the mission's unseen blocking-question and
         returned-to-execute indicators seen (recording a mission change when any was unseen).
+        An authenticated owner session can receive its private conversation links grouped by objective.
+        USER_TOKEN callers receive the ordinary detail. Responses are private and uncacheable.
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       responses:
         '200':
           description: The mission detail.
+          headers:
+            Cache-Control:
+              schema: { type: string, const: 'private, no-store' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MissionDetailDto' }
@@ -10599,7 +10606,7 @@ paths:
       tags: [launch-settings]
       x-overlord-permission: launch:read
       x-overlord-edition: both
-      x-overlord-consumers: [cli, mobile, webapp]
+      x-overlord-consumers: [cli, desktop, mobile, webapp]
       summary: Read the caller's launch settings
       description: >-
         Requires `launch:read` in the workspace. Returns the caller's per-machine settings stored against
@@ -12800,6 +12807,21 @@ components:
         missionId: { type: string, format: uuid }
         missionDisplayId: { type: string }
         agentIdentifier: { type: string }
+    MissionConversationLinkDto:
+      type: object
+      required: [ id, provider, kind, url, capturedAt, executionTargetId ]
+      additionalProperties: false
+      properties:
+        id: { type: string, format: uuid }
+        provider: { type: string, const: codex }
+        kind: { type: string, const: codex_local_thread }
+        url:
+          type: string
+          minLength: 52
+          maxLength: 52
+          description: Exact codex://threads/ route with a lowercase hexadecimal UUID.
+        capturedAt: { type: string, format: date-time }
+        executionTargetId: { type: string, format: uuid }
     MissionDetailDto:
       description: '`MissionDto` (without `objectives` as an opt-in) plus the mission page projections.'
       allOf:
@@ -12820,6 +12842,14 @@ components:
             terminalSessions:
               type: array
               items: { $ref: '#/components/schemas/TerminalSessionDto' }
+            conversationLinksByObjective:
+              type: object
+              description: >-
+                Private owner-only projection keyed by objective UUID. Only the mission detail GET
+                supplies it when eligible links exist. A desktop opener must match the launch target.
+              additionalProperties:
+                type: array
+                items: { $ref: '#/components/schemas/MissionConversationLinkDto' }
             branch:
               description: Always an object from this read; nullable in the TypeScript type.
               oneOf:
@@ -19596,6 +19626,14 @@ components:
           additionalProperties: { $ref: '#/components/schemas/JsonValue' }
         nativeSessionId: { type: string }
         adapterVersion: { type: string }
+        codexConversation:
+          type: object
+          additionalProperties: false
+          required: [ threadId, sessionId, deviceFingerprint ]
+          properties:
+            threadId: { type: string, format: uuid, minLength: 36, maxLength: 36 }
+            sessionId: { type: string, format: uuid, minLength: 36, maxLength: 36 }
+            deviceFingerprint: { type: string, minLength: 32, maxLength: 32 }
     AgentSessionHeartbeatDto:
       type: object
       required: [ ok, leaseExpiresAt, credentialExpiresAt ]
@@ -19603,6 +19641,9 @@ components:
         ok: { const: true }
         leaseExpiresAt: { $ref: '#/components/schemas/DateTime' }
         credentialExpiresAt: { $ref: '#/components/schemas/DateTime' }
+        conversationCaptured:
+          const: true
+          description: The scoped local Codex reference exists for this session and thread.
         objectiveState:
           description: >-
             The channel's objective state (`deleted` when it is gone), or null when the channel has no

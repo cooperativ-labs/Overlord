@@ -1,4 +1,7 @@
-export {};
+import type {
+  OpenCodexConversationRequest,
+  OpenCodexConversationResult
+} from '@overlord/contract';
 
 declare global {
   type DesktopPerformanceCaptureStatus = {
@@ -103,6 +106,9 @@ declare global {
       uninstall: () => Promise<RunnerServiceControlResult>;
     };
     openExternal: (url: string) => Promise<boolean>;
+    openCodexConversation?: (
+      request: OpenCodexConversationRequest
+    ) => Promise<OpenCodexConversationResult>;
     revealInFinder: (path: string) => Promise<boolean>;
     showNotification?: (payload: {
       title: string;

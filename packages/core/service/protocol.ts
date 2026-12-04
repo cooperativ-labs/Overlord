@@ -1337,6 +1337,7 @@ export async function attachSession({
     }
   });
 
+  // Conversation capture also consumes this persisted launch binding after attach.
   // Bind the prepared channel now that a session exists to bind it to. This is what turns the
   // pre-attach window from a hole into a correlated prefix: events the harness published
   // before the agent attached carry only a channel id, and this is where they acquire their

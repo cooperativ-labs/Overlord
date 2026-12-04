@@ -21,8 +21,14 @@ CLI/terminal config, the auth mechanism, or the DB schema (those belong to the
   `frame-ancestors 'none'`. No remote origins (there is no Supabase/remote API).
 - A **single-instance lock**: a second launch focuses the existing window.
 - **External-navigation handling**: `will-navigate` and `setWindowOpenHandler`
-  send any off-origin URL to the system browser; in-app navigation stays on the
-  loopback origin.
+  hand off off-origin links to the OS. In-app navigation stays on the loopback
+  origin. Direct `codex:` navigation is blocked in both handlers.
+- **Saved Codex conversations**: only the main shell frame on macOS may use
+  the dedicated opener. Electron main re-reads the owner-visible reference
+  and the current machine's execution target under the active signed-in profile.
+  It dispatches only the exact stored `codex://threads/<lowercase-uuid>` on a
+  matching target. Older shells and machines with no eligible links hide
+  the action.
 
 ### Title bar & native chrome (macOS)
 
@@ -121,6 +127,7 @@ A minimal, audited surface the SPA **feature-detects** (`if (window.overlord)`):
 | `runnerService.getStatus()`                                                        | run `ovld runner service status --json` and return the parsed persistent-runner status                                                                       |
 | `runnerService.install(opts)` / `start()` / `stop()` / `restart()` / `uninstall()` | drive the CLI-owned `ovld runner service <action>` operations as a subprocess (the shell never supervises the runner loop or generates service files itself) |
 | `openExternal(url)`                                                                | open an http(s) URL in the system browser                                                                                                                    |
+| `openCodexConversation({ missionId, objectiveId, linkId })`                           | open the referenced local Codex conversation on its originating Mac and return `opened`, `unavailable`, or `os-rejected` |
 | `revealInFinder(path)`                                                             | reveal a path in the OS file manager                                                                                                                         |
 | `setNativeThemeSource(source)`                                                     | mirror the SPA theme (`light` / `dark` / `system`) to Electron `nativeTheme` for macOS vibrancy                                                              |
 | `updates.getStatus()`                                                              | current update state                                                                                                                                         |

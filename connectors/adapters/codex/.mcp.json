@@ -3,7 +3,8 @@
     "overlord": {
       "command": "node",
       "args": ["./scripts/overlord-mcp.mjs"],
-      "note": "Local MCP bridge for the Overlord `ovld protocol` CLI. Requires `ovld` on PATH plus valid auth credentials when talking to a live server."
+      "env_vars": ["OVERLORD_CONTROL_PLANE_SURFACE", "CODEX_SESSION_ID", "CODEX_THREAD_ID"],
+      "note": "Local MCP bridge for the Overlord `ovld protocol` CLI. Requires `ovld` on PATH and normal Overlord authentication. Attach does not accept a conversation URL or native thread ID."
     }
   }
 }

@@ -189,6 +189,15 @@ Owns:
   response it produces against the operation (status, media type and body with undocumented
   members refused) and fails on an invalid request a handler accepted.
 - REST auth integration points.
+- **Private conversation references** (`getMissionsById`, ADR 0122). The
+  optional `conversationLinksByObjective` map contains only the signed-in
+  attaching member's visible references after mission and objective
+  authorization. Keys are objective UUIDs. The newest row per objective, local
+  target and canonical destination represents duplicates across sessions, with
+  ID as a deterministic tie break. Entries sort by capture time and ID,
+  descending. The route returns `Cache-Control: private, no-store`. Clients
+  refetch mission detail on the scoped session change and must verify the exact
+  local target before navigation. Other reads and agent context omit the map.
 - **Objective summaries** (`patchObjectivesById`, `postObjectives`, `postMissions`,
   `postObjectivesByIdSummaryRequests`; ADR 0059, renamed from descriptions by ADR 0083). The
   instructions are the complete brief the executing agent receives (`instructionText`, or
@@ -583,7 +592,9 @@ Owns:
   is not an API credential.
 - **Agent-session channel route family** (`/api/agent-session-channels/v1/*`): adapter event,
   request, input and heartbeat operations for exactly one channel, authenticated only by a
-  channel-scoped credential. A normal user or session token is refused there, and a channel
+  channel-scoped credential. An eligible Codex supervisor can submit its private local
+  conversation reference on heartbeat within the same channel scope (ADR 0123).
+  A normal user or session token is refused there, and a channel
   credential is refused on every human route. The separate human surfaces (resolving a session's
   effective capabilities, listing and answering requests, releasing a request back to the
   terminal so the native prompt owns it, enqueuing or cancelling input) use ordinary session or
@@ -806,6 +817,15 @@ Owns:
 - Persisted backend **profiles** (`{ id, label, mode: 'local' | 'remote', backendUrl }` + active profile id) in `userData/settings.json`, per-profile Electron **session partitions** (`persist:backend-<id>`), per-backend bearer-token storage via `safeStorage`, and the reload-and-login switcher / first-run chooser
 - The minimal `preload` bridge surface exposed to the renderer as `window.overlord` (feature-detected by the SPA; never required by it), including the additive backend-config ops `getActiveBackend()`, `listBackends()`, `addBackend()`, `removeBackend()`, and `switchBackend(id)`, plus `writeProjectMetadata(...)` for local checkout metadata writes in remote-client mode, `invokeLocalTarget(call)` for unified checkout-local capabilities, and `runnerService.{getStatus,install,start,stop,restart,uninstall}()` which drives the CLI-owned `ovld runner service <action>` operations as a subprocess and returns their parsed JSON result (the shell never manages the service process itself)
 - The feature-detected native notification bridge `window.overlord.showNotification({ title, body, tag?, soundUrl? })`, implemented only through the `overlord:show-notification` IPC handler. It accepts bounded, user-visible presentation only; it never carries a route, credential, token, raw event content, or arbitrary Electron capability.
+- The optional macOS `window.overlord.openCodexConversation({ missionId, objectiveId, linkId })`
+  bridge (ADR 0124). Only the main shell document may invoke it. Electron main
+  re-reads owner-visible mission detail under the active profile's signed-in
+  session, resolves the machine's target in that mission's workspace through
+  launch settings, and dispatches only the matching canonical
+  `codex://threads/<lowercase-uuid>` link. Results are `opened` (OS accepted
+  dispatch), `unavailable`, or `os-rejected`. Results carry no URL or native
+  error detail. Generic external IPC stays HTTP(S)-only, and ordinary window
+  navigation cannot dispatch the Codex scheme.
 - The optional `window.overlord.diagnostics.{getStatus,record,reveal}` bridge for a fixed 15-second local Chromium performance trace and process CPU/memory samples. Only the main shell document may invoke it. One recording runs for 15 seconds in Electron main; capture is opt-in, continues across settings navigation, uses a bounded trace buffer and bounded storage, replaces only the previous local capture, and exposes no arbitrary file paths, debugger commands, trace options or upload capability.
 - Remote OAuth callback ownership: registers `overlord://auth/callback`, receives only an opaque handoff ticket, exchanges it directly from the Electron main process with the active backend, and persists the returned Better Auth session token in the matching profile's `safeStorage`; neither the deep link nor the preload bridge carries a token
 - Mission deep-link ownership: registers and consumes `overlord://missions/<missionId>` where `<missionId>` matches `[A-Za-z0-9:_-]{1,64}`. The main process rejects all other mission URL shapes, focuses or creates the shell window, and emits the shell-local `overlord:navigate` bridge notification for the fixed internal `/user/missions/<missionId>` route. The link carries no credential, ticket, or payload; the feature-detected SPA navigates only to that supplied internal route.

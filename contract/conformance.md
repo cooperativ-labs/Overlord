@@ -66,6 +66,15 @@ without matching provenance. Verify the active state and latest-request rules
 on both supported databases and preserve the mission-panel fallback when the
 mapping, host, or grant cannot be verified. See [ADR 0104](decisions/0104-current-latch-attempt.md).
 
+### Desktop saved conversation conformance
+
+The optional macOS Codex opener must use the active signed-in desktop session
+and re-resolve the exact local execution target in the mission's workspace.
+Missing or old projections, wrong owners or targets, untrusted frames, and
+malformed or unsupported URLs must prevent OS dispatch. OS rejection must
+return a fixed failure outcome. Ordinary renderer navigation and the generic
+HTTP(S) bridge must not dispatch the Codex scheme (ADR 0124).
+
 ### Virtual Target Gateway conformance
 
 A **Virtual Target Gateway** is a `rest-consumer` (e.g. Racecar) that realizes virtual execution requests. In addition to the requirements above, it must:

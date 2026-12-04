@@ -1,4 +1,10 @@
-import type { ObjectiveState, ProjectResourceDto } from '@overlord/contract';
+import type {
+  MissionDetailDto,
+  ObjectiveState,
+  OpenCodexConversationResult,
+  ProjectResourceDto
+} from '@overlord/contract';
+import { isCodexLocalThreadUrl } from '@overlord/contract';
 import {
   ArrowDown,
   ArrowUp,
@@ -18,8 +24,9 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { getDesktopBridge } from '../../lib/desktop-chrome.ts';
 import { useCopyToClipboard } from '../../lib/hooks/use-copy-to-clipboard.ts';
-import { useDeleteObjective, useUpdateObjective } from '../../lib/queries.ts';
+import { useDeleteObjective, useLaunchSettings, useUpdateObjective } from '../../lib/queries.ts';
 import { cn } from '../../lib/utils.ts';
 import { Button } from '../ui/button.tsx';
 import {
@@ -67,6 +74,7 @@ type ObjectiveMenuButtonProps = {
   objectiveId: string;
   displayId?: string;
   state: ObjectiveState;
+  mission?: Pick<MissionDetailDto, 'id' | 'workspaceId' | 'conversationLinksByObjective'> | null;
   onEditTitle?: () => void;
   /**
    * Shell command that reopens the agent's native session for this objective
@@ -109,6 +117,7 @@ export function ObjectiveMenuButton({
   objectiveId,
   displayId,
   state,
+  mission,
   onEditTitle,
   resumeCommand = null,
   sessionId = null,
@@ -129,6 +138,33 @@ export function ObjectiveMenuButton({
   const [confirmDisconnectOpen, setConfirmDisconnectOpen] = useState(false);
   const [confirmReopenOpen, setConfirmReopenOpen] = useState(false);
   const [confirmForceDisconnectOpen, setConfirmForceDisconnectOpen] = useState(false);
+  const [conversationError, setConversationError] = useState<OpenCodexConversationResult | null>(
+    null
+  );
+  const desktop = getDesktopBridge();
+  const openConversation =
+    desktop?.isDesktop && desktop.platform === 'darwin' ? desktop.openCodexConversation : undefined;
+  const links = mission?.conversationLinksByObjective?.[objectiveId];
+  const launchSettings = useLaunchSettings(mission?.workspaceId, {
+    enabled: Boolean(openConversation && links?.length)
+  });
+  const localTargetId = launchSettings.isError ? null : launchSettings.data?.executionTargetId;
+  const eligibleLinks =
+    openConversation && localTargetId
+      ? (links ?? [])
+          .filter(
+            link =>
+              link.provider === 'codex' &&
+              link.kind === 'codex_local_thread' &&
+              link.executionTargetId === localTargetId &&
+              isCodexLocalThreadUrl(link.url) &&
+              Number.isFinite(Date.parse(link.capturedAt))
+          )
+          .sort(
+            (a, b) =>
+              Date.parse(b.capturedAt) - Date.parse(a.capturedAt) || b.id.localeCompare(a.id)
+          )
+      : [];
 
   const pending = update.isPending || remove.isPending;
 
@@ -191,6 +227,14 @@ export function ObjectiveMenuButton({
 
   async function handleCopySession() {
     if (sessionId) await copySession(sessionId);
+  }
+
+  async function handleOpenConversation(linkId: string) {
+    if (!mission || !openConversation) return;
+    const result = await openConversation({ missionId: mission.id, objectiveId, linkId }).catch(
+      () => 'unavailable' as const
+    );
+    if (result !== 'opened') setConversationError(result);
   }
 
   return (
@@ -300,6 +344,33 @@ export function ObjectiveMenuButton({
               Copy session ID
             </DropdownMenuItem>
           ) : null}
+          {eligibleLinks.length === 1 ? (
+            <DropdownMenuItem
+              className="gap-2 text-xs"
+              onClick={() => void handleOpenConversation(eligibleLinks[0].id)}
+            >
+              <MessageSquare className="h-3.5 w-3.5" />
+              Open Codex conversation
+            </DropdownMenuItem>
+          ) : eligibleLinks.length > 1 ? (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="gap-2 text-xs">
+                <MessageSquare className="h-3.5 w-3.5" />
+                Open conversation
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent onClick={event => event.stopPropagation()}>
+                {eligibleLinks.map(link => (
+                  <DropdownMenuItem
+                    key={link.id}
+                    className="text-xs"
+                    onClick={() => void handleOpenConversation(link.id)}
+                  >
+                    Codex · {new Date(link.capturedAt).toLocaleString()}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          ) : null}
           <DropdownMenuSeparator />
           {onEditTitle ? (
             <DropdownMenuItem className="gap-2 text-xs" onClick={onEditTitle}>
@@ -373,6 +444,26 @@ export function ObjectiveMenuButton({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <Dialog
+        open={conversationError !== null}
+        onOpenChange={open => {
+          if (!open) setConversationError(null);
+        }}
+      >
+        <DialogContent onClick={event => event.stopPropagation()}>
+          <DialogHeader>
+            <DialogTitle>Couldn’t open the Codex conversation</DialogTitle>
+            <DialogDescription>
+              {conversationError === 'os-rejected'
+                ? 'macOS couldn’t open the conversation. Check that the ChatGPT desktop app with Codex is installed and try again.'
+                : 'The saved conversation is unavailable on this device. Try from the Mac where the conversation was attached.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button onClick={() => setConversationError(null)}>Close</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={confirmDisconnectOpen} onOpenChange={setConfirmDisconnectOpen}>
         <DialogContent onClick={event => event.stopPropagation()}>
           <DialogHeader>

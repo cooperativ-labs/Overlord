@@ -8,8 +8,10 @@ description: >
   Optional Electron wrapper around the local OpenOverlord web control center.
   Loads the unmodified webapp SPA in a hardened BrowserWindow over a loopback
   origin, supervises the bundled REST/realtime server as a Node utilityProcess,
-  and exposes a minimal feature-detected window.overlord preload bridge. Owns no
-  product logic; reuses the rest, cli/runner, and auth surfaces.
+  and exposes a minimal feature-detected window.overlord preload bridge.
+  The macOS saved Codex opener checks the owner-visible reference and exact
+  local execution target before dispatching the canonical thread route.
+  Owns no product logic; reuses the rest, cli/runner, and auth surfaces.
 
 desktopShell:
   wrapsModule: 'rest'

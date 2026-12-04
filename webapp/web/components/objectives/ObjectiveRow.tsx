@@ -226,6 +226,7 @@ function ObjectiveRowView({
     objectiveId: objective.id,
     displayId: objective.displayId,
     state: objective.state,
+    mission,
     resumeCommand,
     sessionId: objective.externalSessionId,
     onEditTitle: onEditTitle ? () => onEditTitle(objective) : undefined,

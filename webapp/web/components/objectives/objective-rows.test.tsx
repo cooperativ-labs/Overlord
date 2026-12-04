@@ -1,8 +1,10 @@
 import type {
+  MissionConversationLinkDto,
   MissionDetailDto,
   ObjectiveDto,
   ObjectiveRunQueueEntryDto,
   ObjectiveState,
+  OpenCodexConversationRequest,
   ProjectResourceDto
 } from '@overlord/contract';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -83,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  Reflect.deleteProperty(window, 'overlord');
   for (const qc of clients.splice(0)) qc.clear();
   globalThis.fetch = originalFetch;
 });
@@ -179,7 +182,7 @@ function wrap(qc: QueryClient, node: ReactNode) {
 
 type Opened = { id: string };
 
-function renderRow(o: ObjectiveDto, extra: { blocked?: boolean } = {}) {
+function renderRow(o: ObjectiveDto, extra: { blocked?: boolean; mission?: MissionDetailDto } = {}) {
   const opened: Opened[] = [];
   const utils = render(
     wrap(
@@ -188,6 +191,7 @@ function renderRow(o: ObjectiveDto, extra: { blocked?: boolean } = {}) {
         <ObjectiveRow
           objective={o}
           blocked={extra.blocked}
+          mission={extra.mission}
           onOpen={objective => opened.push({ id: objective.id })}
         />
       </ul>
@@ -220,6 +224,122 @@ function menuLabels(menu: HTMLElement): string[] {
     item => item.textContent?.trim() ?? ''
   );
 }
+
+describe('Saved Codex conversations', () => {
+  const rowObjective = objective({ id: 'saved', state: 'complete' });
+  const link: MissionConversationLinkDto = {
+    id: 'older',
+    provider: 'codex',
+    kind: 'codex_local_thread',
+    url: 'codex://threads/00000000-0000-0000-0000-000000000001',
+    capturedAt: '2026-12-03T10:00:00Z',
+    executionTargetId: 'target-a'
+  };
+  const withLinks = (...links: MissionConversationLinkDto[]) => ({
+    ...mission([rowObjective]),
+    conversationLinksByObjective: { [rowObjective.id]: links }
+  });
+
+  function setDesktop({ rejects = false }: { rejects?: boolean } = {}) {
+    const opened: OpenCodexConversationRequest[] = [];
+    Object.defineProperty(window, 'overlord', {
+      configurable: true,
+      value: {
+        isDesktop: true,
+        platform: 'darwin',
+        openCodexConversation: async (request: OpenCodexConversationRequest) => {
+          opened.push(request);
+          return rejects ? 'os-rejected' : 'opened';
+        }
+      }
+    });
+    respond = req =>
+      req.path === '/api/workspaces/ws-1/launch-settings'
+        ? { status: 200, body: { executionTargetId: 'target-a' } }
+        : null;
+    return opened;
+  }
+
+  it('keeps old objective menus usable with no projection', async () => {
+    setDesktop();
+    const { row } = renderRow(rowObjective, { mission: mission([rowObjective]) });
+    const labels = menuLabels(await openMenu(row));
+    assert.ok(labels.includes('Copy coo:1.saved'));
+    assert.ok(labels.includes('Mark draft'));
+    assert.ok(labels.includes('Delete'));
+    assert.equal(
+      labels.some(label => label.startsWith('Open')),
+      false
+    );
+    assert.equal(
+      requests.some(req => req.path.endsWith('/launch-settings')),
+      false
+    );
+  });
+
+  it('hides other targets and invalid routes', async () => {
+    setDesktop();
+    const { row } = renderRow(rowObjective, {
+      mission: withLinks(
+        { ...link, executionTargetId: 'target-b' },
+        { ...link, id: 'invalid', url: 'file:///tmp/thread' }
+      )
+    });
+    const menu = await openMenu(row);
+    await waitFor(() => assert.ok(requests.some(req => req.path.endsWith('/launch-settings'))));
+    assert.equal(
+      menuLabels(menu).some(label => label.startsWith('Open')),
+      false
+    );
+  });
+
+  it('opens the single eligible reference and shows a fixed OS error without the URL', async () => {
+    const opened = setDesktop({ rejects: true });
+    const {
+      row,
+      opened: rowsOpened,
+      getByRole
+    } = renderRow(rowObjective, {
+      mission: withLinks(link, { ...link, id: 'remote', executionTargetId: 'target-b' })
+    });
+    const menu = await openMenu(row);
+    const action = await waitFor(() =>
+      within(menu).getByRole('menuitem', { name: 'Open Codex conversation' })
+    );
+    fireEvent.click(action);
+    await waitFor(() => {
+      const dialog = getByRole('dialog', { name: 'Couldn’t open the Codex conversation' });
+      assert.match(dialog.textContent ?? '', /Check that the ChatGPT desktop app/);
+      assert.doesNotMatch(dialog.textContent ?? '', /codex:\/\//);
+    });
+    assert.deepEqual(opened, [{ missionId: 'mission-1', objectiveId: 'saved', linkId: 'older' }]);
+    assert.deepEqual(rowsOpened, []);
+  });
+
+  it('sorts multiple references newest first and opens the selected historical reference', async () => {
+    const opened = setDesktop();
+    const newer = { ...link, id: 'newer', capturedAt: '2026-12-04T10:00:00Z' };
+    const { row } = renderRow(rowObjective, { mission: withLinks(link, newer) });
+    const menu = await openMenu(row);
+    const trigger = await waitFor(() =>
+      within(menu).getByRole('menuitem', { name: 'Open conversation' })
+    );
+    fireEvent.click(trigger);
+    const options = await waitFor(() => {
+      const options = within(document.body).getAllByRole('menuitem', { name: /^Codex · / });
+      assert.equal(options.length, 2);
+      return options;
+    });
+    assert.deepEqual(
+      options.map(option => option.textContent?.trim()),
+      [newer, link].map(ref => `Codex · ${new Date(ref.capturedAt).toLocaleString()}`)
+    );
+    fireEvent.click(options[1]);
+    await waitFor(() => {
+      assert.deepEqual(opened, [{ missionId: 'mission-1', objectiveId: 'saved', linkId: 'older' }]);
+    });
+  });
+});
 
 describe('ObjectiveRow', () => {
   it('renders the shared state icon for each state, and blocked only while in flight', () => {

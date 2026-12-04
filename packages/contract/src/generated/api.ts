@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "182.21.0";
+export const contractVersion = "182.24.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "7.15.0";
+export const apiVersion = "7.17.1";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -642,6 +642,19 @@ export interface MissionCreatedFromDto {
 }
 export const missionCreatedFromDtoSchema: z.ZodType<MissionCreatedFromDto> = z.object({ "sessionId": z.string(), "missionId": z.string(), "missionDisplayId": z.string(), "agentIdentifier": z.string() });
 
+export interface MissionConversationLinkDto {
+  id: string;
+  provider: "codex";
+  kind: "codex_local_thread";
+  /**
+   * Exact codex://threads/ route with a lowercase hexadecimal UUID.
+   */
+  url: string;
+  capturedAt: string;
+  executionTargetId: string;
+}
+export const missionConversationLinkDtoSchema: z.ZodType<MissionConversationLinkDto> = z.strictObject({ "id": z.string(), "provider": z.literal("codex"), "kind": z.literal("codex_local_thread"), "url": z.string().min(52).max(52), "capturedAt": z.string(), "executionTargetId": z.string() });
+
 /**
  * `MissionDto` (without `objectives` as an opt-in) plus the mission page projections.
  */
@@ -654,12 +667,16 @@ export type MissionDetailDto = MissionDto & {
   executionRequests: ExecutionRequestDto[];
   terminalSessions: TerminalSessionDto[];
   /**
+   * Private owner-only projection keyed by objective UUID. Only the mission detail GET supplies it when eligible links exist. A desktop opener must match the launch target.
+   */
+  conversationLinksByObjective?: { [key: string]: MissionConversationLinkDto[] };
+  /**
    * Always an object from this read; nullable in the TypeScript type.
    */
   branch: MissionBranchDto | null;
   createdFrom: MissionCreatedFromDto | null;
 };
-export const missionDetailDtoSchema: z.ZodType<MissionDetailDto> = z.object({ ...missionDtoShape, "objectives": z.array(objectiveDtoSchema), "statuses": z.array(projectStatusDtoSchema), "executionRequests": z.array(executionRequestDtoSchema), "terminalSessions": z.array(terminalSessionDtoSchema), "branch": missionBranchDtoSchema.nullable(), "createdFrom": missionCreatedFromDtoSchema.nullable() });
+export const missionDetailDtoSchema: z.ZodType<MissionDetailDto> = z.object({ ...missionDtoShape, "objectives": z.array(objectiveDtoSchema), "statuses": z.array(projectStatusDtoSchema), "executionRequests": z.array(executionRequestDtoSchema), "terminalSessions": z.array(terminalSessionDtoSchema), "conversationLinksByObjective": z.exactOptional(z.record(z.string(), z.array(missionConversationLinkDtoSchema))), "branch": missionBranchDtoSchema.nullable(), "createdFrom": missionCreatedFromDtoSchema.nullable() });
 
 export interface ObjectiveAttachmentDto {
   id: string;
@@ -5673,13 +5690,22 @@ export interface AgentSessionHeartbeatBody {
   capabilities?: { [key: string]: JsonValue };
   nativeSessionId?: string;
   adapterVersion?: string;
+  codexConversation?: {
+    threadId: string;
+    sessionId: string;
+    deviceFingerprint: string;
+  };
 }
-export const agentSessionHeartbeatBodySchema: z.ZodType<AgentSessionHeartbeatBody> = z.object({ "state": z.exactOptional(z.enum(["online", "degraded"])), "capabilities": z.exactOptional(z.record(z.string(), jsonValueSchema)), "nativeSessionId": z.exactOptional(z.string()), "adapterVersion": z.exactOptional(z.string()) });
+export const agentSessionHeartbeatBodySchema: z.ZodType<AgentSessionHeartbeatBody> = z.object({ "state": z.exactOptional(z.enum(["online", "degraded"])), "capabilities": z.exactOptional(z.record(z.string(), jsonValueSchema)), "nativeSessionId": z.exactOptional(z.string()), "adapterVersion": z.exactOptional(z.string()), "codexConversation": z.exactOptional(z.strictObject({ "threadId": z.string().min(36).max(36), "sessionId": z.string().min(36).max(36), "deviceFingerprint": z.string().min(32).max(32) })) });
 
 export interface AgentSessionHeartbeatDto {
   ok: true;
   leaseExpiresAt: DateTime;
   credentialExpiresAt: DateTime;
+  /**
+   * The scoped local Codex reference exists for this session and thread.
+   */
+  conversationCaptured?: true;
   /**
    * The channel's objective state (`deleted` when it is gone), or null when the channel has no objective. A control-plane supervisor stops when it is `complete` or `deleted` (ADR 0092).
    */
@@ -5689,7 +5715,7 @@ export interface AgentSessionHeartbeatDto {
    */
   deliveryState?: string | null;
 }
-export const agentSessionHeartbeatDtoSchema: z.ZodType<AgentSessionHeartbeatDto> = z.object({ "ok": z.literal(true), "leaseExpiresAt": dateTimeSchema, "credentialExpiresAt": dateTimeSchema, "objectiveState": z.exactOptional(z.string().nullable()), "deliveryState": z.exactOptional(z.string().nullable()) });
+export const agentSessionHeartbeatDtoSchema: z.ZodType<AgentSessionHeartbeatDto> = z.object({ "ok": z.literal(true), "leaseExpiresAt": dateTimeSchema, "credentialExpiresAt": dateTimeSchema, "conversationCaptured": z.exactOptional(z.literal(true)), "objectiveState": z.exactOptional(z.string().nullable()), "deliveryState": z.exactOptional(z.string().nullable()) });
 
 export interface AgentSessionEventInput {
   /**
@@ -13358,12 +13384,12 @@ export const apiOperations = {
     permission: "unknown",
     permissionCandidates: ["mission:read","objective:read"],
     edition: "both",
-    consumers: ["cli","mobile","webapp"],
+    consumers: ["cli","desktop","mobile","webapp"],
     extension: null,
     security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
     parameters: { path: getMissionsByIdPathParamsSchema, query: null, header: null },
     requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+    responses: { "200": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
   },
   /**
    * DELETE /api/missions/{id}: Soft-delete a mission
@@ -14441,7 +14467,7 @@ export const apiOperations = {
     permission: "launch:read",
     permissionCandidates: [],
     edition: "both",
-    consumers: ["cli","mobile","webapp"],
+    consumers: ["cli","desktop","mobile","webapp"],
     extension: null,
     security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
     parameters: { path: getWorkspacesByIdLaunchSettingsPathParamsSchema, query: null, header: getWorkspacesByIdLaunchSettingsHeaderParamsSchema },

@@ -1,6 +1,6 @@
 {
   "name": "overlord",
-  "version": "0.3.90",
+  "version": "0.3.91",
   "description": "Chat-driven access to Overlord mission protocol workflows with hook-driven activity capture.",
   "author": {
     "name": "Cooperativ",
@@ -25,7 +25,7 @@
   "interface": {
     "displayName": "Overlord",
     "shortDescription": "Run Overlord mission workflows from Codex chat",
-    "longDescription": "Connect Codex to Overlord's local mission workflow through the existing `ovld protocol` CLI. The plugin bundles workflow skills plus MCP tools for mission attachment, progress updates, shared context, artifacts, delivery, and follow-up mission creation.",
+    "longDescription": "Connect Codex to Overlord's local mission workflow through the `ovld protocol` CLI. The plugin bundles workflow skills and MCP tools for mission attachment, progress, shared context, artifacts, delivery, and follow-up missions. Supported Mac runs can save private conversation links from their bound root thread.",
     "developerName": "Cooperativ",
     "category": "Productivity",
     "capabilities": [

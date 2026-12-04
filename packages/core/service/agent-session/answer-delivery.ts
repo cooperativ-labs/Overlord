@@ -5,7 +5,12 @@ import type { CapabilityResult, SendLatchMessageResult } from '../local-target/t
 import { parseMetadataJson } from '../records.js';
 import { nowIso } from '../util.js';
 
-import { type AgentRequestRow, type ApplicationState, getRequest } from './requests.js';
+import {
+  type AgentRequestRow,
+  type ApplicationState,
+  getRequest,
+  requestOptions
+} from './requests.js';
 
 /**
  * What became of a recorded answer on its way to the waiting agent (ADR 0065).
@@ -390,29 +395,16 @@ export async function beginAnswerRedelivery({
 }
 
 /** The message text a recorded resolution delivers. One mapping for resolve and redelivery. */
-export function answerTextFromResolution(request: {
-  resolution_json: string | null;
-  options_json: string;
-}): string {
+export function answerTextFromResolution(request: AgentRequestRow): string {
   const resolution = request.resolution_json ? parseMetadataJson(request.resolution_json) : {};
   const text = typeof resolution.text === 'string' ? resolution.text.trim() : '';
   if (text) return text;
   const optionId = typeof resolution.optionId === 'string' ? resolution.optionId.trim() : '';
   if (optionId) {
-    try {
-      const options = JSON.parse(request.options_json) as unknown;
-      if (Array.isArray(options)) {
-        const match = options.find(
-          option =>
-            option !== null &&
-            typeof option === 'object' &&
-            (option as { optionId?: unknown }).optionId === optionId
-        ) as { label?: unknown } | undefined;
-        if (typeof match?.label === 'string' && match.label.trim()) return match.label.trim();
-      }
-    } catch {
-      // Fall through to the generic text below.
-    }
+    const label = requestOptions(request)
+      .find(option => option.optionId === optionId)
+      ?.label.trim();
+    if (label) return label;
   }
   return 'Answer received';
 }

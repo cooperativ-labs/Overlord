@@ -219,6 +219,7 @@ import {
   initialTitleFromInstruction,
   scheduleMissionTitleGeneration
 } from './automation/title-automation.ts';
+import { listMissionConversationLinks } from '../packages/core/service/conversation-links.ts';
 import { listMissionTerminalSessions } from './execution/latch-sessions.ts';
 import { dequeueObjective, listMissionExecutionRequests } from './execution/launch.ts';
 import { resolveProjectLocalTargetProvider } from './execution/local-target-mutation-queue.ts';
@@ -237,6 +238,7 @@ import {
   DATABASE_DIALECT,
   enqueueWebhookEventRest,
   findActiveMembershipId,
+  getActiveTokenId,
   getActiveTokenProjectIds,
   getActorWorkspaceUserId,
   getAuthorizedWorkspacesContext,
@@ -4555,19 +4557,43 @@ async function missionCreatedFromDto(
   };
 }
 
-export async function getMissionDetail(missionRef: string): Promise<MissionDetailDto> {
+export async function getMissionDetail(
+  missionRef: string,
+  { includeConversationLinks = false }: { includeConversationLinks?: boolean } = {}
+): Promise<MissionDetailDto> {
   const row = await getMissionRow(missionRef);
   const mission = toMissionDto(row, await getMissionTags(row.id));
   const objectives = await listObjectives(row.id);
   const statuses = await selectProjectStatuses(row.project_id);
   const executionRequests = await listMissionExecutionRequests(row.id);
   const terminalSessions = await listMissionTerminalSessions(row.id);
+  // Only the interactive detail route opts in. Token reads, other detail-shaped
+  // responses and agent/export consumers keep the ordinary projection.
+  const ownerId =
+    includeConversationLinks && getActiveTokenId() === null && getActiveTokenProjectIds() === null
+      ? await requireWorkspacePermission({
+          workspaceId: row.workspace_id,
+          permission: PERMISSIONS.MISSION_READ
+        })
+      : null;
+  const conversationLinks = ownerId
+    ? await listMissionConversationLinks({
+        db: requireDatabaseClient(),
+        workspaceId: row.workspace_id,
+        projectId: row.project_id,
+        missionId: row.id,
+        ownerWorkspaceUserId: ownerId
+      })
+    : undefined;
   return {
     ...mission,
     objectives,
     statuses,
     executionRequests,
     terminalSessions,
+    ...(conversationLinks && Object.keys(conversationLinks).length > 0
+      ? { conversationLinksByObjective: conversationLinks }
+      : {}),
     branch: await missionBranchDto(row),
     createdFrom: await missionCreatedFromDto(row)
   };

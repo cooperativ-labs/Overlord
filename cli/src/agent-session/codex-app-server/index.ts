@@ -8,6 +8,7 @@ import { removeChannelCredential } from '../channel.js';
 import { createChannelClient } from '../client.js';
 import { findAgentSessionCodec } from '../codec-registry.generated.js';
 
+import { localCodexConversationHost, rootThreadHasLocalRollout } from './conversation.js';
 import type { ProjectedFrame } from './events.js';
 import type { CodexApprovalPolicy, CodexSandboxMode } from './launch.js';
 import {
@@ -18,6 +19,7 @@ import {
 import { type PrivateAppServer, readCodexVersion, spawnPrivateAppServer } from './server.js';
 import {
   type CodexSessionState,
+  readCodexAttachReceipt,
   reapOrphanedSessions,
   removeSessionState,
   SESSION_STATE_VERSION,
@@ -162,6 +164,7 @@ export async function runCodexAppServerSidecar({
     channelId: scope.channelId,
     missionId: env.OVERLORD_MISSION_ID?.trim() || env.MISSION_ID?.trim() || null,
     objectiveId: env.OVERLORD_OBJECTIVE_ID?.trim() || null,
+    executionRequestId: env.OVERLORD_EXECUTION_REQUEST_ID?.trim() || null,
     cwd,
     socketPath: server?.socketPath ?? socketPath,
     threadId: null,
@@ -186,6 +189,8 @@ export async function runCodexAppServerSidecar({
   const trustBefore = threadId ? null : snapshotTrustEntries(cwd, env);
 
   const client = createChannelClient({ baseUrl, channelId: scope.channelId, token: scope.token });
+  const conversationHost =
+    server && !threadId && state.executionRequestId ? localCodexConversationHost(env) : null;
   const objectiveId = state.objectiveId;
   const capture = objectiveId
     ? (frame: ProjectedFrame) => {
@@ -249,6 +254,22 @@ export async function runCodexAppServerSidecar({
         pendingContinuation = false;
         return RESTART_CONTINUATION_PROMPT;
       },
+      onRootThread: id => {
+        if (server && !threadId) {
+          state.rootThreadId = id;
+          saveState();
+        }
+      },
+      ...(conversationHost
+        ? {
+            conversationCapture: {
+              sessionId: () => readCodexAttachReceipt(scope.channelId, home),
+              verifyRollout: (thread, id) =>
+                rootThreadHasLocalRollout(conversationHost, thread, id),
+              deviceFingerprint: conversationHost.deviceFingerprint
+            }
+          }
+        : {}),
       onThreadReady: id => {
         indexThreadForStatusLine(state, id);
         state.threadId = id;

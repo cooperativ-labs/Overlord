@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync
+} from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +34,10 @@ import {
   trackNotification
 } from '../dist/agent-session/codex-app-server/events.js';
 import { createFakeChannel } from '../dist/agent-session/codex-app-server/fake-channel.js';
+import {
+  resolveCodexAttachBinding,
+  rootThreadHasLocalRollout
+} from '../dist/agent-session/codex-app-server/conversation.js';
 import { runCodexAppServerSidecar } from '../dist/agent-session/codex-app-server/index.js';
 import { codexAppServerInjectPath } from '../dist/agent-session/codex-app-server/inject.js';
 import {
@@ -45,6 +57,7 @@ import {
   startServerWatchdog
 } from '../dist/agent-session/codex-app-server/server.js';
 import { runCodexAppServerSupervisor } from '../dist/agent-session/codex-app-server/supervisor.js';
+import { writeSessionState } from '../dist/agent-session/codex-app-server/state.js';
 import {
   connectWebSocket,
   encodeClientFrame,
@@ -655,6 +668,128 @@ async function respond(
 }
 
 const INIT = { userAgent: 'overlord/0.170.0 (x) (overlord; test)' };
+
+test('a Codex link needs the exact root rollout in the approved local profile', t => {
+  const home = mkdtempSync(path.join(process.env.OVERLORD_TMPDIR ?? os.tmpdir(), 'codex-profile-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const sessionsDirectory = path.join(home, 'sessions');
+  mkdirSync(sessionsDirectory);
+  const rollout = path.join(sessionsDirectory, 'rollout.jsonl');
+  const other = path.join(home, 'other-profile.jsonl');
+  const alias = path.join(sessionsDirectory, 'foreign.jsonl');
+  writeFileSync(rollout, '{}');
+  writeFileSync(other, '{}');
+  symlinkSync(other, alias);
+  const host = { sessionsDirectory, uid: os.userInfo().uid, deviceFingerprint: 'local-device' };
+  assert.equal(rootThreadHasLocalRollout(host, { id: 'root', path: rollout }, 'root'), true);
+  assert.equal(rootThreadHasLocalRollout(host, { id: 'child', path: rollout }, 'root'), false);
+  for (const pathname of [alias, other, sessionsDirectory, null]) {
+    assert.equal(rootThreadHasLocalRollout(host, { id: 'root', path: pathname }, 'root'), false);
+  }
+});
+
+test('conversation attach resolves the exact live root across concurrent same-checkout sessions', () => {
+  const home = mkdtempSync(path.join(process.env.OVERLORD_TMPDIR ?? os.tmpdir(), 'codex-bind-'));
+  try {
+    for (const id of ['a', 'b']) {
+      writeSessionState(
+        {
+          version: 1,
+          channelId: id,
+          rootThreadId: `root-${id}`,
+          threadId: null,
+          executionRequestId: `request-${id}`,
+          missionId: 'coo:1',
+          objectiveId: 'coo:1.abcd',
+          cwd: '/repo',
+          socketPath: null,
+          supervisorPid: process.pid,
+          serverPid: null,
+          codexVersion: null,
+          trustEntryAdded: null,
+          startedAt: id,
+          updatedAt: id
+        },
+        home
+      );
+    }
+    for (const id of ['a', 'b']) {
+      const env = { CODEX_SESSION_ID: `root-${id}`, CODEX_THREAD_ID: `root-${id}` };
+      assert.equal(resolveCodexAttachBinding(env, home)?.channelId, id);
+    }
+    assert.equal(resolveCodexAttachBinding({ CODEX_THREAD_ID: 'root-b' }, home), null);
+    assert.equal(
+      resolveCodexAttachBinding(
+        {
+          CODEX_SESSION_ID: 'root-a',
+          CODEX_THREAD_ID: 'root-b'
+        },
+        home
+      ),
+      null
+    );
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('supervisor reports only a verified native root with an exact attach receipt', async t => {
+  const memory = memoryTransport();
+  const controller = new AbortController();
+  t.after(() => controller.abort());
+  const channel = createFakeChannel({
+    script: { 'POST /heartbeat': [{}, { conversationCaptured: true }] }
+  });
+  let attached: string | null = null;
+  const running = runCodexAppServerSupervisor({
+    codec: codecFor(),
+    client: channel,
+    connect: async () => memory.transport,
+    cwd: '/repo',
+    clientVersion: 't',
+    heartbeatIntervalMs: 0,
+    injectIntervalMs: 0,
+    maxReconnects: 0,
+    stopSignal: controller.signal,
+    conversationCapture: {
+      sessionId: () => attached,
+      verifyRollout: (thread, root) =>
+        root === 'original' && (thread as { id: string }).id === root,
+      deviceFingerprint: 'local-device'
+    }
+  });
+  await respond(memory, 'initialize', INIT);
+  memory.deliver({ method: 'remoteControl/status/changed', params: { status: 'disabled' } });
+  await respond(memory, 'thread/start', { thread: { id: 'original' } });
+  await tick(10);
+  const complete = (threadId: string) =>
+    memory.deliver({
+      method: 'turn/completed',
+      params: { threadId, turn: { id: 'turn', status: 'completed' } }
+    });
+  complete('original');
+  assert.ok(!memory.sent.some(message => message.method === 'thread/read'));
+  attached = 'exact-attached-session';
+  complete('original');
+  await respond(memory, 'thread/read', { thread: { id: 'original' } });
+  await tick(5);
+  complete('original');
+  assert.deepEqual(
+    channel.calls.filter(call => call.path === '/heartbeat').map(call => call.body),
+    [
+      { nativeSessionId: 'original' },
+      {
+        codexConversation: {
+          threadId: 'original',
+          sessionId: 'exact-attached-session',
+          deviceFingerprint: 'local-device'
+        }
+      }
+    ]
+  );
+  controller.abort();
+  await running;
+});
 
 test('supervisor: an abort interrupts the running turn and stops', async () => {
   const memory = memoryTransport();

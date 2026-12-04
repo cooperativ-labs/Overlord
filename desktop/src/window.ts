@@ -6,6 +6,8 @@ import {
   shell
 } from 'electron';
 
+import { canDispatchExternalNavigation } from './conversation-opener.js';
+
 const isMac = process.platform === 'darwin';
 
 /**
@@ -191,30 +193,30 @@ export function applyCsp({
 
 /**
  * Keep in-app navigation on the loopback origin and push everything else
- * (docs links, GitHub, external auth) to the system browser. Origin comparison
- * only — identical to the closed app's handlers.
+ * (docs links, GitHub, external auth) to the system browser. Codex links
+ * require the dedicated owner- and target-checked IPC path.
  */
 export function guardNavigation(window: BrowserWindow, shellOrigin: string): void {
-  const isExternal = (target: string): boolean => {
-    try {
-      return new URL(target).origin !== shellOrigin;
-    } catch {
-      return true;
+  const dispatchExternal = (url: URL | null, rawUrl: string) => {
+    if (canDispatchExternalNavigation(url)) {
+      void shell.openExternal(rawUrl).catch(() => undefined);
     }
   };
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (isExternal(url)) {
-      void shell.openExternal(url);
+    const target = URL.parse(url);
+    if (target?.origin !== shellOrigin) {
+      dispatchExternal(target, url);
       return { action: 'deny' };
     }
     return { action: 'allow' };
   });
 
   window.webContents.on('will-navigate', (event, url) => {
-    if (isExternal(url)) {
+    const target = URL.parse(url);
+    if (target?.origin !== shellOrigin) {
       event.preventDefault();
-      void shell.openExternal(url);
+      dispatchExternal(target, url);
     }
   });
 }

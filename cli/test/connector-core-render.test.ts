@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -105,6 +113,51 @@ test('connectors install one mission skill that recognizes ticket terminology', 
     assert.match(skill, /ticket.*synonym.*mission/i);
     assert.doesNotMatch(skill, /name:\s*overlord-ticket/i);
   }
+});
+
+test('Codex plugin fresh install and upgrade package the local bridge without changing auth', t => {
+  const home = mkdtempSync(path.join(process.env.OVERLORD_TMPDIR ?? os.tmpdir(), 'codex-package-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const bin = path.join(home, 'bin');
+  mkdirSync(bin);
+  writeFileSync(path.join(bin, 'codex'), '#!/bin/sh\nexit 0\n', { mode: 0o700 });
+  const previousPath = process.env.PATH;
+  process.env.PATH = `${bin}:${previousPath ?? ''}`;
+  t.after(() => {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+  });
+  const install = () =>
+    setupConnector({ agentKey: 'codex', home, configureCodexPermissions: false });
+  const fresh = install();
+  const manifestPath = path.join(fresh.installPath, '.codex-plugin', 'plugin.json');
+  const mcpPath = path.join(fresh.installPath, '.mcp.json');
+  const plugin = JSON.parse(readFileSync(manifestPath, 'utf8'));
+  assert.equal(
+    plugin.version,
+    readFileSync(path.join(repoRoot, 'connectors', 'VERSION'), 'utf8').trim()
+  );
+  const mcp = JSON.parse(readFileSync(mcpPath, 'utf8'));
+  const bridge = mcp.mcpServers.overlord;
+  assert.equal(bridge.command, 'node');
+  assert.equal(bridge.env, undefined);
+  assert.deepEqual(bridge.env_vars, [
+    'OVERLORD_CONTROL_PLANE_SURFACE',
+    'CODEX_SESSION_ID',
+    'CODEX_THREAD_ID'
+  ]);
+  assert.ok(existsSync(path.join(fresh.installPath, bridge.args[0])));
+  assert.ok(existsSync(path.join(fresh.installPath, plugin.hooks)));
+
+  const authPath = path.join(home, '.codex', 'auth.json');
+  const configPath = path.join(home, '.codex', 'config.toml');
+  writeFileSync(authPath, '{}\n');
+  writeFileSync(configPath, 'model = "fixture"\n');
+  writeFileSync(manifestPath, JSON.stringify({ ...plugin, version: '0.0.1' }));
+  assert.equal(install().installPath, fresh.installPath);
+  assert.equal(JSON.parse(readFileSync(manifestPath, 'utf8')).version, plugin.version);
+  assert.equal(readFileSync(authPath, 'utf8'), '{}\n');
+  assert.equal(readFileSync(configPath, 'utf8'), 'model = "fixture"\n');
 });
 
 test('shipped adapter authoring examples conform to the protocol parsers', async () => {

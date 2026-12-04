@@ -103,6 +103,15 @@ Does NOT own:
   caller; `prompt`, `record-work`, `add-objectives`, inbox capture, and all session,
   launch, queue, token, webhook, and administration commands are denied for this preset
   before any write.
+- **Private conversation references (ADRs 0122 and 0123).** Only a signed-in session
+  with normal `mission:read` and `objective:read` and the same active workspace
+  membership that attached can read links. Workspace admins have the same owner
+  test. All `USER_TOKEN` callers, automation, MCP context, exports and sync
+  payloads omit destinations. The internal Codex write uses the live scoped
+  control-plane channel heartbeat and checks the exact session, observed
+  thread, runner-claimed device fingerprint, launch, and attaching member.
+  Session keys and native IDs alone grant no access to this service. The
+  destination and credential are excluded from events, errors and logs.
 - **No route is exempt.** The bounds above apply to every route a token reaches,
   including those whose role requirement is derived rather than a single grant. Workspace
   management (rename, delete, members, roles, invitations, objective export) needs the
