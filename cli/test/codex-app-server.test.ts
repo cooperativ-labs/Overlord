@@ -17,6 +17,10 @@ import { parse as parseYaml } from 'yaml';
 
 import { findAgentSessionCodec } from '../dist/agent-session/codec-registry.generated.js';
 import {
+  resolveCodexAttachBinding,
+  rootThreadHasLocalRollout
+} from '../dist/agent-session/codex-app-server/conversation.js';
+import {
   codexDecisionFor,
   commandApprovalCard,
   DecisionRouter,
@@ -34,10 +38,6 @@ import {
   trackNotification
 } from '../dist/agent-session/codex-app-server/events.js';
 import { createFakeChannel } from '../dist/agent-session/codex-app-server/fake-channel.js';
-import {
-  resolveCodexAttachBinding,
-  rootThreadHasLocalRollout
-} from '../dist/agent-session/codex-app-server/conversation.js';
 import { runCodexAppServerSidecar } from '../dist/agent-session/codex-app-server/index.js';
 import { codexAppServerInjectPath } from '../dist/agent-session/codex-app-server/inject.js';
 import {
@@ -56,8 +56,8 @@ import {
   prepareSocketDirectory,
   startServerWatchdog
 } from '../dist/agent-session/codex-app-server/server.js';
-import { runCodexAppServerSupervisor } from '../dist/agent-session/codex-app-server/supervisor.js';
 import { writeSessionState } from '../dist/agent-session/codex-app-server/state.js';
+import { runCodexAppServerSupervisor } from '../dist/agent-session/codex-app-server/supervisor.js';
 import {
   connectWebSocket,
   encodeClientFrame,

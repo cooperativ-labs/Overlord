@@ -14,12 +14,12 @@ import { test } from 'node:test';
 
 import { mintControlPlaneLaunchChannel } from '../packages/core/service/agent-session/launch-channels.ts';
 import { createServiceContext } from '../packages/core/service/context.ts';
-import { createProject } from '../packages/core/service/projects.ts';
-import { attachSession, protocolCreate } from '../packages/core/service/protocol.ts';
 import {
   listMissionConversationLinks,
   recordAttachedCodexConversation
 } from '../packages/core/service/conversation-links.ts';
+import { createProject } from '../packages/core/service/projects.ts';
+import { attachSession, protocolCreate } from '../packages/core/service/protocol.ts';
 
 import { listenForTest } from './http/test-app-fixture.ts';
 import {

@@ -4,7 +4,10 @@ import {
   listObjectives
 } from '@overlord/core/service/missions';
 import { createProject } from '@overlord/core/service/projects';
-import { enqueueRunQueueEntry, removeRunQueueEntryForObjective } from '@overlord/core/service/run-queue';
+import {
+  enqueueRunQueueEntry,
+  removeRunQueueEntryForObjective
+} from '@overlord/core/service/run-queue';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 

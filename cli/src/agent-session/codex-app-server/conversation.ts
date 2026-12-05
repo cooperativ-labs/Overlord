@@ -1,9 +1,8 @@
+import { computeDeviceFingerprint } from '@overlord/core/service/device-identity';
 import { execFileSync } from 'node:child_process';
 import { accessSync, constants, realpathSync, statSync } from 'node:fs';
 import { hostname, platform, userInfo } from 'node:os';
 import path from 'node:path';
-
-import { computeDeviceFingerprint } from '@overlord/core/service/device-identity';
 
 import { isProcessAlive, listSessionStates } from './state.js';
 

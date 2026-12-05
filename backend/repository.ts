@@ -103,6 +103,7 @@ import path from 'node:path';
 import { listObjectiveFileChanges } from '../packages/core/service/changes.ts';
 import type { ServiceContext } from '../packages/core/service/context.ts';
 import type { CreationOrigin } from '../packages/core/service/context.ts';
+import { listMissionConversationLinks } from '../packages/core/service/conversation-links.ts';
 import { readDeliveryReport } from '../packages/core/service/delivery-report.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
 import { LAUNCHABLE_OBJECTIVE_STATES } from '../packages/core/service/execution-requests.ts';
@@ -219,7 +220,6 @@ import {
   initialTitleFromInstruction,
   scheduleMissionTitleGeneration
 } from './automation/title-automation.ts';
-import { listMissionConversationLinks } from '../packages/core/service/conversation-links.ts';
 import { listMissionTerminalSessions } from './execution/latch-sessions.ts';
 import { dequeueObjective, listMissionExecutionRequests } from './execution/launch.ts';
 import { resolveProjectLocalTargetProvider } from './execution/local-target-mutation-queue.ts';
