@@ -112040,6 +112040,12 @@ var PROJECT_RESOURCE_SYNC_CAPABILITY = "projectResourceSync";
 var PROJECT_RESOURCE_BRANCH_CAPABILITY = "projectResourceBranches";
 var PROJECT_RESOURCE_CONFLICT_CAPABILITY = "projectResourceConflicts";
 
+// ../packages/contract/dist/conversation-links.js
+var CODEX_LOCAL_THREAD_URL = /^codex:\/\/threads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+function isCodexLocalThreadUrl(url2) {
+  return typeof url2 === "string" && url2.length === 52 && CODEX_LOCAL_THREAD_URL.test(url2);
+}
+
 // ../packages/contract/dist/report-draft.js
 var REPORT_DRAFT_KINDS = [
   "human_action",
@@ -135366,7 +135372,8 @@ var missionBranchStatusSchema = external_exports.enum(["pending", "created", "pu
 var missionWorktreePreferenceSchema = external_exports.enum(["worktree", "branch"]);
 var missionBranchDtoSchema = external_exports.object({ "name": external_exports.string(), "baseBranch": external_exports.string().nullable(), "worktreePath": external_exports.string().nullable(), "status": missionBranchStatusSchema, "dirty": external_exports.boolean(), "hasUnpushedCommits": external_exports.exactOptional(external_exports.boolean()), "overrideBranch": external_exports.string().nullable(), "worktreeAutomationEnabled": external_exports.boolean(), "worktreePreference": missionWorktreePreferenceSchema.nullable(), "willPrepareBranch": external_exports.boolean(), "willUseWorktree": external_exports.boolean(), "observedAt": external_exports.exactOptional(dateTimeSchema), "observationSource": external_exports.exactOptional(external_exports.literal("client")) });
 var missionCreatedFromDtoSchema = external_exports.object({ "sessionId": external_exports.string(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "agentIdentifier": external_exports.string() });
-var missionDetailDtoSchema = external_exports.object({ ...missionDtoShape, "objectives": external_exports.array(objectiveDtoSchema), "statuses": external_exports.array(projectStatusDtoSchema), "executionRequests": external_exports.array(executionRequestDtoSchema), "terminalSessions": external_exports.array(terminalSessionDtoSchema), "branch": missionBranchDtoSchema.nullable(), "createdFrom": missionCreatedFromDtoSchema.nullable() });
+var missionConversationLinkDtoSchema = external_exports.strictObject({ "id": external_exports.string(), "provider": external_exports.literal("codex"), "kind": external_exports.literal("codex_local_thread"), "url": external_exports.string().min(52).max(52), "capturedAt": external_exports.string(), "executionTargetId": external_exports.string() });
+var missionDetailDtoSchema = external_exports.object({ ...missionDtoShape, "objectives": external_exports.array(objectiveDtoSchema), "statuses": external_exports.array(projectStatusDtoSchema), "executionRequests": external_exports.array(executionRequestDtoSchema), "terminalSessions": external_exports.array(terminalSessionDtoSchema), "conversationLinksByObjective": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.array(missionConversationLinkDtoSchema))), "branch": missionBranchDtoSchema.nullable(), "createdFrom": missionCreatedFromDtoSchema.nullable() });
 var objectiveAttachmentDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string().nullable(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "inboxItemId": external_exports.string().nullable(), "bucketKey": external_exports.literal("attachments"), "storageKey": external_exports.string(), "filename": external_exports.string(), "contentType": external_exports.string().nullable(), "sizeBytes": external_exports.int().min(1).nullable(), "uploadStatus": external_exports.enum(["prepared", "uploaded", "available", "failed", "deleted"]), "url": external_exports.string(), "createdAt": dateTimeSchema });
 var reportDraftKindSchema = external_exports.enum(["human_action", "tradeoff", "known_risk", "deferred_work", "assumption"]);
 var reportDraftCountsSchema = external_exports.object({ "human_action": external_exports.int().min(0), "tradeoff": external_exports.int().min(0), "known_risk": external_exports.int().min(0), "deferred_work": external_exports.int().min(0), "assumption": external_exports.int().min(0) });
@@ -135696,8 +135703,8 @@ var agentSessionChannelStateSchema = external_exports.enum(["preparing", "online
 var agentRequestKindSchema = external_exports.enum(["question", "permission", "choice", "retry"]);
 var agentRequestStatusSchema = external_exports.enum(["open", "resolved", "released_to_terminal", "expired", "cancelled"]);
 var agentSessionChannelSelfDtoSchema = external_exports.object({ "channelId": external_exports.string(), "state": agentSessionChannelStateSchema, "bound": external_exports.boolean(), "missionId": external_exports.string().nullable(), "adapterKey": external_exports.string().nullable(), "capabilities": jsonValueSchema, "leaseExpiresAt": dateTimeSchema.nullable() });
-var agentSessionHeartbeatBodySchema = external_exports.object({ "state": external_exports.exactOptional(external_exports.enum(["online", "degraded"])), "capabilities": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "nativeSessionId": external_exports.exactOptional(external_exports.string()), "adapterVersion": external_exports.exactOptional(external_exports.string()) });
-var agentSessionHeartbeatDtoSchema = external_exports.object({ "ok": external_exports.literal(true), "leaseExpiresAt": dateTimeSchema, "credentialExpiresAt": dateTimeSchema, "objectiveState": external_exports.exactOptional(external_exports.string().nullable()), "deliveryState": external_exports.exactOptional(external_exports.string().nullable()) });
+var agentSessionHeartbeatBodySchema = external_exports.object({ "state": external_exports.exactOptional(external_exports.enum(["online", "degraded"])), "capabilities": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "nativeSessionId": external_exports.exactOptional(external_exports.string()), "adapterVersion": external_exports.exactOptional(external_exports.string()), "codexConversation": external_exports.exactOptional(external_exports.strictObject({ "threadId": external_exports.string().min(36).max(36), "sessionId": external_exports.string().min(36).max(36), "deviceFingerprint": external_exports.string().min(32).max(32) })) });
+var agentSessionHeartbeatDtoSchema = external_exports.object({ "ok": external_exports.literal(true), "leaseExpiresAt": dateTimeSchema, "credentialExpiresAt": dateTimeSchema, "conversationCaptured": external_exports.exactOptional(external_exports.literal(true)), "objectiveState": external_exports.exactOptional(external_exports.string().nullable()), "deliveryState": external_exports.exactOptional(external_exports.string().nullable()) });
 var agentSessionEventInputSchema = external_exports.object({ "eventId": external_exports.string(), "kind": external_exports.string(), "producerSequence": external_exports.exactOptional(external_exports.number()), "occurredAt": external_exports.exactOptional(external_exports.string()), "severity": external_exports.exactOptional(external_exports.string()), "actionability": external_exports.exactOptional(external_exports.string()), "nativeEvent": external_exports.exactOptional(external_exports.string()), "nativeTurnId": external_exports.exactOptional(external_exports.string()), "nativeCallId": external_exports.exactOptional(external_exports.string()), "subagentId": external_exports.exactOptional(external_exports.string()), "correlationId": external_exports.exactOptional(external_exports.string()), "origin": external_exports.exactOptional(external_exports.string()), "summary": external_exports.exactOptional(external_exports.string()), "payload": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)) });
 var appendAgentSessionEventsBodySchema = external_exports.union([external_exports.object({ "events": external_exports.array(agentSessionEventInputSchema).max(100) }), agentSessionEventInputSchema]);
 var appendAgentSessionEventsDtoSchema = external_exports.object({ "accepted": external_exports.array(external_exports.object({ "id": external_exports.string(), "channelSequence": external_exports.int().min(1), "duplicate": external_exports.boolean() })) });
@@ -139974,12 +139981,12 @@ var apiOperations = {
     permission: "unknown",
     permissionCandidates: ["mission:read", "objective:read"],
     edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
+    consumers: ["cli", "desktop", "mobile", "webapp"],
     extension: null,
     security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
     parameters: { path: getMissionsByIdPathParamsSchema, query: null, header: null },
     requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+    responses: { "200": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
   },
   /**
    * DELETE /api/missions/{id}: Soft-delete a mission
@@ -141057,7 +141064,7 @@ var apiOperations = {
     permission: "launch:read",
     permissionCandidates: [],
     edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
+    consumers: ["cli", "desktop", "mobile", "webapp"],
     extension: null,
     security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
     parameters: { path: getWorkspacesByIdLaunchSettingsPathParamsSchema, query: null, header: getWorkspacesByIdLaunchSettingsHeaderParamsSchema },
@@ -153338,7 +153345,7 @@ function boundedSummary(value2) {
   return trimmed.length <= MAX_REQUEST_SUMMARY_LENGTH ? trimmed : `${trimmed.slice(0, MAX_REQUEST_SUMMARY_LENGTH - 1)}\u2026`;
 }
 function boundedOptions(options) {
-  if (!options || options.length === 0) return "[]";
+  if (!options) return [];
   if (options.length > MAX_REQUEST_OPTIONS) {
     throw new ServiceError(
       `A request may carry at most ${MAX_REQUEST_OPTIONS} options`,
@@ -153346,23 +153353,48 @@ function boundedOptions(options) {
       400
     );
   }
-  return JSON.stringify(
-    options.map((option) => ({
-      optionId: String(option.optionId).slice(0, 64),
-      label: String(option.label).slice(0, 200),
-      kind: String(option.kind).slice(0, 64)
-    }))
-  );
+  return options.map((option) => ({
+    optionId: String(option.optionId).slice(0, 64),
+    label: String(option.label).slice(0, 200),
+    kind: String(option.kind).slice(0, 64)
+  }));
+}
+function isProtocolQuestion(kind, details) {
+  return (kind === "question" || kind === "choice") && typeof details.missionEventId === "string";
+}
+function protocolQuestionOptions(options) {
+  const counts = /* @__PURE__ */ new Map();
+  const ids2 = options.map((option) => option.optionId.trim());
+  for (const id2 of ids2) counts.set(id2, (counts.get(id2) ?? 0) + 1);
+  return options.map((option, index) => {
+    const id2 = ids2[index];
+    if (id2 && id2 !== "undefined" && id2 !== "null" && counts.get(id2) === 1) {
+      return { ...option, optionId: id2 };
+    }
+    let optionId = `option-${index + 1}`;
+    while (counts.has(optionId)) optionId += "-";
+    counts.set(optionId, 1);
+    return { ...option, optionId };
+  });
 }
 function requestOptions(request) {
+  let options;
   try {
     const parsed = JSON.parse(request.options_json);
-    return Array.isArray(parsed) ? parsed.filter(
+    options = Array.isArray(parsed) ? parsed.filter(
       (option) => option !== null && typeof option === "object" && typeof option.optionId === "string" && typeof option.label === "string" && typeof option.kind === "string"
     ) : [];
   } catch {
     return [];
   }
+  if (!isProtocolQuestion(request.kind, parseMetadataJson(request.details_json))) return options;
+  if (request.status === "resolved" && request.resolution_json) {
+    const recordedId = parseMetadataJson(request.resolution_json).optionId;
+    if (typeof recordedId === "string" && options.some((option) => option.optionId === recordedId.trim())) {
+      return options;
+    }
+  }
+  return protocolQuestionOptions(options);
 }
 async function getRequest2({
   ctx,
@@ -153401,6 +153433,8 @@ async function createRequest({
   }
   const now2 = nowIso();
   const id2 = newId();
+  const bounded2 = boundedOptions(options);
+  const storedOptions = isProtocolQuestion(kind, details) ? protocolQuestionOptions(bounded2) : bounded2;
   await ctx.db.transaction(async (tx) => {
     const txCtx = { ...ctx, db: tx };
     await tx.run(
@@ -153425,7 +153459,7 @@ async function createRequest({
         nativeCallId,
         boundedSummary(summary),
         JSON.stringify(details ?? {}),
-        boundedOptions(options),
+        JSON.stringify(storedOptions),
         allowsFreeText ? 1 : 0,
         expiresAt,
         windowExpiresAt,
@@ -153586,8 +153620,8 @@ async function resolveRequest({
     });
     if (isQuestion && existing.mission_id && existing.project_id && existing.session_id) {
       const details = parseMetadataJson(existing.details_json);
-      const optionId = typeof resolution.optionId === "string" ? resolution.optionId : null;
-      const options = parseOptions(existing.options_json);
+      const optionId = typeof resolution.optionId === "string" ? resolution.optionId.trim() : null;
+      const options = requestOptions(existing);
       const option = optionId ? options.find((candidate) => candidate.optionId === optionId) : null;
       const text = typeof resolution.text === "string" ? resolution.text.trim() : "";
       const answerEventId = newId();
@@ -153651,14 +153685,6 @@ async function resolveRequest({
     }
     return { resolved: true, request: await getRequest2({ ctx: txCtx, requestId }) };
   });
-}
-function parseOptions(value2) {
-  try {
-    const parsed = JSON.parse(value2);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
 }
 async function recordRequestApplication({
   ctx,
@@ -154011,16 +154037,8 @@ function answerTextFromResolution(request) {
   if (text) return text;
   const optionId = typeof resolution.optionId === "string" ? resolution.optionId.trim() : "";
   if (optionId) {
-    try {
-      const options = JSON.parse(request.options_json);
-      if (Array.isArray(options)) {
-        const match = options.find(
-          (option) => option !== null && typeof option === "object" && option.optionId === optionId
-        );
-        if (typeof match?.label === "string" && match.label.trim()) return match.label.trim();
-      }
-    } catch {
-    }
+    const label = requestOptions(request).find((option) => option.optionId === optionId)?.label.trim();
+    if (label) return label;
   }
   return "Answer received";
 }
@@ -158932,18 +158950,20 @@ async function createSessionChannel({
 async function authenticateChannelCredential({
   db,
   rawToken,
-  now: now2 = nowIso()
+  now: now2,
+  lock = false
 }) {
   const trimmed = rawToken.trim();
   if (!trimmed) return null;
   const row = await db.get(
     `SELECT ${CHANNEL_COLUMNS} FROM agent_session_channels
-       WHERE credential_hash = ? AND deleted_at IS NULL`,
+       WHERE credential_hash = ? AND deleted_at IS NULL${lock && db.dialect === "postgres" ? " FOR UPDATE" : ""}`,
     [hashSessionChannelToken(trimmed)]
   );
   if (!row) return null;
   if (row.credential_revoked_at !== null) return null;
-  if (row.credential_expires_at !== null && row.credential_expires_at <= now2) return null;
+  if (row.credential_expires_at !== null && row.credential_expires_at <= (now2 ?? nowIso()))
+    return null;
   if (!LIVE_STATES.includes(row.state)) return null;
   return row;
 }
@@ -168477,6 +168497,158 @@ var OBJECTIVE_REOPENABLE_STATES2 = Object.freeze([
 // repository.ts
 var import_node_path39 = __toESM(require("node:path"), 1);
 
+// ../packages/core/service/conversation-links.ts
+var KIND = "codex_local_thread";
+function unavailable() {
+  return new ServiceError(
+    "Conversation capture is unavailable for this session",
+    "conversation_capture_unavailable",
+    404
+  );
+}
+async function recordAttachedCodexConversation({
+  db,
+  channelCredential,
+  sessionId,
+  threadId,
+  deviceFingerprint: deviceFingerprint2
+}) {
+  const url2 = `codex://threads/${threadId}`;
+  if (!isCodexLocalThreadUrl(url2)) {
+    throw new ServiceError(
+      "Unsupported conversation reference",
+      "invalid_conversation_reference",
+      400
+    );
+  }
+  return db.transaction(async (tx) => {
+    if (tx.dialect === "sqlite") {
+      await tx.run("UPDATE agent_session_conversation_links SET id = id WHERE 0");
+    }
+    const channel = await authenticateChannelCredential({
+      db: tx,
+      rawToken: channelCredential,
+      lock: true
+    });
+    if (!channel || channel.session_id !== sessionId || channel.launch_kind !== "control_plane" || channel.adapter_key !== "codex-app-server" || channel.agent_identifier !== "codex") {
+      throw unavailable();
+    }
+    const scope2 = await tx.get(
+      `SELECT s.workspace_id, s.project_id, s.mission_id, s.objective_id,
+              wu.id AS owner_id, t.id AS target_id
+         FROM agent_sessions s
+         JOIN agent_session_channels c
+           ON c.session_id = s.id AND c.workspace_id = s.workspace_id AND c.project_id = s.project_id
+          AND c.mission_id = s.mission_id AND c.objective_id = s.objective_id
+          AND c.created_by_workspace_user_id = s.created_by_workspace_user_id
+         JOIN workspaces w ON w.id = s.workspace_id AND w.deleted_at IS NULL
+         JOIN projects p ON p.id = s.project_id AND p.workspace_id = w.id AND p.deleted_at IS NULL
+         JOIN missions m ON m.id = s.mission_id AND m.project_id = p.id AND m.workspace_id = w.id
+          AND m.deleted_at IS NULL
+         JOIN objectives o ON o.id = s.objective_id AND o.mission_id = m.id AND o.project_id = p.id
+          AND o.workspace_id = w.id AND o.deleted_at IS NULL
+         JOIN workspace_users wu ON wu.id = s.created_by_workspace_user_id AND wu.workspace_id = w.id
+          AND wu.status = 'active' AND wu.deleted_at IS NULL
+         JOIN execution_requests e ON e.id = c.execution_request_id AND e.workspace_id = w.id
+          AND e.project_id = p.id AND e.mission_id = m.id AND e.objective_id = o.id
+          AND e.launched_session_id = s.id AND e.status IN ('launching', 'launched')
+          AND e.deleted_at IS NULL
+         JOIN execution_targets t ON t.id = c.execution_target_id AND t.workspace_id = w.id
+          AND t.type = 'local' AND t.status = 'active' AND t.deleted_at IS NULL
+          AND t.id = e.claimed_by_execution_target_id
+         JOIN devices d ON d.id = t.device_id AND d.workspace_id = w.id
+          AND d.id = e.claimed_by_device_id AND d.deleted_at IS NULL AND d.status = 'active'
+        WHERE s.id = ? AND c.id = ? AND s.deleted_at IS NULL AND s.ended_at IS NULL
+          AND s.external_session_id = ? AND c.native_session_id = ? AND d.fingerprint = ?
+        ${tx.dialect === "postgres" ? "FOR SHARE OF s, w, p, m, o, wu, e, t, d" : ""}`,
+      [sessionId, channel.id, threadId, threadId, deviceFingerprint2]
+    );
+    if (!scope2) throw unavailable();
+    const id2 = newId();
+    const { changes } = await tx.run(
+      `INSERT INTO agent_session_conversation_links
+         (id, workspace_id, session_id, owner_workspace_user_id, execution_target_id, kind, url, captured_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (session_id, kind) DO NOTHING`,
+      [id2, scope2.workspace_id, sessionId, scope2.owner_id, scope2.target_id, KIND, url2, nowIso()]
+    );
+    if (changes === 0) {
+      const existing = await tx.get(
+        `SELECT id FROM agent_session_conversation_links
+          WHERE session_id = ? AND workspace_id = ? AND owner_workspace_user_id = ?
+            AND execution_target_id = ? AND kind = ? AND url = ?`,
+        [sessionId, scope2.workspace_id, scope2.owner_id, scope2.target_id, KIND, url2]
+      );
+      if (!existing) {
+        throw new ServiceError(
+          "Conversation reference conflicts with the captured thread",
+          "conversation_reference_conflict",
+          409
+        );
+      }
+      return existing;
+    }
+    await insertEntityChange(tx, {
+      workspaceId: scope2.workspace_id,
+      projectId: scope2.project_id,
+      missionId: scope2.mission_id,
+      objectiveId: scope2.objective_id,
+      actorWorkspaceUserId: scope2.owner_id,
+      entityType: "agent_session",
+      entityId: sessionId,
+      operation: "update",
+      changedFields: ["conversation_links"],
+      source: "protocol"
+    });
+    return { id: id2 };
+  });
+}
+async function listMissionConversationLinks({
+  db,
+  workspaceId: workspaceId2,
+  projectId,
+  missionId,
+  ownerWorkspaceUserId
+}) {
+  const rows = await db.all(
+    `SELECT l.id, s.objective_id, l.url, l.execution_target_id, l.captured_at
+       FROM agent_session_conversation_links l
+       JOIN agent_sessions s ON s.id = l.session_id AND s.workspace_id = l.workspace_id
+        AND s.created_by_workspace_user_id = l.owner_workspace_user_id AND s.deleted_at IS NULL
+       JOIN missions m ON m.id = s.mission_id AND m.workspace_id = s.workspace_id
+        AND m.project_id = s.project_id AND m.deleted_at IS NULL
+       JOIN objectives o ON o.id = s.objective_id AND o.workspace_id = s.workspace_id
+        AND o.project_id = s.project_id AND o.mission_id = m.id AND o.deleted_at IS NULL
+       JOIN workspace_users wu ON wu.id = l.owner_workspace_user_id AND wu.workspace_id = l.workspace_id
+        AND wu.status = 'active' AND wu.deleted_at IS NULL
+       JOIN execution_targets t ON t.id = l.execution_target_id AND t.workspace_id = l.workspace_id
+        AND t.type = 'local' AND t.deleted_at IS NULL
+      WHERE l.workspace_id = ? AND l.owner_workspace_user_id = ?
+        AND s.project_id = ? AND s.mission_id = ? AND l.kind = ?
+      ORDER BY l.captured_at DESC, l.id DESC`,
+    [workspaceId2, ownerWorkspaceUserId, projectId, missionId, KIND]
+  );
+  const byObjective = /* @__PURE__ */ new Map();
+  const seen = /* @__PURE__ */ new Set();
+  for (const row of rows) {
+    if (!isCodexLocalThreadUrl(row.url)) continue;
+    const key = JSON.stringify([row.objective_id, row.execution_target_id, row.url]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const links = byObjective.get(row.objective_id) ?? [];
+    links.push({
+      id: row.id,
+      provider: "codex",
+      kind: KIND,
+      url: row.url,
+      capturedAt: row.captured_at,
+      executionTargetId: row.execution_target_id
+    });
+    byObjective.set(row.objective_id, links);
+  }
+  return Object.fromEntries(byObjective);
+}
+
 // ../packages/core/service/mission-branch-observations.ts
 var OBSERVED_BRANCH_STATUSES = /* @__PURE__ */ new Set([
   "created",
@@ -176611,19 +176783,31 @@ async function missionCreatedFromDto(row, db = requireDatabaseClient()) {
     agentIdentifier: found.agent_identifier
   };
 }
-async function getMissionDetail(missionRef) {
+async function getMissionDetail(missionRef, { includeConversationLinks = false } = {}) {
   const row = await getMissionRow(missionRef);
   const mission = toMissionDto(row, await getMissionTags(row.id));
   const objectives = await listObjectives2(row.id);
   const statuses = await selectProjectStatuses(row.project_id);
   const executionRequests = await listMissionExecutionRequests(row.id);
   const terminalSessions = await listMissionTerminalSessions(row.id);
+  const ownerId = includeConversationLinks && getActiveTokenId() === null && getActiveTokenProjectIds() === null ? await requireWorkspacePermission({
+    workspaceId: row.workspace_id,
+    permission: PERMISSIONS.MISSION_READ
+  }) : null;
+  const conversationLinks = ownerId ? await listMissionConversationLinks({
+    db: requireDatabaseClient(),
+    workspaceId: row.workspace_id,
+    projectId: row.project_id,
+    missionId: row.id,
+    ownerWorkspaceUserId: ownerId
+  }) : void 0;
   return {
     ...mission,
     objectives,
     statuses,
     executionRequests,
     terminalSessions,
+    ...conversationLinks && Object.keys(conversationLinks).length > 0 ? { conversationLinksByObjective: conversationLinks } : {},
     branch: await missionBranchDto(row),
     createdFrom: await missionCreatedFromDto(row)
   };
@@ -189357,6 +189541,8 @@ var sessionSubcommands = {
     })
   },
   // Session lifecycle ------------------------------------------------------
+  // Attach resolves the session, objective and launch binding. Conversation capture
+  // is a separate scoped adapter heartbeat after that binding and takes no protocol flags.
   attach: {
     permission: PERMISSIONS.SESSION_ATTACH,
     projectAutomation: "denied",
@@ -190436,7 +190622,7 @@ function overlordMcpToolDefinitions({ defaultAgent }) {
     {
       name: "overlord_update_mission_due_date",
       title: "Update mission due date",
-      description: "Set, change, or remove a mission due date. Requires mission:update. Clearing the due date does not change a linked schedule.",
+      description: "Use this to set, change, or remove a mission due date. Provide either dueDatetime or clearDueDate set to true. Requires mission:update. Clearing the due date preserves any linked schedule.",
       inputSchema: objectSchema({
         missionId: stringProperty("Mission UUID or workspace display id."),
         dueDatetime: stringProperty("ISO-8601 due date and time to set."),
@@ -191421,6 +191607,14 @@ var toolHandlers = {
       fileInputs: { "--objectives-file": JSON.stringify(args.objectives) }
     });
   },
+  overlord_update_mission_due_date: (args) => runProtocolSubcommand(
+    "update-mission-due-date",
+    protocolBody({
+      "--mission-id": requiredString2(args, "missionId"),
+      ...args.dueDatetime !== void 0 ? { "--due-datetime": requiredString2(args, "dueDatetime") } : {},
+      ...args.clearDueDate === true ? { "--clear-due-date": true } : {}
+    })
+  ),
   overlord_update_objective: (args) => runProtocolSubcommand("update-objective", updateObjectiveProtocolBody(args)),
   overlord_delete_missions: (args) => {
     if (!Array.isArray(args.missionIds) || !args.missionIds.every((id2) => typeof id2 === "string")) {
@@ -191634,7 +191828,7 @@ async function dispatchMcpRequest(request) {
       case "initialize":
         return success2(request.id, {
           protocolVersion: MCP_PROTOCOL_VERSION,
-          serverInfo: { name: "overlord", version: "0.3.89" },
+          serverInfo: { name: "overlord", version: "0.3.91" },
           instructions: "Overlord manages explicit user-authorized work. Resolve project identity before creating work, use read tools before writes, and call session lifecycle tools only when the user explicitly asks to begin, update, or deliver mission work.",
           capabilities: {
             tools: {},
@@ -194786,7 +194980,7 @@ function result(request, fields) {
     bytes: Buffer.byteLength(JSON.stringify(fields.data ?? null), "utf8")
   };
 }
-function unavailable(request, outcome2, message2) {
+function unavailable2(request, outcome2, message2) {
   return result(request, {
     outcome: outcome2,
     head: null,
@@ -194817,7 +195011,7 @@ async function performRepositoryRead({
     throw new ServiceError("Execution target not found", "not_found", 404);
   }
   if (!target.reachable) {
-    return unavailable(request, "target_offline", "The execution target is offline.");
+    return unavailable2(request, "target_offline", "The execution target is offline.");
   }
   let resourceId;
   let repoPath;
@@ -194832,7 +195026,7 @@ async function performRepositoryRead({
     repoPath = connected.workingDirectory;
   } catch (error64) {
     if (error64 instanceof ServiceError && error64.code === "objective_resource_not_connected") {
-      return unavailable(
+      return unavailable2(
         request,
         "unavailable",
         `Resource "${request.resourceKey}" is not linked as a local directory on this execution target.`
@@ -194854,7 +195048,7 @@ async function performRepositoryRead({
   const startedAt = Date.now();
   const release2 = await limiter.acquire(scopeKey, timeoutMs, signal);
   if (!release2) {
-    return unavailable(
+    return unavailable2(
       request,
       "timeout",
       signal?.aborted ? "The read was cancelled." : "No read slot became free before the deadline."
@@ -194878,7 +195072,7 @@ async function performRepositoryRead({
     const method = provider[plan.capability];
     const answer = await method.call(provider, plan.input);
     if (!answer.ok) {
-      return unavailable(
+      return unavailable2(
         request,
         FAILURE_OUTCOMES[answer.code] ?? "unavailable",
         FAILURE_MESSAGES[answer.code] ?? "The read could not be completed."
@@ -205594,7 +205788,30 @@ function createAgentSessionChannelRouter() {
       });
       const bound = await getChannel({ ctx, channelId: channel.id });
       const lifecycle = await readChannelLifecycle({ ctx, channel: bound });
-      return { ok: true, ...lease, ...lifecycle };
+      const capture = asRecord(body.codexConversation);
+      const credential = extractChannelCredential(req);
+      let conversationCaptured = false;
+      if (credential && bound.session_id === capture.sessionId && typeof capture.sessionId === "string" && typeof capture.threadId === "string" && typeof capture.deviceFingerprint === "string") {
+        try {
+          await recordAttachedCodexConversation({
+            db: ctx.db,
+            channelCredential: credential,
+            sessionId: capture.sessionId,
+            threadId: capture.threadId,
+            deviceFingerprint: capture.deviceFingerprint
+          });
+          conversationCaptured = true;
+        } catch (error64) {
+          if (!(error64 instanceof ServiceError) || ![400, 404, 409].includes(error64.status))
+            throw error64;
+        }
+      }
+      return {
+        ok: true,
+        ...lease,
+        ...lifecycle,
+        ...conversationCaptured ? { conversationCaptured: true } : {}
+      };
     })
   );
   router2.post(
@@ -210285,7 +210502,7 @@ var outcomeMessages = {
   not_found: "This path is no longer available.",
   not_git_repository: "The linked directory is not a Git worktree root."
 };
-function unavailable2(outcome2) {
+function unavailable3(outcome2) {
   return {
     outcome: outcome2,
     message: outcomeMessages[outcome2],
@@ -210319,7 +210536,7 @@ async function postProjectResourceRead({
     PROJECT_RESOURCE_READ_TIMEOUT_MS,
     signal
   );
-  if (!release2) return unavailable2("timeout");
+  if (!release2) return unavailable3("timeout");
   try {
     const source = await resolveProjectResourceReadSource({ ctx, projectId, source: request });
     if (!source) sourceNotFound();
@@ -210328,8 +210545,8 @@ async function postProjectResourceRead({
       (entry) => entry.sourceId === request.sourceId && entry.sourceRevision === request.sourceRevision
     );
     if (!binding) sourceNotFound();
-    if (binding.availability !== "ready") return unavailable2(binding.availability);
-    if (signal.aborted || Date.now() >= deadline) return unavailable2("timeout");
+    if (binding.availability !== "ready") return unavailable3(binding.availability);
+    if (signal.aborted || Date.now() >= deadline) return unavailable3("timeout");
     const provider = new RunnerQueueProvider(
       targetMetadata(
         { executionTargetId: request.executionTargetId, type: "local", reachable: true },
@@ -210364,17 +210581,17 @@ async function postProjectResourceRead({
     if (!answer.ok) {
       switch (answer.code) {
         case "NOT_GIT_REPOSITORY":
-          return unavailable2("not_git_repository");
+          return unavailable3("not_git_repository");
         case "LOCAL_TARGET_TIMEOUT":
-          return unavailable2("timeout");
+          return unavailable3("timeout");
         case "LOCAL_TARGET_UNREACHABLE":
-          return unavailable2("target_offline");
+          return unavailable3("target_offline");
         case "RESOURCE_MISSING":
-          return unavailable2("not_found");
+          return unavailable3("not_found");
         case "PERMISSION_DENIED":
-          return unavailable2("denied");
+          return unavailable3("denied");
         default:
-          return unavailable2("unavailable");
+          return unavailable3("unavailable");
       }
     }
     const { outcome: outcome2, branch, observedAt, truncated, data } = answer.value;
@@ -210517,7 +210734,7 @@ function checkRequest(request) {
     invalid6("The commit subject must be one non-empty line.");
   }
 }
-function unavailable3(outcome2, operationId, message2 = outcomeMessages2[outcome2]) {
+function unavailable4(outcome2, operationId, message2 = outcomeMessages2[outcome2]) {
   return {
     outcome: outcome2,
     message: message2,
@@ -210651,20 +210868,20 @@ function resultFrom(answer, operationId) {
   if (!answer.ok) {
     switch (answer.code) {
       case "NOT_GIT_REPOSITORY":
-        return unavailable3("not_git_repository", operationId);
+        return unavailable4("not_git_repository", operationId);
       case "LOCAL_TARGET_TIMEOUT":
-        return unavailable3("timeout", operationId);
+        return unavailable4("timeout", operationId);
       case "LOCAL_TARGET_UNREACHABLE":
-        return unavailable3("target_offline", operationId);
+        return unavailable4("target_offline", operationId);
       case "PERMISSION_DENIED":
-        return unavailable3("denied", operationId);
+        return unavailable4("denied", operationId);
       case "LOCAL_TARGET_UNSUPPORTED":
       case "CAPABILITY_NOT_IMPLEMENTED":
-        return unavailable3("unsupported", operationId);
+        return unavailable4("unsupported", operationId);
       case "TARGET_OPERATION_FAILED":
-        return unavailable3("failed", operationId);
+        return unavailable4("failed", operationId);
       default:
-        return unavailable3("unavailable", operationId);
+        return unavailable4("unavailable", operationId);
     }
   }
   const { outcome: outcome2, message: message2, head, branch, observedAt, commit } = answer.value;
@@ -210720,14 +210937,14 @@ async function postProjectResourceWrite({
     if (!binding)
       throw new ServiceError("Project resource source not found or changed.", "not_found", 404);
     if (binding.availability === "target_offline") {
-      return unavailable3("target_offline", request.operationId);
+      return unavailable4("target_offline", request.operationId);
     }
     if (binding.availability !== "ready" || !binding.supportsWrites || isSync(request) && !binding.supportsSync || isBranchChange(request) && !binding.supportsBranches || isConflictChange(request) && !binding.supportsConflicts || request.operation === "branch_publish" && !binding.supportsSync) {
-      return unavailable3("unsupported", request.operationId);
+      return unavailable4("unsupported", request.operationId);
     }
     if (await checkoutBusy(ctx, projectId, request)) {
       return {
-        ...unavailable3(
+        ...unavailable4(
           "unavailable",
           request.operationId,
           "Another change on this checkout is still running. Wait for it to finish, then refresh."
@@ -210743,7 +210960,7 @@ async function postProjectResourceWrite({
     PROJECT_RESOURCE_WRITE_TIMEOUT_MS,
     signal
   );
-  if (!release2) return unavailable3("timeout", request.operationId);
+  if (!release2) return unavailable4("timeout", request.operationId);
   try {
     const provider = new RunnerQueueProvider(
       targetMetadata(
@@ -213462,9 +213679,10 @@ app.get(
   // so the resulting change-feed entry is flushed to realtime clients and the
   // project board cards drop the corner dots immediately.
   handle4(
-    async (req) => {
+    async (req, res) => {
+      res.set("Cache-Control", "private, no-store");
       if (getActiveTokenProjectIds() === null) await markMissionStatusesSeen(req.params.id);
-      return getMissionDetail(req.params.id);
+      return getMissionDetail(req.params.id, { includeConversationLinks: true });
     },
     { mutates: true }
   )
