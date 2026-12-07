@@ -583,3 +583,42 @@ test('a membership with no role is repaired to a self-assigned ADMIN on resoluti
   await ensureWorkspaceUser(legacy, alpha.id);
   assert.equal(roleRows(alpha.id, 'legacy-membership').length, 1);
 });
+
+test('creation paths keep their validation order and statuses for invalid input', async () => {
+  const founder = insertProfile();
+  const alpha = await onboard(founder, 'validation');
+  const rejects = (fn: () => Promise<unknown>, status: number, message: string) =>
+    assert.rejects(fn, (error: { status?: number; message?: string }) => {
+      assert.equal(error.status, status);
+      assert.equal(error.message, message);
+      return true;
+    });
+
+  // Onboarding checks the existing membership before it validates any name.
+  await rejects(
+    () => asProfile(founder, () => createOrganizationOnboarding({ organizationName: '  ' })),
+    409,
+    'Onboarding is only available before your first workspace membership'
+  );
+  const fresh = insertProfile();
+  await rejects(
+    () => asProfile(fresh, () => createOrganizationOnboarding({ organizationName: '  ' })),
+    400,
+    'Organization name is required'
+  );
+
+  // createWorkspace rejects a blank organizationId and a blank name.
+  await rejects(
+    () =>
+      asProfile(founder, () =>
+        createWorkspace({ organizationId: alpha.organizationId, name: ' ' })
+      ),
+    400,
+    'Workspace name is required'
+  );
+  await rejects(
+    () => asProfile(founder, () => createWorkspace({ organizationId: ' ', name: 'Beta' })),
+    400,
+    'organizationId is required'
+  );
+});
