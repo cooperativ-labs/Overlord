@@ -18,7 +18,10 @@ import {
  * `TEST_DATABASE_URL` points at a reachable Postgres). It covers `createWorkspace`'s
  * org-scoped slug uniqueness (`UNIQUE (organization_id, slug) WHERE deleted_at IS
  * NULL`, coo:135) — the same slug is rejected within one organization but allowed
- * across two different ones.
+ * across two different ones. It also pins the membership and role-assignment
+ * writes of onboarding, `createWorkspace`, invitation acceptance and
+ * `addOrganizationAdmin`: their `entity_changes` order and actors and each
+ * role row's grantor.
  */
 
 const adapters = conformanceAdapters();
@@ -123,6 +126,192 @@ for (const adapter of adapters) {
           'eng',
           'a different organization may reuse a slug already taken in another organization'
         );
+      } finally {
+        await cleanup();
+      }
+    });
+
+    it('membership inserts record the same change rows and role grantors on both dialects', async () => {
+      const { db: client, cleanup } = await open(adapter);
+      try {
+        const db = await import('./db.ts');
+        const {
+          acceptWorkspaceInvitation,
+          createOrganizationOnboarding,
+          createWorkspace,
+          inviteWorkspaceMember
+        } = await import('./workspaces.ts');
+        const { addOrganizationAdmin } = await import('./organizations.ts');
+
+        const insertProfile = async (profileId: string) => {
+          const now = new Date().toISOString();
+          await client.run(
+            `INSERT INTO "user" ("id", "name", "email", "emailVerified", "image", "createdAt", "updatedAt")
+             VALUES (?, ?, ?, ?, NULL, ?, ?)`,
+            [
+              profileId,
+              profileId,
+              `${profileId}@overlord.local`,
+              client.dialect === 'postgres' ? true : 1,
+              now,
+              now
+            ]
+          );
+        };
+        const asProfile = <T>(profileId: string, fn: () => Promise<T>) =>
+          db.withRequestContextAsync(async () => {
+            db.setActiveProfileId(profileId);
+            db.setActiveWorkspaceContext(null);
+            db.setActiveWorkspaceUser(null);
+            return fn();
+          });
+        const memberId = async (workspaceId: string, profileId: string) => {
+          const row = await client.get<{ id: string }>(
+            `SELECT id FROM workspace_users
+              WHERE workspace_id = ? AND profile_id = ? AND deleted_at IS NULL`,
+            [workspaceId, profileId]
+          );
+          assert.ok(row, `expected ${profileId} to be a member of ${workspaceId}`);
+          return row.id;
+        };
+        const lastSeq = async () =>
+          Number(
+            (await client.get<{ seq: number | string }>(
+              `SELECT COALESCE(MAX(seq), 0) AS seq FROM entity_changes`
+            ))!.seq
+          );
+        const changesAfter = async (seq: number) =>
+          client.all<{
+            entity_type: string;
+            entity_id: string;
+            workspace_id: string;
+            actor_workspace_user_id: string | null;
+          }>(
+            `SELECT entity_type, entity_id, workspace_id, actor_workspace_user_id
+               FROM entity_changes WHERE seq > ? ORDER BY seq ASC`,
+            [seq]
+          );
+        const activeRoles = async (workspaceId: string, workspaceUserId: string) =>
+          client.all<{ role_key: string; assigned_by_workspace_user_id: string | null }>(
+            `SELECT role_key, assigned_by_workspace_user_id FROM role_assignments
+              WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
+            [workspaceId, workspaceUserId]
+          );
+        const inviteAndAccept = async (
+          inviter: string,
+          invitee: string,
+          workspaceId: string,
+          roleKey: string
+        ) => {
+          const invite = await asProfile(inviter, () =>
+            inviteWorkspaceMember(workspaceId, { email: `${invitee}@overlord.local`, roleKey })
+          );
+          const token = new URL(invite.acceptUrl!).searchParams.get('token')!;
+          const before = await lastSeq();
+          await asProfile(invitee, () => acceptWorkspaceInvitation({ token }));
+          return before;
+        };
+
+        for (const profileId of ['founder', 'second-admin', 'invitee', 'promoted']) {
+          await insertProfile(profileId);
+        }
+
+        // Onboarding: organization, workspace, then the creator's membership.
+        let before = await lastSeq();
+        const alpha = await asProfile('founder', () =>
+          createOrganizationOnboarding({ organizationName: 'Membership Org' })
+        );
+        const founderAlpha = await memberId(alpha.id, 'founder');
+        assert.deepEqual(await changesAfter(before), [
+          {
+            entity_type: 'organization',
+            entity_id: alpha.organizationId,
+            workspace_id: alpha.id,
+            actor_workspace_user_id: founderAlpha
+          },
+          {
+            entity_type: 'workspace',
+            entity_id: alpha.id,
+            workspace_id: alpha.id,
+            actor_workspace_user_id: founderAlpha
+          },
+          {
+            entity_type: 'workspace_user',
+            entity_id: founderAlpha,
+            workspace_id: alpha.id,
+            actor_workspace_user_id: founderAlpha
+          }
+        ]);
+
+        // Accepting an ADMIN invite: self-assigned ADMIN; a MEMBER invite: assigned by the inviter.
+        before = await inviteAndAccept('founder', 'second-admin', alpha.id, 'ADMIN');
+        const secondAlpha = await memberId(alpha.id, 'second-admin');
+        assert.deepEqual(
+          (await changesAfter(before)).map(row => [row.entity_type, row.actor_workspace_user_id]),
+          [
+            ['workspace_user', secondAlpha],
+            ['workspace_invitation', secondAlpha]
+          ]
+        );
+        assert.deepEqual(await activeRoles(alpha.id, secondAlpha), [
+          { role_key: 'ADMIN', assigned_by_workspace_user_id: secondAlpha }
+        ]);
+        await inviteAndAccept('founder', 'invitee', alpha.id, 'MEMBER');
+        assert.deepEqual(await activeRoles(alpha.id, await memberId(alpha.id, 'invitee')), [
+          { role_key: 'MEMBER', assigned_by_workspace_user_id: founderAlpha }
+        ]);
+
+        // createWorkspace: the other organization admin's membership is attributed to the creator.
+        before = await lastSeq();
+        const beta = await asProfile('founder', () =>
+          createWorkspace({ organizationId: alpha.organizationId, name: 'Beta' })
+        );
+        const founderBeta = await memberId(beta.id, 'founder');
+        const secondBeta = await memberId(beta.id, 'second-admin');
+        assert.deepEqual(
+          (await changesAfter(before)).map(row => [
+            row.entity_type,
+            row.entity_id,
+            row.actor_workspace_user_id
+          ]),
+          [
+            ['workspace', beta.id, founderBeta],
+            ['workspace_user', founderBeta, founderBeta],
+            ['workspace_user', secondBeta, founderBeta]
+          ]
+        );
+        assert.deepEqual(await activeRoles(beta.id, secondBeta), [
+          { role_key: 'ADMIN', assigned_by_workspace_user_id: founderBeta }
+        ]);
+
+        // addOrganizationAdmin auto-joins Beta: the membership by the new member,
+        // the role change by the acting admin.
+        await inviteAndAccept('founder', 'promoted', alpha.id, 'MEMBER');
+        before = await lastSeq();
+        await asProfile('founder', () =>
+          addOrganizationAdmin(alpha.organizationId, { userId: 'promoted' })
+        );
+        const promotedAlpha = await memberId(alpha.id, 'promoted');
+        const promotedBeta = await memberId(beta.id, 'promoted');
+        const added = await changesAfter(before);
+        assert.deepEqual(
+          added
+            .filter(row => row.workspace_id === beta.id)
+            .map(row => [row.entity_type, row.entity_id, row.actor_workspace_user_id]),
+          [
+            ['workspace_user', promotedBeta, promotedBeta],
+            ['role_assignment', promotedBeta, founderBeta]
+          ]
+        );
+        assert.deepEqual(
+          added
+            .filter(row => row.workspace_id === alpha.id)
+            .map(row => [row.entity_type, row.entity_id, row.actor_workspace_user_id]),
+          [['role_assignment', promotedAlpha, founderAlpha]]
+        );
+        assert.deepEqual(await activeRoles(beta.id, promotedBeta), [
+          { role_key: 'ADMIN', assigned_by_workspace_user_id: founderBeta }
+        ]);
       } finally {
         await cleanup();
       }
