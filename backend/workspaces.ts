@@ -40,9 +40,10 @@ import {
   actorIsAdmin,
   canViewOrganizationSettings,
   listOrganizationAdminProfileIds,
+  loadActorRoles,
   requireAnyWorkspacePermission,
   requireTokenOrganizationGrant,
-  requireTokenWorkspaceGrant,
+  requireWorkspaceMembership,
   tokenSnapshotAdmitsWorkspace
 } from './rbac.ts';
 import { WORKSPACE_BUCKET_KEYS } from './storage-buckets.ts';
@@ -141,38 +142,34 @@ async function uniqueWorkspaceSlug({
   }
 }
 
+const NO_ACTIVE_MEMBERSHIP = 'Workspace not found or no active membership';
+
 /**
  * Require the calling profile to be an active member of `workspaceId` and
- * return their workspace_user id there. Non-members get the same 404 as a
- * nonexistent workspace so probing ids can't reveal which workspaces exist.
- * This is the tenancy gate every workspace-scoped operation that takes a
- * workspace id from the client must pass first — the route-level RBAC gate
+ * return their workspace_user id and role keys there. Non-members get the same
+ * 404 as a nonexistent workspace so probing ids can't reveal which workspaces
+ * exist. This is the tenancy gate every workspace-scoped operation that takes
+ * a workspace id from the client must pass first — the route-level RBAC gate
  * only checks roles in the caller's *active* workspace, not the target.
+ * Membership and roles come from the request's authorization snapshot (live
+ * only for the loopback operator), and a token request is further bounded by
+ * its organization, workspace consent and scope (contract/authorization.md
+ * "User tokens"); see `requireWorkspaceMembership`.
  */
 async function requireWorkspaceMember(
   workspaceId: string,
   permission: Permission
-): Promise<string> {
-  // A token request is further bounded by its organization, workspace consent
-  // and scope (contract/authorization.md "User tokens").
-  requireTokenWorkspaceGrant({
+): Promise<{ workspaceUserId: string; roleKeys: string[] }> {
+  return requireWorkspaceMembership({
     workspaceId,
     permission,
-    notFoundMessage: 'Workspace not found or no active membership'
+    notFoundMessage: NO_ACTIVE_MEMBERSHIP
   });
-  const membershipId = await findActiveMembershipId(
-    workspaceId,
-    await resolveCallerProfileIdOrLoopbackOperator()
-  );
-  if (!membershipId) {
-    throw new ApiError(404, 'Workspace not found or no active membership');
-  }
-  return membershipId;
 }
 
 /** `requireWorkspaceMember`, plus an ADMIN role in that workspace. */
 async function requireWorkspaceAdmin(workspaceId: string, permission: Permission): Promise<string> {
-  const workspaceUserId = await requireWorkspaceMember(workspaceId, permission);
+  const { workspaceUserId } = await requireWorkspaceMember(workspaceId, permission);
   if (!(await actorIsAdmin({ workspaceId, workspaceUserId }))) {
     throw new ApiError(403, 'Admin role required');
   }
@@ -191,8 +188,7 @@ async function requireWorkspaceManager(
   workspaceId: string,
   permission: Permission
 ): Promise<{ workspaceUserId: string; isAdmin: boolean }> {
-  const workspaceUserId = await requireWorkspaceMember(workspaceId, permission);
-  const roleKeys = await listMemberRoleKeys({ workspaceId, workspaceUserId });
+  const { workspaceUserId, roleKeys } = await requireWorkspaceMember(workspaceId, permission);
   const isAdmin = roleKeys.includes('ADMIN');
   if (!isAdmin && !roleKeys.includes('MANAGER')) {
     throw new ApiError(403, 'Manager role required');
@@ -764,24 +760,6 @@ interface WorkspaceMemberRow {
   metadata_json: string;
 }
 
-async function listMemberRoleKeys({
-  workspaceId,
-  workspaceUserId,
-  client = requireDatabaseClient()
-}: {
-  workspaceId: string;
-  workspaceUserId: string;
-  client?: DatabaseClient;
-}): Promise<string[]> {
-  const rows = await client.all<{ role_key: string }>(
-    `SELECT role_key FROM role_assignments
-      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
-      ORDER BY role_key ASC`,
-    [workspaceId, workspaceUserId]
-  );
-  return rows.map(row => row.role_key);
-}
-
 /** Active members of a workspace (`workspace_users` joined to `profiles`). Members only. */
 export async function listWorkspaceMembers(workspaceId: string): Promise<WorkspaceMemberDto[]> {
   await requireWorkspaceMember(workspaceId, PERMISSIONS.WORKSPACE_READ);
@@ -800,7 +778,7 @@ export async function listWorkspaceMembers(workspaceId: string): Promise<Workspa
 
   return Promise.all(
     rows.map(async r => {
-      const roleKeys = await listMemberRoleKeys({
+      const roleKeys: string[] = await loadActorRoles({
         workspaceId,
         workspaceUserId: r.workspace_user_id
       });
@@ -1366,7 +1344,7 @@ async function assertNotLastWorkspaceAdmin({
   workspaceUserId: string;
   client: DatabaseClient;
 }): Promise<void> {
-  const roles = await listMemberRoleKeys({ workspaceId, workspaceUserId, client });
+  const roles: string[] = await loadActorRoles({ workspaceId, workspaceUserId, client });
   if (!roles.includes('ADMIN')) return;
   if ((await countActiveWorkspaceAdmins({ workspaceId, client })) <= 1) {
     throw new ApiError(409, 'Cannot remove or demote the last workspace admin');
@@ -1403,7 +1381,11 @@ export async function updateWorkspaceMemberRole(
     );
     if (!membership) throw new ApiError(404, 'Member not found');
 
-    const existingRoles = await listMemberRoleKeys({ workspaceId, workspaceUserId, client: tx });
+    const existingRoles: string[] = await loadActorRoles({
+      workspaceId,
+      workspaceUserId,
+      client: tx
+    });
     if (existingRoles.includes('ADMIN') && !isAdmin) {
       throw new ApiError(403, 'A manager may not change an admin’s role');
     }
@@ -1470,7 +1452,11 @@ export async function removeWorkspaceMember(
     );
     if (!membership) throw new ApiError(404, 'Member not found');
 
-    const existingRoles = await listMemberRoleKeys({ workspaceId, workspaceUserId, client: tx });
+    const existingRoles: string[] = await loadActorRoles({
+      workspaceId,
+      workspaceUserId,
+      client: tx
+    });
     if (existingRoles.includes('ADMIN') && !isAdmin) {
       throw new ApiError(403, 'A manager may not remove an admin');
     }
