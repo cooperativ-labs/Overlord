@@ -32,6 +32,7 @@ import {
 } from '../packages/core/service/webhook-events.ts';
 
 import { ENV_PROFILE, REPO_ROOT } from './env-profile.ts';
+import { ApiError } from './errors.ts';
 
 loadEnvDefaults(REPO_ROOT, ENV_PROFILE);
 
@@ -432,6 +433,40 @@ export async function resolveActiveProfileId(
 }
 
 /**
+ * The profile behind the current caller, or ApiError 401 when none resolves.
+ * Use for operations that must never run for an anonymous/loopback caller.
+ */
+export async function requireCallerProfileId(
+  client: DatabaseClient = requireDatabaseClient()
+): Promise<string> {
+  const profileId = await resolveActiveProfileId(client);
+  if (!profileId) throw new ApiError(401, 'Authentication required');
+  return profileId;
+}
+
+/**
+ * The profile behind the current caller, with the loopback local-operator
+ * fallback. When nothing resolves: 401 if an authorization snapshot exists (an
+ * authenticated request must never be answered with another account), else the
+ * oldest active human profile (the single-operator bootstrap / direct-service
+ * path), else 409 when no local profile exists.
+ */
+export async function resolveCallerProfileIdOrLoopbackOperator(
+  client: DatabaseClient = requireDatabaseClient()
+): Promise<string> {
+  const profileId = await resolveActiveProfileId(client);
+  if (profileId) return profileId;
+  if (getAuthorizedWorkspacesContext()) throw new ApiError(401, 'Authentication required');
+  const fallback = await client.get<{ id: string }>(
+    `SELECT id FROM profiles
+      WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
+      ORDER BY created_at ASC LIMIT 1`
+  );
+  if (!fallback) throw new ApiError(409, 'No local user profile exists');
+  return fallback.id;
+}
+
+/**
  * The tenant scoping this request. Throws if the authenticated caller has no
  * active workspace membership — every query that scopes by workspace must not
  * silently run against some other tenant's data (or the bootstrap default) in
@@ -762,6 +797,18 @@ export function requireDatabaseClient(): DatabaseClient {
     );
   }
   return databaseClient;
+}
+
+/**
+ * Case-insensitive ascending ORDER BY term for a text column. The dialect is
+ * read from the bound client, not the process default: the Postgres
+ * conformance batteries bind a Postgres client into a SQLite process.
+ */
+export function orderByLabelAsc(
+  column: string,
+  client: DatabaseClient = requireDatabaseClient()
+): string {
+  return client.dialect === 'sqlite' ? `${column} COLLATE NOCASE ASC` : `LOWER(${column}) ASC`;
 }
 
 /** Test harness: point server modules at an already-migrated client. */

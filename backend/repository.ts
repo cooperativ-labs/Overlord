@@ -245,10 +245,12 @@ import {
   getImplicitWorkspaceIdOrNull,
   newId,
   nowIso,
+  orderByLabelAsc,
   projectInTokenScope,
   recordChange,
   requireDatabaseClient,
   resolveActiveProfileId,
+  resolveCallerProfileIdOrLoopbackOperator,
   restChangeAttribution
 } from './db.ts';
 import {
@@ -778,12 +780,6 @@ interface ObjectiveRow {
 }
 
 // ---- serializers ---------------------------------------------------------
-
-function orderByLabelAsc(column: string, db: DatabaseClient = requireDatabaseClient()): string {
-  // Read the dialect from the bound client, not the process default: the
-  // Postgres conformance batteries bind a Postgres client into a SQLite process.
-  return db.dialect === 'sqlite' ? `${column} COLLATE NOCASE ASC` : `LOWER(${column}) ASC`;
-}
 
 function toProjectDto(r: ProjectRow): ProjectDto {
   return {
@@ -7732,31 +7728,20 @@ interface UserRow {
 async function loadOperatorUserRow(db: DatabaseClient = requireDatabaseClient()): Promise<UserRow> {
   // Session and USER_TOKEN requests authenticate a profile without attributing
   // an ambient workspace member, so the authenticated profile is the authority.
-  // The oldest-profile fallback below exists only for the loopback/local
-  // operator and direct-service callers, which never establish one; letting it
-  // answer for an authenticated caller would hand them another account.
-  const profileId = await resolveActiveProfileId(db);
-  if (profileId) {
-    const row = (await db.get(
-      `SELECT p.id, p.kind, p.display_name, p.handle, p.email,
-                p.metadata_json, p.created_at, p.revision
-           FROM profiles p
-          WHERE p.id = ? AND p.deleted_at IS NULL`,
-      [profileId]
-    )) as UserRow | undefined;
-    if (!row) throw new ApiError(404, 'Profile not found');
-    return row;
-  }
-  if (getAuthorizedWorkspacesContext()) throw new ApiError(401, 'Authentication required');
-  const fallback = (await db.get(
-    `SELECT id, kind, display_name, handle, email,
-              metadata_json, created_at, revision
-         FROM profiles
-        WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
-        ORDER BY created_at ASC LIMIT 1`
+  // The oldest-profile fallback (inside the helper) exists only for the
+  // loopback/local operator and direct-service callers, which never establish
+  // a snapshot; letting it answer for an authenticated caller would hand them
+  // another account.
+  const profileId = await resolveCallerProfileIdOrLoopbackOperator(db);
+  const row = (await db.get(
+    `SELECT p.id, p.kind, p.display_name, p.handle, p.email,
+              p.metadata_json, p.created_at, p.revision
+         FROM profiles p
+        WHERE p.id = ? AND p.deleted_at IS NULL`,
+    [profileId]
   )) as UserRow | undefined;
-  if (!fallback) throw new ApiError(409, 'No local user profile exists');
-  return fallback;
+  if (!row) throw new ApiError(404, 'Profile not found');
+  return row;
 }
 
 async function toProfileDto(row: UserRow): Promise<ProfileDto> {

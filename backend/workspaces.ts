@@ -9,7 +9,8 @@ import type {
   UpdateWorkspaceMemberRoleBody,
   WorkspaceDto,
   WorkspaceInvitationDto,
-  WorkspaceMemberDto
+  WorkspaceMemberDto,
+  WorkspaceRoleKey
 } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 import { createHash, randomBytes } from 'node:crypto';
@@ -25,10 +26,11 @@ import {
   getImplicitWorkspaceIdOrNull,
   newId,
   nowIso,
+  orderByLabelAsc,
   recordChange,
   reloadActiveWorkspace,
   requireDatabaseClient,
-  resolveActiveProfileId,
+  resolveCallerProfileIdOrLoopbackOperator,
   setActiveWorkspace,
   setActiveWorkspaceContext,
   setActiveWorkspaceUser
@@ -37,15 +39,24 @@ import { invitationEmailSenderFromEnv, inviteAcceptUrl } from './email-invitatio
 import { ApiError } from './errors.ts';
 import { deleteOrganizationIfEmpty } from './organizations.ts';
 import {
-  actorIsAdmin,
   canViewOrganizationSettings,
   listOrganizationAdminProfileIds,
+  loadActorRoles,
   requireAnyWorkspacePermission,
   requireTokenOrganizationGrant,
-  requireTokenWorkspaceGrant,
+  requireWorkspaceMembership,
   tokenSnapshotAdmitsWorkspace
 } from './rbac.ts';
 import { WORKSPACE_BUCKET_KEYS } from './storage-buckets.ts';
+import {
+  grantInitialWorkspaceRole,
+  grantWorkspaceAdminRole,
+  insertWorkspaceMembership,
+  insertWorkspaceMembershipRow,
+  parseWorkspaceRoleKey,
+  recordWorkspaceMembershipInserted,
+  setSoleWorkspaceRole
+} from './workspace-membership.ts';
 import {
   readSqlStudioEnabled,
   sqlStudioEnabledFromSettingsJson,
@@ -105,31 +116,21 @@ function suggestSlugFromName(name: string): string {
  * Workspace slugs are unique **per organization** (`idx_workspaces_organization_slug`),
  * not instance-wide — different organizations may reuse the same slug. Append a
  * numeric suffix until a free slug is found within the organization so creation
- * never trips the constraint. `excludeWorkspaceId` is unused today (workspaces
- * no longer support re-slugging) but kept for symmetry with the uniqueness
- * check callers might want against a specific row in the future.
+ * never trips the constraint.
  */
 async function uniqueWorkspaceSlug({
   desired,
   organizationId,
-  excludeWorkspaceId,
   client = requireDatabaseClient()
 }: {
   desired: string;
   organizationId: string;
-  excludeWorkspaceId?: string;
   client?: DatabaseClient;
 }): Promise<string> {
   const taken = (
-    excludeWorkspaceId
-      ? await client.all<{ slug: string }>(
-          `SELECT slug FROM workspaces WHERE organization_id = ? AND id <> ?`,
-          [organizationId, excludeWorkspaceId]
-        )
-      : await client.all<{ slug: string }>(
-          `SELECT slug FROM workspaces WHERE organization_id = ?`,
-          [organizationId]
-        )
+    await client.all<{ slug: string }>(`SELECT slug FROM workspaces WHERE organization_id = ?`, [
+      organizationId
+    ])
   ).map(r => r.slug);
   const set = new Set(taken);
   if (!set.has(desired)) return desired;
@@ -141,56 +142,45 @@ async function uniqueWorkspaceSlug({
   }
 }
 
+const NO_ACTIVE_MEMBERSHIP = 'Workspace not found or no active membership';
+
 /**
- * The profile acting in this request: the authenticated session/token profile,
- * else the profile behind the currently-attributed workspace_user, else (the
- * single-operator bootstrap path, where nothing is authenticated yet) the
- * oldest active human profile in the database.
+ * The one "is a workspace admin" test for workspace management: the role key
+ * `ADMIN`, which is what the contract's MANAGER cap is stated in terms of
+ * (contract/data/README.md `role_assignments.role_key`). A custom role that
+ * grants `*` without being `ADMIN` is not an admin here.
  */
-async function resolveCurrentProfileId(
-  client: DatabaseClient = requireDatabaseClient()
-): Promise<string> {
-  const resolved = await resolveActiveProfileId(client);
-  if (resolved) return resolved;
-  const fallback = await client.get<{ id: string }>(
-    `SELECT id FROM profiles
-       WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
-       ORDER BY created_at ASC LIMIT 1`
-  );
-  if (!fallback) throw new ApiError(409, 'No local user profile exists');
-  return fallback.id;
+function hasAdminRole(roleKeys: readonly string[]): boolean {
+  return roleKeys.includes('ADMIN');
 }
 
 /**
  * Require the calling profile to be an active member of `workspaceId` and
- * return their workspace_user id there. Non-members get the same 404 as a
- * nonexistent workspace so probing ids can't reveal which workspaces exist.
- * This is the tenancy gate every workspace-scoped operation that takes a
- * workspace id from the client must pass first — the route-level RBAC gate
+ * return their workspace_user id and role keys there. Non-members get the same
+ * 404 as a nonexistent workspace so probing ids can't reveal which workspaces
+ * exist. This is the tenancy gate every workspace-scoped operation that takes
+ * a workspace id from the client must pass first — the route-level RBAC gate
  * only checks roles in the caller's *active* workspace, not the target.
+ * Membership and roles come from the request's authorization snapshot (live
+ * only for the loopback operator), and a token request is further bounded by
+ * its organization, workspace consent and scope (contract/authorization.md
+ * "User tokens"); see `requireWorkspaceMembership`.
  */
 async function requireWorkspaceMember(
   workspaceId: string,
   permission: Permission
-): Promise<string> {
-  // A token request is further bounded by its organization, workspace consent
-  // and scope (contract/authorization.md "User tokens").
-  requireTokenWorkspaceGrant({
+): Promise<{ workspaceUserId: string; roleKeys: string[] }> {
+  return requireWorkspaceMembership({
     workspaceId,
     permission,
-    notFoundMessage: 'Workspace not found or no active membership'
+    notFoundMessage: NO_ACTIVE_MEMBERSHIP
   });
-  const membershipId = await findActiveMembershipId(workspaceId, await resolveCurrentProfileId());
-  if (!membershipId) {
-    throw new ApiError(404, 'Workspace not found or no active membership');
-  }
-  return membershipId;
 }
 
 /** `requireWorkspaceMember`, plus an ADMIN role in that workspace. */
 async function requireWorkspaceAdmin(workspaceId: string, permission: Permission): Promise<string> {
-  const workspaceUserId = await requireWorkspaceMember(workspaceId, permission);
-  if (!(await actorIsAdmin({ workspaceId, workspaceUserId }))) {
+  const { workspaceUserId, roleKeys } = await requireWorkspaceMember(workspaceId, permission);
+  if (!hasAdminRole(roleKeys)) {
     throw new ApiError(403, 'Admin role required');
   }
   return workspaceUserId;
@@ -208,9 +198,8 @@ async function requireWorkspaceManager(
   workspaceId: string,
   permission: Permission
 ): Promise<{ workspaceUserId: string; isAdmin: boolean }> {
-  const workspaceUserId = await requireWorkspaceMember(workspaceId, permission);
-  const roleKeys = await listMemberRoleKeys({ workspaceId, workspaceUserId });
-  const isAdmin = roleKeys.includes('ADMIN');
+  const { workspaceUserId, roleKeys } = await requireWorkspaceMember(workspaceId, permission);
+  const isAdmin = hasAdminRole(roleKeys);
   if (!isAdmin && !roleKeys.includes('MANAGER')) {
     throw new ApiError(403, 'Manager role required');
   }
@@ -224,38 +213,6 @@ function csvCell(value: string | null | undefined): string {
 export interface WorkspaceObjectivesCsvExport {
   filename: string;
   content: string;
-}
-
-/** Grant workspace-level ADMIN when a member has no active role rows yet. */
-export async function grantWorkspaceAdminRole({
-  workspaceId,
-  workspaceUserId,
-  assignedByWorkspaceUserId = workspaceUserId,
-  client = requireDatabaseClient()
-}: {
-  workspaceId: string;
-  workspaceUserId: string;
-  assignedByWorkspaceUserId?: string;
-  client?: DatabaseClient;
-}): Promise<void> {
-  const existing = await client.get(
-    `SELECT 1 FROM role_assignments
-       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
-       LIMIT 1`,
-    [workspaceId, workspaceUserId]
-  );
-  if (existing) return;
-
-  const now = nowIso();
-  await client.run(
-    `INSERT INTO role_assignments
-       (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-        assigned_by_workspace_user_id, created_at, updated_at, revision)
-     VALUES
-       (?, ?, ?, 'ADMIN', '', '',
-        ?, ?, ?, 1)`,
-    [newId(), workspaceId, workspaceUserId, assignedByWorkspaceUserId, now, now]
-  );
 }
 
 // ---- operations ----------------------------------------------------------
@@ -281,23 +238,56 @@ export async function listWorkspaces(): Promise<WorkspaceDto[]> {
 }
 
 /**
- * Every workspace the caller is an active member of, without the token
- * snapshot narrowing. Only for reloading a workspace this request just
- * created, joined or changed.
+ * Every workspace the caller is an active member of, optionally narrowed to one
+ * organization, without the token snapshot narrowing (callers that need it
+ * apply `tokenSnapshotAdmitsWorkspace` themselves).
  */
-async function listMemberWorkspaces(): Promise<WorkspaceDto[]> {
-  const localUserId = await resolveCurrentProfileId();
+async function queryMemberWorkspaces({ organizationId }: { organizationId?: string } = {}): Promise<
+  WorkspaceDto[]
+> {
+  const localUserId = await resolveCallerProfileIdOrLoopbackOperator();
+  const params: string[] = [localUserId];
+  let organizationFilter = '';
+  if (organizationId !== undefined) {
+    organizationFilter = 'w.organization_id = ? AND ';
+    params.push(organizationId);
+  }
   const rows = await requireDatabaseClient().all<WorkspaceListRow>(
     `SELECT ${WORKSPACE_LIST_COLUMNS}
        FROM workspaces w
        JOIN workspace_users wu
          ON wu.workspace_id = w.id AND wu.profile_id = ?
         AND wu.status = 'active' AND wu.deleted_at IS NULL
-      WHERE w.deleted_at IS NULL
+      WHERE ${organizationFilter}w.deleted_at IS NULL
       ORDER BY w.created_at ASC`,
-    [localUserId]
+    params
   );
   return rows.map(toWorkspaceDto);
+}
+
+/**
+ * Every workspace the caller is an active member of, without the token
+ * snapshot narrowing. Only for reloading a workspace this request just
+ * created, joined or changed.
+ */
+async function listMemberWorkspaces(): Promise<WorkspaceDto[]> {
+  return queryMemberWorkspaces();
+}
+
+/**
+ * Make `workspaceId` the active workspace (unless the request carries an
+ * authorization snapshot, which fixes the workspace context) and reload it as
+ * the caller's member workspace. `notLoadedMessage` is the 500 text when it
+ * cannot be loaded.
+ */
+async function activateAndLoadWorkspace(
+  workspaceId: string,
+  notLoadedMessage: string
+): Promise<WorkspaceDto> {
+  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId);
+  const loaded = (await listMemberWorkspaces()).find(w => w.id === workspaceId);
+  if (!loaded) throw new ApiError(500, notLoadedMessage);
+  return loaded;
 }
 
 /**
@@ -308,18 +298,9 @@ async function listMemberWorkspaces(): Promise<WorkspaceDto[]> {
 export async function listWorkspacesForOrganization(
   organizationId: string
 ): Promise<WorkspaceDto[]> {
-  const localUserId = await resolveCurrentProfileId();
-  const rows = await requireDatabaseClient().all<WorkspaceListRow>(
-    `SELECT ${WORKSPACE_LIST_COLUMNS}
-       FROM workspaces w
-       JOIN workspace_users wu
-         ON wu.workspace_id = w.id AND wu.profile_id = ?
-        AND wu.status = 'active' AND wu.deleted_at IS NULL
-      WHERE w.organization_id = ? AND w.deleted_at IS NULL
-      ORDER BY w.created_at ASC`,
-    [localUserId, organizationId]
+  return (await queryMemberWorkspaces({ organizationId })).filter(workspace =>
+    tokenSnapshotAdmitsWorkspace(workspace.id)
   );
-  return rows.map(toWorkspaceDto).filter(workspace => tokenSnapshotAdmitsWorkspace(workspace.id));
 }
 
 /**
@@ -376,13 +357,82 @@ async function seedOrganizationStorageBucket({
 }
 
 /**
+ * Insert a new workspace and everything it is born with: a unique slug within
+ * the organization, the `workspaces` row, the creator's membership, the
+ * creator's ADMIN role and the workspace's storage buckets. Writes rows only;
+ * the caller records the entity changes (`recordWorkspaceProvisioned`) at the
+ * point of its own sequence. The membership row exists before any change is
+ * recorded, because `recordChange` validates its actor.
+ */
+async function provisionWorkspace(
+  tx: DatabaseClient,
+  {
+    organizationId,
+    name,
+    desiredSlug,
+    creatorProfileId,
+    now
+  }: {
+    organizationId: string;
+    name: string;
+    desiredSlug: string;
+    creatorProfileId: string;
+    now: string;
+  }
+): Promise<{ workspaceId: string; workspaceUserId: string }> {
+  const workspaceId = newId();
+  const slug = await uniqueWorkspaceSlug({ desired: desiredSlug, organizationId, client: tx });
+  const workspaceUserId = newId();
+
+  await tx.run(
+    `INSERT INTO workspaces
+       (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
+     VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
+    [workspaceId, organizationId, slug, name, now, now]
+  );
+  await insertWorkspaceMembershipRow(tx, {
+    workspaceId,
+    profileId: creatorProfileId,
+    now,
+    workspaceUserId
+  });
+  await grantWorkspaceAdminRole({ workspaceId, workspaceUserId, client: tx });
+  await seedWorkspaceStorageBuckets({
+    workspaceId,
+    createdByWorkspaceUserId: workspaceUserId,
+    now,
+    client: tx
+  });
+  return { workspaceId, workspaceUserId };
+}
+
+/** Record the `workspace` insert change, then the creator's `workspace_user` change. */
+async function recordWorkspaceProvisioned(
+  tx: DatabaseClient,
+  { workspaceId, workspaceUserId }: { workspaceId: string; workspaceUserId: string }
+): Promise<void> {
+  await recordChange(
+    {
+      entityType: 'workspace',
+      entityId: workspaceId,
+      operation: 'insert',
+      entityRevision: 1,
+      workspaceId,
+      actorWorkspaceUserId: workspaceUserId
+    },
+    tx
+  );
+  await recordWorkspaceMembershipInserted(tx, { workspaceId, workspaceUserId });
+}
+
+/**
  * Create a workspace under an existing organization. A workspace admin in
  * that organization may create one and becomes its ADMIN. Every *current* org
  * admin is also auto-granted ADMIN in the new workspace (joining them to it
  * if needed) so the org-admin invariant survives creation.
  */
 export async function createWorkspace(body: CreateWorkspaceBody): Promise<WorkspaceDto> {
-  const creatorProfileId = await resolveCurrentProfileId();
+  const creatorProfileId = await resolveCallerProfileIdOrLoopbackOperator();
   const organizationId = (body.organizationId ?? '').trim();
   if (!organizationId) throw new ApiError(400, 'organizationId is required');
   if (getActiveTokenId() !== null) {
@@ -416,89 +466,34 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
       await listOrganizationAdminProfileIds(organizationId, tx)
     ).filter(id => id !== creatorProfileId);
 
-    const nextWorkspaceId = newId();
-    const slug = await uniqueWorkspaceSlug({
-      desired: body.slug?.trim() ? slugify(body.slug) : suggestSlugFromName(name),
-      organizationId,
-      client: tx
-    });
     const now = nowIso();
-    const workspaceUserId = newId();
-
-    await tx.run(
-      `INSERT INTO workspaces
-         (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
-      [nextWorkspaceId, organizationId, slug, name, now, now]
-    );
-
-    await tx.run(
-      `INSERT INTO workspace_users
-         (id, workspace_id, profile_id, member_key, status, metadata_json,
-          created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-      [workspaceUserId, nextWorkspaceId, creatorProfileId, `auth:${creatorProfileId}`, now, now]
-    );
-
-    await grantWorkspaceAdminRole({ workspaceId: nextWorkspaceId, workspaceUserId, client: tx });
-
-    await seedWorkspaceStorageBuckets({
-      workspaceId: nextWorkspaceId,
-      createdByWorkspaceUserId: workspaceUserId,
-      now,
-      client: tx
+    const { workspaceId: nextWorkspaceId, workspaceUserId } = await provisionWorkspace(tx, {
+      organizationId,
+      name,
+      desiredSlug: body.slug?.trim() ? slugify(body.slug) : suggestSlugFromName(name),
+      creatorProfileId,
+      now
     });
+    await recordWorkspaceProvisioned(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
 
-    await recordChange(
-      {
-        entityType: 'workspace',
-        entityId: nextWorkspaceId,
-        operation: 'insert',
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
-
-    await recordChange(
-      {
-        entityType: 'workspace_user',
-        entityId: workspaceUserId,
-        operation: 'insert',
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
-
+    // Each other organization admin joins as ADMIN; the creator is the actor.
     for (const adminProfileId of otherOrgAdminProfileIds) {
-      const adminWorkspaceUserId = newId();
-      await tx.run(
-        `INSERT INTO workspace_users
-           (id, workspace_id, profile_id, member_key, status, metadata_json,
-            created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-        [adminWorkspaceUserId, nextWorkspaceId, adminProfileId, `auth:${adminProfileId}`, now, now]
-      );
+      const adminWorkspaceUserId = await insertWorkspaceMembershipRow(tx, {
+        workspaceId: nextWorkspaceId,
+        profileId: adminProfileId,
+        now
+      });
       await grantWorkspaceAdminRole({
         workspaceId: nextWorkspaceId,
         workspaceUserId: adminWorkspaceUserId,
         assignedByWorkspaceUserId: workspaceUserId,
         client: tx
       });
-      await recordChange(
-        {
-          entityType: 'workspace_user',
-          entityId: adminWorkspaceUserId,
-          operation: 'insert',
-          entityRevision: 1,
-          workspaceId: nextWorkspaceId,
-          actorWorkspaceUserId: workspaceUserId
-        },
-        tx
-      );
+      await recordWorkspaceMembershipInserted(tx, {
+        workspaceId: nextWorkspaceId,
+        workspaceUserId: adminWorkspaceUserId,
+        actorWorkspaceUserId: workspaceUserId
+      });
     }
 
     return nextWorkspaceId;
@@ -506,10 +501,7 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
 
   // New workspaces become the active one, mirroring the team switcher: creating
   // a workspace drops you into it.
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId);
-  const created = (await listMemberWorkspaces()).find(w => w.id === workspaceId);
-  if (!created) throw new ApiError(500, 'Workspace was created but could not be loaded');
-  return created;
+  return activateAndLoadWorkspace(workspaceId, 'Workspace was created but could not be loaded');
 }
 
 /**
@@ -525,7 +517,7 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
 export async function createOrganizationOnboarding(
   body: CreateOrganizationOnboardingBody
 ): Promise<WorkspaceDto> {
-  const profileId = await resolveCurrentProfileId();
+  const profileId = await resolveCallerProfileIdOrLoopbackOperator();
 
   const workspaceId = await requireDatabaseClient().transaction(async tx => {
     const existingMembership = await tx.get<{ id: string }>(
@@ -554,35 +546,14 @@ export async function createOrganizationOnboarding(
       [organizationId, organizationName, now, now]
     );
 
-    const nextWorkspaceId = newId();
-    const slug = await uniqueWorkspaceSlug({
-      desired: body.workspaceSlug?.trim()
+    const { workspaceId: nextWorkspaceId, workspaceUserId } = await provisionWorkspace(tx, {
+      organizationId,
+      name: workspaceName,
+      desiredSlug: body.workspaceSlug?.trim()
         ? slugify(body.workspaceSlug)
         : suggestSlugFromName(workspaceName),
-      organizationId,
-      client: tx
-    });
-    const workspaceUserId = newId();
-
-    await tx.run(
-      `INSERT INTO workspaces
-         (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
-      [nextWorkspaceId, organizationId, slug, workspaceName, now, now]
-    );
-    await tx.run(
-      `INSERT INTO workspace_users
-         (id, workspace_id, profile_id, member_key, status, metadata_json,
-          created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-      [workspaceUserId, nextWorkspaceId, profileId, `auth:${profileId}`, now, now]
-    );
-    await grantWorkspaceAdminRole({ workspaceId: nextWorkspaceId, workspaceUserId, client: tx });
-    await seedWorkspaceStorageBuckets({
-      workspaceId: nextWorkspaceId,
-      createdByWorkspaceUserId: workspaceUserId,
-      now,
-      client: tx
+      creatorProfileId: profileId,
+      now
     });
     await seedOrganizationStorageBucket({
       organizationId,
@@ -602,36 +573,12 @@ export async function createOrganizationOnboarding(
       },
       tx
     );
-    await recordChange(
-      {
-        entityType: 'workspace',
-        entityId: nextWorkspaceId,
-        operation: 'insert',
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
-    await recordChange(
-      {
-        entityType: 'workspace_user',
-        entityId: workspaceUserId,
-        operation: 'insert',
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
+    await recordWorkspaceProvisioned(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
 
     return nextWorkspaceId;
   });
 
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId);
-  const created = (await listMemberWorkspaces()).find(w => w.id === workspaceId);
-  if (!created) throw new ApiError(500, 'Workspace was created but could not be loaded');
-  return created;
+  return activateAndLoadWorkspace(workspaceId, 'Workspace was created but could not be loaded');
 }
 
 interface WorkspaceRevisionRow {
@@ -781,29 +728,11 @@ interface WorkspaceMemberRow {
   metadata_json: string;
 }
 
-async function listMemberRoleKeys({
-  workspaceId,
-  workspaceUserId,
-  client = requireDatabaseClient()
-}: {
-  workspaceId: string;
-  workspaceUserId: string;
-  client?: DatabaseClient;
-}): Promise<string[]> {
-  const rows = await client.all<{ role_key: string }>(
-    `SELECT role_key FROM role_assignments
-      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
-      ORDER BY role_key ASC`,
-    [workspaceId, workspaceUserId]
-  );
-  return rows.map(row => row.role_key);
-}
-
 /** Active members of a workspace (`workspace_users` joined to `profiles`). Members only. */
 export async function listWorkspaceMembers(workspaceId: string): Promise<WorkspaceMemberDto[]> {
   await requireWorkspaceMember(workspaceId, PERMISSIONS.WORKSPACE_READ);
 
-  const currentProfileId = await resolveCurrentProfileId();
+  const currentProfileId = await resolveCallerProfileIdOrLoopbackOperator();
   const rows = await requireDatabaseClient().all<WorkspaceMemberRow>(
     `SELECT wu.id AS workspace_user_id, wu.profile_id,
             wu.created_at AS joined_at,
@@ -817,7 +746,7 @@ export async function listWorkspaceMembers(workspaceId: string): Promise<Workspa
 
   return Promise.all(
     rows.map(async r => {
-      const roleKeys = await listMemberRoleKeys({
+      const roleKeys: string[] = await loadActorRoles({
         workspaceId,
         workspaceUserId: r.workspace_user_id
       });
@@ -838,7 +767,7 @@ export async function listWorkspaceMembers(workspaceId: string): Promise<Workspa
         email: r.email,
         kind: r.kind,
         roleKeys,
-        isAdmin: roleKeys.includes('ADMIN'),
+        isAdmin: hasAdminRole(roleKeys),
         isOperator: r.profile_id === currentProfileId,
         joinedAt: r.joined_at,
         avatarUrl
@@ -871,16 +800,8 @@ export async function exportWorkspaceObjectivesCsv(
 
   await requireWorkspaceAdmin(workspaceId, PERMISSIONS.WORKSPACE_READ);
 
-  const projectOrder =
-    requireDatabaseClient().dialect === 'sqlite'
-      ? 'p.name COLLATE NOCASE ASC'
-      : 'LOWER(p.name) ASC';
-  const missionOrder =
-    requireDatabaseClient().dialect === 'sqlite'
-      ? 'm.title COLLATE NOCASE ASC'
-      : 'LOWER(m.title) ASC';
-
-  const rows = await requireDatabaseClient().all<WorkspaceObjectiveExportRow>(
+  const client = requireDatabaseClient();
+  const rows = await client.all<WorkspaceObjectiveExportRow>(
     `SELECT m.title AS mission_title,
             o.instruction_text,
             o.created_at AS objective_created_at,
@@ -895,8 +816,8 @@ export async function exportWorkspaceObjectivesCsv(
        LEFT JOIN project_statuses ws
          ON ws.id = m.status_id AND ws.project_id = m.project_id AND ws.deleted_at IS NULL
       WHERE o.workspace_id = ? AND o.deleted_at IS NULL
-      ORDER BY ${projectOrder},
-               ${missionOrder},
+      ORDER BY ${orderByLabelAsc('p.name', client)},
+               ${orderByLabelAsc('m.title', client)},
                o.position ASC,
                o.created_at ASC`,
     [workspaceId]
@@ -931,7 +852,6 @@ export async function exportWorkspaceObjectivesCsv(
 const INVITATION_TOKEN_SCHEME = 'inv';
 const INVITATION_HASH_ALGORITHM = 'sha256';
 const INVITATION_TTL_DAYS = 14;
-const WORKSPACE_ROLE_KEYS = new Set(['ADMIN', 'MANAGER', 'MEMBER']);
 
 function generateInvitationSecret(): { secret: string; prefix: string; hash: string } {
   const prefix = `${INVITATION_TOKEN_SCHEME}_${randomBytes(4).toString('hex')}`;
@@ -944,7 +864,8 @@ interface WorkspaceInvitationRow {
   id: string;
   workspace_id: string;
   email: string;
-  role_key: string;
+  /** Parsed by `parseWorkspaceRoleKey` before `inviteWorkspaceMember`, the only writer, stores it. */
+  role_key: WorkspaceRoleKey;
   token_prefix: string;
   status: string;
   invited_by_workspace_user_id: string;
@@ -962,7 +883,7 @@ function toWorkspaceInvitationDto(row: WorkspaceInvitationRow): WorkspaceInvitat
     id: row.id,
     workspaceId: row.workspace_id,
     email: row.email,
-    roleKey: row.role_key as WorkspaceInvitationDto['roleKey'],
+    roleKey: row.role_key,
     status: row.status as WorkspaceInvitationDto['status'],
     tokenPrefix: row.token_prefix,
     expiresAt: row.expires_at,
@@ -988,8 +909,7 @@ export async function inviteWorkspaceMember(
 
   const email = (body.email ?? '').trim().toLowerCase();
   if (!email || !email.includes('@')) throw new ApiError(400, 'A valid email is required');
-  const roleKey = (body.roleKey ?? 'MEMBER').trim().toUpperCase();
-  if (!WORKSPACE_ROLE_KEYS.has(roleKey)) throw new ApiError(400, `Unknown role: ${roleKey}`);
+  const roleKey = parseWorkspaceRoleKey((body.roleKey ?? 'MEMBER').trim().toUpperCase());
   if (roleKey === 'ADMIN' && !isAdmin) {
     throw new ApiError(403, 'A manager may not invite a new admin');
   }
@@ -1221,64 +1141,29 @@ export async function acceptWorkspaceInvitation(
       tx
     );
 
-    let workspaceUserId: string;
-    if (existingMembershipId) {
-      workspaceUserId = existingMembershipId;
-    } else {
-      workspaceUserId = newId();
-      await tx.run(
-        `INSERT INTO workspace_users
-           (id, workspace_id, profile_id, member_key, status, metadata_json,
-            created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-        [workspaceUserId, invitation.workspace_id, profileId, `auth:${profileId}`, now, now]
-      );
-      await recordChange(
-        {
-          entityType: 'workspace_user',
-          entityId: workspaceUserId,
-          operation: 'insert',
-          entityRevision: 1,
-          workspaceId: invitation.workspace_id,
-          actorWorkspaceUserId: workspaceUserId
-        },
-        tx
-      );
-    }
+    const workspaceUserId =
+      existingMembershipId ??
+      (await insertWorkspaceMembership(tx, {
+        workspaceId: invitation.workspace_id,
+        profileId,
+        now
+      }));
 
     // Grant the invited role only when this member has no active role rows
     // yet — re-accepting (or an already-a-member invite) never re-grants or
-    // downgrades an existing membership's roles.
-    const hasRole = await tx.get(
-      `SELECT 1 FROM role_assignments
-         WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL LIMIT 1`,
-      [invitation.workspace_id, workspaceUserId]
-    );
-    if (!hasRole) {
-      if (invitation.role_key === 'ADMIN') {
-        await grantWorkspaceAdminRole({
-          workspaceId: invitation.workspace_id,
-          workspaceUserId,
-          client: tx
-        });
-      } else {
-        await tx.run(
-          `INSERT INTO role_assignments
-             (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-              assigned_by_workspace_user_id, created_at, updated_at, revision)
-           VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
-          [
-            newId(),
-            invitation.workspace_id,
-            workspaceUserId,
-            invitation.role_key,
-            invitation.invited_by_workspace_user_id,
-            now,
-            now
-          ]
-        );
-      }
-    }
+    // downgrades an existing membership's roles. An ADMIN grant is assigned by
+    // the member itself at the time of the grant; any other role by the
+    // inviter, at the time of acceptance.
+    const isAdminInvite = invitation.role_key === 'ADMIN';
+    await grantInitialWorkspaceRole(tx, {
+      workspaceId: invitation.workspace_id,
+      workspaceUserId,
+      roleKey: invitation.role_key,
+      assignedByWorkspaceUserId: isAdminInvite
+        ? workspaceUserId
+        : invitation.invited_by_workspace_user_id,
+      now: isAdminInvite ? undefined : now
+    });
 
     const revision = invitation.revision + 1;
     await tx.run(
@@ -1308,10 +1193,7 @@ export async function acceptWorkspaceInvitation(
   }
 
   const workspaceId = outcome.workspaceId;
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId);
-  const workspace = (await listMemberWorkspaces()).find(w => w.id === workspaceId);
-  if (!workspace) throw new ApiError(500, 'Joined workspace could not be loaded');
-  return workspace;
+  return activateAndLoadWorkspace(workspaceId, 'Joined workspace could not be loaded');
 }
 
 /**
@@ -1383,8 +1265,8 @@ async function assertNotLastWorkspaceAdmin({
   workspaceUserId: string;
   client: DatabaseClient;
 }): Promise<void> {
-  const roles = await listMemberRoleKeys({ workspaceId, workspaceUserId, client });
-  if (!roles.includes('ADMIN')) return;
+  const roles: string[] = await loadActorRoles({ workspaceId, workspaceUserId, client });
+  if (!hasAdminRole(roles)) return;
   if ((await countActiveWorkspaceAdmins({ workspaceId, client })) <= 1) {
     throw new ApiError(409, 'Cannot remove or demote the last workspace admin');
   }
@@ -1406,8 +1288,7 @@ export async function updateWorkspaceMemberRole(
     PERMISSIONS.ROLE_ASSIGN
   );
 
-  const roleKey = (body.roleKey ?? '').trim().toUpperCase();
-  if (!WORKSPACE_ROLE_KEYS.has(roleKey)) throw new ApiError(400, `Unknown role: ${roleKey}`);
+  const roleKey = parseWorkspaceRoleKey((body.roleKey ?? '').trim().toUpperCase());
   if (roleKey === 'ADMIN' && !isAdmin) {
     throw new ApiError(403, 'A manager may not grant admin');
   }
@@ -1420,8 +1301,12 @@ export async function updateWorkspaceMemberRole(
     );
     if (!membership) throw new ApiError(404, 'Member not found');
 
-    const existingRoles = await listMemberRoleKeys({ workspaceId, workspaceUserId, client: tx });
-    if (existingRoles.includes('ADMIN') && !isAdmin) {
+    const existingRoles: string[] = await loadActorRoles({
+      workspaceId,
+      workspaceUserId,
+      client: tx
+    });
+    if (hasAdminRole(existingRoles) && !isAdmin) {
       throw new ApiError(403, 'A manager may not change an admin’s role');
     }
 
@@ -1429,33 +1314,15 @@ export async function updateWorkspaceMemberRole(
       await assertNotLastWorkspaceAdmin({ workspaceId, workspaceUserId, client: tx });
     }
 
-    if (existingRoles.length === 1 && existingRoles[0] === roleKey) return;
-
-    const now = nowIso();
-    await tx.run(
-      `UPDATE role_assignments
-          SET deleted_at = ?, updated_at = ?, revision = revision + 1
-        WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-      [now, now, workspaceId, workspaceUserId]
-    );
-    await tx.run(
-      `INSERT INTO role_assignments
-         (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-          assigned_by_workspace_user_id, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
-      [newId(), workspaceId, workspaceUserId, roleKey, actorWorkspaceUserId, now, now]
-    );
-    await recordChange(
-      {
-        entityType: 'role_assignment',
-        entityId: workspaceUserId,
-        operation: 'update',
-        workspaceId,
-        actorWorkspaceUserId,
-        changedFields: ['role_key']
-      },
-      tx
-    );
+    await setSoleWorkspaceRole(tx, {
+      workspaceId,
+      workspaceUserId,
+      roleKey,
+      assignedByWorkspaceUserId: actorWorkspaceUserId,
+      actorWorkspaceUserId,
+      now: nowIso(),
+      currentRoleKeys: existingRoles
+    });
   });
 
   const updated = (await listWorkspaceMembers(workspaceId)).find(
@@ -1487,8 +1354,12 @@ export async function removeWorkspaceMember(
     );
     if (!membership) throw new ApiError(404, 'Member not found');
 
-    const existingRoles = await listMemberRoleKeys({ workspaceId, workspaceUserId, client: tx });
-    if (existingRoles.includes('ADMIN') && !isAdmin) {
+    const existingRoles: string[] = await loadActorRoles({
+      workspaceId,
+      workspaceUserId,
+      client: tx
+    });
+    if (hasAdminRole(existingRoles) && !isAdmin) {
       throw new ApiError(403, 'A manager may not remove an admin');
     }
 

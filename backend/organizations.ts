@@ -22,13 +22,13 @@ import type {
 import { type DatabaseClient } from '@overlord/database';
 
 import {
+  findActiveMembershipId,
   getAuthorizedWorkspacesContext,
   getImplicitWorkspaceIdOrNull,
-  newId,
   nowIso,
   recordChange,
-  requireDatabaseClient,
-  resolveActiveProfileId
+  requireCallerProfileId,
+  requireDatabaseClient
 } from './db.ts';
 import { ApiError } from './errors.ts';
 import {
@@ -40,6 +40,7 @@ import {
 } from './rbac.ts';
 import { isOrganizationImageKey, removeStoredObjects } from './storage.ts';
 import type { StorageBucketRef } from './storage-backends.ts';
+import { insertWorkspaceMembership, setSoleWorkspaceRole } from './workspace-membership.ts';
 
 interface OrganizationRow {
   id: string;
@@ -152,14 +153,6 @@ async function getOrganizationRow(id: string, client: DatabaseClient): Promise<O
   return row;
 }
 
-async function requireCurrentProfileId(
-  client: DatabaseClient = requireDatabaseClient()
-): Promise<string> {
-  const profileId = await resolveActiveProfileId(client);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
-  return profileId;
-}
-
 /**
  * The shared gate for every org mutation/admin read: authenticated caller,
  * existing organization, and org-admin status (ADMIN in every live
@@ -170,7 +163,7 @@ async function requireOrganizationAdmin(
   client: DatabaseClient,
   permission: Permission
 ): Promise<string> {
-  const profileId = await requireCurrentProfileId(client);
+  const profileId = await requireCallerProfileId(client);
   // A token request must be bound to this organization, consent to all of its
   // workspaces and carry a scope covering the operation.
   await requireTokenOrganizationGrant({ organizationId, permission, everyWorkspace: true, client });
@@ -179,60 +172,6 @@ async function requireOrganizationAdmin(
     throw new ApiError(403, 'Organization admin required');
   }
   return profileId;
-}
-
-/**
- * Make `roleKey` the member's sole role in a workspace: soft-delete every
- * current assignment and insert the new one, recording the change. No-op when
- * the member already holds exactly that one role. Shared by the org-admin
- * add (→ ADMIN everywhere) and remove (→ MEMBER everywhere) invariants.
- */
-async function setSoleRoleAssignment(
-  tx: DatabaseClient,
-  {
-    workspaceId,
-    workspaceUserId,
-    roleKey,
-    assignedByWorkspaceUserId,
-    now
-  }: {
-    workspaceId: string;
-    workspaceUserId: string;
-    roleKey: 'ADMIN' | 'MEMBER';
-    assignedByWorkspaceUserId: string;
-    now: string;
-  }
-): Promise<void> {
-  const roles = await tx.all<{ role_key: string }>(
-    `SELECT role_key FROM role_assignments
-       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-    [workspaceId, workspaceUserId]
-  );
-  if (roles.length === 1 && roles[0].role_key === roleKey) return;
-
-  await tx.run(
-    `UPDATE role_assignments
-        SET deleted_at = ?, updated_at = ?, revision = revision + 1
-      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-    [now, now, workspaceId, workspaceUserId]
-  );
-  await tx.run(
-    `INSERT INTO role_assignments
-       (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-        assigned_by_workspace_user_id, created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
-    [newId(), workspaceId, workspaceUserId, roleKey, assignedByWorkspaceUserId, now, now]
-  );
-  await recordChange(
-    {
-      entityType: 'role_assignment',
-      entityId: workspaceUserId,
-      operation: 'update',
-      workspaceId,
-      changedFields: ['role_key']
-    },
-    tx
-  );
 }
 
 /** Fan out one `entity_changes` row per constituent workspace (R4). */
@@ -429,30 +368,9 @@ export async function addOrganizationAdmin(
         [workspaceId, targetProfileId]
       );
 
-      let workspaceUserId: string;
-      if (membership) {
-        workspaceUserId = membership.id;
-      } else {
-        workspaceUserId = newId();
-        await tx.run(
-          `INSERT INTO workspace_users
-             (id, workspace_id, profile_id, member_key, status, metadata_json,
-              created_at, updated_at, revision)
-           VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-          [workspaceUserId, workspaceId, targetProfileId, `auth:${targetProfileId}`, now, now]
-        );
-        await recordChange(
-          {
-            entityType: 'workspace_user',
-            entityId: workspaceUserId,
-            operation: 'insert',
-            entityRevision: 1,
-            workspaceId,
-            actorWorkspaceUserId: workspaceUserId
-          },
-          tx
-        );
-      }
+      const workspaceUserId =
+        membership?.id ??
+        (await insertWorkspaceMembership(tx, { workspaceId, profileId: targetProfileId, now }));
 
       const actingMembership = await tx.get<{ id: string }>(
         `SELECT id FROM workspace_users
@@ -460,11 +378,12 @@ export async function addOrganizationAdmin(
         [workspaceId, actingProfileId]
       );
 
-      await setSoleRoleAssignment(tx, {
+      await setSoleWorkspaceRole(tx, {
         workspaceId,
         workspaceUserId,
         roleKey: 'ADMIN',
         assignedByWorkspaceUserId: actingMembership?.id ?? workspaceUserId,
+        actorWorkspaceUserId: actingMembership?.id ?? null,
         now
       });
     }
@@ -482,7 +401,11 @@ export async function removeOrganizationAdmin(
   body: RemoveOrganizationAdminBody
 ): Promise<OrganizationAdminDto[]> {
   const client = requireDatabaseClient();
-  await requireOrganizationAdmin(organizationId, client, PERMISSIONS.ORGANIZATION_ADMIN_MANAGE);
+  const actingProfileId = await requireOrganizationAdmin(
+    organizationId,
+    client,
+    PERMISSIONS.ORGANIZATION_ADMIN_MANAGE
+  );
 
   const targetProfileId = (body.userId ?? '').trim();
   if (!targetProfileId) throw new ApiError(400, 'userId is required');
@@ -506,11 +429,12 @@ export async function removeOrganizationAdmin(
       );
       if (!membership) continue;
 
-      await setSoleRoleAssignment(tx, {
+      await setSoleWorkspaceRole(tx, {
         workspaceId,
         workspaceUserId: membership.id,
         roleKey: 'MEMBER',
         assignedByWorkspaceUserId: membership.id,
+        actorWorkspaceUserId: await findActiveMembershipId(workspaceId, actingProfileId, tx),
         now
       });
     }

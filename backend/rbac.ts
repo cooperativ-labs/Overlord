@@ -21,23 +21,32 @@ import {
   getResourceLookupWorkspaceIds,
   requireDatabaseClient,
   resolveActiveProfileId,
+  resolveCallerProfileIdOrLoopbackOperator,
   setResolvedWorkspaceId,
   type WorkspaceActorScope
 } from './db.ts';
 import { ApiError } from './errors.ts';
 import { resolveObjectiveIdForRest } from './objective-ref.ts';
 
+/**
+ * Live read of a membership's active role keys, in `role_key` order. Pass
+ * `client: tx` to read inside a transaction. Request-scoped caller checks read
+ * the authorization snapshot instead (`actorCan`, `requireWorkspaceMembership`).
+ */
 export async function loadActorRoles({
   workspaceId,
-  workspaceUserId
+  workspaceUserId,
+  client = requireDatabaseClient()
 }: {
   workspaceId: string;
   workspaceUserId?: string | null;
+  client?: DatabaseClient;
 }): Promise<RoleType[]> {
   if (!workspaceUserId) return [];
-  const rows = await requireDatabaseClient().all<{ role_key: string }>(
+  const rows = await client.all<{ role_key: string }>(
     `SELECT role_key FROM role_assignments
-       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
+       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
+       ORDER BY role_key ASC`,
     [workspaceId, workspaceUserId]
   );
   return rows.map(row => row.role_key as RoleType);
@@ -161,6 +170,59 @@ export async function requireWorkspacePermission({
   if (!(await canAny(membershipId))) throw denied();
   setResolvedWorkspaceId(workspaceId);
   return membershipId;
+}
+
+/**
+ * Membership gate for operations whose requirement is a workspace role rather
+ * than a single permission grant (workspace management: member, manager,
+ * admin). Returns the caller's membership id and role keys in `workspaceId`,
+ * independent of the active workspace:
+ *
+ * 1. a token request must hold `workspaceId` in its snapshot (else 404
+ *    `notFoundMessage`) and `permission` in its scope (else 403), via
+ *    {@link requireTokenWorkspaceGrant};
+ * 2. an authenticated request reads membership and roles from its immutable
+ *    authorization snapshot; a workspace absent from it is 404
+ *    `notFoundMessage`;
+ * 3. without a snapshot (the loopback local operator, direct service calls)
+ *    the membership and roles are read live for the caller's profile, with the
+ *    loopback-operator fallback; a non-member is 404 `notFoundMessage`.
+ *
+ * The caller applies its own role check on the returned `roleKeys`. Unlike
+ * {@link requireWorkspacePermission} this answers no 401 of its own: a caller
+ * with no snapshot and no profile is the loopback operator.
+ */
+export async function requireWorkspaceMembership({
+  workspaceId,
+  permission,
+  notFoundMessage,
+  db = requireDatabaseClient()
+}: {
+  workspaceId: string;
+  permission: Permission;
+  notFoundMessage: string;
+  db?: DatabaseClient;
+}): Promise<{ workspaceUserId: string; roleKeys: string[] }> {
+  requireTokenWorkspaceGrant({ workspaceId, permission, notFoundMessage });
+  let membership: { workspaceUserId: string; roleKeys: string[] };
+  if (getAuthorizedWorkspacesContext()) {
+    const authorized = getAuthorizedWorkspace(workspaceId);
+    if (!authorized) throw new ApiError(404, notFoundMessage);
+    membership = {
+      workspaceUserId: authorized.workspaceUserId,
+      roleKeys: [...authorized.roleKeys]
+    };
+  } else {
+    const profileId = await resolveCallerProfileIdOrLoopbackOperator(db);
+    const workspaceUserId = await findActiveMembershipId(workspaceId, profileId, db);
+    if (!workspaceUserId) throw new ApiError(404, notFoundMessage);
+    membership = {
+      workspaceUserId,
+      roleKeys: await loadActorRoles({ workspaceId, workspaceUserId, client: db })
+    };
+  }
+  setResolvedWorkspaceId(workspaceId);
+  return membership;
 }
 
 /**

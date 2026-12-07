@@ -37,14 +37,14 @@ import type { StorageBuckets } from '../packages/core/types/db.ts';
 import {
   getActiveTokenProjectIds,
   getActorWorkspaceUserId,
-  getAuthorizedWorkspacesContext,
   getImplicitWorkspaceIdOrNull,
   newId,
   nowIso,
   projectInTokenScope,
   recordChange,
   requireDatabaseClient,
-  resolveActiveProfileId
+  resolveActiveProfileId,
+  resolveCallerProfileIdOrLoopbackOperator
 } from './db.ts';
 import { ApiError } from './errors.ts';
 import { resolveObjectiveIdForRest } from './objective-ref.ts';
@@ -235,26 +235,6 @@ async function writeImageObject(
   };
 }
 
-/**
- * The uploader's `profiles.id`: the authenticated profile, or the one behind
- * the attributed workspace member. Only the loopback local operator with
- * neither (and no authenticated request) falls back to the oldest active
- * human profile.
- */
-async function uploaderProfileId(): Promise<string> {
-  const client = requireDatabaseClient();
-  const profileId = await resolveActiveProfileId(client);
-  if (profileId) return profileId;
-  if (getAuthorizedWorkspacesContext()) throw new ApiError(401, 'Authentication required');
-  const fallback = await client.get<{ id: string }>(
-    `SELECT id FROM profiles
-      WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
-      ORDER BY created_at ASC LIMIT 1`
-  );
-  if (!fallback) throw new ApiError(409, 'No local user profile exists');
-  return fallback.id;
-}
-
 function uploadWorkspaceId(explicitWorkspaceId?: string): string {
   const workspaceId = explicitWorkspaceId?.trim() || getImplicitWorkspaceIdOrNull();
   if (!workspaceId) throw new ApiError(400, 'workspaceId is required');
@@ -272,7 +252,7 @@ export async function uploadUserImage(
 ): Promise<StoredImageDto> {
   const workspaceId = uploadWorkspaceId(explicitWorkspaceId);
   const bucket = await resolveBucket('user-images', workspaceId);
-  const userId = await uploaderProfileId();
+  const userId = await resolveCallerProfileIdOrLoopbackOperator();
   const written = await writeImageObject(bucket, input, (id, ext) =>
     userImageObjectKey(userId, id, ext)
   );
