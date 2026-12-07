@@ -247,23 +247,56 @@ export async function listWorkspaces(): Promise<WorkspaceDto[]> {
 }
 
 /**
- * Every workspace the caller is an active member of, without the token
- * snapshot narrowing. Only for reloading a workspace this request just
- * created, joined or changed.
+ * Every workspace the caller is an active member of, optionally narrowed to one
+ * organization, without the token snapshot narrowing (callers that need it
+ * apply `tokenSnapshotAdmitsWorkspace` themselves).
  */
-async function listMemberWorkspaces(): Promise<WorkspaceDto[]> {
+async function queryMemberWorkspaces({ organizationId }: { organizationId?: string } = {}): Promise<
+  WorkspaceDto[]
+> {
   const localUserId = await resolveCallerProfileIdOrLoopbackOperator();
+  const params: string[] = [localUserId];
+  let organizationFilter = '';
+  if (organizationId !== undefined) {
+    organizationFilter = 'w.organization_id = ? AND ';
+    params.push(organizationId);
+  }
   const rows = await requireDatabaseClient().all<WorkspaceListRow>(
     `SELECT ${WORKSPACE_LIST_COLUMNS}
        FROM workspaces w
        JOIN workspace_users wu
          ON wu.workspace_id = w.id AND wu.profile_id = ?
         AND wu.status = 'active' AND wu.deleted_at IS NULL
-      WHERE w.deleted_at IS NULL
+      WHERE ${organizationFilter}w.deleted_at IS NULL
       ORDER BY w.created_at ASC`,
-    [localUserId]
+    params
   );
   return rows.map(toWorkspaceDto);
+}
+
+/**
+ * Every workspace the caller is an active member of, without the token
+ * snapshot narrowing. Only for reloading a workspace this request just
+ * created, joined or changed.
+ */
+async function listMemberWorkspaces(): Promise<WorkspaceDto[]> {
+  return queryMemberWorkspaces();
+}
+
+/**
+ * Make `workspaceId` the active workspace (unless the request carries an
+ * authorization snapshot, which fixes the workspace context) and reload it as
+ * the caller's member workspace. `notLoadedMessage` is the 500 text when it
+ * cannot be loaded.
+ */
+async function activateAndLoadWorkspace(
+  workspaceId: string,
+  notLoadedMessage: string
+): Promise<WorkspaceDto> {
+  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId);
+  const loaded = (await listMemberWorkspaces()).find(w => w.id === workspaceId);
+  if (!loaded) throw new ApiError(500, notLoadedMessage);
+  return loaded;
 }
 
 /**
@@ -274,18 +307,9 @@ async function listMemberWorkspaces(): Promise<WorkspaceDto[]> {
 export async function listWorkspacesForOrganization(
   organizationId: string
 ): Promise<WorkspaceDto[]> {
-  const localUserId = await resolveCallerProfileIdOrLoopbackOperator();
-  const rows = await requireDatabaseClient().all<WorkspaceListRow>(
-    `SELECT ${WORKSPACE_LIST_COLUMNS}
-       FROM workspaces w
-       JOIN workspace_users wu
-         ON wu.workspace_id = w.id AND wu.profile_id = ?
-        AND wu.status = 'active' AND wu.deleted_at IS NULL
-      WHERE w.organization_id = ? AND w.deleted_at IS NULL
-      ORDER BY w.created_at ASC`,
-    [localUserId, organizationId]
+  return (await queryMemberWorkspaces({ organizationId })).filter(workspace =>
+    tokenSnapshotAdmitsWorkspace(workspace.id)
   );
-  return rows.map(toWorkspaceDto).filter(workspace => tokenSnapshotAdmitsWorkspace(workspace.id));
 }
 
 /**
@@ -342,6 +366,75 @@ async function seedOrganizationStorageBucket({
 }
 
 /**
+ * Insert a new workspace and everything it is born with: a unique slug within
+ * the organization, the `workspaces` row, the creator's membership, the
+ * creator's ADMIN role and the workspace's storage buckets. Writes rows only;
+ * the caller records the entity changes (`recordWorkspaceProvisioned`) at the
+ * point of its own sequence. The membership row exists before any change is
+ * recorded, because `recordChange` validates its actor.
+ */
+async function provisionWorkspace(
+  tx: DatabaseClient,
+  {
+    organizationId,
+    name,
+    desiredSlug,
+    creatorProfileId,
+    now
+  }: {
+    organizationId: string;
+    name: string;
+    desiredSlug: string;
+    creatorProfileId: string;
+    now: string;
+  }
+): Promise<{ workspaceId: string; workspaceUserId: string }> {
+  const workspaceId = newId();
+  const slug = await uniqueWorkspaceSlug({ desired: desiredSlug, organizationId, client: tx });
+  const workspaceUserId = newId();
+
+  await tx.run(
+    `INSERT INTO workspaces
+       (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
+     VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
+    [workspaceId, organizationId, slug, name, now, now]
+  );
+  await insertWorkspaceMembershipRow(tx, {
+    workspaceId,
+    profileId: creatorProfileId,
+    now,
+    workspaceUserId
+  });
+  await grantWorkspaceAdminRole({ workspaceId, workspaceUserId, client: tx });
+  await seedWorkspaceStorageBuckets({
+    workspaceId,
+    createdByWorkspaceUserId: workspaceUserId,
+    now,
+    client: tx
+  });
+  return { workspaceId, workspaceUserId };
+}
+
+/** Record the `workspace` insert change, then the creator's `workspace_user` change. */
+async function recordWorkspaceProvisioned(
+  tx: DatabaseClient,
+  { workspaceId, workspaceUserId }: { workspaceId: string; workspaceUserId: string }
+): Promise<void> {
+  await recordChange(
+    {
+      entityType: 'workspace',
+      entityId: workspaceId,
+      operation: 'insert',
+      entityRevision: 1,
+      workspaceId,
+      actorWorkspaceUserId: workspaceUserId
+    },
+    tx
+  );
+  await recordWorkspaceMembershipInserted(tx, { workspaceId, workspaceUserId });
+}
+
+/**
  * Create a workspace under an existing organization. A workspace admin in
  * that organization may create one and becomes its ADMIN. Every *current* org
  * admin is also auto-granted ADMIN in the new workspace (joining them to it
@@ -382,51 +475,15 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
       await listOrganizationAdminProfileIds(organizationId, tx)
     ).filter(id => id !== creatorProfileId);
 
-    const nextWorkspaceId = newId();
-    const slug = await uniqueWorkspaceSlug({
-      desired: body.slug?.trim() ? slugify(body.slug) : suggestSlugFromName(name),
-      organizationId,
-      client: tx
-    });
     const now = nowIso();
-    const workspaceUserId = newId();
-
-    await tx.run(
-      `INSERT INTO workspaces
-         (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
-      [nextWorkspaceId, organizationId, slug, name, now, now]
-    );
-
-    await insertWorkspaceMembershipRow(tx, {
-      workspaceId: nextWorkspaceId,
-      profileId: creatorProfileId,
-      now,
-      workspaceUserId
+    const { workspaceId: nextWorkspaceId, workspaceUserId } = await provisionWorkspace(tx, {
+      organizationId,
+      name,
+      desiredSlug: body.slug?.trim() ? slugify(body.slug) : suggestSlugFromName(name),
+      creatorProfileId,
+      now
     });
-
-    await grantWorkspaceAdminRole({ workspaceId: nextWorkspaceId, workspaceUserId, client: tx });
-
-    await seedWorkspaceStorageBuckets({
-      workspaceId: nextWorkspaceId,
-      createdByWorkspaceUserId: workspaceUserId,
-      now,
-      client: tx
-    });
-
-    await recordChange(
-      {
-        entityType: 'workspace',
-        entityId: nextWorkspaceId,
-        operation: 'insert',
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
-
-    await recordWorkspaceMembershipInserted(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
+    await recordWorkspaceProvisioned(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
 
     // Each other organization admin joins as ADMIN; the creator is the actor.
     for (const adminProfileId of otherOrgAdminProfileIds) {
@@ -453,10 +510,7 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
 
   // New workspaces become the active one, mirroring the team switcher: creating
   // a workspace drops you into it.
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId);
-  const created = (await listMemberWorkspaces()).find(w => w.id === workspaceId);
-  if (!created) throw new ApiError(500, 'Workspace was created but could not be loaded');
-  return created;
+  return activateAndLoadWorkspace(workspaceId, 'Workspace was created but could not be loaded');
 }
 
 /**
@@ -501,34 +555,14 @@ export async function createOrganizationOnboarding(
       [organizationId, organizationName, now, now]
     );
 
-    const nextWorkspaceId = newId();
-    const slug = await uniqueWorkspaceSlug({
-      desired: body.workspaceSlug?.trim()
+    const { workspaceId: nextWorkspaceId, workspaceUserId } = await provisionWorkspace(tx, {
+      organizationId,
+      name: workspaceName,
+      desiredSlug: body.workspaceSlug?.trim()
         ? slugify(body.workspaceSlug)
         : suggestSlugFromName(workspaceName),
-      organizationId,
-      client: tx
-    });
-    const workspaceUserId = newId();
-
-    await tx.run(
-      `INSERT INTO workspaces
-         (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
-      [nextWorkspaceId, organizationId, slug, workspaceName, now, now]
-    );
-    await insertWorkspaceMembershipRow(tx, {
-      workspaceId: nextWorkspaceId,
-      profileId,
-      now,
-      workspaceUserId
-    });
-    await grantWorkspaceAdminRole({ workspaceId: nextWorkspaceId, workspaceUserId, client: tx });
-    await seedWorkspaceStorageBuckets({
-      workspaceId: nextWorkspaceId,
-      createdByWorkspaceUserId: workspaceUserId,
-      now,
-      client: tx
+      creatorProfileId: profileId,
+      now
     });
     await seedOrganizationStorageBucket({
       organizationId,
@@ -548,26 +582,12 @@ export async function createOrganizationOnboarding(
       },
       tx
     );
-    await recordChange(
-      {
-        entityType: 'workspace',
-        entityId: nextWorkspaceId,
-        operation: 'insert',
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
-    await recordWorkspaceMembershipInserted(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
+    await recordWorkspaceProvisioned(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
 
     return nextWorkspaceId;
   });
 
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId);
-  const created = (await listMemberWorkspaces()).find(w => w.id === workspaceId);
-  if (!created) throw new ApiError(500, 'Workspace was created but could not be loaded');
-  return created;
+  return activateAndLoadWorkspace(workspaceId, 'Workspace was created but could not be loaded');
 }
 
 interface WorkspaceRevisionRow {
@@ -1190,10 +1210,7 @@ export async function acceptWorkspaceInvitation(
   }
 
   const workspaceId = outcome.workspaceId;
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId);
-  const workspace = (await listMemberWorkspaces()).find(w => w.id === workspaceId);
-  if (!workspace) throw new ApiError(500, 'Joined workspace could not be loaded');
-  return workspace;
+  return activateAndLoadWorkspace(workspaceId, 'Joined workspace could not be loaded');
 }
 
 /**
