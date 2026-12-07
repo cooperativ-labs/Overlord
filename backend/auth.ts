@@ -34,7 +34,7 @@ import {
 } from './db.ts';
 import { emailOTPSenderFromEnv, verificationEmailSenderFromEnv } from './email-verification.ts';
 import { ApiError } from './errors.ts';
-import { grantWorkspaceAdminRole } from './workspaces.ts';
+import { grantWorkspaceAdminRole } from './workspace-membership.ts';
 
 export interface WorkspaceConsentOrganization {
   id: string;

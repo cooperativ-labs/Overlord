@@ -9,7 +9,8 @@ import type {
   UpdateWorkspaceMemberRoleBody,
   WorkspaceDto,
   WorkspaceInvitationDto,
-  WorkspaceMemberDto
+  WorkspaceMemberDto,
+  WorkspaceRoleKey
 } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 import { createHash, randomBytes } from 'node:crypto';
@@ -46,6 +47,15 @@ import {
   tokenSnapshotAdmitsWorkspace
 } from './rbac.ts';
 import { WORKSPACE_BUCKET_KEYS } from './storage-buckets.ts';
+import {
+  grantInitialWorkspaceRole,
+  grantWorkspaceAdminRole,
+  insertWorkspaceMembership,
+  insertWorkspaceMembershipRow,
+  parseWorkspaceRoleKey,
+  recordWorkspaceMembershipInserted,
+  setSoleWorkspaceRole
+} from './workspace-membership.ts';
 import {
   readSqlStudioEnabled,
   sqlStudioEnabledFromSettingsJson,
@@ -212,38 +222,6 @@ function csvCell(value: string | null | undefined): string {
 export interface WorkspaceObjectivesCsvExport {
   filename: string;
   content: string;
-}
-
-/** Grant workspace-level ADMIN when a member has no active role rows yet. */
-export async function grantWorkspaceAdminRole({
-  workspaceId,
-  workspaceUserId,
-  assignedByWorkspaceUserId = workspaceUserId,
-  client = requireDatabaseClient()
-}: {
-  workspaceId: string;
-  workspaceUserId: string;
-  assignedByWorkspaceUserId?: string;
-  client?: DatabaseClient;
-}): Promise<void> {
-  const existing = await client.get(
-    `SELECT 1 FROM role_assignments
-       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
-       LIMIT 1`,
-    [workspaceId, workspaceUserId]
-  );
-  if (existing) return;
-
-  const now = nowIso();
-  await client.run(
-    `INSERT INTO role_assignments
-       (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-        assigned_by_workspace_user_id, created_at, updated_at, revision)
-     VALUES
-       (?, ?, ?, 'ADMIN', '', '',
-        ?, ?, ?, 1)`,
-    [newId(), workspaceId, workspaceUserId, assignedByWorkspaceUserId, now, now]
-  );
 }
 
 // ---- operations ----------------------------------------------------------
@@ -420,13 +398,12 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
       [nextWorkspaceId, organizationId, slug, name, now, now]
     );
 
-    await tx.run(
-      `INSERT INTO workspace_users
-         (id, workspace_id, profile_id, member_key, status, metadata_json,
-          created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-      [workspaceUserId, nextWorkspaceId, creatorProfileId, `auth:${creatorProfileId}`, now, now]
-    );
+    await insertWorkspaceMembershipRow(tx, {
+      workspaceId: nextWorkspaceId,
+      profileId: creatorProfileId,
+      now,
+      workspaceUserId
+    });
 
     await grantWorkspaceAdminRole({ workspaceId: nextWorkspaceId, workspaceUserId, client: tx });
 
@@ -449,44 +426,26 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
       tx
     );
 
-    await recordChange(
-      {
-        entityType: 'workspace_user',
-        entityId: workspaceUserId,
-        operation: 'insert',
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
+    await recordWorkspaceMembershipInserted(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
 
+    // Each other organization admin joins as ADMIN; the creator is the actor.
     for (const adminProfileId of otherOrgAdminProfileIds) {
-      const adminWorkspaceUserId = newId();
-      await tx.run(
-        `INSERT INTO workspace_users
-           (id, workspace_id, profile_id, member_key, status, metadata_json,
-            created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-        [adminWorkspaceUserId, nextWorkspaceId, adminProfileId, `auth:${adminProfileId}`, now, now]
-      );
+      const adminWorkspaceUserId = await insertWorkspaceMembershipRow(tx, {
+        workspaceId: nextWorkspaceId,
+        profileId: adminProfileId,
+        now
+      });
       await grantWorkspaceAdminRole({
         workspaceId: nextWorkspaceId,
         workspaceUserId: adminWorkspaceUserId,
         assignedByWorkspaceUserId: workspaceUserId,
         client: tx
       });
-      await recordChange(
-        {
-          entityType: 'workspace_user',
-          entityId: adminWorkspaceUserId,
-          operation: 'insert',
-          entityRevision: 1,
-          workspaceId: nextWorkspaceId,
-          actorWorkspaceUserId: workspaceUserId
-        },
-        tx
-      );
+      await recordWorkspaceMembershipInserted(tx, {
+        workspaceId: nextWorkspaceId,
+        workspaceUserId: adminWorkspaceUserId,
+        actorWorkspaceUserId: workspaceUserId
+      });
     }
 
     return nextWorkspaceId;
@@ -558,13 +517,12 @@ export async function createOrganizationOnboarding(
        VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
       [nextWorkspaceId, organizationId, slug, workspaceName, now, now]
     );
-    await tx.run(
-      `INSERT INTO workspace_users
-         (id, workspace_id, profile_id, member_key, status, metadata_json,
-          created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-      [workspaceUserId, nextWorkspaceId, profileId, `auth:${profileId}`, now, now]
-    );
+    await insertWorkspaceMembershipRow(tx, {
+      workspaceId: nextWorkspaceId,
+      profileId,
+      now,
+      workspaceUserId
+    });
     await grantWorkspaceAdminRole({ workspaceId: nextWorkspaceId, workspaceUserId, client: tx });
     await seedWorkspaceStorageBuckets({
       workspaceId: nextWorkspaceId,
@@ -601,17 +559,7 @@ export async function createOrganizationOnboarding(
       },
       tx
     );
-    await recordChange(
-      {
-        entityType: 'workspace_user',
-        entityId: workspaceUserId,
-        operation: 'insert',
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
+    await recordWorkspaceMembershipInserted(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
 
     return nextWorkspaceId;
   });
@@ -901,7 +849,6 @@ export async function exportWorkspaceObjectivesCsv(
 const INVITATION_TOKEN_SCHEME = 'inv';
 const INVITATION_HASH_ALGORITHM = 'sha256';
 const INVITATION_TTL_DAYS = 14;
-const WORKSPACE_ROLE_KEYS = new Set(['ADMIN', 'MANAGER', 'MEMBER']);
 
 function generateInvitationSecret(): { secret: string; prefix: string; hash: string } {
   const prefix = `${INVITATION_TOKEN_SCHEME}_${randomBytes(4).toString('hex')}`;
@@ -914,7 +861,8 @@ interface WorkspaceInvitationRow {
   id: string;
   workspace_id: string;
   email: string;
-  role_key: string;
+  /** Parsed by `parseWorkspaceRoleKey` before `inviteWorkspaceMember`, the only writer, stores it. */
+  role_key: WorkspaceRoleKey;
   token_prefix: string;
   status: string;
   invited_by_workspace_user_id: string;
@@ -932,7 +880,7 @@ function toWorkspaceInvitationDto(row: WorkspaceInvitationRow): WorkspaceInvitat
     id: row.id,
     workspaceId: row.workspace_id,
     email: row.email,
-    roleKey: row.role_key as WorkspaceInvitationDto['roleKey'],
+    roleKey: row.role_key,
     status: row.status as WorkspaceInvitationDto['status'],
     tokenPrefix: row.token_prefix,
     expiresAt: row.expires_at,
@@ -958,8 +906,7 @@ export async function inviteWorkspaceMember(
 
   const email = (body.email ?? '').trim().toLowerCase();
   if (!email || !email.includes('@')) throw new ApiError(400, 'A valid email is required');
-  const roleKey = (body.roleKey ?? 'MEMBER').trim().toUpperCase();
-  if (!WORKSPACE_ROLE_KEYS.has(roleKey)) throw new ApiError(400, `Unknown role: ${roleKey}`);
+  const roleKey = parseWorkspaceRoleKey((body.roleKey ?? 'MEMBER').trim().toUpperCase());
   if (roleKey === 'ADMIN' && !isAdmin) {
     throw new ApiError(403, 'A manager may not invite a new admin');
   }
@@ -1191,64 +1138,29 @@ export async function acceptWorkspaceInvitation(
       tx
     );
 
-    let workspaceUserId: string;
-    if (existingMembershipId) {
-      workspaceUserId = existingMembershipId;
-    } else {
-      workspaceUserId = newId();
-      await tx.run(
-        `INSERT INTO workspace_users
-           (id, workspace_id, profile_id, member_key, status, metadata_json,
-            created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-        [workspaceUserId, invitation.workspace_id, profileId, `auth:${profileId}`, now, now]
-      );
-      await recordChange(
-        {
-          entityType: 'workspace_user',
-          entityId: workspaceUserId,
-          operation: 'insert',
-          entityRevision: 1,
-          workspaceId: invitation.workspace_id,
-          actorWorkspaceUserId: workspaceUserId
-        },
-        tx
-      );
-    }
+    const workspaceUserId =
+      existingMembershipId ??
+      (await insertWorkspaceMembership(tx, {
+        workspaceId: invitation.workspace_id,
+        profileId,
+        now
+      }));
 
     // Grant the invited role only when this member has no active role rows
     // yet — re-accepting (or an already-a-member invite) never re-grants or
-    // downgrades an existing membership's roles.
-    const hasRole = await tx.get(
-      `SELECT 1 FROM role_assignments
-         WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL LIMIT 1`,
-      [invitation.workspace_id, workspaceUserId]
-    );
-    if (!hasRole) {
-      if (invitation.role_key === 'ADMIN') {
-        await grantWorkspaceAdminRole({
-          workspaceId: invitation.workspace_id,
-          workspaceUserId,
-          client: tx
-        });
-      } else {
-        await tx.run(
-          `INSERT INTO role_assignments
-             (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-              assigned_by_workspace_user_id, created_at, updated_at, revision)
-           VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
-          [
-            newId(),
-            invitation.workspace_id,
-            workspaceUserId,
-            invitation.role_key,
-            invitation.invited_by_workspace_user_id,
-            now,
-            now
-          ]
-        );
-      }
-    }
+    // downgrades an existing membership's roles. An ADMIN grant is assigned by
+    // the member itself at the time of the grant; any other role by the
+    // inviter, at the time of acceptance.
+    const isAdminInvite = invitation.role_key === 'ADMIN';
+    await grantInitialWorkspaceRole(tx, {
+      workspaceId: invitation.workspace_id,
+      workspaceUserId,
+      roleKey: invitation.role_key,
+      assignedByWorkspaceUserId: isAdminInvite
+        ? workspaceUserId
+        : invitation.invited_by_workspace_user_id,
+      now: isAdminInvite ? undefined : now
+    });
 
     const revision = invitation.revision + 1;
     await tx.run(
@@ -1376,8 +1288,7 @@ export async function updateWorkspaceMemberRole(
     PERMISSIONS.ROLE_ASSIGN
   );
 
-  const roleKey = (body.roleKey ?? '').trim().toUpperCase();
-  if (!WORKSPACE_ROLE_KEYS.has(roleKey)) throw new ApiError(400, `Unknown role: ${roleKey}`);
+  const roleKey = parseWorkspaceRoleKey((body.roleKey ?? '').trim().toUpperCase());
   if (roleKey === 'ADMIN' && !isAdmin) {
     throw new ApiError(403, 'A manager may not grant admin');
   }
@@ -1403,33 +1314,15 @@ export async function updateWorkspaceMemberRole(
       await assertNotLastWorkspaceAdmin({ workspaceId, workspaceUserId, client: tx });
     }
 
-    if (existingRoles.length === 1 && existingRoles[0] === roleKey) return;
-
-    const now = nowIso();
-    await tx.run(
-      `UPDATE role_assignments
-          SET deleted_at = ?, updated_at = ?, revision = revision + 1
-        WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-      [now, now, workspaceId, workspaceUserId]
-    );
-    await tx.run(
-      `INSERT INTO role_assignments
-         (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-          assigned_by_workspace_user_id, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
-      [newId(), workspaceId, workspaceUserId, roleKey, actorWorkspaceUserId, now, now]
-    );
-    await recordChange(
-      {
-        entityType: 'role_assignment',
-        entityId: workspaceUserId,
-        operation: 'update',
-        workspaceId,
-        actorWorkspaceUserId,
-        changedFields: ['role_key']
-      },
-      tx
-    );
+    await setSoleWorkspaceRole(tx, {
+      workspaceId,
+      workspaceUserId,
+      roleKey,
+      assignedByWorkspaceUserId: actorWorkspaceUserId,
+      actorWorkspaceUserId,
+      now: nowIso(),
+      currentRoleKeys: existingRoles
+    });
   });
 
   const updated = (await listWorkspaceMembers(workspaceId)).find(
