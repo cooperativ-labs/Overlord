@@ -27,8 +27,8 @@ import {
   newId,
   nowIso,
   recordChange,
-  requireDatabaseClient,
-  resolveActiveProfileId
+  requireCallerProfileId,
+  requireDatabaseClient
 } from './db.ts';
 import { ApiError } from './errors.ts';
 import {
@@ -152,14 +152,6 @@ async function getOrganizationRow(id: string, client: DatabaseClient): Promise<O
   return row;
 }
 
-async function requireCurrentProfileId(
-  client: DatabaseClient = requireDatabaseClient()
-): Promise<string> {
-  const profileId = await resolveActiveProfileId(client);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
-  return profileId;
-}
-
 /**
  * The shared gate for every org mutation/admin read: authenticated caller,
  * existing organization, and org-admin status (ADMIN in every live
@@ -170,7 +162,7 @@ async function requireOrganizationAdmin(
   client: DatabaseClient,
   permission: Permission
 ): Promise<string> {
-  const profileId = await requireCurrentProfileId(client);
+  const profileId = await requireCallerProfileId(client);
   // A token request must be bound to this organization, consent to all of its
   // workspaces and carry a scope covering the operation.
   await requireTokenOrganizationGrant({ organizationId, permission, everyWorkspace: true, client });
