@@ -32,6 +32,7 @@ import {
 } from '../packages/core/service/webhook-events.ts';
 
 import { ENV_PROFILE, REPO_ROOT } from './env-profile.ts';
+import { ApiError } from './errors.ts';
 
 loadEnvDefaults(REPO_ROOT, ENV_PROFILE);
 
@@ -429,6 +430,40 @@ export async function resolveActiveProfileId(
     if (row) return row.profile_id;
   }
   return null;
+}
+
+/**
+ * The profile behind the current caller, or ApiError 401 when none resolves.
+ * Use for operations that must never run for an anonymous/loopback caller.
+ */
+export async function requireCallerProfileId(
+  client: DatabaseClient = requireDatabaseClient()
+): Promise<string> {
+  const profileId = await resolveActiveProfileId(client);
+  if (!profileId) throw new ApiError(401, 'Authentication required');
+  return profileId;
+}
+
+/**
+ * The profile behind the current caller, with the loopback local-operator
+ * fallback. When nothing resolves: 401 if an authorization snapshot exists (an
+ * authenticated request must never be answered with another account), else the
+ * oldest active human profile (the single-operator bootstrap / direct-service
+ * path), else 409 when no local profile exists.
+ */
+export async function resolveCallerProfileIdOrLoopbackOperator(
+  client: DatabaseClient = requireDatabaseClient()
+): Promise<string> {
+  const profileId = await resolveActiveProfileId(client);
+  if (profileId) return profileId;
+  if (getAuthorizedWorkspacesContext()) throw new ApiError(401, 'Authentication required');
+  const fallback = await client.get<{ id: string }>(
+    `SELECT id FROM profiles
+      WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
+      ORDER BY created_at ASC LIMIT 1`
+  );
+  if (!fallback) throw new ApiError(409, 'No local user profile exists');
+  return fallback.id;
 }
 
 /**
