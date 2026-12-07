@@ -22,6 +22,7 @@ import type {
 import { type DatabaseClient } from '@overlord/database';
 
 import {
+  findActiveMembershipId,
   getAuthorizedWorkspacesContext,
   getImplicitWorkspaceIdOrNull,
   nowIso,
@@ -377,12 +378,12 @@ export async function addOrganizationAdmin(
         [workspaceId, actingProfileId]
       );
 
-      // No actor: recordChange attributes the change to the caller's membership.
       await setSoleWorkspaceRole(tx, {
         workspaceId,
         workspaceUserId,
         roleKey: 'ADMIN',
         assignedByWorkspaceUserId: actingMembership?.id ?? workspaceUserId,
+        actorWorkspaceUserId: actingMembership?.id ?? null,
         now
       });
     }
@@ -400,7 +401,11 @@ export async function removeOrganizationAdmin(
   body: RemoveOrganizationAdminBody
 ): Promise<OrganizationAdminDto[]> {
   const client = requireDatabaseClient();
-  await requireOrganizationAdmin(organizationId, client, PERMISSIONS.ORGANIZATION_ADMIN_MANAGE);
+  const actingProfileId = await requireOrganizationAdmin(
+    organizationId,
+    client,
+    PERMISSIONS.ORGANIZATION_ADMIN_MANAGE
+  );
 
   const targetProfileId = (body.userId ?? '').trim();
   if (!targetProfileId) throw new ApiError(400, 'userId is required');
@@ -429,6 +434,7 @@ export async function removeOrganizationAdmin(
         workspaceUserId: membership.id,
         roleKey: 'MEMBER',
         assignedByWorkspaceUserId: membership.id,
+        actorWorkspaceUserId: await findActiveMembershipId(workspaceId, actingProfileId, tx),
         now
       });
     }
