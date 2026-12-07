@@ -26,6 +26,7 @@ import {
   getImplicitWorkspaceIdOrNull,
   newId,
   nowIso,
+  orderByLabelAsc,
   recordChange,
   reloadActiveWorkspace,
   requireDatabaseClient,
@@ -115,31 +116,21 @@ function suggestSlugFromName(name: string): string {
  * Workspace slugs are unique **per organization** (`idx_workspaces_organization_slug`),
  * not instance-wide — different organizations may reuse the same slug. Append a
  * numeric suffix until a free slug is found within the organization so creation
- * never trips the constraint. `excludeWorkspaceId` is unused today (workspaces
- * no longer support re-slugging) but kept for symmetry with the uniqueness
- * check callers might want against a specific row in the future.
+ * never trips the constraint.
  */
 async function uniqueWorkspaceSlug({
   desired,
   organizationId,
-  excludeWorkspaceId,
   client = requireDatabaseClient()
 }: {
   desired: string;
   organizationId: string;
-  excludeWorkspaceId?: string;
   client?: DatabaseClient;
 }): Promise<string> {
   const taken = (
-    excludeWorkspaceId
-      ? await client.all<{ slug: string }>(
-          `SELECT slug FROM workspaces WHERE organization_id = ? AND id <> ?`,
-          [organizationId, excludeWorkspaceId]
-        )
-      : await client.all<{ slug: string }>(
-          `SELECT slug FROM workspaces WHERE organization_id = ?`,
-          [organizationId]
-        )
+    await client.all<{ slug: string }>(`SELECT slug FROM workspaces WHERE organization_id = ?`, [
+      organizationId
+    ])
   ).map(r => r.slug);
   const set = new Set(taken);
   if (!set.has(desired)) return desired;
@@ -809,16 +800,8 @@ export async function exportWorkspaceObjectivesCsv(
 
   await requireWorkspaceAdmin(workspaceId, PERMISSIONS.WORKSPACE_READ);
 
-  const projectOrder =
-    requireDatabaseClient().dialect === 'sqlite'
-      ? 'p.name COLLATE NOCASE ASC'
-      : 'LOWER(p.name) ASC';
-  const missionOrder =
-    requireDatabaseClient().dialect === 'sqlite'
-      ? 'm.title COLLATE NOCASE ASC'
-      : 'LOWER(m.title) ASC';
-
-  const rows = await requireDatabaseClient().all<WorkspaceObjectiveExportRow>(
+  const client = requireDatabaseClient();
+  const rows = await client.all<WorkspaceObjectiveExportRow>(
     `SELECT m.title AS mission_title,
             o.instruction_text,
             o.created_at AS objective_created_at,
@@ -833,8 +816,8 @@ export async function exportWorkspaceObjectivesCsv(
        LEFT JOIN project_statuses ws
          ON ws.id = m.status_id AND ws.project_id = m.project_id AND ws.deleted_at IS NULL
       WHERE o.workspace_id = ? AND o.deleted_at IS NULL
-      ORDER BY ${projectOrder},
-               ${missionOrder},
+      ORDER BY ${orderByLabelAsc('p.name', client)},
+               ${orderByLabelAsc('m.title', client)},
                o.position ASC,
                o.created_at ASC`,
     [workspaceId]

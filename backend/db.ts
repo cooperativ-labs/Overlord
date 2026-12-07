@@ -799,6 +799,18 @@ export function requireDatabaseClient(): DatabaseClient {
   return databaseClient;
 }
 
+/**
+ * Case-insensitive ascending ORDER BY term for a text column. The dialect is
+ * read from the bound client, not the process default: the Postgres
+ * conformance batteries bind a Postgres client into a SQLite process.
+ */
+export function orderByLabelAsc(
+  column: string,
+  client: DatabaseClient = requireDatabaseClient()
+): string {
+  return client.dialect === 'sqlite' ? `${column} COLLATE NOCASE ASC` : `LOWER(${column}) ASC`;
+}
+
 /** Test harness: point server modules at an already-migrated client. */
 export async function bindDatabaseClient(client: DatabaseClient): Promise<void> {
   databaseClient = client;

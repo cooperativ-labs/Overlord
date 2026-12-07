@@ -245,6 +245,7 @@ import {
   getImplicitWorkspaceIdOrNull,
   newId,
   nowIso,
+  orderByLabelAsc,
   projectInTokenScope,
   recordChange,
   requireDatabaseClient,
@@ -779,12 +780,6 @@ interface ObjectiveRow {
 }
 
 // ---- serializers ---------------------------------------------------------
-
-function orderByLabelAsc(column: string, db: DatabaseClient = requireDatabaseClient()): string {
-  // Read the dialect from the bound client, not the process default: the
-  // Postgres conformance batteries bind a Postgres client into a SQLite process.
-  return db.dialect === 'sqlite' ? `${column} COLLATE NOCASE ASC` : `LOWER(${column}) ASC`;
-}
 
 function toProjectDto(r: ProjectRow): ProjectDto {
   return {
