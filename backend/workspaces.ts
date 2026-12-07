@@ -37,7 +37,6 @@ import { invitationEmailSenderFromEnv, inviteAcceptUrl } from './email-invitatio
 import { ApiError } from './errors.ts';
 import { deleteOrganizationIfEmpty } from './organizations.ts';
 import {
-  actorIsAdmin,
   canViewOrganizationSettings,
   listOrganizationAdminProfileIds,
   loadActorRoles,
@@ -145,6 +144,16 @@ async function uniqueWorkspaceSlug({
 const NO_ACTIVE_MEMBERSHIP = 'Workspace not found or no active membership';
 
 /**
+ * The one "is a workspace admin" test for workspace management: the role key
+ * `ADMIN`, which is what the contract's MANAGER cap is stated in terms of
+ * (contract/data/README.md `role_assignments.role_key`). A custom role that
+ * grants `*` without being `ADMIN` is not an admin here.
+ */
+function hasAdminRole(roleKeys: readonly string[]): boolean {
+  return roleKeys.includes('ADMIN');
+}
+
+/**
  * Require the calling profile to be an active member of `workspaceId` and
  * return their workspace_user id and role keys there. Non-members get the same
  * 404 as a nonexistent workspace so probing ids can't reveal which workspaces
@@ -169,8 +178,8 @@ async function requireWorkspaceMember(
 
 /** `requireWorkspaceMember`, plus an ADMIN role in that workspace. */
 async function requireWorkspaceAdmin(workspaceId: string, permission: Permission): Promise<string> {
-  const { workspaceUserId } = await requireWorkspaceMember(workspaceId, permission);
-  if (!(await actorIsAdmin({ workspaceId, workspaceUserId }))) {
+  const { workspaceUserId, roleKeys } = await requireWorkspaceMember(workspaceId, permission);
+  if (!hasAdminRole(roleKeys)) {
     throw new ApiError(403, 'Admin role required');
   }
   return workspaceUserId;
@@ -189,7 +198,7 @@ async function requireWorkspaceManager(
   permission: Permission
 ): Promise<{ workspaceUserId: string; isAdmin: boolean }> {
   const { workspaceUserId, roleKeys } = await requireWorkspaceMember(workspaceId, permission);
-  const isAdmin = roleKeys.includes('ADMIN');
+  const isAdmin = hasAdminRole(roleKeys);
   if (!isAdmin && !roleKeys.includes('MANAGER')) {
     throw new ApiError(403, 'Manager role required');
   }
@@ -799,7 +808,7 @@ export async function listWorkspaceMembers(workspaceId: string): Promise<Workspa
         email: r.email,
         kind: r.kind,
         roleKeys,
-        isAdmin: roleKeys.includes('ADMIN'),
+        isAdmin: hasAdminRole(roleKeys),
         isOperator: r.profile_id === currentProfileId,
         joinedAt: r.joined_at,
         avatarUrl
@@ -1345,7 +1354,7 @@ async function assertNotLastWorkspaceAdmin({
   client: DatabaseClient;
 }): Promise<void> {
   const roles: string[] = await loadActorRoles({ workspaceId, workspaceUserId, client });
-  if (!roles.includes('ADMIN')) return;
+  if (!hasAdminRole(roles)) return;
   if ((await countActiveWorkspaceAdmins({ workspaceId, client })) <= 1) {
     throw new ApiError(409, 'Cannot remove or demote the last workspace admin');
   }
@@ -1386,7 +1395,7 @@ export async function updateWorkspaceMemberRole(
       workspaceUserId,
       client: tx
     });
-    if (existingRoles.includes('ADMIN') && !isAdmin) {
+    if (hasAdminRole(existingRoles) && !isAdmin) {
       throw new ApiError(403, 'A manager may not change an admin’s role');
     }
 
@@ -1457,7 +1466,7 @@ export async function removeWorkspaceMember(
       workspaceUserId,
       client: tx
     });
-    if (existingRoles.includes('ADMIN') && !isAdmin) {
+    if (hasAdminRole(existingRoles) && !isAdmin) {
       throw new ApiError(403, 'A manager may not remove an admin');
     }
 
