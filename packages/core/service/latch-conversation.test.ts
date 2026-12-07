@@ -19,11 +19,17 @@ import {
   latchConversationSocketUrl,
   LatchGatewayError,
   parseLatchGatewayCapabilities,
-  resolveLatchGatewayCandidates,
-  resolveLatchGatewayConfig
+  resolveLatchGatewayCandidates
 } from './latch-gateway.ts';
 import { LatchSessionCommandError, sendLatchMessage } from './latch-session.ts';
-import { SESSION_ID, snapshot, stateChanged, TOKEN, withGateway } from './test-latch-gateway.ts';
+import {
+  type GatewaySession,
+  SESSION_ID,
+  snapshot,
+  stateChanged,
+  TOKEN,
+  withGateway
+} from './test-latch-gateway.ts';
 
 test('an idle session accepts the answer', async () => {
   await withGateway(
@@ -384,6 +390,323 @@ for (const receipt of ['refused', 'unknown']) {
   });
 }
 
+/**
+ * Both handshakes the runner can negotiate. A gateway that advertises
+ * `conversationStateOnlySnapshot` is asked for a state-only first snapshot;
+ * one without it gets the unchanged standard upgrade. Every delivery rule must
+ * hold identically on both.
+ */
+const HANDSHAKES = [
+  {
+    name: 'state-only handshake',
+    stateOnlySnapshot: true,
+    upgrade: `/v2/sessions/${SESSION_ID}/conversation?initialSnapshot=state_only`
+  },
+  {
+    name: 'standard handshake fallback',
+    stateOnlySnapshot: false,
+    upgrade: `/v2/sessions/${SESSION_ID}/conversation`
+  }
+] as const;
+
+/** The first snapshot shaped by what the upgrade negotiated. */
+function openWith(
+  state: { phase: string; enabled: boolean; reason?: string | null },
+  operationEpoch = 'epoch-1'
+) {
+  return (session: GatewaySession) =>
+    session.send(snapshot({ ...state, operationEpoch, stateOnly: session.stateOnly }));
+}
+
+function resultFor(status: string, reason: string | null = null) {
+  return (message: Record<string, unknown>, session: GatewaySession) =>
+    session.send({
+      type: 'operation_result',
+      operationId: message.operationId,
+      status: message.type === 'operation_status' ? 'unknown' : status,
+      itemId: null,
+      reason
+    });
+}
+
+for (const handshake of HANDSHAKES) {
+  test(`${handshake.name}: an accepted answer quotes the snapshot's epoch`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: session => {
+          assert.equal(session.stateOnly, handshake.stateOnlySnapshot);
+          openWith({ phase: 'idle', enabled: true }, 'epoch-7')(session);
+        },
+        onMessage: resultFor('accepted')
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs-accepted',
+          text: 'ship it',
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'accepted');
+        assert.equal(outcome.reason, null);
+        assert.deepEqual(gateway.upgrades, [handshake.upgrade]);
+        assert.deepEqual(gateway.received, [
+          {
+            type: 'send_message',
+            operationEpoch: 'epoch-7',
+            operationId: 'req-hs-accepted',
+            text: 'ship it'
+          }
+        ]);
+      }
+    );
+  });
+
+  test(`${handshake.name}: a queued receipt is a delivered answer`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: openWith({ phase: 'working', enabled: true }),
+        onMessage: resultFor('queued')
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs-queued',
+          text: 'after this turn',
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'accepted');
+        assert.match(outcome.reason ?? '', /queued/);
+        assert.equal(outcome.reconciled, undefined);
+        assert.deepEqual(gateway.upgrades, [handshake.upgrade]);
+        assert.equal(gateway.received.length, 1);
+      }
+    );
+  });
+
+  test(`${handshake.name}: an ambiguous result is reported and never resent`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: openWith({ phase: 'idle', enabled: true }),
+        onMessage: resultFor('ambiguous', 'the connector did not confirm')
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs-ambiguous',
+          text: 'maybe',
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'ambiguous');
+        assert.equal(outcome.reason, 'the connector did not confirm');
+        assert.deepEqual(gateway.upgrades, [handshake.upgrade]);
+        assert.equal(gateway.received.length, 1);
+      }
+    );
+  });
+
+  test(`${handshake.name}: a send dropped before confirmation is ambiguous, not retried`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: openWith({ phase: 'idle', enabled: true }),
+        onMessage: (_message, session) => session.close()
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs-dropped',
+          text: 'dropped',
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'ambiguous');
+        assert.deepEqual(gateway.upgrades, [handshake.upgrade]);
+        assert.equal(gateway.received.length, 1);
+      }
+    );
+  });
+
+  test(`${handshake.name}: a refused session sends nothing`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: openWith({ phase: 'exited', enabled: false, reason: 'the session has exited' })
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs-refused',
+          text: 'too late',
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'refused');
+        assert.equal(outcome.reason, 'the session has exited');
+        assert.deepEqual(gateway.received, []);
+      }
+    );
+  });
+
+  test(`${handshake.name}: a replaced operation epoch is quoted by the send`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: session => {
+          openWith(
+            { phase: 'working', enabled: false, reason: 'agent is busy' },
+            'epoch-1'
+          )(session);
+          // The Hub re-bases the subscriber onto a new epoch mid-wait. That
+          // snapshot is always the full one: the opt-in shapes only the first.
+          setTimeout(
+            () =>
+              session.send(
+                snapshot({
+                  phase: 'idle',
+                  enabled: true,
+                  operationEpoch: 'epoch-2',
+                  snapshotReason: 'operation_epoch'
+                })
+              ),
+            20
+          );
+        },
+        onMessage: resultFor('accepted')
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs-epoch',
+          text: 'continue',
+          waitForIdleMs: 2_000,
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'accepted');
+        assert.deepEqual(gateway.received, [
+          {
+            type: 'send_message',
+            operationEpoch: 'epoch-2',
+            operationId: 'req-hs-epoch',
+            text: 'continue'
+          }
+        ]);
+      }
+    );
+  });
+
+  test(`${handshake.name}: a stale-epoch refusal is reported and not resent`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: openWith({ phase: 'idle', enabled: true }, 'epoch-old'),
+        onMessage: resultFor('refused', 'the operation epoch was replaced')
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs-stale',
+          text: 'hello',
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'refused');
+        assert.equal(outcome.reason, 'the operation epoch was replaced');
+        assert.equal(gateway.received.length, 1);
+      }
+    );
+  });
+
+  for (const receipt of ['accepted', 'queued'] as const) {
+    test(`${handshake.name}: an earlier ${receipt} attempt suppresses the new send`, async () => {
+      await withGateway(
+        {
+          stateOnlySnapshot: handshake.stateOnlySnapshot,
+          onOpen: openWith({ phase: 'idle', enabled: true }),
+          onMessage: (message, session) =>
+            session.send({
+              type: 'operation_result',
+              operationId: message.operationId,
+              status: message.type === 'operation_status' ? receipt : 'accepted',
+              itemId: null,
+              reason: null
+            })
+        },
+        async gateway => {
+          const outcome = await sendLatchMessage({
+            providerSessionId: SESSION_ID,
+            operationId: 'req-hs.2',
+            previousOperationId: 'req-hs',
+            text: 'ship it',
+            gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+          });
+          assert.equal(outcome.status, 'accepted');
+          assert.equal(outcome.reconciled, true);
+          assert.deepEqual(gateway.upgrades, [handshake.upgrade]);
+          assert.deepEqual(gateway.received, [{ type: 'operation_status', operationId: 'req-hs' }]);
+        }
+      );
+    });
+  }
+
+  test(`${handshake.name}: an earlier attempt still in flight sends nothing`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: openWith({ phase: 'idle', enabled: true }),
+        onMessage: (message, session) =>
+          session.send({
+            type: 'operation_result',
+            operationId: message.operationId,
+            status: 'ambiguous',
+            itemId: null,
+            reason: null
+          })
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs.2',
+          previousOperationId: 'req-hs',
+          text: 'ship it',
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'ambiguous');
+        assert.deepEqual(gateway.received, [{ type: 'operation_status', operationId: 'req-hs' }]);
+      }
+    );
+  });
+
+  test(`${handshake.name}: an earlier attempt Latch has no receipt for lets one send go`, async () => {
+    await withGateway(
+      {
+        stateOnlySnapshot: handshake.stateOnlySnapshot,
+        onOpen: openWith({ phase: 'idle', enabled: true }, 'epoch-3'),
+        onMessage: resultFor('accepted')
+      },
+      async gateway => {
+        const outcome = await sendLatchMessage({
+          providerSessionId: SESSION_ID,
+          operationId: 'req-hs.2',
+          previousOperationId: 'req-hs',
+          text: 'ship it',
+          gateway: { baseUrl: gateway.baseUrl, token: gateway.token }
+        });
+        assert.equal(outcome.status, 'accepted');
+        assert.equal(outcome.reconciled, undefined);
+        assert.deepEqual(gateway.received, [
+          { type: 'operation_status', operationId: 'req-hs' },
+          {
+            type: 'send_message',
+            operationEpoch: 'epoch-3',
+            operationId: 'req-hs.2',
+            text: 'ship it'
+          }
+        ]);
+      }
+    );
+  });
+}
+
 test('discovery offers the Remote Link gateway and uses the one that answers', async () => {
   await withGateway(
     {
@@ -454,16 +777,27 @@ test('a Remote Link readiness document off loopback is never used', () => {
   );
 });
 
-test('gateway config defaults to the loopback bind and refuses anything else', () => {
-  const config = resolveLatchGatewayConfig({
-    env: { LATCH_GATEWAY_TOKEN: TOKEN } as NodeJS.ProcessEnv
-  });
-  assert.equal(config.baseUrl, 'http://127.0.0.1:4610');
-  assert.equal(config.token, TOKEN);
+test('gateway candidates default to the loopback bind and refuse anything else', () => {
+  assert.deepEqual(
+    resolveLatchGatewayCandidates({
+      env: { LATCH_GATEWAY_TOKEN: TOKEN } as NodeJS.ProcessEnv
+    }),
+    [{ baseUrl: 'http://127.0.0.1:4610', token: TOKEN }]
+  );
 
+  for (const url of ['http://192.168.1.20:4610', 'https://127.0.0.1:4610', 'not a url']) {
+    assert.throws(
+      () =>
+        resolveLatchGatewayCandidates({
+          env: { LATCH_GATEWAY_URL: url, LATCH_GATEWAY_TOKEN: TOKEN } as NodeJS.ProcessEnv
+        }),
+      (error: unknown) => error instanceof LatchGatewayError,
+      `expected ${url} to be refused`
+    );
+  }
   assert.throws(
     () =>
-      resolveLatchGatewayConfig({
+      resolveLatchGatewayCandidates({
         env: {
           LATCH_GATEWAY_URL: 'http://192.168.1.20:4610',
           LATCH_GATEWAY_TOKEN: TOKEN
@@ -474,14 +808,66 @@ test('gateway config defaults to the loopback bind and refuses anything else', (
   );
 });
 
+test('an explicit gateway URL and token are the only candidate', () => {
+  // A running Remote Link gateway must not be offered alongside an override.
+  const files: Record<string, string> = {
+    '/h/remote-access/runtime/remote-link-gateway-ready.json': JSON.stringify({
+      url: 'http://127.0.0.1:5999'
+    }),
+    '/h/remote-access/runtime/remote-link-gateway.token': 'remote-link-token',
+    '/h/serve.token': 'standalone-token\n',
+    '/custom/serve.token': 'file-token\n'
+  };
+  const fileAccess = {
+    fileExists: (file: string) => file in files,
+    readFile: (file: string) => files[file]!
+  };
+
+  assert.deepEqual(
+    resolveLatchGatewayCandidates({
+      env: {
+        LATCH_HOME: '/h',
+        LATCH_GATEWAY_URL: 'http://localhost:4700/ignored/path',
+        LATCH_GATEWAY_TOKEN: TOKEN
+      } as NodeJS.ProcessEnv,
+      ...fileAccess
+    }),
+    [{ baseUrl: 'http://localhost:4700', token: TOKEN }]
+  );
+  assert.deepEqual(
+    resolveLatchGatewayCandidates({
+      env: { LATCH_HOME: '/h', LATCH_GATEWAY_URL: 'http://127.0.0.1:4700' } as NodeJS.ProcessEnv,
+      ...fileAccess
+    }),
+    [{ baseUrl: 'http://127.0.0.1:4700', token: 'standalone-token' }]
+  );
+  assert.deepEqual(
+    resolveLatchGatewayCandidates({
+      env: { LATCH_HOME: '/h', LATCH_SERVE_TOKEN_FILE: '/custom/serve.token' } as NodeJS.ProcessEnv,
+      ...fileAccess
+    }),
+    [{ baseUrl: 'http://127.0.0.1:4610', token: 'file-token' }]
+  );
+});
+
 test('a missing gateway token names the file to create', () => {
   assert.throws(
     () =>
-      resolveLatchGatewayConfig({
+      resolveLatchGatewayCandidates({
         env: { LATCH_HOME: '/nowhere/.latch' } as NodeJS.ProcessEnv,
         fileExists: () => false
       }),
     /latch serve/
+  );
+  // An explicit token file that is missing is an error, never a fallback.
+  assert.throws(
+    () =>
+      resolveLatchGatewayCandidates({
+        env: { LATCH_SERVE_TOKEN_FILE: '/nowhere/serve.token' } as NodeJS.ProcessEnv,
+        fileExists: () => false
+      }),
+    (error: unknown) =>
+      error instanceof LatchGatewayError && /\/nowhere\/serve\.token/.test(error.message)
   );
 });
 
@@ -493,6 +879,39 @@ test('the conversation socket url is the ws form of the loopback origin', () => 
     }),
     'ws://127.0.0.1:4610/v2/sessions/ses_1/conversation'
   );
+  assert.equal(
+    latchConversationSocketUrl({
+      gateway: { baseUrl: 'http://127.0.0.1:4610', token: TOKEN },
+      providerSessionId: 'ses_1',
+      initialSnapshot: 'full'
+    }),
+    'ws://127.0.0.1:4610/v2/sessions/ses_1/conversation'
+  );
+  assert.equal(
+    latchConversationSocketUrl({
+      gateway: { baseUrl: 'http://127.0.0.1:4610', token: TOKEN },
+      providerSessionId: 'ses_1',
+      initialSnapshot: 'state_only'
+    }),
+    'ws://127.0.0.1:4610/v2/sessions/ses_1/conversation?initialSnapshot=state_only'
+  );
+});
+
+test('the state-only snapshot capability is read only from an explicit true feature', () => {
+  const base = {
+    protocolVersion: 2,
+    productVersion: '1.0.0',
+    endpoints: { sessions: true, terminal: true, conversation: true },
+    gatewayInstanceId: 'gw-a-b'
+  };
+  const read = (features?: unknown) =>
+    parseLatchGatewayCapabilities(features === undefined ? base : { ...base, features })
+      ?.conversationStateOnlySnapshot;
+  assert.equal(read({ conversationStateOnlySnapshot: true }), true);
+  assert.equal(read({ conversationStateOnlySnapshot: false }), false);
+  assert.equal(read({ conversationStateOnlySnapshot: 'true' }), false);
+  assert.equal(read({ exclusiveTerminal: true }), false);
+  assert.equal(read(), false);
 });
 
 test('a capabilities document missing required fields is not accepted', () => {

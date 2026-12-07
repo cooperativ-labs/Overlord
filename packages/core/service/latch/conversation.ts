@@ -1,6 +1,6 @@
 import { trimmedOrNull } from '../strings.ts';
 
-import type { LatchGatewayConfig } from './gateway.ts';
+import type { LatchGatewayCapabilities, LatchGatewayConfig } from './gateway.ts';
 import {
   latchConversationSocketUrl,
   latchConversationSubprotocol,
@@ -147,6 +147,12 @@ function refusalReason(state: ConversationState): string {
  *   is `accepted` with `reconciled`. If it is still in flight, the result is
  *   `ambiguous` and nothing is sent. Only a refused attempt, or one Latch holds
  *   no receipt for, lets the new message go.
+ *
+ * Only the first snapshot's `operationEpoch` and state are read, never its
+ * transcript, so the socket asks for a state-only first snapshot when the
+ * gateway advertises `conversationStateOnlySnapshot`, and for the standard one
+ * otherwise. Both carry the same epoch and state, so the outcome rules above
+ * do not depend on which handshake was negotiated.
  */
 export async function sendLatchMessage({
   providerSessionId,
@@ -201,7 +207,7 @@ export async function sendLatchMessage({
     };
   }
 
-  let resolved: { gateway: LatchGatewayConfig };
+  let resolved: { gateway: LatchGatewayConfig; capabilities: LatchGatewayCapabilities };
   try {
     resolved = await requireLatchConversationGateway({ gateway, env, fetchImpl });
   } catch (error) {
@@ -212,7 +218,11 @@ export async function sendLatchMessage({
 
   const status = await runConversationOperation({
     socket: connect({
-      url: latchConversationSocketUrl({ gateway: resolved.gateway, providerSessionId: sessionId }),
+      url: latchConversationSocketUrl({
+        gateway: resolved.gateway,
+        providerSessionId: sessionId,
+        initialSnapshot: resolved.capabilities.conversationStateOnlySnapshot ? 'state_only' : 'full'
+      }),
       subprotocol: latchConversationSubprotocol(resolved.gateway)
     }),
     operationId: opId,
@@ -236,7 +246,8 @@ export async function sendLatchMessage({
  *
  * The server speaks first, so nothing is sent on `open`: the snapshot carries
  * the `operationEpoch` the operation must quote and the state that says whether
- * a send is possible at all.
+ * a send is possible at all. Its transcript items, present or omitted
+ * (`itemsOmitted` on a state-only handshake), are never read.
  */
 function runConversationOperation({
   socket,

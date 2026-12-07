@@ -80,12 +80,20 @@ function drainTextFrames(buffer: Buffer): { texts: string[]; rest: Buffer } {
 export type GatewaySession = {
   send(message: unknown): void;
   close(): void;
+  /**
+   * The client negotiated a state-only first snapshot: it asked for
+   * `initialSnapshot=state_only` and this gateway advertises the capability.
+   * A gateway without it ignores the parameter, as an older Latch does.
+   */
+  stateOnly: boolean;
 };
 
 export type FakeGateway = {
   baseUrl: string;
   token: string;
   received: Record<string, unknown>[];
+  /** Request target (path and query) of every accepted conversation upgrade. */
+  upgrades: string[];
   close(): Promise<void>;
 };
 
@@ -96,15 +104,19 @@ export type FakeGateway = {
 export async function startFakeGateway({
   conversation = true,
   protocolVersion = 2,
+  stateOnlySnapshot = false,
   onOpen,
   onMessage
 }: {
   conversation?: boolean;
   protocolVersion?: number;
+  /** Advertise `features.conversationStateOnlySnapshot`. */
+  stateOnlySnapshot?: boolean;
   onOpen?: (session: GatewaySession) => void;
   onMessage?: (message: Record<string, unknown>, session: GatewaySession) => void;
 } = {}): Promise<FakeGateway> {
   const received: Record<string, unknown>[] = [];
+  const upgrades: string[] = [];
   const sockets = new Set<Duplex>();
   const server: Server = createServer((request, response) => {
     if (request.headers.authorization !== `Bearer ${TOKEN}`) {
@@ -125,7 +137,10 @@ export async function startFakeGateway({
             extensions: []
           },
           endpoints: { sessions: true, terminal: true, conversation },
-          features: { exclusiveTerminal: true },
+          features: {
+            exclusiveTerminal: true,
+            ...(stateOnlySnapshot ? { conversationStateOnlySnapshot: true } : {})
+          },
           gatewayInstanceId: 'gw-abc123-def456',
           operationRetentionSeconds: 600
         })
@@ -146,10 +161,18 @@ export async function startFakeGateway({
       socket.end('HTTP/1.1 401 Unauthorized\r\n\r\n');
       return;
     }
-    if (request.url !== `/v2/sessions/${SESSION_ID}/conversation`) {
+    const target = new URL(request.url ?? '/', 'http://127.0.0.1');
+    if (target.pathname !== `/v2/sessions/${SESSION_ID}/conversation`) {
       socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
       return;
     }
+    const mode = target.searchParams.get('initialSnapshot');
+    // Latch refuses an unknown mode rather than guessing.
+    if (stateOnlySnapshot && mode !== null && mode !== 'full' && mode !== 'state_only') {
+      socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+      return;
+    }
+    upgrades.push(request.url ?? '');
     socket.write(
       [
         'HTTP/1.1 101 Switching Protocols',
@@ -164,7 +187,8 @@ export async function startFakeGateway({
       send: (message: unknown) => {
         if (!socket.destroyed) socket.write(encodeTextFrame(JSON.stringify(message)));
       },
-      close: () => socket.destroy()
+      close: () => socket.destroy(),
+      stateOnly: stateOnlySnapshot && mode === 'state_only'
     };
     let pending: Buffer = Buffer.alloc(0);
     socket.on('data', chunk => {
@@ -187,6 +211,7 @@ export async function startFakeGateway({
     baseUrl: `http://127.0.0.1:${address.port}`,
     token: TOKEN,
     received,
+    upgrades,
     close: async () => {
       for (const socket of sockets) socket.destroy();
       await new Promise<void>(resolve => server.close(() => resolve()));
@@ -194,23 +219,45 @@ export async function startFakeGateway({
   };
 }
 
+/**
+ * A `snapshot` frame. `stateOnly` shapes it as Latch's negotiated state-only
+ * first snapshot: the same position, epoch and state, no transcript items,
+ * and `itemsOmitted: true`. Otherwise it is the standard snapshot, which
+ * carries the retained transcript.
+ */
 export function snapshot({
   phase,
   enabled,
-  reason = null
+  reason = null,
+  operationEpoch = 'epoch-1',
+  snapshotReason = 'initial',
+  stateOnly = false
 }: {
   phase: string;
   enabled: boolean;
   reason?: string | null;
+  operationEpoch?: string;
+  snapshotReason?: string;
+  stateOnly?: boolean;
 }) {
   return {
     type: 'snapshot',
     generation: 'gen-1',
     revision: 4,
-    operationEpoch: 'epoch-1',
-    items: [],
-    hasMoreBefore: false,
-    reason: 'initial',
+    operationEpoch,
+    items: stateOnly
+      ? []
+      : [
+          {
+            id: 'message-0',
+            ordinal: 1,
+            createdAt: '2026-08-30T00:00:00Z',
+            kind: { type: 'message', role: 'assistant', text: 'earlier', status: 'complete' }
+          }
+        ],
+    hasMoreBefore: stateOnly,
+    ...(stateOnly ? { itemsOmitted: true } : {}),
+    reason: snapshotReason,
     state: {
       phase,
       sendMessage: { enabled, reason },

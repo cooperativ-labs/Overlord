@@ -68,7 +68,20 @@ export type LatchGatewayCapabilities = {
   exclusiveTerminal: boolean;
   gatewayInstanceId: string;
   operationRetentionSeconds: number;
+  /**
+   * The conversation upgrade accepts `initialSnapshot=state_only`
+   * (`features.conversationStateOnlySnapshot`). Absent on an older gateway,
+   * which ignores the parameter and sends the full initial snapshot.
+   */
+  conversationStateOnlySnapshot: boolean;
 };
+
+/**
+ * What the first `snapshot` of a conversation socket carries. `state_only`
+ * keeps generation, revision, `operationEpoch` and state but omits transcript
+ * items; request it only from a gateway that advertises it.
+ */
+export type LatchInitialSnapshot = 'full' | 'state_only';
 
 /**
  * Loopback allow-list. Written as an allow-list rather than a wildcard denial
@@ -170,7 +183,9 @@ function remoteLinkGatewayConfig(
  * first. An explicit environment override is the only candidate when present.
  * Otherwise the standalone `latch serve` (default bind, `serve.token`) and the
  * Remote Link supervisor's gateway are both offered, and the caller uses the
- * first one that answers and serves the conversation endpoint.
+ * first one that answers and serves the conversation endpoint. Environment
+ * overrides exist for an operator who moved the bind or the token file; the
+ * defaults match `latch serve` with no flags.
  */
 export function resolveLatchGatewayCandidates({
   env = process.env,
@@ -213,22 +228,6 @@ export function resolveLatchGatewayCandidates({
   return candidates;
 }
 
-/**
- * Resolve where the gateway lives and which token opens it: the first of
- * {@link resolveLatchGatewayCandidates}. Environment overrides exist for an
- * operator who moved the bind or the token file; the defaults match
- * `latch serve` with no flags.
- */
-export function resolveLatchGatewayConfig(
-  options: {
-    env?: NodeJS.ProcessEnv;
-    readFile?: (filePath: string) => string;
-    fileExists?: (filePath: string) => boolean;
-  } = {}
-): LatchGatewayConfig {
-  return resolveLatchGatewayCandidates(options)[0]!;
-}
-
 function parseEndpoints(value: unknown): LatchGatewayEndpoints | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const cast = value as Record<string, unknown>;
@@ -264,6 +263,7 @@ export function parseLatchGatewayCapabilities(raw: unknown): LatchGatewayCapabil
     endpoints,
     exclusiveTerminal: features.exclusiveTerminal === true,
     gatewayInstanceId,
+    conversationStateOnlySnapshot: features.conversationStateOnlySnapshot === true,
     operationRetentionSeconds:
       typeof cast.operationRetentionSeconds === 'number' &&
       Number.isFinite(cast.operationRetentionSeconds)
@@ -358,17 +358,24 @@ export async function requireLatchConversationGateway({
   throw failure ?? new LatchGatewayError("Latch's gateway could not be reached.");
 }
 
-/** WebSocket URL for one session's Conversation Hub channel. */
+/**
+ * WebSocket URL for one session's Conversation Hub channel. The standard
+ * (`full`) handshake carries no query, byte-identical to a gateway that
+ * predates the negotiated `initialSnapshot` parameter.
+ */
 export function latchConversationSocketUrl({
   gateway,
-  providerSessionId
+  providerSessionId,
+  initialSnapshot = 'full'
 }: {
   gateway: LatchGatewayConfig;
   providerSessionId: string;
+  initialSnapshot?: LatchInitialSnapshot;
 }): string {
   const base = new URL(gateway.baseUrl);
   base.protocol = 'ws:';
   base.pathname = `/v2/sessions/${encodeURIComponent(providerSessionId)}/conversation`;
+  if (initialSnapshot === 'state_only') base.searchParams.set('initialSnapshot', 'state_only');
   return base.toString();
 }
 

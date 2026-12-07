@@ -5,6 +5,22 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.25.0] - 2026-12-07
+
+### Version
+
+- Minor contract version 182.25.0, from 182.24.0.
+
+Contract impact: minor. `sendLatchMessage` asks Latch for a state-only first
+snapshot (`initialSnapshot=state_only`) when `GET /v2/capabilities` advertises
+`features.conversationStateOnlySnapshot`. Otherwise it keeps the standard
+upgrade, which has no query (ADR 0125). The snapshot still supplies the
+operation epoch and state, and transcript items are never read. Receipt
+reconciliation, epoch handling, the meaning of a queued receipt, refused and
+ambiguous outcomes, and never resending an uncertain send are unchanged. So
+are the loopback, token and conversation-endpoint checks. REST, database, CLI,
+MCP, Mobile and the answer-delivery job shape do not change.
+
 ## [182.24.0] - 2026-12-04
 
 ### Version
