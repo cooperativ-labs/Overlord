@@ -28,7 +28,7 @@ import {
   recordChange,
   reloadActiveWorkspace,
   requireDatabaseClient,
-  resolveActiveProfileId,
+  resolveCallerProfileIdOrLoopbackOperator,
   setActiveWorkspace,
   setActiveWorkspaceContext,
   setActiveWorkspaceUser
@@ -142,26 +142,6 @@ async function uniqueWorkspaceSlug({
 }
 
 /**
- * The profile acting in this request: the authenticated session/token profile,
- * else the profile behind the currently-attributed workspace_user, else (the
- * single-operator bootstrap path, where nothing is authenticated yet) the
- * oldest active human profile in the database.
- */
-async function resolveCurrentProfileId(
-  client: DatabaseClient = requireDatabaseClient()
-): Promise<string> {
-  const resolved = await resolveActiveProfileId(client);
-  if (resolved) return resolved;
-  const fallback = await client.get<{ id: string }>(
-    `SELECT id FROM profiles
-       WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
-       ORDER BY created_at ASC LIMIT 1`
-  );
-  if (!fallback) throw new ApiError(409, 'No local user profile exists');
-  return fallback.id;
-}
-
-/**
  * Require the calling profile to be an active member of `workspaceId` and
  * return their workspace_user id there. Non-members get the same 404 as a
  * nonexistent workspace so probing ids can't reveal which workspaces exist.
@@ -180,7 +160,10 @@ async function requireWorkspaceMember(
     permission,
     notFoundMessage: 'Workspace not found or no active membership'
   });
-  const membershipId = await findActiveMembershipId(workspaceId, await resolveCurrentProfileId());
+  const membershipId = await findActiveMembershipId(
+    workspaceId,
+    await resolveCallerProfileIdOrLoopbackOperator()
+  );
   if (!membershipId) {
     throw new ApiError(404, 'Workspace not found or no active membership');
   }
@@ -286,7 +269,7 @@ export async function listWorkspaces(): Promise<WorkspaceDto[]> {
  * created, joined or changed.
  */
 async function listMemberWorkspaces(): Promise<WorkspaceDto[]> {
-  const localUserId = await resolveCurrentProfileId();
+  const localUserId = await resolveCallerProfileIdOrLoopbackOperator();
   const rows = await requireDatabaseClient().all<WorkspaceListRow>(
     `SELECT ${WORKSPACE_LIST_COLUMNS}
        FROM workspaces w
@@ -308,7 +291,7 @@ async function listMemberWorkspaces(): Promise<WorkspaceDto[]> {
 export async function listWorkspacesForOrganization(
   organizationId: string
 ): Promise<WorkspaceDto[]> {
-  const localUserId = await resolveCurrentProfileId();
+  const localUserId = await resolveCallerProfileIdOrLoopbackOperator();
   const rows = await requireDatabaseClient().all<WorkspaceListRow>(
     `SELECT ${WORKSPACE_LIST_COLUMNS}
        FROM workspaces w
@@ -382,7 +365,7 @@ async function seedOrganizationStorageBucket({
  * if needed) so the org-admin invariant survives creation.
  */
 export async function createWorkspace(body: CreateWorkspaceBody): Promise<WorkspaceDto> {
-  const creatorProfileId = await resolveCurrentProfileId();
+  const creatorProfileId = await resolveCallerProfileIdOrLoopbackOperator();
   const organizationId = (body.organizationId ?? '').trim();
   if (!organizationId) throw new ApiError(400, 'organizationId is required');
   if (getActiveTokenId() !== null) {
@@ -525,7 +508,7 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
 export async function createOrganizationOnboarding(
   body: CreateOrganizationOnboardingBody
 ): Promise<WorkspaceDto> {
-  const profileId = await resolveCurrentProfileId();
+  const profileId = await resolveCallerProfileIdOrLoopbackOperator();
 
   const workspaceId = await requireDatabaseClient().transaction(async tx => {
     const existingMembership = await tx.get<{ id: string }>(
@@ -803,7 +786,7 @@ async function listMemberRoleKeys({
 export async function listWorkspaceMembers(workspaceId: string): Promise<WorkspaceMemberDto[]> {
   await requireWorkspaceMember(workspaceId, PERMISSIONS.WORKSPACE_READ);
 
-  const currentProfileId = await resolveCurrentProfileId();
+  const currentProfileId = await resolveCallerProfileIdOrLoopbackOperator();
   const rows = await requireDatabaseClient().all<WorkspaceMemberRow>(
     `SELECT wu.id AS workspace_user_id, wu.profile_id,
             wu.created_at AS joined_at,
