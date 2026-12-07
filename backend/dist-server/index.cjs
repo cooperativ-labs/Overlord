@@ -149481,6 +149481,7 @@ function parseLatchGatewayCapabilities(raw) {
     endpoints,
     exclusiveTerminal: features.exclusiveTerminal === true,
     gatewayInstanceId,
+    conversationStateOnlySnapshot: features.conversationStateOnlySnapshot === true,
     operationRetentionSeconds: typeof cast.operationRetentionSeconds === "number" && Number.isFinite(cast.operationRetentionSeconds) ? Math.trunc(cast.operationRetentionSeconds) : 0
   };
 }
@@ -149550,11 +149551,13 @@ async function requireLatchConversationGateway({
 }
 function latchConversationSocketUrl({
   gateway,
-  providerSessionId
+  providerSessionId,
+  initialSnapshot = "full"
 }) {
   const base = new URL(gateway.baseUrl);
   base.protocol = "ws:";
   base.pathname = `/v2/sessions/${encodeURIComponent(providerSessionId)}/conversation`;
+  if (initialSnapshot === "state_only") base.searchParams.set("initialSnapshot", "state_only");
   return base.toString();
 }
 function latchConversationSubprotocol(gateway) {
@@ -149673,7 +149676,11 @@ async function sendLatchMessage({
   }
   const status = await runConversationOperation({
     socket: connect({
-      url: latchConversationSocketUrl({ gateway: resolved.gateway, providerSessionId: sessionId }),
+      url: latchConversationSocketUrl({
+        gateway: resolved.gateway,
+        providerSessionId: sessionId,
+        initialSnapshot: resolved.capabilities.conversationStateOnlySnapshot ? "state_only" : "full"
+      }),
       subprotocol: latchConversationSubprotocol(resolved.gateway)
     }),
     operationId: opId,
