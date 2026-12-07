@@ -143548,6 +143548,114 @@ function truncateArray(rows) {
   return truncated;
 }
 
+// ../packages/core/service/errors.ts
+var ServiceError = class extends Error {
+  constructor(message2, code, status = 400, details) {
+    super(message2);
+    this.code = code;
+    this.status = status;
+    this.details = details;
+    this.name = "ServiceError";
+  }
+  code;
+  status;
+  details;
+};
+
+// errors.ts
+var ApiError = class extends Error {
+  constructor(status, message2, detail, code) {
+    super(message2);
+    this.status = status;
+    this.detail = detail;
+    this.code = code;
+  }
+  status;
+  detail;
+  code;
+};
+function rethrowNotFoundAs(error64, message2) {
+  if (error64 instanceof ServiceError && error64.status === 404) {
+    throw new ApiError(404, message2, void 0, error64.code);
+  }
+  throw error64;
+}
+function requiredString(value2, field, max) {
+  const normalized = typeof value2 === "string" ? value2.trim() : "";
+  if (!normalized) throw new ApiError(400, `${field} is required`);
+  if (normalized.length > max) throw new ApiError(400, `${field} is too long`);
+  return normalized;
+}
+function invalidJsonError() {
+  return new ApiError(400, "Request body is not valid JSON.", void 0, "invalid_json");
+}
+function isBodyParserError(error64, type) {
+  return typeof error64 === "object" && error64 !== null && error64.type === type;
+}
+function apiErrorFromBodyParser(error64) {
+  if (isBodyParserError(error64, "entity.too.large")) {
+    return new ApiError(413, "Request body is too large.", void 0, "body_too_large");
+  }
+  if (isBodyParserError(error64, "entity.parse.failed")) return invalidJsonError();
+  return null;
+}
+function apiErrorFromDatabaseError(error64) {
+  if (!error64 || typeof error64 !== "object") return null;
+  const { code, message: message2 = "" } = error64;
+  if (!code?.startsWith("SQLITE_CONSTRAINT")) return null;
+  if (code === "SQLITE_CONSTRAINT_UNIQUE" && message2.includes("project_resources")) {
+    if (message2.includes("resource_key") || message2.includes("target_key")) {
+      return new ApiError(
+        409,
+        "This resource key is already linked to the project on this execution target.",
+        message2
+      );
+    }
+    return new ApiError(
+      409,
+      "This directory is already linked to the project on this device.",
+      message2
+    );
+  }
+  if (code === "SQLITE_CONSTRAINT_FOREIGNKEY") {
+    return new ApiError(400, "A related record is missing or invalid.", message2);
+  }
+  return new ApiError(409, "Database constraint violation.", message2);
+}
+function apiErrorHandler(err, _req, res, _next) {
+  if (err instanceof ApiError) {
+    res.status(err.status).json({ error: err.message, detail: err.detail, code: err.code });
+    return;
+  }
+  if (err instanceof ServiceError) {
+    res.status(err.status).json({
+      error: err.message,
+      code: err.code,
+      ...err.details !== void 0 ? { details: err.details } : {}
+    });
+    return;
+  }
+  const bodyParserError = apiErrorFromBodyParser(err);
+  if (bodyParserError) {
+    res.status(bodyParserError.status).json({
+      error: bodyParserError.message,
+      code: bodyParserError.code
+    });
+    return;
+  }
+  const databaseError = apiErrorFromDatabaseError(err);
+  if (databaseError) {
+    res.status(databaseError.status).json({
+      error: databaseError.message,
+      detail: databaseError.detail
+    });
+    return;
+  }
+  const message2 = err instanceof Error ? err.message : "Internal error";
+  console.error("[webapp] request failed:", message2);
+  res.status(500).json({ error: message2, detail: message2 });
+}
+
 // db.ts
 loadEnvDefaults(REPO_ROOT, ENV_PROFILE);
 function resolveDatabasePath2() {
@@ -143729,6 +143837,23 @@ async function resolveActiveProfileId(client = requireDatabaseClient()) {
   }
   return null;
 }
+async function requireCallerProfileId(client = requireDatabaseClient()) {
+  const profileId = await resolveActiveProfileId(client);
+  if (!profileId) throw new ApiError(401, "Authentication required");
+  return profileId;
+}
+async function resolveCallerProfileIdOrLoopbackOperator(client = requireDatabaseClient()) {
+  const profileId = await resolveActiveProfileId(client);
+  if (profileId) return profileId;
+  if (getAuthorizedWorkspacesContext()) throw new ApiError(401, "Authentication required");
+  const fallback2 = await client.get(
+    `SELECT id FROM profiles
+      WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
+      ORDER BY created_at ASC LIMIT 1`
+  );
+  if (!fallback2) throw new ApiError(409, "No local user profile exists");
+  return fallback2.id;
+}
 function getActiveWorkspace() {
   const workspace2 = requestContext().activeWorkspace;
   if (workspace2 === null) {
@@ -143883,6 +144008,9 @@ function requireDatabaseClient() {
   }
   return databaseClient;
 }
+function orderByLabelAsc(column, client = requireDatabaseClient()) {
+  return client.dialect === "sqlite" ? `${column} COLLATE NOCASE ASC` : `LOWER(${column}) ASC`;
+}
 function authDomainDatabase() {
   return requireDatabaseClient();
 }
@@ -143960,20 +144088,6 @@ async function readCommittedFeedBounds(tx) {
 async function currentMaxSeq(client = requireDatabaseClient()) {
   return withCommittedFeed(client, async (tx) => (await readCommittedFeedBounds(tx)).highWaterMark);
 }
-
-// ../packages/core/service/errors.ts
-var ServiceError = class extends Error {
-  constructor(message2, code, status = 400, details) {
-    super(message2);
-    this.code = code;
-    this.status = status;
-    this.details = details;
-    this.name = "ServiceError";
-  }
-  code;
-  status;
-  details;
-};
 
 // ../packages/core/service/context.ts
 function projectAllowed(projectId, allowedProjectIds) {
@@ -144192,100 +144306,6 @@ async function loadObjectiveByKey({
     projectId: projectId ?? row.project_id,
     workspaceId: row.workspace_id
   };
-}
-
-// errors.ts
-var ApiError = class extends Error {
-  constructor(status, message2, detail, code) {
-    super(message2);
-    this.status = status;
-    this.detail = detail;
-    this.code = code;
-  }
-  status;
-  detail;
-  code;
-};
-function rethrowNotFoundAs(error64, message2) {
-  if (error64 instanceof ServiceError && error64.status === 404) {
-    throw new ApiError(404, message2, void 0, error64.code);
-  }
-  throw error64;
-}
-function requiredString(value2, field, max) {
-  const normalized = typeof value2 === "string" ? value2.trim() : "";
-  if (!normalized) throw new ApiError(400, `${field} is required`);
-  if (normalized.length > max) throw new ApiError(400, `${field} is too long`);
-  return normalized;
-}
-function invalidJsonError() {
-  return new ApiError(400, "Request body is not valid JSON.", void 0, "invalid_json");
-}
-function isBodyParserError(error64, type) {
-  return typeof error64 === "object" && error64 !== null && error64.type === type;
-}
-function apiErrorFromBodyParser(error64) {
-  if (isBodyParserError(error64, "entity.too.large")) {
-    return new ApiError(413, "Request body is too large.", void 0, "body_too_large");
-  }
-  if (isBodyParserError(error64, "entity.parse.failed")) return invalidJsonError();
-  return null;
-}
-function apiErrorFromDatabaseError(error64) {
-  if (!error64 || typeof error64 !== "object") return null;
-  const { code, message: message2 = "" } = error64;
-  if (!code?.startsWith("SQLITE_CONSTRAINT")) return null;
-  if (code === "SQLITE_CONSTRAINT_UNIQUE" && message2.includes("project_resources")) {
-    if (message2.includes("resource_key") || message2.includes("target_key")) {
-      return new ApiError(
-        409,
-        "This resource key is already linked to the project on this execution target.",
-        message2
-      );
-    }
-    return new ApiError(
-      409,
-      "This directory is already linked to the project on this device.",
-      message2
-    );
-  }
-  if (code === "SQLITE_CONSTRAINT_FOREIGNKEY") {
-    return new ApiError(400, "A related record is missing or invalid.", message2);
-  }
-  return new ApiError(409, "Database constraint violation.", message2);
-}
-function apiErrorHandler(err, _req, res, _next) {
-  if (err instanceof ApiError) {
-    res.status(err.status).json({ error: err.message, detail: err.detail, code: err.code });
-    return;
-  }
-  if (err instanceof ServiceError) {
-    res.status(err.status).json({
-      error: err.message,
-      code: err.code,
-      ...err.details !== void 0 ? { details: err.details } : {}
-    });
-    return;
-  }
-  const bodyParserError = apiErrorFromBodyParser(err);
-  if (bodyParserError) {
-    res.status(bodyParserError.status).json({
-      error: bodyParserError.message,
-      code: bodyParserError.code
-    });
-    return;
-  }
-  const databaseError = apiErrorFromDatabaseError(err);
-  if (databaseError) {
-    res.status(databaseError.status).json({
-      error: databaseError.message,
-      detail: databaseError.detail
-    });
-    return;
-  }
-  const message2 = err instanceof Error ? err.message : "Internal error";
-  console.error("[webapp] request failed:", message2);
-  res.status(500).json({ error: message2, detail: message2 });
 }
 
 // protocol/project-refs.ts
@@ -169799,24 +169819,17 @@ async function resolveObjectiveIdForRest({
 // rbac.ts
 async function loadActorRoles({
   workspaceId: workspaceId2,
-  workspaceUserId
+  workspaceUserId,
+  client = requireDatabaseClient()
 }) {
   if (!workspaceUserId) return [];
-  const rows = await requireDatabaseClient().all(
+  const rows = await client.all(
     `SELECT role_key FROM role_assignments
-       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
+       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
+       ORDER BY role_key ASC`,
     [workspaceId2, workspaceUserId]
   );
   return rows.map((row) => row.role_key);
-}
-async function actorIsAdmin({
-  workspaceId: workspaceId2,
-  workspaceUserId
-}) {
-  const roles = await loadActorRoles({ workspaceId: workspaceId2, workspaceUserId });
-  if (roles.length === 0) return false;
-  const actor = makeActor(workspaceUserId ?? "anonymous", roles);
-  return defaultAuthorizer.can(actor, "*").allowed || roles.includes(Role.ADMIN);
 }
 async function actorCan2(action, {
   workspaceId: workspaceId2,
@@ -169869,6 +169882,33 @@ async function requireWorkspacePermission({
   if (!await canAny(membershipId)) throw denied();
   setResolvedWorkspaceId(workspaceId2);
   return membershipId;
+}
+async function requireWorkspaceMembership({
+  workspaceId: workspaceId2,
+  permission,
+  notFoundMessage,
+  db = requireDatabaseClient()
+}) {
+  requireTokenWorkspaceGrant({ workspaceId: workspaceId2, permission, notFoundMessage });
+  let membership;
+  if (getAuthorizedWorkspacesContext()) {
+    const authorized = getAuthorizedWorkspace(workspaceId2);
+    if (!authorized) throw new ApiError(404, notFoundMessage);
+    membership = {
+      workspaceUserId: authorized.workspaceUserId,
+      roleKeys: [...authorized.roleKeys]
+    };
+  } else {
+    const profileId = await resolveCallerProfileIdOrLoopbackOperator(db);
+    const workspaceUserId = await findActiveMembershipId(workspaceId2, profileId, db);
+    if (!workspaceUserId) throw new ApiError(404, notFoundMessage);
+    membership = {
+      workspaceUserId,
+      roleKeys: await loadActorRoles({ workspaceId: workspaceId2, workspaceUserId, client: db })
+    };
+  }
+  setResolvedWorkspaceId(workspaceId2);
+  return membership;
 }
 async function requireObjectivePermission({
   objectiveId,
@@ -172199,6 +172239,137 @@ var import_node_fs24 = require("node:fs");
 var import_node_path37 = __toESM(require("node:path"), 1);
 var import_node_url5 = require("node:url");
 
+// workspace-membership.ts
+function parseWorkspaceRoleKey(roleKey) {
+  const parsed = workspaceRoleKeySchema.safeParse(roleKey);
+  if (!parsed.success) throw new ApiError(400, `Unknown role: ${roleKey}`);
+  return parsed.data;
+}
+async function insertWorkspaceMembershipRow(tx, {
+  workspaceId: workspaceId2,
+  profileId,
+  now: now2,
+  workspaceUserId = newId()
+}) {
+  await tx.run(
+    `INSERT INTO workspace_users
+       (id, workspace_id, profile_id, member_key, status, metadata_json,
+        created_at, updated_at, revision)
+     VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
+    [workspaceUserId, workspaceId2, profileId, `auth:${profileId}`, now2, now2]
+  );
+  return workspaceUserId;
+}
+async function recordWorkspaceMembershipInserted(tx, {
+  workspaceId: workspaceId2,
+  workspaceUserId,
+  actorWorkspaceUserId = workspaceUserId
+}) {
+  await recordChange2(
+    {
+      entityType: "workspace_user",
+      entityId: workspaceUserId,
+      operation: "insert",
+      entityRevision: 1,
+      workspaceId: workspaceId2,
+      actorWorkspaceUserId
+    },
+    tx
+  );
+}
+async function insertWorkspaceMembership(tx, { workspaceId: workspaceId2, profileId, now: now2 }) {
+  const workspaceUserId = await insertWorkspaceMembershipRow(tx, { workspaceId: workspaceId2, profileId, now: now2 });
+  await recordWorkspaceMembershipInserted(tx, { workspaceId: workspaceId2, workspaceUserId });
+  return workspaceUserId;
+}
+async function grantInitialWorkspaceRole(tx, {
+  workspaceId: workspaceId2,
+  workspaceUserId,
+  roleKey,
+  assignedByWorkspaceUserId,
+  now: now2
+}) {
+  const existing = await tx.get(
+    `SELECT 1 FROM role_assignments
+       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
+       LIMIT 1`,
+    [workspaceId2, workspaceUserId]
+  );
+  if (existing) return false;
+  const grantedAt = now2 ?? nowIso();
+  await tx.run(
+    `INSERT INTO role_assignments
+       (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
+        assigned_by_workspace_user_id, created_at, updated_at, revision)
+     VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
+    [
+      newId(),
+      workspaceId2,
+      workspaceUserId,
+      roleKey,
+      assignedByWorkspaceUserId,
+      grantedAt,
+      grantedAt
+    ]
+  );
+  return true;
+}
+async function grantWorkspaceAdminRole({
+  workspaceId: workspaceId2,
+  workspaceUserId,
+  assignedByWorkspaceUserId = workspaceUserId,
+  client = requireDatabaseClient()
+}) {
+  await grantInitialWorkspaceRole(client, {
+    workspaceId: workspaceId2,
+    workspaceUserId,
+    roleKey: "ADMIN",
+    assignedByWorkspaceUserId
+  });
+}
+async function setSoleWorkspaceRole(tx, {
+  workspaceId: workspaceId2,
+  workspaceUserId,
+  roleKey,
+  assignedByWorkspaceUserId,
+  actorWorkspaceUserId,
+  now: now2,
+  currentRoleKeys
+}) {
+  const roleKeys = currentRoleKeys ?? (await tx.all(
+    `SELECT role_key FROM role_assignments
+           WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
+    [workspaceId2, workspaceUserId]
+  )).map((row) => row.role_key);
+  if (roleKeys.length === 1 && roleKeys[0] === roleKey) return false;
+  await tx.run(
+    `UPDATE role_assignments
+        SET deleted_at = ?, updated_at = ?, revision = revision + 1
+      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
+    [now2, now2, workspaceId2, workspaceUserId]
+  );
+  await tx.run(
+    `INSERT INTO role_assignments
+       (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
+        assigned_by_workspace_user_id, created_at, updated_at, revision)
+     VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
+    [newId(), workspaceId2, workspaceUserId, roleKey, assignedByWorkspaceUserId, now2, now2]
+  );
+  await recordChange2(
+    {
+      entityType: "role_assignment",
+      entityId: workspaceUserId,
+      operation: "update",
+      workspaceId: workspaceId2,
+      // Omitted, not undefined-valued, so recordChange resolves the actor itself.
+      ...actorWorkspaceUserId === void 0 ? {} : { actorWorkspaceUserId },
+      changedFields: ["role_key"]
+    },
+    tx
+  );
+  return true;
+}
+
 // organizations.ts
 function parseSettings2(raw) {
   try {
@@ -172269,56 +172440,14 @@ async function getOrganizationRow(id2, client) {
   if (!row) throw new ApiError(404, "Organization not found");
   return row;
 }
-async function requireCurrentProfileId(client = requireDatabaseClient()) {
-  const profileId = await resolveActiveProfileId(client);
-  if (!profileId) throw new ApiError(401, "Authentication required");
-  return profileId;
-}
 async function requireOrganizationAdmin(organizationId, client, permission) {
-  const profileId = await requireCurrentProfileId(client);
+  const profileId = await requireCallerProfileId(client);
   await requireTokenOrganizationGrant({ organizationId, permission, everyWorkspace: true, client });
   await getOrganizationRow(organizationId, client);
   if (!await isOrganizationAdmin(profileId, organizationId, client)) {
     throw new ApiError(403, "Organization admin required");
   }
   return profileId;
-}
-async function setSoleRoleAssignment(tx, {
-  workspaceId: workspaceId2,
-  workspaceUserId,
-  roleKey,
-  assignedByWorkspaceUserId,
-  now: now2
-}) {
-  const roles = await tx.all(
-    `SELECT role_key FROM role_assignments
-       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-    [workspaceId2, workspaceUserId]
-  );
-  if (roles.length === 1 && roles[0].role_key === roleKey) return;
-  await tx.run(
-    `UPDATE role_assignments
-        SET deleted_at = ?, updated_at = ?, revision = revision + 1
-      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-    [now2, now2, workspaceId2, workspaceUserId]
-  );
-  await tx.run(
-    `INSERT INTO role_assignments
-       (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-        assigned_by_workspace_user_id, created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
-    [newId(), workspaceId2, workspaceUserId, roleKey, assignedByWorkspaceUserId, now2, now2]
-  );
-  await recordChange2(
-    {
-      entityType: "role_assignment",
-      entityId: workspaceUserId,
-      operation: "update",
-      workspaceId: workspaceId2,
-      changedFields: ["role_key"]
-    },
-    tx
-  );
 }
 async function recordOrganizationChange({
   organizationId,
@@ -172459,40 +172588,18 @@ async function addOrganizationAdmin(organizationId, body) {
            WHERE workspace_id = ? AND profile_id = ? AND status = 'active' AND deleted_at IS NULL`,
         [workspaceId2, targetProfileId]
       );
-      let workspaceUserId;
-      if (membership) {
-        workspaceUserId = membership.id;
-      } else {
-        workspaceUserId = newId();
-        await tx.run(
-          `INSERT INTO workspace_users
-             (id, workspace_id, profile_id, member_key, status, metadata_json,
-              created_at, updated_at, revision)
-           VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-          [workspaceUserId, workspaceId2, targetProfileId, `auth:${targetProfileId}`, now2, now2]
-        );
-        await recordChange2(
-          {
-            entityType: "workspace_user",
-            entityId: workspaceUserId,
-            operation: "insert",
-            entityRevision: 1,
-            workspaceId: workspaceId2,
-            actorWorkspaceUserId: workspaceUserId
-          },
-          tx
-        );
-      }
+      const workspaceUserId = membership?.id ?? await insertWorkspaceMembership(tx, { workspaceId: workspaceId2, profileId: targetProfileId, now: now2 });
       const actingMembership = await tx.get(
         `SELECT id FROM workspace_users
            WHERE workspace_id = ? AND profile_id = ? AND status = 'active' AND deleted_at IS NULL`,
         [workspaceId2, actingProfileId]
       );
-      await setSoleRoleAssignment(tx, {
+      await setSoleWorkspaceRole(tx, {
         workspaceId: workspaceId2,
         workspaceUserId,
         roleKey: "ADMIN",
         assignedByWorkspaceUserId: actingMembership?.id ?? workspaceUserId,
+        actorWorkspaceUserId: actingMembership?.id ?? null,
         now: now2
       });
     }
@@ -172501,7 +172608,11 @@ async function addOrganizationAdmin(organizationId, body) {
 }
 async function removeOrganizationAdmin(organizationId, body) {
   const client = requireDatabaseClient();
-  await requireOrganizationAdmin(organizationId, client, PERMISSIONS.ORGANIZATION_ADMIN_MANAGE);
+  const actingProfileId = await requireOrganizationAdmin(
+    organizationId,
+    client,
+    PERMISSIONS.ORGANIZATION_ADMIN_MANAGE
+  );
   const targetProfileId = (body.userId ?? "").trim();
   if (!targetProfileId) throw new ApiError(400, "userId is required");
   const currentAdminIds = await listOrganizationAdminProfileIds(organizationId, client);
@@ -172521,11 +172632,12 @@ async function removeOrganizationAdmin(organizationId, body) {
         [workspaceId2, targetProfileId]
       );
       if (!membership) continue;
-      await setSoleRoleAssignment(tx, {
+      await setSoleWorkspaceRole(tx, {
         workspaceId: workspaceId2,
         workspaceUserId: membership.id,
         roleKey: "MEMBER",
         assignedByWorkspaceUserId: membership.id,
+        actorWorkspaceUserId: await findActiveMembershipId(workspaceId2, actingProfileId, tx),
         now: now2
       });
     }
@@ -172897,19 +173009,6 @@ async function writeImageObject(bucket, input2, storageKeyFor) {
     publicUrl: publicUrlFor(bucket.bucket_key, storageKey)
   };
 }
-async function uploaderProfileId() {
-  const client = requireDatabaseClient();
-  const profileId = await resolveActiveProfileId(client);
-  if (profileId) return profileId;
-  if (getAuthorizedWorkspacesContext()) throw new ApiError(401, "Authentication required");
-  const fallback2 = await client.get(
-    `SELECT id FROM profiles
-      WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
-      ORDER BY created_at ASC LIMIT 1`
-  );
-  if (!fallback2) throw new ApiError(409, "No local user profile exists");
-  return fallback2.id;
-}
 function uploadWorkspaceId(explicitWorkspaceId) {
   const workspaceId2 = explicitWorkspaceId?.trim() || getImplicitWorkspaceIdOrNull();
   if (!workspaceId2) throw new ApiError(400, "workspaceId is required");
@@ -172918,7 +173017,7 @@ function uploadWorkspaceId(explicitWorkspaceId) {
 async function uploadUserImage(input2, explicitWorkspaceId) {
   const workspaceId2 = uploadWorkspaceId(explicitWorkspaceId);
   const bucket = await resolveBucket("user-images", workspaceId2);
-  const userId = await uploaderProfileId();
+  const userId = await resolveCallerProfileIdOrLoopbackOperator();
   const written = await writeImageObject(
     bucket,
     input2,
@@ -173932,9 +174031,6 @@ function toSourceDto(source) {
     observedRevision: source.observed_revision,
     observedContentDigest: source.observed_content_digest
   };
-}
-function orderByLabelAsc(column, db = requireDatabaseClient()) {
-  return db.dialect === "sqlite" ? `${column} COLLATE NOCASE ASC` : `LOWER(${column}) ASC`;
 }
 function toProjectDto(r5) {
   return {
@@ -179108,28 +179204,16 @@ async function deleteObjective(idRef) {
   await deleteObjectives([idRef]);
 }
 async function loadOperatorUserRow(db = requireDatabaseClient()) {
-  const profileId = await resolveActiveProfileId(db);
-  if (profileId) {
-    const row = await db.get(
-      `SELECT p.id, p.kind, p.display_name, p.handle, p.email,
-                p.metadata_json, p.created_at, p.revision
-           FROM profiles p
-          WHERE p.id = ? AND p.deleted_at IS NULL`,
-      [profileId]
-    );
-    if (!row) throw new ApiError(404, "Profile not found");
-    return row;
-  }
-  if (getAuthorizedWorkspacesContext()) throw new ApiError(401, "Authentication required");
-  const fallback2 = await db.get(
-    `SELECT id, kind, display_name, handle, email,
-              metadata_json, created_at, revision
-         FROM profiles
-        WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
-        ORDER BY created_at ASC LIMIT 1`
+  const profileId = await resolveCallerProfileIdOrLoopbackOperator(db);
+  const row = await db.get(
+    `SELECT p.id, p.kind, p.display_name, p.handle, p.email,
+              p.metadata_json, p.created_at, p.revision
+         FROM profiles p
+        WHERE p.id = ? AND p.deleted_at IS NULL`,
+    [profileId]
   );
-  if (!fallback2) throw new ApiError(409, "No local user profile exists");
-  return fallback2;
+  if (!row) throw new ApiError(404, "Profile not found");
+  return row;
 }
 async function toProfileDto(row) {
   const authorized = getAuthorizedWorkspacesContext();
@@ -187898,16 +187982,11 @@ function suggestSlugFromName(name2) {
 async function uniqueWorkspaceSlug({
   desired,
   organizationId,
-  excludeWorkspaceId,
   client = requireDatabaseClient()
 }) {
-  const taken = (excludeWorkspaceId ? await client.all(
-    `SELECT slug FROM workspaces WHERE organization_id = ? AND id <> ?`,
-    [organizationId, excludeWorkspaceId]
-  ) : await client.all(
-    `SELECT slug FROM workspaces WHERE organization_id = ?`,
-    [organizationId]
-  )).map((r5) => r5.slug);
+  const taken = (await client.all(`SELECT slug FROM workspaces WHERE organization_id = ?`, [
+    organizationId
+  ])).map((r5) => r5.slug);
   const set2 = new Set(taken);
   if (!set2.has(desired)) return desired;
   for (let n3 = 2; ; n3 += 1) {
@@ -187917,40 +187996,27 @@ async function uniqueWorkspaceSlug({
     if (!set2.has(candidate)) return candidate;
   }
 }
-async function resolveCurrentProfileId(client = requireDatabaseClient()) {
-  const resolved = await resolveActiveProfileId(client);
-  if (resolved) return resolved;
-  const fallback2 = await client.get(
-    `SELECT id FROM profiles
-       WHERE kind = 'human' AND status = 'active' AND deleted_at IS NULL
-       ORDER BY created_at ASC LIMIT 1`
-  );
-  if (!fallback2) throw new ApiError(409, "No local user profile exists");
-  return fallback2.id;
+var NO_ACTIVE_MEMBERSHIP = "Workspace not found or no active membership";
+function hasAdminRole(roleKeys) {
+  return roleKeys.includes("ADMIN");
 }
 async function requireWorkspaceMember(workspaceId2, permission) {
-  requireTokenWorkspaceGrant({
+  return requireWorkspaceMembership({
     workspaceId: workspaceId2,
     permission,
-    notFoundMessage: "Workspace not found or no active membership"
+    notFoundMessage: NO_ACTIVE_MEMBERSHIP
   });
-  const membershipId = await findActiveMembershipId(workspaceId2, await resolveCurrentProfileId());
-  if (!membershipId) {
-    throw new ApiError(404, "Workspace not found or no active membership");
-  }
-  return membershipId;
 }
 async function requireWorkspaceAdmin(workspaceId2, permission) {
-  const workspaceUserId = await requireWorkspaceMember(workspaceId2, permission);
-  if (!await actorIsAdmin({ workspaceId: workspaceId2, workspaceUserId })) {
+  const { workspaceUserId, roleKeys } = await requireWorkspaceMember(workspaceId2, permission);
+  if (!hasAdminRole(roleKeys)) {
     throw new ApiError(403, "Admin role required");
   }
   return workspaceUserId;
 }
 async function requireWorkspaceManager(workspaceId2, permission) {
-  const workspaceUserId = await requireWorkspaceMember(workspaceId2, permission);
-  const roleKeys = await listMemberRoleKeys({ workspaceId: workspaceId2, workspaceUserId });
-  const isAdmin = roleKeys.includes("ADMIN");
+  const { workspaceUserId, roleKeys } = await requireWorkspaceMember(workspaceId2, permission);
+  const isAdmin = hasAdminRole(roleKeys);
   if (!isAdmin && !roleKeys.includes("MANAGER")) {
     throw new ApiError(403, "Manager role required");
   }
@@ -187958,30 +188024,6 @@ async function requireWorkspaceManager(workspaceId2, permission) {
 }
 function csvCell(value2) {
   return `"${(value2 ?? "").replaceAll('"', '""')}"`;
-}
-async function grantWorkspaceAdminRole({
-  workspaceId: workspaceId2,
-  workspaceUserId,
-  assignedByWorkspaceUserId = workspaceUserId,
-  client = requireDatabaseClient()
-}) {
-  const existing = await client.get(
-    `SELECT 1 FROM role_assignments
-       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
-       LIMIT 1`,
-    [workspaceId2, workspaceUserId]
-  );
-  if (existing) return;
-  const now2 = nowIso();
-  await client.run(
-    `INSERT INTO role_assignments
-       (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-        assigned_by_workspace_user_id, created_at, updated_at, revision)
-     VALUES
-       (?, ?, ?, 'ADMIN', '', '',
-        ?, ?, ?, 1)`,
-    [newId(), workspaceId2, workspaceUserId, assignedByWorkspaceUserId, now2, now2]
-  );
 }
 var WORKSPACE_LIST_COLUMNS = `
   w.id, w.organization_id, w.slug, w.name, w.kind, w.created_at, w.settings_json,
@@ -187996,33 +188038,39 @@ async function listWorkspaces() {
     (workspace2) => tokenSnapshotAdmitsWorkspace(workspace2.id)
   );
 }
-async function listMemberWorkspaces() {
-  const localUserId = await resolveCurrentProfileId();
+async function queryMemberWorkspaces({ organizationId } = {}) {
+  const localUserId = await resolveCallerProfileIdOrLoopbackOperator();
+  const params = [localUserId];
+  let organizationFilter = "";
+  if (organizationId !== void 0) {
+    organizationFilter = "w.organization_id = ? AND ";
+    params.push(organizationId);
+  }
   const rows = await requireDatabaseClient().all(
     `SELECT ${WORKSPACE_LIST_COLUMNS}
        FROM workspaces w
        JOIN workspace_users wu
          ON wu.workspace_id = w.id AND wu.profile_id = ?
         AND wu.status = 'active' AND wu.deleted_at IS NULL
-      WHERE w.deleted_at IS NULL
+      WHERE ${organizationFilter}w.deleted_at IS NULL
       ORDER BY w.created_at ASC`,
-    [localUserId]
+    params
   );
   return rows.map(toWorkspaceDto);
 }
+async function listMemberWorkspaces() {
+  return queryMemberWorkspaces();
+}
+async function activateAndLoadWorkspace(workspaceId2, notLoadedMessage) {
+  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId2);
+  const loaded = (await listMemberWorkspaces()).find((w) => w.id === workspaceId2);
+  if (!loaded) throw new ApiError(500, notLoadedMessage);
+  return loaded;
+}
 async function listWorkspacesForOrganization(organizationId) {
-  const localUserId = await resolveCurrentProfileId();
-  const rows = await requireDatabaseClient().all(
-    `SELECT ${WORKSPACE_LIST_COLUMNS}
-       FROM workspaces w
-       JOIN workspace_users wu
-         ON wu.workspace_id = w.id AND wu.profile_id = ?
-        AND wu.status = 'active' AND wu.deleted_at IS NULL
-      WHERE w.organization_id = ? AND w.deleted_at IS NULL
-      ORDER BY w.created_at ASC`,
-    [localUserId, organizationId]
+  return (await queryMemberWorkspaces({ organizationId })).filter(
+    (workspace2) => tokenSnapshotAdmitsWorkspace(workspace2.id)
   );
-  return rows.map(toWorkspaceDto).filter((workspace2) => tokenSnapshotAdmitsWorkspace(workspace2.id));
 }
 async function seedWorkspaceStorageBuckets({
   workspaceId: workspaceId2,
@@ -188054,8 +188102,53 @@ async function seedOrganizationStorageBucket({
     [newId(), organizationId, createdByWorkspaceUserId, now2, now2]
   );
 }
+async function provisionWorkspace(tx, {
+  organizationId,
+  name: name2,
+  desiredSlug,
+  creatorProfileId,
+  now: now2
+}) {
+  const workspaceId2 = newId();
+  const slug = await uniqueWorkspaceSlug({ desired: desiredSlug, organizationId, client: tx });
+  const workspaceUserId = newId();
+  await tx.run(
+    `INSERT INTO workspaces
+       (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
+     VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
+    [workspaceId2, organizationId, slug, name2, now2, now2]
+  );
+  await insertWorkspaceMembershipRow(tx, {
+    workspaceId: workspaceId2,
+    profileId: creatorProfileId,
+    now: now2,
+    workspaceUserId
+  });
+  await grantWorkspaceAdminRole({ workspaceId: workspaceId2, workspaceUserId, client: tx });
+  await seedWorkspaceStorageBuckets({
+    workspaceId: workspaceId2,
+    createdByWorkspaceUserId: workspaceUserId,
+    now: now2,
+    client: tx
+  });
+  return { workspaceId: workspaceId2, workspaceUserId };
+}
+async function recordWorkspaceProvisioned(tx, { workspaceId: workspaceId2, workspaceUserId }) {
+  await recordChange2(
+    {
+      entityType: "workspace",
+      entityId: workspaceId2,
+      operation: "insert",
+      entityRevision: 1,
+      workspaceId: workspaceId2,
+      actorWorkspaceUserId: workspaceUserId
+    },
+    tx
+  );
+  await recordWorkspaceMembershipInserted(tx, { workspaceId: workspaceId2, workspaceUserId });
+}
 async function createWorkspace(body) {
-  const creatorProfileId = await resolveCurrentProfileId();
+  const creatorProfileId = await resolveCallerProfileIdOrLoopbackOperator();
   const organizationId = (body.organizationId ?? "").trim();
   if (!organizationId) throw new ApiError(400, "organizationId is required");
   if (getActiveTokenId() !== null) {
@@ -188078,92 +188171,39 @@ async function createWorkspace(body) {
     );
     if (!organization) throw new ApiError(404, "Organization not found");
     const otherOrgAdminProfileIds = (await listOrganizationAdminProfileIds(organizationId, tx)).filter((id2) => id2 !== creatorProfileId);
-    const nextWorkspaceId = newId();
-    const slug = await uniqueWorkspaceSlug({
-      desired: body.slug?.trim() ? slugify4(body.slug) : suggestSlugFromName(name2),
-      organizationId,
-      client: tx
-    });
     const now2 = nowIso();
-    const workspaceUserId = newId();
-    await tx.run(
-      `INSERT INTO workspaces
-         (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
-      [nextWorkspaceId, organizationId, slug, name2, now2, now2]
-    );
-    await tx.run(
-      `INSERT INTO workspace_users
-         (id, workspace_id, profile_id, member_key, status, metadata_json,
-          created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-      [workspaceUserId, nextWorkspaceId, creatorProfileId, `auth:${creatorProfileId}`, now2, now2]
-    );
-    await grantWorkspaceAdminRole({ workspaceId: nextWorkspaceId, workspaceUserId, client: tx });
-    await seedWorkspaceStorageBuckets({
-      workspaceId: nextWorkspaceId,
-      createdByWorkspaceUserId: workspaceUserId,
-      now: now2,
-      client: tx
+    const { workspaceId: nextWorkspaceId, workspaceUserId } = await provisionWorkspace(tx, {
+      organizationId,
+      name: name2,
+      desiredSlug: body.slug?.trim() ? slugify4(body.slug) : suggestSlugFromName(name2),
+      creatorProfileId,
+      now: now2
     });
-    await recordChange2(
-      {
-        entityType: "workspace",
-        entityId: nextWorkspaceId,
-        operation: "insert",
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
-    await recordChange2(
-      {
-        entityType: "workspace_user",
-        entityId: workspaceUserId,
-        operation: "insert",
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
+    await recordWorkspaceProvisioned(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
     for (const adminProfileId of otherOrgAdminProfileIds) {
-      const adminWorkspaceUserId = newId();
-      await tx.run(
-        `INSERT INTO workspace_users
-           (id, workspace_id, profile_id, member_key, status, metadata_json,
-            created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-        [adminWorkspaceUserId, nextWorkspaceId, adminProfileId, `auth:${adminProfileId}`, now2, now2]
-      );
+      const adminWorkspaceUserId = await insertWorkspaceMembershipRow(tx, {
+        workspaceId: nextWorkspaceId,
+        profileId: adminProfileId,
+        now: now2
+      });
       await grantWorkspaceAdminRole({
         workspaceId: nextWorkspaceId,
         workspaceUserId: adminWorkspaceUserId,
         assignedByWorkspaceUserId: workspaceUserId,
         client: tx
       });
-      await recordChange2(
-        {
-          entityType: "workspace_user",
-          entityId: adminWorkspaceUserId,
-          operation: "insert",
-          entityRevision: 1,
-          workspaceId: nextWorkspaceId,
-          actorWorkspaceUserId: workspaceUserId
-        },
-        tx
-      );
+      await recordWorkspaceMembershipInserted(tx, {
+        workspaceId: nextWorkspaceId,
+        workspaceUserId: adminWorkspaceUserId,
+        actorWorkspaceUserId: workspaceUserId
+      });
     }
     return nextWorkspaceId;
   });
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId2);
-  const created = (await listMemberWorkspaces()).find((w) => w.id === workspaceId2);
-  if (!created) throw new ApiError(500, "Workspace was created but could not be loaded");
-  return created;
+  return activateAndLoadWorkspace(workspaceId2, "Workspace was created but could not be loaded");
 }
 async function createOrganizationOnboarding(body) {
-  const profileId = await resolveCurrentProfileId();
+  const profileId = await resolveCallerProfileIdOrLoopbackOperator();
   const workspaceId2 = await requireDatabaseClient().transaction(async (tx) => {
     const existingMembership = await tx.get(
       `SELECT wu.id FROM workspace_users wu
@@ -188188,32 +188228,12 @@ async function createOrganizationOnboarding(body) {
        VALUES (?, ?, '{}', ?, ?, 1)`,
       [organizationId, organizationName, now2, now2]
     );
-    const nextWorkspaceId = newId();
-    const slug = await uniqueWorkspaceSlug({
-      desired: body.workspaceSlug?.trim() ? slugify4(body.workspaceSlug) : suggestSlugFromName(workspaceName),
+    const { workspaceId: nextWorkspaceId, workspaceUserId } = await provisionWorkspace(tx, {
       organizationId,
-      client: tx
-    });
-    const workspaceUserId = newId();
-    await tx.run(
-      `INSERT INTO workspaces
-         (id, organization_id, slug, name, kind, settings_json, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'local', '{}', ?, ?, 1)`,
-      [nextWorkspaceId, organizationId, slug, workspaceName, now2, now2]
-    );
-    await tx.run(
-      `INSERT INTO workspace_users
-         (id, workspace_id, profile_id, member_key, status, metadata_json,
-          created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-      [workspaceUserId, nextWorkspaceId, profileId, `auth:${profileId}`, now2, now2]
-    );
-    await grantWorkspaceAdminRole({ workspaceId: nextWorkspaceId, workspaceUserId, client: tx });
-    await seedWorkspaceStorageBuckets({
-      workspaceId: nextWorkspaceId,
-      createdByWorkspaceUserId: workspaceUserId,
-      now: now2,
-      client: tx
+      name: workspaceName,
+      desiredSlug: body.workspaceSlug?.trim() ? slugify4(body.workspaceSlug) : suggestSlugFromName(workspaceName),
+      creatorProfileId: profileId,
+      now: now2
     });
     await seedOrganizationStorageBucket({
       organizationId,
@@ -188232,34 +188252,10 @@ async function createOrganizationOnboarding(body) {
       },
       tx
     );
-    await recordChange2(
-      {
-        entityType: "workspace",
-        entityId: nextWorkspaceId,
-        operation: "insert",
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
-    await recordChange2(
-      {
-        entityType: "workspace_user",
-        entityId: workspaceUserId,
-        operation: "insert",
-        entityRevision: 1,
-        workspaceId: nextWorkspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
+    await recordWorkspaceProvisioned(tx, { workspaceId: nextWorkspaceId, workspaceUserId });
     return nextWorkspaceId;
   });
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId2);
-  const created = (await listMemberWorkspaces()).find((w) => w.id === workspaceId2);
-  if (!created) throw new ApiError(500, "Workspace was created but could not be loaded");
-  return created;
+  return activateAndLoadWorkspace(workspaceId2, "Workspace was created but could not be loaded");
 }
 async function updateWorkspace(id2, body) {
   const { workspaceUserId } = await requireWorkspaceManager(id2, PERMISSIONS.WORKSPACE_UPDATE);
@@ -188358,22 +188354,9 @@ async function deleteWorkspace(id2) {
   }
   return listWorkspaces();
 }
-async function listMemberRoleKeys({
-  workspaceId: workspaceId2,
-  workspaceUserId,
-  client = requireDatabaseClient()
-}) {
-  const rows = await client.all(
-    `SELECT role_key FROM role_assignments
-      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
-      ORDER BY role_key ASC`,
-    [workspaceId2, workspaceUserId]
-  );
-  return rows.map((row) => row.role_key);
-}
 async function listWorkspaceMembers(workspaceId2) {
   await requireWorkspaceMember(workspaceId2, PERMISSIONS.WORKSPACE_READ);
-  const currentProfileId = await resolveCurrentProfileId();
+  const currentProfileId = await resolveCallerProfileIdOrLoopbackOperator();
   const rows = await requireDatabaseClient().all(
     `SELECT wu.id AS workspace_user_id, wu.profile_id,
             wu.created_at AS joined_at,
@@ -188386,7 +188369,7 @@ async function listWorkspaceMembers(workspaceId2) {
   );
   return Promise.all(
     rows.map(async (r5) => {
-      const roleKeys = await listMemberRoleKeys({
+      const roleKeys = await loadActorRoles({
         workspaceId: workspaceId2,
         workspaceUserId: r5.workspace_user_id
       });
@@ -188406,7 +188389,7 @@ async function listWorkspaceMembers(workspaceId2) {
         email: r5.email,
         kind: r5.kind,
         roleKeys,
-        isAdmin: roleKeys.includes("ADMIN"),
+        isAdmin: hasAdminRole(roleKeys),
         isOperator: r5.profile_id === currentProfileId,
         joinedAt: r5.joined_at,
         avatarUrl
@@ -188421,9 +188404,8 @@ async function exportWorkspaceObjectivesCsv(workspaceId2) {
   );
   if (!workspace2) throw new ApiError(404, "Workspace not found");
   await requireWorkspaceAdmin(workspaceId2, PERMISSIONS.WORKSPACE_READ);
-  const projectOrder = requireDatabaseClient().dialect === "sqlite" ? "p.name COLLATE NOCASE ASC" : "LOWER(p.name) ASC";
-  const missionOrder = requireDatabaseClient().dialect === "sqlite" ? "m.title COLLATE NOCASE ASC" : "LOWER(m.title) ASC";
-  const rows = await requireDatabaseClient().all(
+  const client = requireDatabaseClient();
+  const rows = await client.all(
     `SELECT m.title AS mission_title,
             o.instruction_text,
             o.created_at AS objective_created_at,
@@ -188438,8 +188420,8 @@ async function exportWorkspaceObjectivesCsv(workspaceId2) {
        LEFT JOIN project_statuses ws
          ON ws.id = m.status_id AND ws.project_id = m.project_id AND ws.deleted_at IS NULL
       WHERE o.workspace_id = ? AND o.deleted_at IS NULL
-      ORDER BY ${projectOrder},
-               ${missionOrder},
+      ORDER BY ${orderByLabelAsc("p.name", client)},
+               ${orderByLabelAsc("m.title", client)},
                o.position ASC,
                o.created_at ASC`,
     [workspaceId2]
@@ -188463,7 +188445,6 @@ async function exportWorkspaceObjectivesCsv(workspaceId2) {
 var INVITATION_TOKEN_SCHEME = "inv";
 var INVITATION_HASH_ALGORITHM = "sha256";
 var INVITATION_TTL_DAYS = 14;
-var WORKSPACE_ROLE_KEYS = /* @__PURE__ */ new Set(["ADMIN", "MANAGER", "MEMBER"]);
 function generateInvitationSecret() {
   const prefix = `${INVITATION_TOKEN_SCHEME}_${(0, import_node_crypto30.randomBytes)(4).toString("hex")}`;
   const secret = `${prefix}${(0, import_node_crypto30.randomBytes)(24).toString("hex")}`;
@@ -188490,8 +188471,7 @@ async function inviteWorkspaceMember(workspaceId2, body) {
   );
   const email3 = (body.email ?? "").trim().toLowerCase();
   if (!email3 || !email3.includes("@")) throw new ApiError(400, "A valid email is required");
-  const roleKey = (body.roleKey ?? "MEMBER").trim().toUpperCase();
-  if (!WORKSPACE_ROLE_KEYS.has(roleKey)) throw new ApiError(400, `Unknown role: ${roleKey}`);
+  const roleKey = parseWorkspaceRoleKey((body.roleKey ?? "MEMBER").trim().toUpperCase());
   if (roleKey === "ADMIN" && !isAdmin) {
     throw new ApiError(403, "A manager may not invite a new admin");
   }
@@ -188684,60 +188664,19 @@ async function acceptWorkspaceInvitation(body) {
       profileId,
       tx
     );
-    let workspaceUserId;
-    if (existingMembershipId) {
-      workspaceUserId = existingMembershipId;
-    } else {
-      workspaceUserId = newId();
-      await tx.run(
-        `INSERT INTO workspace_users
-           (id, workspace_id, profile_id, member_key, status, metadata_json,
-            created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-        [workspaceUserId, invitation.workspace_id, profileId, `auth:${profileId}`, now2, now2]
-      );
-      await recordChange2(
-        {
-          entityType: "workspace_user",
-          entityId: workspaceUserId,
-          operation: "insert",
-          entityRevision: 1,
-          workspaceId: invitation.workspace_id,
-          actorWorkspaceUserId: workspaceUserId
-        },
-        tx
-      );
-    }
-    const hasRole = await tx.get(
-      `SELECT 1 FROM role_assignments
-         WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL LIMIT 1`,
-      [invitation.workspace_id, workspaceUserId]
-    );
-    if (!hasRole) {
-      if (invitation.role_key === "ADMIN") {
-        await grantWorkspaceAdminRole({
-          workspaceId: invitation.workspace_id,
-          workspaceUserId,
-          client: tx
-        });
-      } else {
-        await tx.run(
-          `INSERT INTO role_assignments
-             (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-              assigned_by_workspace_user_id, created_at, updated_at, revision)
-           VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
-          [
-            newId(),
-            invitation.workspace_id,
-            workspaceUserId,
-            invitation.role_key,
-            invitation.invited_by_workspace_user_id,
-            now2,
-            now2
-          ]
-        );
-      }
-    }
+    const workspaceUserId = existingMembershipId ?? await insertWorkspaceMembership(tx, {
+      workspaceId: invitation.workspace_id,
+      profileId,
+      now: now2
+    });
+    const isAdminInvite = invitation.role_key === "ADMIN";
+    await grantInitialWorkspaceRole(tx, {
+      workspaceId: invitation.workspace_id,
+      workspaceUserId,
+      roleKey: invitation.role_key,
+      assignedByWorkspaceUserId: isAdminInvite ? workspaceUserId : invitation.invited_by_workspace_user_id,
+      now: isAdminInvite ? void 0 : now2
+    });
     const revision3 = invitation.revision + 1;
     await tx.run(
       `UPDATE workspace_invitations
@@ -188763,10 +188702,7 @@ async function acceptWorkspaceInvitation(body) {
     throw new ApiError(410, "Invitation has expired");
   }
   const workspaceId2 = outcome2.workspaceId;
-  if (!getAuthorizedWorkspacesContext()) await setActiveWorkspace(workspaceId2);
-  const workspace2 = (await listMemberWorkspaces()).find((w) => w.id === workspaceId2);
-  if (!workspace2) throw new ApiError(500, "Joined workspace could not be loaded");
-  return workspace2;
+  return activateAndLoadWorkspace(workspaceId2, "Joined workspace could not be loaded");
 }
 async function requireTokenMayAcceptInvitation(workspaceId2, client) {
   const tokenId = getActiveTokenId();
@@ -188808,8 +188744,8 @@ async function assertNotLastWorkspaceAdmin({
   workspaceUserId,
   client
 }) {
-  const roles = await listMemberRoleKeys({ workspaceId: workspaceId2, workspaceUserId, client });
-  if (!roles.includes("ADMIN")) return;
+  const roles = await loadActorRoles({ workspaceId: workspaceId2, workspaceUserId, client });
+  if (!hasAdminRole(roles)) return;
   if (await countActiveWorkspaceAdmins({ workspaceId: workspaceId2, client }) <= 1) {
     throw new ApiError(409, "Cannot remove or demote the last workspace admin");
   }
@@ -188819,8 +188755,7 @@ async function updateWorkspaceMemberRole(workspaceId2, workspaceUserId, body) {
     workspaceId2,
     PERMISSIONS.ROLE_ASSIGN
   );
-  const roleKey = (body.roleKey ?? "").trim().toUpperCase();
-  if (!WORKSPACE_ROLE_KEYS.has(roleKey)) throw new ApiError(400, `Unknown role: ${roleKey}`);
+  const roleKey = parseWorkspaceRoleKey((body.roleKey ?? "").trim().toUpperCase());
   if (roleKey === "ADMIN" && !isAdmin) {
     throw new ApiError(403, "A manager may not grant admin");
   }
@@ -188831,39 +188766,26 @@ async function updateWorkspaceMemberRole(workspaceId2, workspaceUserId, body) {
       [workspaceUserId, workspaceId2]
     );
     if (!membership) throw new ApiError(404, "Member not found");
-    const existingRoles = await listMemberRoleKeys({ workspaceId: workspaceId2, workspaceUserId, client: tx });
-    if (existingRoles.includes("ADMIN") && !isAdmin) {
+    const existingRoles = await loadActorRoles({
+      workspaceId: workspaceId2,
+      workspaceUserId,
+      client: tx
+    });
+    if (hasAdminRole(existingRoles) && !isAdmin) {
       throw new ApiError(403, "A manager may not change an admin\u2019s role");
     }
     if (roleKey !== "ADMIN") {
       await assertNotLastWorkspaceAdmin({ workspaceId: workspaceId2, workspaceUserId, client: tx });
     }
-    if (existingRoles.length === 1 && existingRoles[0] === roleKey) return;
-    const now2 = nowIso();
-    await tx.run(
-      `UPDATE role_assignments
-          SET deleted_at = ?, updated_at = ?, revision = revision + 1
-        WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-      [now2, now2, workspaceId2, workspaceUserId]
-    );
-    await tx.run(
-      `INSERT INTO role_assignments
-         (id, workspace_id, workspace_user_id, role_key, resource_type, resource_id,
-          assigned_by_workspace_user_id, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, '', '', ?, ?, ?, 1)`,
-      [newId(), workspaceId2, workspaceUserId, roleKey, actorWorkspaceUserId, now2, now2]
-    );
-    await recordChange2(
-      {
-        entityType: "role_assignment",
-        entityId: workspaceUserId,
-        operation: "update",
-        workspaceId: workspaceId2,
-        actorWorkspaceUserId,
-        changedFields: ["role_key"]
-      },
-      tx
-    );
+    await setSoleWorkspaceRole(tx, {
+      workspaceId: workspaceId2,
+      workspaceUserId,
+      roleKey,
+      assignedByWorkspaceUserId: actorWorkspaceUserId,
+      actorWorkspaceUserId,
+      now: nowIso(),
+      currentRoleKeys: existingRoles
+    });
   });
   const updated = (await listWorkspaceMembers(workspaceId2)).find(
     (member2) => member2.workspaceUserId === workspaceUserId
@@ -188883,8 +188805,12 @@ async function removeWorkspaceMember(workspaceId2, workspaceUserId) {
       [workspaceUserId, workspaceId2]
     );
     if (!membership) throw new ApiError(404, "Member not found");
-    const existingRoles = await listMemberRoleKeys({ workspaceId: workspaceId2, workspaceUserId, client: tx });
-    if (existingRoles.includes("ADMIN") && !isAdmin) {
+    const existingRoles = await loadActorRoles({
+      workspaceId: workspaceId2,
+      workspaceUserId,
+      client: tx
+    });
+    if (hasAdminRole(existingRoles) && !isAdmin) {
       throw new ApiError(403, "A manager may not remove an admin");
     }
     await assertNotLastWorkspaceAdmin({ workspaceId: workspaceId2, workspaceUserId, client: tx });
