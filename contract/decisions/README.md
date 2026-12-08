@@ -162,3 +162,4 @@ record and the index disagree.
 - [0123 — Capture the attached local Codex root from its supervisor](0123-capture-local-codex-root.md)
 - [0124 — Open saved Codex conversations on desktop](0124-open-saved-codex-conversations-on-desktop.md)
 - [0125 — Answer delivery negotiates a state-only Latch snapshot](0125-state-only-latch-answer-handshake.md)
+- [0126 — Known-risk reporting guidance has one canonical text](0126-known-risk-reporting-guidance.md)

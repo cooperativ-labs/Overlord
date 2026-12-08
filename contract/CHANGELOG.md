@@ -26,7 +26,7 @@ verification gaps go in verification notes and rollout steps in `humanActions`.
 Boundary examples cover an unrun Postgres suite versus a lock-induced write
 stall, a migration step versus a breaking deploy order, and an intentional
 permission expansion. The `knownRisks` schema, validation, composition and
-stored reports are unchanged (`contract/protocol.md`, "Delivery evidence").
+stored reports are unchanged (`contract/protocol.md`, "Delivery evidence"; ADR 0126).
 
 ## [182.25.0] - 2026-12-07
 
