@@ -101,6 +101,11 @@ reachable Latch session) cannot be answered remotely — resolve it in the nativ
 Answers reach agents whose Latch conversation connector accepts messages: Claude Code, Codex and
 Cursor. Latch refuses other harnesses and the delivery is reported `failed`.
 
+Each option on a question or choice has its own `optionId`. When an agent's `ask` omits option
+IDs or repeats one, Overlord assigns `option-1`, `option-2`, and so on, so a click can never
+select the wrong option. Answers that were already recorded keep their original mapping, including
+when they are sent again.
+
 ### Recorded is not delivered
 
 Recording your answer and delivering it to the agent are reported separately. Do not treat
@@ -190,6 +195,20 @@ other card closes as resolved elsewhere. `delivery.stage` stays `recorded` until
 reports it applied the answer, then reads `confirmed`, `failed`, or `unconfirmed`. **Send again**
 does not apply to these requests: there is no Latch delivery to repeat. When the session's
 channel ends, open requests become read-only (`channel_ended`).
+
+### Saved Codex conversations
+
+On a Mac, a Codex app-server session can save a private link to its Codex conversation
+(ADRs 0122–0124). The link is saved only when the agent attaches with `ovld protocol attach` from
+the session's own root thread, using the objective address that the launch supplied. The
+supervisor then verifies the thread and reports it once with its next channel heartbeat. Hosted
+MCP, ordinary hook sessions, Codex remote control, non-default Codex profiles, SSH launches and
+cloud routes save no link. They still attach normally.
+
+Only the member who attached the session can see the link. In the macOS desktop app, the
+objective menu then shows **Open Codex conversation**. The desktop app checks the saved
+reference and opens it only on the Mac that ran the session. Other machines, the browser and
+older desktop builds do not show the action.
 
 ## Mission terminal sessions
 

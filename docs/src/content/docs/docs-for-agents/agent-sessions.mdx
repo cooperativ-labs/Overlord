@@ -56,7 +56,15 @@ harness and is the only Decide path live today:
 3. The backend queues a `sendLatchMessage` job for the execution target's runner, which posts the
    answer into the agent's Latch conversation. Latch must have a conversation connector for the
    harness that accepts `send_message`: Claude Code, Codex and Cursor do; other harnesses are
-   refused and the delivery reports `failed`.
+   refused and the delivery reports `failed`. When the gateway's `GET /v2/capabilities` advertises
+   `features.conversationStateOnlySnapshot`, the runner opens the conversation socket with
+   `initialSnapshot=state_only`, so no transcript is transferred; older gateways get the standard
+   upgrade with no query (ADR 0125). Receipt, epoch, refusal and ambiguity handling are the same
+   for both handshakes.
+
+Protocol questions and choices always store a unique `optionId` per option. An ask that omits
+IDs or repeats one gets generated IDs (`option-1`, `option-2`, …) for every ambiguous option.
+A request resolved before this rule keeps its recorded option mapping, including on redelivery.
 
 Diagnose a missing answer from `delivery`, not from `resolved`:
 
@@ -293,6 +301,23 @@ and result, file edit (paired pre/post), lifecycle, `decide.shell`, `decide.file
   then closes as resolved elsewhere.
 - Instructions go in with `turn/steer` while a turn runs and `turn/start` otherwise. Ending the
   channel or signalling the sidecar interrupts the running turn.
+- **Private conversation links (ADRs 0122–0124).** On macOS the supervisor reports the root thread
+  before the first turn. When `ovld protocol attach` runs in that root thread's shell with the
+  launch binding (the CLI fills `--session-channel-id`, `--execution-request-id`, the objective
+  and the root thread as the external session id, and skips the project-tmp bootstrap), the CLI
+  writes an owner-only receipt holding only the attached session UUID. Pass no explicit
+  `--session-key`, `--session-channel-id`, `--execution-request-id`, `--external-session-id` or
+  `--execution-target-id`, or the exact binding is skipped. The supervisor's next channel
+  heartbeat carries `codexConversation: { sessionId, threadId, deviceFingerprint }`; the backend
+  verifies the channel credential, session, attaching member, thread alias and runner-claimed
+  device, stores `codex://threads/<uuid>` once per session, and answers
+  `conversationCaptured: true`. Capture also requires Codex remote control off, the default
+  profile and a readable rollout. Any refusal leaves the heartbeat, lease and attach unchanged.
+  Attach itself accepts no capture input and returns no links; hosted MCP and ordinary hooks
+  submit none. The owner-only mission-detail GET returns the links grouped by objective, the
+  `agent_session` change carries a `conversation_links` field marker, and the macOS desktop
+  bridge `openCodexConversation({ missionId, objectiveId, linkId })` opens one only on the
+  originating target.
 
 ## Antigravity
 

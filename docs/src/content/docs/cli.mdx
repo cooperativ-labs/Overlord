@@ -49,11 +49,12 @@ return JSON by default.
 | Command                                                                                                                                    | What it does                                                                        |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | `ovld agent-setup [--json]`                                                                                                                | List installable connectors.                                                        |
-| `ovld agent-setup <agent> [--dry-run] [--home <path>] [--json]`                                                                            | Install or repair one agent connector.                                              |
+| `ovld agent-setup <agent> [--dry-run] [--home <path>] [--export <dir>] [--json]`                                                                            | Install or repair one agent connector. For Codex, `--export <dir>` writes the plugin package to a directory without installing it.                                              |
 | `ovld agent-setup all [--dry-run] [--home <path>] [--json]`                                                                                | Install or repair all supported connectors.                                         |
 | `ovld agent-setup claude --status-line`                                                                                                    | Also add the Overlord status line to Claude Code, only if no status line is set.    |
 | `ovld agent-setup codex --status-line`                                                                                                     | Also select the Overlord status line provider in Codex 0.171+ (feature `tui_extensions_statusline`); never replaces your selection. |
 | `ovld status-line --agent <key> [--payload-file -] [--native-session-id <id>] [--json\|--ui-tree]`                                         | Print the session's bound mission, objective and state for a harness status line; prints nothing when unbound. `--ui-tree` prints it as a Codex status line UI tree (`null` when unbound). |
+| `ovld models [codex] [--provider <id>] [--sync] [--workspace-id <id>] [--json]` | List the Codex models and reasoning efforts this machine supports, read live from a short-lived `codex app-server` (bundled defaults when Codex is unreachable). `--sync` offers them in the workspace model picker and fails rather than syncing guesses. |
 | `ovld org-setup --org-name <name> [--workspace-name <name>] [--workspace-slug <slug>] [--logo <path>] [--no-input] [--if-needed] [--json]` | Create an organization and its first workspace when the signed-in profile has none. |
 
 Supported built-in connector names currently include `claude`, `codex`, `cursor`,
@@ -173,6 +174,7 @@ Every command below is available from `ovld protocol help`.
 | `discuss-objective`                | Submit the latest draft objective for discussion without execution.                                       |
 | `add-objectives`                   | Append ordered objectives to a mission; each item has `instructions` and may carry a `summary`.                              |
 | `update-objective`                 | Turn auto-advance on or off, edit instruction text or the summary (`--summary`, `--summary-request`), or reassign with `--objective-agent` (`manual`/`human` for a person). Requires `--objective-id`.|
+| `update-mission-due-date`          | Set or change a mission due date with `--due-datetime <ISO-8601>`, or remove it with `--clear-due-date` (exactly one). Requires `--mission-id` and `mission:update`; clearing leaves any linked schedule unchanged. |
 | `delete-missions`                  | Confirmed bulk soft-delete of one to 100 missions (requires `--confirm`).                                  |
 | `delete-objectives`                | Confirmed bulk soft-delete of one to 100 objectives (requires `--confirm`).                                |
 | `create`                           | Create a draft mission without attaching.                                                                 |

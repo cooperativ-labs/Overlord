@@ -94,6 +94,7 @@ The tool catalog is mission-first:
 - `overlord_reorder_objectives` — replace one mission's complete draft/submitted objective UUID order
 - `overlord_add_objectives` — each item takes `instructions` (required) and optional `summary`
 - `overlord_update_objective` — turn auto-advance on or off, edit instruction text, set or remove the `summary` (or ask for one with `summaryRequest`), and/or reassign the objective with `agent` (plus optional `model` / `reasoningEffort`); `agent: manual` (alias `human`) assigns it to a person, is never launched, and is held blocked in the Run Queue; requires `objectiveId`
+- `overlord_update_mission_due_date` — set or change a mission due date with `dueDatetime` (ISO-8601) or remove it with `clearDueDate: true`; exactly one action is required, `missionId` takes a UUID or display id, and it requires `mission:update`. Clearing the due date leaves any linked schedule unchanged (CLI: `ovld protocol update-mission-due-date`)
 - `overlord_delete_missions` — bulk soft-delete one to 100 missions (UUID or display id) atomically, also deleting their live objectives; requires `confirm: true` after the resolved list is shown to and approved by the user
 - `overlord_delete_objectives` — bulk soft-delete one to 100 objectives (UUID or display id) atomically, also removing their live Run Queue membership; requires `confirm: true` after the resolved list is shown to and approved by the user
 - `overlord_list_run_queues` — read compact or full Run Queue state before changing it
