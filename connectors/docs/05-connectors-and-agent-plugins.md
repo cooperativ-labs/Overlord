@@ -118,6 +118,14 @@ Requirements:
   Codex is missing or older than 0.170.0, the launch has no objective, or minting fails.
   User-started Codex sessions always use the hooks adapter; never run both decision authorities
   for one session. See `connectors/adapters/codex-app-server/CAPABILITIES.md`.
+- Private conversation links (ADRs 0122–0124): on macOS, an `ovld protocol attach` run from the
+  supervisor's bound root thread (no explicit session/channel/target flags) writes an owner-only
+  receipt, and the supervisor's channel heartbeat reports `codexConversation`
+  (`sessionId`, `threadId`, `deviceFingerprint`). The backend verifies it and stores a private
+  `codex://threads/<uuid>` link that only the attaching member sees and that the macOS desktop app
+  opens on the originating machine. A refused capture never affects attach or the lease. Hooks
+  sessions and the local MCP shim submit no capture unless Codex gives the process the exact root
+  identity.
 - Optional status line: `ovld agent-setup codex --status-line` selects the Overlord status line
   provider in Codex 0.171+ (ADR 0093).
 
@@ -267,8 +275,11 @@ mechanism. `ovld protocol ask` opens the request (creating a credential-free, co
 channel with `launch_kind = 'protocol'` when needed), and the runner delivers the answer into the
 agent's Latch conversation with `sendLatchMessage`. Delivery is reported separately from
 resolution (`delivery.stage`) and reaches harnesses whose Latch conversation connector accepts
-`send_message` (Claude Code, Codex and Cursor). A connector needs no hook for this path. See
-ADR 0065 and `docs/src/content/docs/agent-sessions.mdx`.
+`send_message` (Claude Code, Codex and Cursor). A connector needs no hook for this path. The
+runner asks Latch for a state-only first snapshot (`initialSnapshot=state_only`) only when
+`GET /v2/capabilities` advertises `features.conversationStateOnlySnapshot` (ADR 0125). Protocol
+question options always carry unique `optionId`s; missing or duplicate IDs become `option-N`.
+See ADR 0065 and `docs/src/content/docs/agent-sessions.mdx`.
 
 A coordinating agent can follow these decisions without polling each request:
 `ovld protocol mission-status` (MCP `overlord_mission_status`) reports each objective's
