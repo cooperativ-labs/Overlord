@@ -18,6 +18,28 @@ import { hostedMcpWidgetResources, readHostedMcpWidget } from './widgets.ts';
 
 const MCP_PROTOCOL_VERSION = '2025-11-25';
 
+// Kept in this exact shape so scripts/sync-connector-versions.mjs can find and bump it.
+const HOSTED_SERVER_IDENTITY = { serverInfo: { name: 'overlord', version: '0.3.93' } };
+
+// MCP 2025-11-25 Implementation display metadata. Without `icons`, agent apps fall back to a
+// favicon lookup on the server's domain, which can show a stale brand mark.
+const HOSTED_SERVER_BRANDING = {
+  title: 'Overlord',
+  websiteUrl: 'https://www.ovld.ai',
+  icons: [
+    {
+      src: 'https://app.ovld.ai/images/overlord-logo-transparent-256.png',
+      mimeType: 'image/png',
+      sizes: ['256x256']
+    },
+    {
+      src: 'https://app.ovld.ai/images/apple-touch-icon.png',
+      mimeType: 'image/png',
+      sizes: ['180x180']
+    }
+  ]
+};
+
 // The request as received, before it is checked. The checked request and the response
 // are described by contract/api/openapi.yaml (JsonRpcRequest, JsonRpcResponse in
 // @overlord/contract); these local shapes stay looser because they type unchecked input.
@@ -1096,7 +1118,7 @@ export async function dispatchMcpRequest(
       case 'initialize':
         return success(request.id, {
           protocolVersion: MCP_PROTOCOL_VERSION,
-          serverInfo: { name: 'overlord', version: '0.3.92' },
+          serverInfo: { ...HOSTED_SERVER_IDENTITY.serverInfo, ...HOSTED_SERVER_BRANDING },
           instructions:
             'Overlord manages explicit user-authorized work. Resolve project identity before creating work, use read tools before writes, and call session lifecycle tools only when the user explicitly asks to begin, update, or deliver mission work.',
           capabilities: {
