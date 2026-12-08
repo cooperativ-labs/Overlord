@@ -474,6 +474,24 @@ Delivery rules:
   and 200 characters respectively. All four fields are required. String items,
   malformed objects, and overlong fields reject the submission with `invalid_input`
   (contract v166). The composer preserves eligible items verbatim.
+  Known risks are only credible, consequential failures the delivered change creates or
+  materially increases: a functional regression or data loss; a security or authorization
+  issue, including an intentional change to who can access or modify something, or to which
+  identity or permissions govern an action, that merits review; or a meaningful performance,
+  capacity, or operating-cost regression under realistic workloads. Report one only if
+  knowing it could change whether the PM ships, narrows the rollout, or prioritizes
+  follow-up. Each entry concisely says what could happen, who or what is affected, what
+  makes it plausible, whether it was observed or inferred, and what decision or follow-up it
+  warrants. An empty list is normal. Routine verification gaps belong in the summary's
+  verification notes and rollout steps in `humanActions`, unless they point to a specific,
+  credible, consequential failure; skip generic caveats and speculative scenarios. Boundary
+  examples: "The Postgres suite was not run" is a verification note, while "the new index
+  build takes a write lock on mission_items and can stall production delivery writes for
+  minutes" is a risk; "Run the migration before deploying" is a human action, while "if the
+  backend deploys before the migration, every delivery write fails on the new non-null
+  column" is a risk; an intentional expansion such as "workspace members can now delete
+  project webhooks" is a risk for PM review. The canonical wording is
+  `packages/contract/src/known-risk-guidance.ts`.
   Each human action carries a required `action`, an expected
   `reason` and `category`, an optional `blocking`, and, whenever they exist, `command`
   (the exact command or setting), `verify` (how the operator confirms it worked), and

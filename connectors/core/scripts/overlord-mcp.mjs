@@ -1662,7 +1662,7 @@ const tools = [
                     type: 'object',
                     additionalProperties: true,
                     description:
-                      'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }.'
+                      'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up.'
                   },
                   reason: {
                     type: 'string',
@@ -1842,9 +1842,12 @@ const tools = [
         },
         knownRisks: {
           type: 'array',
+          description:
+            'Known risks are only credible, consequential failures the delivered change creates or materially increases: a functional regression or data loss; a security or authorization issue, including an intentional change to who can access or modify something, or to which identity or permissions govern an action, that merits review; or a meaningful performance, capacity, or operating-cost regression under realistic workloads. Report one only if knowing it could change whether the PM ships, narrows the rollout, or prioritizes follow-up. Each entry concisely says what could happen, who or what is affected, what makes it plausible, whether it was observed or inferred, and what decision or follow-up it warrants. An empty list is normal and correct when nothing qualifies. Routine verification gaps (a suite you did not run) belong in the summary’s verification notes and rollout steps in humanActions; list them as risks only when they point to a specific, credible, consequential failure. Skip generic caveats and speculative scenarios without a concrete failure path. Not a risk: "The Postgres conformance suite was not run locally." (a verification note for the summary). Risk: "Inferred from the migration: the new index build takes a write lock on mission_items, so on production-sized tables delivery writes can stall for minutes while it runs. Decide whether to ship it as a concurrent build or schedule it off-peak." Not a risk: "Run the new migration before deploying." (a humanActions step). Risk: "Inferred: the backend now writes the new non-null review_state column, so if it deploys before the migration runs every delivery write fails until the migration lands. Gate the rollout on migrating first, or make the column nullable." Report (intentional permission expansion): "Intentional, observed in tests: workspace members, not only admins, can now delete project webhooks, in every workspace. Confirm this expansion before rollout or restrict it to admins."',
           items: {
             type: 'string',
-            description: 'Residual risk or limitation.'
+            description:
+              'One risk: what could happen, who or what is affected, why it is plausible, observed or inferred, and the decision or follow-up it warrants.'
           }
         },
         deferredWork: {
@@ -1980,7 +1983,7 @@ const tools = [
                     type: 'object',
                     additionalProperties: true,
                     description:
-                      'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }.'
+                      'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up.'
                   },
                   reason: {
                     type: 'string',
@@ -3457,7 +3460,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.91' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.92' }
       }
     });
     return;

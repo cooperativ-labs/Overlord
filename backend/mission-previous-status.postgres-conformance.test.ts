@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
@@ -10,7 +11,7 @@ import {
 } from './test-helpers.ts';
 
 const ambient = mkdtempSync(
-  path.join(process.env.OVERLORD_TMPDIR || '/private/tmp', 'prior-status-ambient-')
+  path.join(process.env.OVERLORD_TMPDIR || tmpdir(), 'prior-status-ambient-')
 );
 process.env.OVERLORD_SQLITE_PATH = path.join(ambient, 'ambient.sqlite');
 

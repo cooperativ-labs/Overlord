@@ -153,3 +153,22 @@ test('both scoped help forms are offline and agree for every command', async () 
     }
   }
 });
+
+test('deliver help teaches the canonical known-risk rule and boundary examples', async () => {
+  const { KNOWN_RISK_EXAMPLES, KNOWN_RISK_SHORT_RULE } = await import('@overlord/contract');
+  const { conciseTextSchema } = await import('@overlord/contract/delivery-report');
+  const flat = help('deliver').replace(/\s+/g, ' ');
+  assert.match(flat, /Known risks are only credible, consequential failures/);
+  assert.match(
+    flat,
+    /could change whether the PM ships, narrows the rollout, or prioritizes follow-up/
+  );
+  assert.match(flat, /An empty list is normal/);
+  for (const example of KNOWN_RISK_EXAMPLES) {
+    assert.ok(flat.includes(example.risk), example.topic);
+    // Every example is itself a valid knownRisks item.
+    assert.ok(conciseTextSchema.safeParse(example.risk.slice(1, -1)).success, example.topic);
+  }
+  assert.ok(KNOWN_RISK_SHORT_RULE.length < 200);
+  assert.doesNotMatch(help('update'), /Cache invalidation is untested/);
+});

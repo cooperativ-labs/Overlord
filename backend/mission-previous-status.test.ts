@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 const tempDir = mkdtempSync(
-  path.join(process.env.OVERLORD_TMPDIR || '/private/tmp', 'mission-previous-status-')
+  path.join(process.env.OVERLORD_TMPDIR || tmpdir(), 'mission-previous-status-')
 );
 const { bootstrapIntegrationTestDb } = await import('./test-helpers.ts');
 await bootstrapIntegrationTestDb({ sqlitePath: path.join(tempDir, 'test.sqlite') });

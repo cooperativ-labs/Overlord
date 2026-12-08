@@ -5,6 +5,29 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.25.1] - 2026-12-08
+
+### Version
+
+- Patch contract version 182.25.1, from 182.25.0.
+
+Contract impact: patch. Agent-facing guidance for the delivery report's
+`knownRisks` (and report-draft `known_risk`) now has one canonical text,
+`packages/contract/src/known-risk-guidance.ts`, carried in one line by the
+attach instructions and in full by the MCP `overlord_deliver_session`
+`knownRisks` description and the report-draft content description, and
+`ovld protocol deliver --help`. A risk is a credible, consequential regression,
+data loss, security or authorization issue (including an intentional access or
+identity change that merits review), or a realistic performance, capacity or
+cost regression that could change whether the PM ships, narrows the rollout or
+prioritizes follow-up. Each entry states impact, scope, plausibility, observed
+or inferred, and the decision it warrants; an empty list is valid; routine
+verification gaps go in verification notes and rollout steps in `humanActions`.
+Boundary examples cover an unrun Postgres suite versus a lock-induced write
+stall, a migration step versus a breaking deploy order, and an intentional
+permission expansion. The `knownRisks` schema, validation, composition and
+stored reports are unchanged (`contract/protocol.md`, "Delivery evidence").
+
 ## [182.25.0] - 2026-12-07
 
 ### Version

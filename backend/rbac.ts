@@ -52,19 +52,6 @@ export async function loadActorRoles({
   return rows.map(row => row.role_key as RoleType);
 }
 
-export async function actorIsAdmin({
-  workspaceId,
-  workspaceUserId
-}: {
-  workspaceId: string;
-  workspaceUserId?: string | null;
-}): Promise<boolean> {
-  const roles = await loadActorRoles({ workspaceId, workspaceUserId });
-  if (roles.length === 0) return false;
-  const actor = makeActor(workspaceUserId ?? 'anonymous', roles);
-  return defaultAuthorizer.can(actor, '*').allowed || roles.includes(Role.ADMIN);
-}
-
 /**
  * Whether the current request's actor may perform `action`. The decision is the
  * actor's role grants **intersected with** the authenticating token's scope

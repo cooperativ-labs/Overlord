@@ -2895,6 +2895,7 @@ __metadata:
   dependencies:
     "@overlord/contract": "workspace:*"
     better-sqlite3: "npm:^13.0.3"
+    typescript: "npm:^6.0.3"
   languageName: unknown
   linkType: soft
 

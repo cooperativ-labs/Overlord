@@ -3,6 +3,7 @@ import {
   CAPTURE_GAP_CODES,
   type CaptureBindingState,
   type FileChangeSource,
+  KNOWN_RISK_SHORT_RULE,
   MAX_CAPTURE_HEALTH_CODES,
   type ReportDraftAttachBaselineV1
 } from '@overlord/contract';
@@ -216,6 +217,7 @@ const DELIVERY_EVIDENCE_RULES = `
   Human actions are only concrete work a human must perform outside completed agent work; never
   include Git actions or routine review/testing.
   Tradeoffs must describe an implementation decision, alternatives considered, and why it was chosen.
+  ${KNOWN_RISK_SHORT_RULE}
   Deferred work is only a recommended new objective that is not part of this mission (for
   example an out-of-scope bug). Each item is an object { title, change, location, doneWhen }:
   an imperative title, only the specific change needed, where to find it in the code, and
@@ -243,7 +245,8 @@ Changed files:
 Delivery evidence:
   Every delivery should also provide a \`deliveryReport.agentReport\` in \`--payload-json\` or
   \`--payload-file\`: \`humanActions\`, \`tradeoffsMade\`, \`knownRisks\`, \`deferredWork\`, and
-  \`assumptions\`. Use empty arrays when none apply.${DELIVERY_EVIDENCE_RULES}`;
+  \`assumptions\`. Use empty arrays when none apply.${DELIVERY_EVIDENCE_RULES}
+  Risk rules and examples: \`ovld protocol deliver --help\`.`;
 
 const MCP_PROTOCOL_WORKFLOW = `
 1. Read the current objective from the top-level \`objective\` field in this response, then immediately begin executing it. This is an execution session: do not wait for more instructions or ask for confirmation.
@@ -264,7 +267,8 @@ Changed files:
 Delivery evidence:
   Every delivery should also send \`humanActions\`, \`tradeoffsMade\`, \`knownRisks\`,
   \`deferredWork\`, and \`assumptions\` on \`overlord_deliver_session\`. Use empty arrays when
-  none apply.${DELIVERY_EVIDENCE_RULES}`;
+  none apply.${DELIVERY_EVIDENCE_RULES}
+  Risk rules and examples: the knownRisks description of \`overlord_deliver_session\`.`;
 
 /**
  * The post-delivery rule, returned as `instruction` on the deliver response

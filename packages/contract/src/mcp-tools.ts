@@ -6,6 +6,8 @@
  * array is generated from this module by `scripts/generate-mcp-tool-catalog.mts`).
  * Edit tool schemas here, never in either surface.
  */
+import { formatKnownRiskExamples, KNOWN_RISK_GUIDANCE } from './known-risk-guidance.js';
+
 export type McpToolDefinition = {
   name: string;
   title: string;
@@ -139,7 +141,7 @@ const reportDraftOperationsProperty = (description: string): Record<string, unkn
         type: 'object',
         additionalProperties: true,
         description:
-          'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }.'
+          'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up.'
       },
       reason: stringProperty(
         'withdraw only. Why the observation no longer applies, at most 280 characters.'
@@ -1210,7 +1212,13 @@ export function overlordMcpToolDefinitions({
               impact: stringProperty('Resulting limitation or consequence.')
             })
           },
-          knownRisks: { type: 'array', items: stringProperty('Residual risk or limitation.') },
+          knownRisks: {
+            type: 'array',
+            description: `${KNOWN_RISK_GUIDANCE} ${formatKnownRiskExamples()}`,
+            items: stringProperty(
+              'One risk: what could happen, who or what is affected, why it is plausible, observed or inferred, and the decision or follow-up it warrants.'
+            )
+          },
           deferredWork: {
             type: 'array',
             description:

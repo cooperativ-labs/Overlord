@@ -135,7 +135,11 @@ export function createBackendClient(): BackendClient {
           ...extraHeaders
         },
         body:
-          rawBody !== undefined ? rawBody : body === undefined ? undefined : JSON.stringify(body)
+          rawBody !== undefined
+            ? Uint8Array.from(rawBody)
+            : body === undefined
+              ? undefined
+              : JSON.stringify(body)
       });
     } catch (error) {
       throw new CliError({

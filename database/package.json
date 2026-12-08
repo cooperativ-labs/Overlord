@@ -30,5 +30,8 @@
     "@overlord/contract": "workspace:*",
     "better-sqlite3": "^13.0.3"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "typescript": "^6.0.3"
+  }
 }

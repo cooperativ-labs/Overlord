@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { db, initDatabase, setActiveWorkspaceUser } from './db.ts';
-import { actorIsAdmin, loadActorRoles } from './rbac.ts';
+import { loadActorRoles } from './rbac.ts';
 import { seedAuthenticatedOperator } from './test-helpers.ts';
 import { readSqlStudioEnabled, writeSqlStudioEnabled } from './workspace-settings.ts';
 
@@ -16,13 +16,6 @@ test('loadActorRoles returns ADMIN for the authenticated workspace operator', as
     workspaceUserId: operatorWorkspaceUserId
   });
   assert.deepEqual(roles, ['ADMIN']);
-  assert.equal(
-    await actorIsAdmin({
-      workspaceId: 'local-workspace',
-      workspaceUserId: operatorWorkspaceUserId
-    }),
-    true
-  );
 });
 
 test('writeSqlStudioEnabled persists per workspace and readSqlStudioEnabled reads it back', async () => {

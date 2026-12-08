@@ -60,7 +60,7 @@ cat > /tmp/draft-batch.json <<'JSON'
 { "operationId": "risks-0001", "expectedRevision": 0,
   "operations": [
     { "op": "upsert", "entryId": "risk-cache", "kind": "known_risk",
-      "content": { "text": "Cache invalidation is untested on Postgres." } } ] }
+      "content": { "text": "Inferred: the new index build locks mission_items; production-sized writes can stall for minutes. Decide: concurrent build or off-peak." } } ] }
 JSON
 ovld protocol update --session-key <sessionKey> --mission-id $MISSION_ID \
   --report-draft-file /tmp/draft-batch.json
@@ -69,6 +69,9 @@ ovld protocol update --session-key <sessionKey> --mission-id $MISSION_ID \
 - Kinds: `human_action`, `tradeoff`, `deferred_work` (the deliver report shapes) and
   `known_risk`, `assumption` (`{ "text" }`). Upsert the same `entryId` to amend an
   observation; `withdraw` it with a reason once resolved. At most 12 active entries per kind.
+  A `known_risk` follows the attach response's known-risk rules: only a credible,
+  consequential failure that could change whether the PM ships, narrows the rollout, or
+  prioritizes follow-up. Routine verification gaps and rollout steps are not risks.
 - Send the revision from the previous result as `expectedRevision`. `409
   report_draft_conflict` means nothing was applied; the printed details carry the fresh draft.
 - Before delivering, read it once: `ovld protocol report-draft --session-key <sessionKey>

@@ -34,6 +34,34 @@ const ISOLATED_ENV_KEYS = [
  */
 const TEST_BACKEND_URL = 'http://127.0.0.1:4310';
 
+test('postRaw sends only the supplied buffer bytes and upload headers', async () => {
+  const previousEnv = isolateBackendClientEnv();
+  const previousHome = process.env.OVLD_HOME;
+  process.env.OVLD_HOME = mkdtempSync(path.join(tmpdir(), 'overlord-raw-upload-'));
+  const originalFetch = globalThis.fetch;
+  const bytes = Buffer.from([99, 0, 128, 255, 42]).subarray(1, 4);
+  globalThis.fetch = (async (_url, init) => {
+    assert.deepEqual(Array.from(init?.body as Uint8Array), [0, 128, 255]);
+    const headers = init?.headers as Record<string, string>;
+    assert.equal(headers['Content-Type'], 'image/png');
+    assert.equal(headers['X-Upload-Filename'], 'a%20b.png');
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+  try {
+    await createBackendClient().postRaw({
+      path: '/upload',
+      body: bytes,
+      contentType: 'image/png',
+      filename: 'a b.png'
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+    restoreBackendClientEnv(previousEnv);
+    if (previousHome === undefined) delete process.env.OVLD_HOME;
+    else process.env.OVLD_HOME = previousHome;
+  }
+});
+
 function isolateBackendClientEnv(): Record<(typeof ISOLATED_ENV_KEYS)[number], string | undefined> {
   const previous = {} as Record<(typeof ISOLATED_ENV_KEYS)[number], string | undefined>;
   for (const key of ISOLATED_ENV_KEYS) {

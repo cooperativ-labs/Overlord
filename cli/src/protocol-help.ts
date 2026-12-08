@@ -1,3 +1,9 @@
+import {
+  formatKnownRiskExample,
+  KNOWN_RISK_EXAMPLES,
+  KNOWN_RISK_GUIDANCE
+} from '@overlord/contract';
+
 /** Backend and local-only protocol subcommands exposed by the CLI. */
 export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'add-artifact',
@@ -58,6 +64,22 @@ export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'update-run-queue',
   'write-context'
 ] as const;
+
+/** Wraps one help paragraph to the four-space indented column. */
+function wrapHelp(text: string, width = 88): string {
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(/\s+/)) {
+    if (line && line.length + 1 + word.length > width) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? `${line} ${word}` : word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.map(entry => `    ${entry}`).join('\n');
+}
 
 export function hasProtocolSubcommandHelp(subcommand: string): boolean {
   return (SUPPORTED_PROTOCOL_SUBCOMMANDS as readonly string[]).includes(subcommand);
@@ -1047,7 +1069,7 @@ update:
       "expectedRevision": 0,             // the draft revision you last saw (0 = no draft yet)
       "operations": [                    // 1..50
         { "op": "upsert", "entryId": "risk-cache", "kind": "known_risk",
-          "content": { "text": "Cache invalidation is untested on Postgres." } },
+          "content": { "text": "Inferred: the new index build locks mission_items; production-sized writes can stall for minutes. Decide: concurrent build or off-peak." } },
         { "op": "upsert", "entryId": "env-flag", "kind": "human_action",
           "content": { "action": "...", "reason": "...", "category": "environment" } },
         { "op": "withdraw", "entryId": "assume-1", "reason": "Confirmed during testing." },
@@ -1055,7 +1077,8 @@ update:
       ]
     }
     Kinds and content: human_action and tradeoff and deferred_work use the deliver
-    deliveryReport item shapes; known_risk and assumption use { "text" }. Each entryId is
+    deliveryReport item shapes; known_risk and assumption use { "text" }. A known_risk follows
+    the knownRisks rules in deliver --help. Each entryId is
     your stable id for one observation: upsert the same id to amend it, withdraw it when
     resolved; its kind never changes. At most 12 active entries per kind, 1,000 batches and
     1,000 entry ids per draft; writes beyond a bound are refused (nothing is pruned).
@@ -1123,6 +1146,9 @@ deliver:
     your transcript, so each must stand alone. Overlord adds deterministic_rule actions for new
     migrations, .env.example edits, dependency manifests, and CI workflow files on its own;
     report those yourself when you can supply the real command and verify step.
+  Known risks (each item in agentReport.knownRisks is one string):
+${wrapHelp(KNOWN_RISK_GUIDANCE)}
+${KNOWN_RISK_EXAMPLES.map(example => wrapHelp(formatKnownRiskExample(example))).join('\n')}
   Optional:
     --declared-paths-json <json> / --declared-paths-file <path|->
                                 Repository-relative paths as a JSON string array
