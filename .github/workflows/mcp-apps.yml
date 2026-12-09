@@ -1,0 +1,82 @@
+name: MCP Apps
+
+# Integration checks for the Overlord MCP Apps widgets (coo:1469.mv04): the widget build,
+# the hosted MCP server's render tools against the built widgets, every widget running in a
+# test host built on the ext-apps AppBridge (basic-host wiring) in headless Chrome, and an
+# MCP Inspector CLI probe of each render tool. The contract workflow runs the rest of the
+# backend suite.
+
+on:
+  pull_request:
+    paths:
+      - 'mcp/**'
+      - 'packages/mcp-ui/**'
+      - 'packages/contract/**'
+      - 'packages/core/**'
+      - 'packages/presentation/**'
+      - 'backend/**'
+      - 'database/**'
+      - '.github/workflows/mcp-apps.yml'
+  push:
+    branches:
+      - '**'
+      - '!release'
+      - '!prod'
+    paths:
+      - 'mcp/**'
+      - 'packages/mcp-ui/**'
+      - 'packages/contract/**'
+      - 'packages/core/**'
+      - 'packages/presentation/**'
+      - 'backend/**'
+      - 'database/**'
+      - '.github/workflows/mcp-apps.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  widgets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: 0
+      CI: true
+      MCP_APPS_E2E_REQUIRED: 1
+      MCP_APPS_SCREENSHOTS: ${{ github.workspace }}/.overlord/tmp/mcp-apps-screens
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - run: corepack enable
+      - run: yarn install --immutable
+      - name: Build the workspace packages the backend imports
+        run: yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn core:build:prod
+      - name: Typecheck the widgets and the integration suite
+        run: yarn typecheck:presentation && yarn typecheck:mcp-ui && yarn workspace @overlord/mcp-ui typecheck:e2e
+      - name: Widget unit tests
+        run: yarn test:mcp-ui
+      - name: Build the widgets
+        run: yarn mcp-ui:build
+      - name: MCP server and render-tool tests against the built widgets
+        run: >-
+          node scripts/with-ovld-home.mjs node --import tsx --test --test-concurrency=1
+          backend/mcp.test.ts backend/mcp-ui-capability.test.ts
+          backend/mcp-render-missions.test.ts backend/mcp-render-action-items.test.ts
+          backend/mcp-render-queue.test.ts backend/mission-cards.test.ts
+          backend/action-items.test.ts backend/objective-queue.test.ts
+      - name: Widgets in the basic-host test host (headless Chrome)
+        run: |
+          export CHROME_PATH="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          yarn workspace @overlord/mcp-ui test:e2e
+      - name: MCP Inspector CLI probe of each render tool
+        run: yarn workspace @overlord/mcp-ui probe:inspector
+      - name: Keep the widget screenshots and accessibility report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mcp-apps-screens
+          path: .overlord/tmp/mcp-apps-screens
+          if-no-files-found: ignore

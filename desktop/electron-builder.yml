@@ -30,6 +30,7 @@ directories:
 files:
   - dist-electron/**/*
   - server/**/*
+  - mcp-ui/**/*
   - sqlite/**/*
   - package.json
   # - "!node_modules"

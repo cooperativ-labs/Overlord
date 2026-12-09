@@ -74,7 +74,7 @@ Execution targets:
                                                  (announce this machine as an execution target)
 
 Missions:
-  ${primaryCommand} create "<instructions>" [--objectives-json '[{"instructions":"..."}]'] [--auto-advance|--no-auto-advance] [--json]
+  ${primaryCommand} create "<instructions>" [--objective-agent <id> --objective-model <id> --objective-reasoning-effort <level>] [--objectives-json '[{"instructions":"..."}]'] [--auto-advance|--no-auto-advance] [--json]
   ${primaryCommand} inbox create --title "<title>" --objective "<objective>" [--json]
   ${primaryCommand} prompt "<objective>" [--json]
   ${primaryCommand} attach <missionId> [agent] [--json]
@@ -116,7 +116,12 @@ Protocol (JSON output by default):
   ${primaryCommand} protocol ask --mission-id <id> --session-key <key> --question "..."
   ${primaryCommand} protocol deliver --mission-id <id> --session-key <key> --summary "..."
   ${primaryCommand} protocol search --query "<text>" --status execute,review
+  ${primaryCommand} protocol agent-catalog [--workspace-id <id|slug|name> | --project-id <id|slug|name>]
   ${primaryCommand} protocol statuses --project-id <id|slug|name>
+  ${primaryCommand} protocol project-missions --project-id <id|slug|name> [--section review|execute|next --offset <n>]
+  ${primaryCommand} protocol mission-card --mission-id <id>
+  ${primaryCommand} protocol action-items [--project-id <id|slug|name> | --mission-id <id>] [--filter all|blocking|questions]
+  ${primaryCommand} protocol objective-queue [--project-id <id|slug|name>]
   ${primaryCommand} protocol load-context --mission-id <id>
   ${primaryCommand} protocol list-deliveries --mission-id <id>
   ${primaryCommand} protocol launch-objective --objective-id <id> --agent <agent>

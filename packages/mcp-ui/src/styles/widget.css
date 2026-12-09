@@ -1,0 +1,176 @@
+@import 'tailwindcss';
+/* Overlord's tokens, shared with the web app (no copied values). */
+@import '@overlord/presentation/tokens.css';
+
+/* The widget sources live outside each Vite root, so name them for the class scanner. */
+@source '../';
+@source '../../widgets';
+
+/*
+ * Fonts: v1 uses the host's --font-sans and --font-mono (set on the root by the host
+ * bridge as --host-font-*), then the system stack. Overlord's font files are not
+ * inlined, and the empty CSP blocks font hosts.
+ */
+:root {
+  --font-display: var(
+    --host-font-sans,
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif
+  );
+  --font-body: var(--font-display);
+  --font-mono: var(
+    --host-font-mono,
+    ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace
+  );
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  /* Transparent root: the host draws the ground and the border (prefersBorder). */
+  html,
+  body {
+    background: transparent;
+    margin: 0;
+  }
+
+  body {
+    @apply text-foreground antialiased;
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  /* Fullscreen pads by the host's safe-area insets; inline needs none. */
+  html[data-display-mode='fullscreen'] body {
+    padding: var(--safe-top, 0) var(--safe-right, 0) var(--safe-bottom, 0) var(--safe-left, 0);
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+@layer components {
+  /* 36px targets on a pointer, 44px on touch (board 4 and 5). */
+  .ov-button {
+    @apply inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-[13px] font-medium text-foreground transition-colors hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .ov-button-primary {
+    @apply border-transparent bg-foreground text-background hover:bg-foreground/90;
+  }
+
+  html[data-platform='mobile'] .ov-button {
+    @apply min-h-11;
+  }
+
+  @media (pointer: coarse) {
+    .ov-button {
+      @apply min-h-11;
+    }
+  }
+
+  .ov-skeleton {
+    @apply rounded-md bg-muted motion-safe:animate-pulse;
+  }
+
+  /* Objective Queue (board 4): one line per row on a wide frame; under 520px the three
+     menus move to a second row and every control grows to 44px. */
+  .ov-queue {
+    container-type: inline-size;
+  }
+
+  .ov-queue-head {
+    display: flex;
+  }
+
+  .ov-queue-row {
+    @apply flex flex-wrap items-center gap-x-2 gap-y-1.5 py-[7px] pr-2 pl-3;
+  }
+
+  .ov-queue-controls {
+    @apply flex min-w-0 flex-[0_0_326px] gap-1.5;
+  }
+
+  .ov-select {
+    @apply h-[30px] min-w-0 flex-[1_1_0] cursor-pointer rounded-md border border-muted-foreground/50 bg-background px-1 text-xs font-medium text-foreground disabled:cursor-not-allowed disabled:opacity-55;
+  }
+
+  .ov-icon-button {
+    @apply inline-flex h-[30px] w-7 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent;
+  }
+
+  @container (max-width: 520px) {
+    .ov-queue-head {
+      display: none;
+    }
+
+    .ov-queue-controls {
+      order: 3;
+      flex: 1 1 100%;
+    }
+
+    .ov-queue-note {
+      order: 4;
+    }
+
+    .ov-select {
+      height: 44px;
+    }
+
+    .ov-icon-button {
+      width: 44px;
+      height: 44px;
+    }
+
+    .ov-queue .ov-button {
+      min-height: 44px;
+    }
+  }
+}
+
+/*
+ * Accessibility floor for widgets (coo:1469.mv04 integration checks). Unlayered, so it wins
+ * over the utility classes a control was drawn with.
+ *
+ * Contrast: the shared light muted-foreground (oklch 0.553) measures 4.2-4.4:1 on the tinted
+ * chips and running rows widgets draw (stone-100, emerald/10), under the 4.5:1 floor. Widgets
+ * darken it to 0.52 (4.9:1 or better on those grounds); the shared token, which the web app
+ * also uses, is unchanged.
+ */
+:root:not(.dark) {
+  --muted-foreground: oklch(0.52 0.013 58.071);
+}
+
+/* Touch: every control is at least 44 by 44 CSS pixels (a checkbox counts its label). */
+html[data-platform='mobile'] :is(button, select, a[href], input:not([type='checkbox'], [type='radio'])),
+html[data-platform='mobile'] label:has(> input[type='checkbox']) {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+@media (pointer: coarse) {
+  :is(button, select, a[href], input:not([type='checkbox'], [type='radio'])),
+  label:has(> input[type='checkbox']) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}

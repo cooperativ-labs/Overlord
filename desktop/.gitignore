@@ -4,6 +4,7 @@ dist-electron/
 
 # Staged by scripts/build-desktop.ts before electron-builder
 server/
+mcp-ui/
 webapp-dist/
 sqlite/
 staging/

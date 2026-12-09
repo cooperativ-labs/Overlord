@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 7.17.1
+  version: 7.21.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 182.25.1
+  x-overlord-contract-version: 182.31.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -713,8 +713,21 @@ paths:
         support, `-32602` for a malformed `params.task` or an unknown, expired or foreign task id or
         list cursor, `-32000` when a tool or resource fails (its message carried) or the caller holds
         too many unfinished tasks. A single notification answers `{ jsonrpc: '2.0', result: null }`; a
-        batch omits notifications. Authentication as `GET /mcp`.
+        batch omits notifications. Authentication as `GET /mcp`. `initialize` reads the client's
+        `capabilities.extensions["io.modelcontextprotocol/ui"]` and answers an `Mcp-Session-Id` header;
+        later requests that send it are answered for that client, so a client without the MCP Apps
+        extension gets tools without `_meta.ui` or `openai/outputTemplate` and no widget resources
+        (ADR 0129). A missing, unknown or expired session id is not refused: the request is answered
+        as for a client whose capability is unknown, with the UI metadata.
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
+      parameters:
+        - name: Mcp-Session-Id
+          in: header
+          required: false
+          description: >-
+            The session id this server returned from `initialize` (Streamable HTTP). Optional; it only
+            selects the client's recorded MCP Apps capability.
+          schema: { type: string, maxLength: 128 }
       requestBody:
         required: true
         content:
@@ -727,6 +740,11 @@ paths:
       responses:
         '200':
           description: The JSON-RPC response, or an array of them for a batch.
+          headers:
+            Mcp-Session-Id:
+              required: false
+              description: Present when the request (or a message in the batch) was `initialize`.
+              schema: { type: string }
           content:
             application/json:
               schema:
@@ -12292,6 +12310,15 @@ components:
             - type: string
               format: uuid
             - type: 'null'
+        statusEnteredAt:
+          description: >-
+            When the mission entered its current status (ADR 0130). Set on every status
+            change and at creation; a re-save of the same status leaves it unchanged. Rows
+            older than the column carry a best-effort backfill from the change feed, else
+            `updatedAt`. Null only when unknown.
+          oneOf:
+            - $ref: '#/components/schemas/DateTime'
+            - type: 'null'
         statusType: { $ref: '#/components/schemas/StatusType' }
         boardPosition: { type: integer }
         priority:
@@ -14777,6 +14804,11 @@ components:
                 oneOf:
                   - type: string
                   - type: 'null'
+              reasoningEffort:
+                description: Optional thinking level; requires a non-empty agent. Manual agents take neither model nor reasoning effort.
+                oneOf:
+                  - type: string
+                  - type: 'null'
               resourceKey:
                 oneOf:
                   - type: string
@@ -16187,6 +16219,14 @@ components:
             Optional optimistic-concurrency check for `summary`: the `summaryRevision` the editor
             started from. A different current revision answers 409 `summary_conflict` (with the
             current `summaryRevision` and `summary` in `details`) and writes nothing.
+        expectedRevision:
+          type: integer
+          minimum: 1
+          description: >-
+            Optional optimistic-concurrency check for the whole write: the objective `revision` the
+            caller last read. A different current revision answers 409 `objective_conflict` (with the
+            current `revision`, `assignedAgent`, `model` and `reasoningEffort` in `details`) and writes
+            nothing (ADR 0132).
         state:
           $ref: '#/components/schemas/ObjectiveState'
           description: >-

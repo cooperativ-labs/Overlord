@@ -274,6 +274,94 @@ test('shim adapters install a rendered shim that parses as a standalone module',
   }
 });
 
+test('model-facing local shims dispatch both mission render tools through Protocol', () => {
+  const tmp = mkdtempSync(path.join(process.env.OVERLORD_TMPDIR || os.tmpdir(), 'ovld-render-'));
+  try {
+    const ovld = path.join(tmp, 'ovld.cjs');
+    writeFileSync(
+      ovld,
+      `#!/usr/bin/env node
+const assert = require('node:assert/strict');
+const [protocol, command, ...flags] = process.argv.slice(2);
+assert.equal(protocol, 'protocol');
+const expectedProjectFlags = ['--project-id', 'Overlord', '--workspace-id', 'coo',
+  '--section', 'review', '--offset', '0', '--limit', '2'];
+if (command === 'project-missions') {
+  assert.deepEqual(flags, expectedProjectFlags);
+  console.log(JSON.stringify({ kind: 'project_missions' }));
+} else if (command === 'search') {
+  assert.deepEqual(flags, ['--response-version', '3', '--query', 'payroll', '--limit', '2',
+    '--project-id', 'Overlord', '--workspace-id', 'coo', '--status', 'review']);
+  console.log(JSON.stringify({ results: [{ id: 'coo:2' }, { id: 'coo:1' }],
+    totalMatchedBeforeLimit: 3 }));
+} else {
+  assert.equal(command, 'mission-card');
+  assert.equal(flags[0], '--mission-id');
+  if (flags[1] === 'coo:missing') process.exit(1);
+  console.log(JSON.stringify({ kind: 'mission_card', card: { displayId: flags[1] } }));
+}
+`,
+      { mode: 0o755 }
+    );
+
+    const call = (id: number, name: string, args: Record<string, unknown>) =>
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: { name, arguments: args }
+      });
+    const input = [
+      call(1, 'overlord_render_mission_cards', { missionIds: ['coo:1', 'coo:missing', 'coo:2'] }),
+      call(2, 'overlord_render_mission_cards', {
+        query: 'payroll',
+        projectId: 'Overlord',
+        workspaceId: 'coo',
+        status: 'review',
+        limit: 2
+      }),
+      call(3, 'overlord_render_project_missions', {
+        projectId: 'Overlord',
+        workspaceId: 'coo',
+        section: 'review',
+        offset: 0,
+        limit: 2
+      }),
+      ''
+    ].join('\n');
+
+    for (const adapterKey of ['codex', 'cursor', 'antigravity'] as const) {
+      const shim = path.join(tmp, `${adapterKey}.mjs`);
+      writeFileSync(shim, renderConnectorMcpShim({ adapterKey }));
+      const run = spawnSync(process.execPath, [shim], {
+        encoding: 'utf8',
+        env: { ...process.env, OVLD_BIN: ovld },
+        input
+      });
+      assert.equal(run.status, 0, run.stderr);
+      const replies = new Map(
+        run.stdout
+          .trim()
+          .split('\n')
+          .map(line => {
+            const reply = JSON.parse(line);
+            assert.ok(reply.result && !reply.result.isError, line);
+            const { structuredContent, content } = reply.result;
+            assert.deepEqual(JSON.parse(content[0].text), structuredContent);
+            return [reply.id, structuredContent];
+          })
+      );
+      assert.deepEqual(replies.get(1).cards, [{ displayId: 'coo:1' }, { displayId: 'coo:2' }]);
+      assert.equal(replies.get(1).missing[0].ref, 'coo:missing');
+      assert.deepEqual(replies.get(2).cards, [{ displayId: 'coo:2' }, { displayId: 'coo:1' }]);
+      assert.equal(replies.get(2).totalMatched, 3);
+      assert.deepEqual(replies.get(3), { kind: 'project_missions' });
+    }
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('post-tool capture hooks render from one core template into native managed paths', () => {
   const coreSource = readFileSync(
     path.join(connectorCoreScriptsRoot(), CONNECTOR_CORE_CAPTURE_CHANGE_HOOK_SOURCE),

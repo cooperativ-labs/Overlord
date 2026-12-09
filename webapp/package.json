@@ -1,6 +1,6 @@
 {
   "name": "@overlord/webapp",
-  "version": "0.2612081408.0",
+  "version": "0.2612091508.0",
   "private": true,
   "type": "module",
   "description": "Overlord React SPA that consumes the Overlord backend REST and realtime API.",
@@ -29,6 +29,7 @@
     "@fontsource/ibm-plex-mono": "^5.2.7",
     "@overlord/automations": "workspace:*",
     "@overlord/contract": "workspace:*",
+    "@overlord/presentation": "workspace:*",
     "better-auth": "^1.7.12",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",

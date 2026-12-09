@@ -3,7 +3,11 @@ import test from 'node:test';
 
 import { ApiError } from '../errors.ts';
 
-import { objectiveUpdateFromFlags, parseObjectiveArrayInput } from './objective-input.ts';
+import {
+  objectiveInputs,
+  objectiveUpdateFromFlags,
+  parseObjectiveArrayInput
+} from './objective-input.ts';
 
 test('parseObjectiveArrayInput preserves item values and accepts file input', () => {
   const items = [
@@ -128,4 +132,28 @@ test('objectiveUpdateFromFlags validates summary requests before checking draft 
     }
   );
   assert.deepEqual(result, { update: {}, wantsSummaryRequest: 'retry', placement: null });
+});
+
+test('creation forwards reasoning effort and enforces agent selection', () => {
+  assert.deepEqual(
+    objectiveInputs({
+      flags: {
+        '--objective-instructions': 'Work',
+        '--objective-agent': 'codex',
+        '--objective-model': 'model',
+        '--objective-reasoning-effort': 'high'
+      }
+    }),
+    [{ instructions: 'Work', agent: 'codex', model: 'model', reasoningEffort: 'high' }]
+  );
+  assert.throws(
+    () =>
+      objectiveInputs({
+        flags: {
+          '--objective-instructions': 'Work',
+          '--objective-reasoning-effort': 'high'
+        }
+      }),
+    /require --objective-agent/
+  );
 });

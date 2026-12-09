@@ -656,6 +656,7 @@ function createdObjectiveLines(mission: unknown): string[] {
     const fields = [
       `agent=${assignedAgent}`,
       `model=${model}`,
+      `reasoningEffort=${typeof objective.reasoningEffort === 'string' ? objective.reasoningEffort : 'default'}`,
       `resource=${resource}`,
       `autoAdvance=${objective.autoAdvance === true}`
     ];
@@ -674,6 +675,7 @@ type CreateObjectiveInput = {
   autoAdvance?: boolean;
   agent?: string | null;
   model?: string | null;
+  reasoningEffort?: string | null;
   resourceKey?: string | null;
 };
 
@@ -690,6 +692,7 @@ const PROTOCOL_FILE_FLAGS = [
   '--mission-summary-file',
   '--report-draft-file',
   '--close-items-file',
+  '--item-ids-file',
   '--paths-file',
   '--value-file',
   '--content-text-file',
@@ -1981,14 +1984,25 @@ export async function runManagementCommand({
       // only items that name no agent of their own.
       const objectiveAgent = flagValue(parsed.flags, '--objective-agent')?.trim() || undefined;
       const objectiveModel = flagValue(parsed.flags, '--objective-model')?.trim() || undefined;
-      if (objectiveModel && !objectiveAgent) {
-        throw new CliError({ message: '--objective-model requires --objective-agent' });
+      const objectiveReasoningEffort =
+        flagValue(parsed.flags, '--objective-reasoning-effort')?.trim() || undefined;
+      if ((objectiveModel || objectiveReasoningEffort) && !objectiveAgent) {
+        throw new CliError({
+          message: '--objective-model and --objective-reasoning-effort require --objective-agent'
+        });
       }
       // A per-item selection is the more specific statement of intent, so the
       // flags fill in only what the item left unsaid.
       const withAgentSelection = (item: CreateObjectiveInput): CreateObjectiveInput =>
         objectiveAgent && !item.agent
-          ? { ...item, agent: objectiveAgent, model: item.model ?? objectiveModel ?? null }
+          ? {
+              ...item,
+              agent: objectiveAgent,
+              model: item.model ?? objectiveModel ?? null,
+              ...(item.reasoningEffort == null && objectiveReasoningEffort !== undefined
+                ? { reasoningEffort: objectiveReasoningEffort }
+                : {})
+            }
           : item;
       const parsedObjectives = objectivesJson
         ? (JSON.parse(objectivesJson) as CreateObjectiveInput[])
@@ -2061,9 +2075,22 @@ export async function runManagementCommand({
       if (command === 'prompt') {
         const objectiveId = firstObjectiveId(mission);
         if (objectiveId) {
+          const createdObjectives = asRecord(mission).objectives;
+          const created = asRecord(Array.isArray(createdObjectives) ? createdObjectives[0] : null);
+          const launchAgent = flagValue(parsed.flags, '--agent') ?? first.agent ?? 'unknown';
+          const sameSelection =
+            typeof first.agent === 'string' && launchAgent === created.assignedAgent;
           await runtime.backend.post({
             path: `/api/objectives/${encodeURIComponent(objectiveId)}/launch`,
-            body: { agent: flagValue(parsed.flags, '--agent') ?? 'unknown' }
+            body: {
+              agent: launchAgent,
+              ...(sameSelection && typeof created.model === 'string'
+                ? { model: created.model }
+                : {}),
+              ...(sameSelection && typeof created.reasoningEffort === 'string'
+                ? { reasoningEffort: created.reasoningEffort }
+                : {})
+            }
           });
         }
       }

@@ -21,8 +21,9 @@ The first hosted implementation is mounted by the backend when
 The public ChatGPT Apps surface uses Apps SDK-compatible metadata: every tool
 has an input/output schema and safety annotation, and read tools may point at
 the bundled `ui://overlord/*` widget resources. The widgets are self-contained
-MCP Apps HTML; they render only a tool result's `structuredContent` and make no
-third-party network or iframe requests.
+MCP Apps HTML (one file each, empty CSP); they render a tool result and may
+call this server's own tools through the host, but make no network or iframe
+requests of their own (ADR 0129).
 
 The endpoint is intentionally backend-hosted, not a CLI shim. Local connector
 MCP scripts for Codex, Cursor, and Antigravity continue to use `ovld protocol`
@@ -73,7 +74,8 @@ The current tool catalog is mission-first:
 - `overlord_create_project`
 - `overlord_list_project_statuses` — read one project's board columns (names and order are per project; the status type is not)
 - `overlord_search_missions`
-- `overlord_create_mission` — requires `projectId`, unless `unassignedToProject: true` deliberately creates an account-owned inbox item; optional `agent` / `model` assign the initial objective's launch selection in the same call
+- `overlord_list_agent_catalog` — reads the effective authorized workspace agent and model catalog; pass `workspaceId` or `projectId` to select scope. Project automation tokens are denied.
+- `overlord_create_mission` — requires `projectId`, unless `unassignedToProject: true` deliberately creates an account-owned inbox item; optional `agent` / `model` / `reasoningEffort` assign the initial objective's launch selection in the same call
 - `overlord_create_inbox_item`
 - `overlord_load_mission_context` — returns objective assignment fields for the agent, model, thinking level, and resource
 - `overlord_changes` — read one objective's synchronized changed-file evidence (`ObjectiveFileChangesDto`, server scope, capped at 200)
@@ -99,13 +101,67 @@ The current tool catalog is mission-first:
 - `overlord_update_artifact` — revise an existing mission artifact in place (label / contentText / externalUrl) via Protocol `update-artifact`
 - `overlord_record_work` — record work already finished in chat as one review-column mission (completed objective, optional declared paths, Gemini delivery summary), no attach/deliver cycle
 
-Widgets are attached to project resolution, mission search, mission-context,
-and delivery results:
+Widgets are attached to project resolution, the mission and action item render
+tools, and delivery results:
 
 - `ui://overlord/project-selector.html`
-- `ui://overlord/mission-list.html`
-- `ui://overlord/objective-viewer.html`
+- `ui://overlord/mission-cards.html` (`overlord_render_mission_cards`)
+- `ui://overlord/project-missions.html` (`overlord_render_project_missions`)
+- `ui://overlord/action-items.html` (`overlord_render_human_action_items`)
+- `ui://overlord/objective-queue.html` (`overlord_render_queue`)
 - `ui://overlord/file-changes.html`
+
+Mission data is drawn only by the read-only render tools (ADR 0130).
+`overlord_render_mission_cards` shows one mission, an explicit set of ids, or the top
+results of a search; `overlord_render_project_missions` shows one project as review
+(most recently entered first), executing and next sections in board order. Both return
+plain text a text-only client can show, plus compact structured content for the widget.
+`overlord_search_missions` and `overlord_load_mission_context` return data only and draw
+nothing.
+
+`overlord_render_human_action_items` (ADR 0131) shows what needs a person: open human
+actions and open agent questions or choices across all of the caller's projects, one
+project or one mission, blocking first, then questions, then the rest, newest first, with
+All, Blocking and Questions filters. Ticking a row only shares its id and title with the
+chat. Mark done and Dismiss confirm first and call `overlord_resolve_items`; Undo calls
+`overlord_restore_items`; answering a question or choice calls `overlord_answer_request`,
+which needs the request's `expectedRevision` and refuses with `agent_request_conflict` or
+`request_not_deliverable` instead of overwriting.
+
+`overlord_render_queue` (ADR 0132) shows the Run Queue of one project, or of every project
+with queued work, in execution order. Each row has agent, model and thinking menus built
+only from the workspace agent catalog, which the tool returns with the queue. A change
+calls `overlord_update_objective` with all three settings and the row's `expectedRevision`;
+the server checks the model and level against the catalog (`unknown_model`,
+`unsupported_reasoning_effort`) and refuses a stale revision with 409 `objective_conflict`.
+An agent change sends that agent's defaults; a model change that drops the level resets it.
+Dispatched and running rows are locked and show the settings their run uses. Up and down
+call `overlord_reorder_run_queue` with the whole order and reload on
+`invalid_run_queue_order`; Remove confirms in place and calls `overlord_queue_objective`
+with `remove: true` (the objective stays, at the end of its mission). For bulk requests a
+model reads the queue, makes the writes with the data tools, then renders it again.
+
+### Widgets and UI capability (ADR 0129)
+
+Widget HTML is built by [`packages/mcp-ui`](../packages/mcp-ui) (`yarn mcp-ui:build`), one
+self-contained file per widget on the `@modelcontextprotocol/ext-apps` `App` bridge, with the
+Overlord tokens and status presentation shared with the web app through
+[`packages/presentation`](../packages/presentation). [`widgets.ts`](widgets.ts) serves the built
+file from `OVERLORD_MCP_UI_DIST`, `packages/mcp-ui/dist` or `backend/mcp-ui` (staged by
+`build:server`), and falls back to an inline page when no build is present. Mission cards and the
+project mission view have their own widgets; project selection and file changes still use the generic
+`structured-result` widget.
+
+`initialize` reads `capabilities.extensions["io.modelcontextprotocol/ui"]` and answers an
+`Mcp-Session-Id` header ([`client-sessions.ts`](client-sessions.ts)). For a session without the
+extension, `tools/list` omits `_meta.ui` and `openai/outputTemplate` and `resources/list` is empty;
+tool handlers receive the same `McpRequestContext` so render tools can omit UI metadata. A request
+without a held session keeps the metadata and is never refused.
+
+To try a widget in the ext-apps `basic-host`, build the package and run
+`yarn workspace @overlord/mcp-ui preview:server` (an unauthenticated preview server on
+`127.0.0.1:3901/mcp` with a placeholder widget that exercises theme, host context and every bridge
+call), then point `basic-host` at it with `SERVERS='["http://127.0.0.1:3901/mcp"]'`.
 
 Tool definitions (names, descriptions, schemas, annotations) live once in
 `packages/contract/src/mcp-tools.ts`. [`tool-catalog.ts`](tool-catalog.ts) adds
@@ -275,3 +331,5 @@ follows its own attach response.
    `action: "resume"` and the completed objective UUID in `approveReview`.
 5. Compare each selected objective's delivery and verification evidence with
    its brief. Report any missing evidence or pending manual work.
+
+`overlord_add_objectives` does not expose per-item reasoning effort through MCP; use `overlord_update_objective` to set it after adding an objective.

@@ -438,6 +438,61 @@ export async function setAgentRequestDismissal(
   };
 }
 
+/**
+ * A person answers an open request (`POST /api/agent-requests/:id/resolve`). The REST route
+ * and the protocol `answer-request` subcommand (MCP `overlord_answer_request`, ADR 0131) both
+ * answer through here, so authorization (`session:attach` in the request's workspace), the
+ * revision compare-and-set, option and free-text validation and answer delivery are one path.
+ *
+ * Refusals: 404 `request_not_found`; 409 `agent_request_conflict` when `expectedRevision` is
+ * missing or stale; 409 `request_not_deliverable` when the answer cannot reach the agent; 400
+ * `invalid_resolution` for an unknown option or free text the request does not allow.
+ */
+export async function answerAgentRequestAsPerson(
+  requestId: string,
+  rawBody: unknown
+): Promise<{ resolved: boolean; request: HumanAgentRequestDto }> {
+  const { ctx } = await requireAgentRequestScope(requestId, PERMISSIONS.SESSION_ATTACH);
+  const request = await getRequest({ ctx, requestId });
+  const controlPlane = await controlPlaneChannelFor(ctx, request);
+  if (controlPlane) {
+    return (await resolveControlPlaneRequest({
+      ctx,
+      request,
+      channel: controlPlane,
+      body: rawBody
+    })) as { resolved: boolean; request: HumanAgentRequestDto };
+  }
+  if (request.kind !== 'question' && request.kind !== 'choice') sessionControlsGone();
+  const delivery = await requestDelivery(ctx, request);
+  if (delivery.mode !== 'latch') {
+    throw new ServiceError(
+      'This request cannot be delivered to its agent session',
+      'request_not_deliverable',
+      409
+    );
+  }
+  const body = asRecord(rawBody);
+  if (typeof body.expectedRevision !== 'number') {
+    throw new ServiceError('expectedRevision is required', 'agent_request_conflict', 409);
+  }
+  const resolution = body.resolution ? asRecord(body.resolution) : {};
+  validateQuestionResolution({ request, resolution });
+  const result = await resolveRequest({
+    ctx,
+    requestId: request.id,
+    resolution,
+    expectedRevision: body.expectedRevision
+  });
+  if (result.resolved) {
+    await deliverQuestionAnswer({ ctx, request: result.request, attempt: 1 });
+  }
+  return {
+    resolved: result.resolved,
+    request: await humanRequestDto(ctx, await getRequest({ ctx, requestId: request.id }))
+  };
+}
+
 /** Ordinary-human request inbox. This router is mounted behind normal API authentication. */
 export function createAgentRequestHumanRouter(): Router {
   const router = Router();
@@ -531,47 +586,7 @@ export function createAgentRequestHumanRouter(): Router {
 
   router.post(
     '/:id/resolve',
-    handle(async req => {
-      const { ctx } = await requireAgentRequestScope(req.params.id, PERMISSIONS.SESSION_ATTACH);
-      const request = await getRequest({ ctx, requestId: req.params.id });
-      const controlPlane = await controlPlaneChannelFor(ctx, request);
-      if (controlPlane) {
-        return await resolveControlPlaneRequest({
-          ctx,
-          request,
-          channel: controlPlane,
-          body: req.body
-        });
-      }
-      if (request.kind !== 'question' && request.kind !== 'choice') sessionControlsGone();
-      const delivery = await requestDelivery(ctx, request);
-      if (delivery.mode !== 'latch') {
-        throw new ServiceError(
-          'This request cannot be delivered to its agent session',
-          'request_not_deliverable',
-          409
-        );
-      }
-      const body = asRecord(req.body);
-      if (typeof body.expectedRevision !== 'number') {
-        throw new ServiceError('expectedRevision is required', 'agent_request_conflict', 409);
-      }
-      const resolution = body.resolution ? asRecord(body.resolution) : {};
-      validateQuestionResolution({ request, resolution });
-      const result = await resolveRequest({
-        ctx,
-        requestId: request.id,
-        resolution,
-        expectedRevision: body.expectedRevision
-      });
-      if (result.resolved) {
-        await deliverQuestionAnswer({ ctx, request: result.request, attempt: 1 });
-      }
-      return {
-        resolved: result.resolved,
-        request: await humanRequestDto(ctx, await getRequest({ ctx, requestId: request.id }))
-      };
-    })
+    handle(req => answerAgentRequestAsPerson(req.params.id, req.body))
   );
 
   /**

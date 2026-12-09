@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { queueableObjectiveId, runManagementCommand } from '../src/commands.ts';
+import { queueableObjectiveId, runManagementCommand, runProtocolCommand } from '../src/commands.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
 test('ovld create sends objectives-json as one REST array payload', async () => {
@@ -295,4 +295,102 @@ test('queueableObjectiveId prefers submitted then launching then draft, never a 
     }),
     undefined
   );
+});
+
+test('CLI creation forwards reasoning and prompt keeps the selection on launch', async () => {
+  const posts: Array<{ path: string; body: any }> = [];
+  const runtime = {
+    backend: {
+      baseUrl: 'http://example.test',
+      health: async () => ({ ok: true }),
+      get: async () => {
+        throw new Error('unexpected GET');
+      },
+      post: async ({ path, body }: { path: string; body?: unknown }) => {
+        posts.push({ path, body });
+        return path === '/api/missions'
+          ? {
+              displayId: 'local:1',
+              objectives: [
+                { id: 'obj-1', assignedAgent: 'codex', model: 'model', reasoningEffort: 'high' }
+              ]
+            }
+          : {};
+      },
+      patch: async () => {
+        throw new Error('unexpected PATCH');
+      },
+      delete: async () => {
+        throw new Error('unexpected DELETE');
+      }
+    },
+    close: () => {}
+  } satisfies CliRuntime;
+  const originalLog = console.log;
+  console.log = () => {};
+  try {
+    const args = [
+      '--project-id',
+      'project-1',
+      '--objective-instructions',
+      'Work',
+      '--objective-agent',
+      'codex',
+      '--objective-model',
+      'model',
+      '--objective-reasoning-effort',
+      'high'
+    ];
+    await runManagementCommand({ runtime, command: 'create', rest: args });
+    assert.equal(posts[0]?.body.objectives[0].reasoningEffort, 'high');
+    await runManagementCommand({ runtime, command: 'prompt', rest: args });
+    assert.deepEqual(posts[2]?.body, { agent: 'codex', model: 'model', reasoningEffort: 'high' });
+    await assert.rejects(
+      runManagementCommand({
+        runtime,
+        command: 'create',
+        rest: ['--project-id', 'project-1', 'Work', '--objective-reasoning-effort', 'high']
+      }),
+      /require --objective-agent/
+    );
+  } finally {
+    console.log = originalLog;
+  }
+});
+
+test('CLI protocol catalog forwards explicit workspace scope', async () => {
+  const posts: Array<{ path: string; body: any }> = [];
+  const runtime = {
+    backend: {
+      baseUrl: 'http://example.test',
+      health: async () => ({ ok: true }),
+      get: async () => {
+        throw new Error('unexpected GET');
+      },
+      post: async ({ path, body }: { path: string; body?: unknown }) => {
+        posts.push({ path, body });
+        return { agents: [] };
+      },
+      patch: async () => {
+        throw new Error('unexpected PATCH');
+      },
+      delete: async () => {
+        throw new Error('unexpected DELETE');
+      }
+    },
+    close: () => {}
+  } satisfies CliRuntime;
+  const originalLog = console.log;
+  console.log = () => {};
+  try {
+    await runProtocolCommand({
+      runtime,
+      subcommand: 'agent-catalog',
+      args: ['--workspace-id', 'ws-1']
+    });
+  } finally {
+    console.log = originalLog;
+  }
+  assert.equal(posts[0]?.path, '/api/protocol/agent-catalog');
+  assert.equal(posts[0]?.body.flags['--workspace-id'], 'ws-1');
 });

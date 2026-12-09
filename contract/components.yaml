@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '182.25.1'
+contractVersion: '182.31.0'
 
 components:
   protocol:
@@ -433,7 +433,8 @@ components:
     owns:
       - 'hosted MCP endpoint path: GET/POST /mcp'
       - 'supported MCP protocol version advertisement'
-      - 'MCP tool names, input/output schemas, safety annotations, MCP Apps resource URI patterns, prompt names, and MCP JSON-RPC response shaping'
+      - 'MCP tool names, input/output schemas, safety annotations (explicit boolean readOnlyHint, destructiveHint and openWorldHint on every tool), MCP Apps resource URI patterns, prompt names, and MCP JSON-RPC response shaping'
+      - 'MCP Apps widget HTML: packages/mcp-ui (@overlord/mcp-ui) builds one self-contained file per widget on the @modelcontextprotocol/ext-apps App bridge, and mcp/widgets.ts serves it (ADR 0129); presentation shared with the web app lives in packages/presentation'
       - 'public ChatGPT mission-first surface: project resolution/selection, mission search/context reads, explicit mission/session writes, and presentation-only widget resources'
       - 'OAuth protected-resource metadata for the hosted MCP resource'
       - 'mapping MCP tool calls to existing service/protocol operations'
@@ -446,7 +447,8 @@ components:
       - 'additive assignedTo input on overlord_create_mission, forwarded to the same service-layer member resolver as Protocol --assigned-to (workspace_users.id, profile UUID, orgid:username, bare username, or email); an unresolvable member is an error, never a silent fallback to unassigned'
       - 'additive autoAdvance input on overlord_create_mission and overlord_add_objectives items, forwarded to Protocol create/add-objectives'
       - "additive agent/model inputs on overlord_add_objectives items, forwarded unchanged to Protocol add-objectives so an agent can select each appended objective's launch identity"
-      - "additive agent/model inputs on overlord_create_mission, forwarded to Protocol create as --objective-agent/--objective-model so the mission's initial objective is assigned in the same call instead of needing a follow-up overlord_add_objectives"
+      - 'overlord_list_agent_catalog reads the effective workspace catalog via Protocol agent-catalog with launch:read; project automation tokens are denied'
+      - 'overlord_create_mission forwards optional agent, model and reasoningEffort to Protocol create assignment flags; manual accepts neither model nor effort'
       - 'hosted overlord_update_objective and its local connector shim forward title, autoAdvance compatibility, and instructionText to Protocol update-objective'
       - 'hosted overlord_delete_missions and overlord_delete_objectives require confirm: true, carry destructive safety annotations, and forward bulk UUID/display-id lists only through Protocol; agents must obtain affirmative user confirmation after showing the resolved targets before invoking either tool'
       - 'hosted overlord_queue_objective forwards queue/add/remove intent to Protocol queue-objective or dequeue-objective; it does not access queue tables directly'
@@ -685,7 +687,11 @@ interactionSurfaces:
       - 'Hosted MCP bulk deletion uses overlord_delete_missions / overlord_delete_objectives → Protocol delete-missions / delete-objectives; both require explicit confirmation, inherit mission:delete / objective:update RBAC, preflight all targets, and never access mission or objective tables directly'
       - 'Hosted MCP delivery reads, objective launches, and draft-queue reorders forward through Protocol to the existing authorized service operations; MCP does not query deliveries, objectives, or execution_requests directly'
       - 'Hosted MCP must not expose local filesystem/worktree inspection, runner queue claiming, execution target mutation, or branch-action tools'
-      - 'MCP Apps widget resources use ui://overlord/* URIs, self-contained HTML, and associated tool structuredContent only; no third-party frames, secrets, or unrestricted network access'
+      - 'MCP Apps widget resources (ADR 0129) use ui://overlord/* URIs, text/html;profile=mcp-app, an empty CSP and prefersBorder, and one self-contained HTML file built by packages/mcp-ui; a widget renders its tool result and may call this server''s own tools through the host (same auth, RBAC and host confirmation) and the portable ui/update-model-context, ui/message, ui/open-link and ui/request-display-mode requests; no third-party frames, credentials, secrets, own network requests, or host-specific bridges'
+      - 'Client UI capability (ADR 0129): initialize reads capabilities.extensions["io.modelcontextprotocol/ui"] and issues an Mcp-Session-Id; a session without it gets tools/list without _meta.ui or openai/outputTemplate, no widget resources, and render results without UI metadata; a request without a held session keeps the metadata and is never refused'
+      - 'Mission render tools (ADR 0130): overlord_render_mission_cards (ui://overlord/mission-cards.html) and overlord_render_project_missions (ui://overlord/project-missions.html) are read-only, read through Protocol mission-card, project-missions and search, and return standalone text plus compact structuredContent under 110,000 characters; overlord_search_missions and overlord_load_mission_context mount no widget, and the mission-list and objective-viewer templates are retired'
+      - 'Human action items (ADR 0131): overlord_render_human_action_items (ui://overlord/action-items.html) is read-only and reads Protocol action-items across the caller''s projects, one project or one mission; overlord_restore_items (Protocol restore-items) and overlord_answer_request (Protocol answer-request, the POST /api/agent-requests/{id}/resolve path with its revision compare-and-set) are write tools without widgets that the widget calls only on an explicit person action'
+      - 'Objective queue (ADR 0132): overlord_render_queue (ui://overlord/objective-queue.html) is read-only and reads Protocol objective-queue (queued executions in order with each objective''s settings, revision, run settings and the workspace agent catalog); the widget writes through overlord_update_objective (agent, model and effort together with expectedRevision; catalog-checked, 409 objective_conflict when stale), overlord_reorder_run_queue and overlord_queue_objective remove, each followed by a re-read'
 
   authToDatabase:
     description: 'Auth layer accesses auth tables via the configured Better Auth database adapter; reads role_assignments and workspace_users for identity bridging'

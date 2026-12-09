@@ -76,7 +76,7 @@ The tool catalog is mission-first:
 - `overlord_create_project`
 - `overlord_list_project_statuses` — read one project's board columns (names and order are per project; the status type is not)
 - `overlord_search_missions` — ranked search by default; with `reference` and `projectId` an exhaustive exact-token lookup (for example a `kb-feature:` Knowledgebase Feature reference) paged by `cursor` until `complete` is true, the only search that proves absence
-- `overlord_create_mission` — optional `agent` / `model` assign the initial objective's launch selection in the same call, so no follow-up `overlord_add_objectives` is needed just to name an agent; `objectiveInstructions` (required) is the complete brief the executing agent receives and optional `objectiveSummary` is the short human-facing summary
+- `overlord_create_mission` — optional `agent` / `model` / `reasoningEffort` assign the initial objective's launch selection in the same call, so no follow-up `overlord_add_objectives` is needed just to name an agent; `objectiveInstructions` (required) is the complete brief the executing agent receives and optional `objectiveSummary` is the short human-facing summary
 - `overlord_create_inbox_item` — create a private, account-owned unassigned task capture
 - `overlord_load_mission_context`
 - `overlord_changes` — read one objective's synchronized changed-file evidence (`ObjectiveFileChangesDto`, server scope, capped at 200); never includes unsynchronized local evidence
@@ -89,6 +89,12 @@ The tool catalog is mission-first:
 - `overlord_close_items` — close 1–50 verified open items of any mission in the attached session's project as `done` or `dismissed`, each with a reason, without delivering (same rules and warnings as delivery `closeItems`; same-project foreign items need `mission:update`)
 - `overlord_list_items` — list the live open items (`risk`, `human_action`, `suggestion`) of a project (`projectId`) or one mission (`missionId` / objective display id) with full text and detail, blocking human actions first; `kinds` and a case-insensitive `query` filter; default 50, at most 200, follow `nextOffset`; needs no session (triage routines)
 - `overlord_resolve_items` — close 1–50 verified open items as `done` or `dismissed`, each with a reason, as your own (person) decision without a session; each item needs `mission:update` on its mission, only open items close, and refusals come back per item in `skipped`
+- `overlord_render_human_action_items` — read-only; open human actions and open question or choice requests across your projects (or `projectId` / `missionId`), blocking first, then questions, then the rest, newest first; `filter` all|blocking|questions, `limit` 1–100, `offset`; mounts `ui://overlord/action-items.html` and returns the list as text for a text-only client. Use `overlord_list_items` for a silent read
+- `overlord_render_mission_cards` — read-only; missions as cards from `missionIds` (up to 25) or the top results of `query` (with optional `projectId`, `workspaceId`, `status`, `limit`); mounts `ui://overlord/mission-cards.html` and returns the cards as text for a text-only client
+- `overlord_render_project_missions` — read-only; one project (`projectId`, optional `workspaceId`) as review (most recently entered first), executing and next sections in board order; `section` with `offset` and `limit` pages one section (Show more); mounts `ui://overlord/project-missions.html`
+- `overlord_render_queue` — read-only; the Run Queue of one project (`projectId`, `workspaceId`) or all your projects in execution order, with each row's agent, model, thinking and `revision` plus the workspace agent catalog; mounts `ui://overlord/objective-queue.html`. Use `overlord_list_run_queues` for a silent read
+- `overlord_restore_items` — reopen 1–50 items you closed (the Undo of `overlord_resolve_items`); results per item in `restored` and `skipped` (`not_found`, `forbidden`, `superseded`, `duplicate`)
+- `overlord_answer_request` — answer an open question or choice as the person: `requestId`, the `expectedRevision` you read, and `optionId` or free `text`; 409 `agent_request_conflict` on a stale revision, 409 `request_not_deliverable` when no session can receive it, 400 `invalid_resolution` for an unknown option or disallowed text
 - `overlord_list_deliveries` — read a `{ items, total, limit }` page (items capped at 200) of normalized delivery summaries for one mission; an objective display id such as `coo:756.k7xm` supplies the mission
 - `overlord_launch_objective` — queue the normal execution request for one objective; requires `objectiveId` (UUID or display id) and `agent`; does not attach this MCP agent
 - `overlord_reorder_objectives` — replace one mission's complete draft/submitted objective UUID order
@@ -218,13 +224,49 @@ queue-definition actions (`create`/`update`/`delete`/`reorder_queues`) use
 uses `execution_request:create` like other entry operations.
 `overlord_launch_objective` is the explicit launch surface.
 
-Widgets are attached to project resolution, mission search, mission-context, and
-delivery results:
+Widgets are attached to project resolution, the mission and action item render
+tools, and delivery results:
 
 - `ui://overlord/project-selector.html`
-- `ui://overlord/mission-list.html`
-- `ui://overlord/objective-viewer.html`
+- `ui://overlord/mission-cards.html` (`overlord_render_mission_cards`)
+- `ui://overlord/project-missions.html` (`overlord_render_project_missions`)
+- `ui://overlord/action-items.html` (`overlord_render_human_action_items`)
+- `ui://overlord/objective-queue.html` (`overlord_render_queue`)
 - `ui://overlord/file-changes.html`
+
+A widget is linked through the tool's `_meta.ui.resourceUri` (and the legacy
+`openai/outputTemplate` alias) only for a client whose `initialize` declares the
+`io.modelcontextprotocol/ui` extension with `text/html;profile=mcp-app`. Any other
+client gets the same tools, schemas and annotations without UI metadata and an
+empty `resources/list`, and reads every render tool's plain text. Each resource is
+one self-contained file with `_meta.ui.csp` empty and `prefersBorder: true`; a
+render tool's result, text and structured content together, stays under about
+150,000 characters, paging (`nextOffset`) or marking `truncated` instead of
+dropping rows silently.
+
+Mission data is drawn only by the read-only render tools (ADR 0130).
+`overlord_render_mission_cards` shows one mission, an explicit set of ids, or the top
+results of a search; `overlord_render_project_missions` shows one project as review
+(most recently entered first), executing and next sections in board order. Both return
+plain text a text-only client can show, plus compact structured content for the widget.
+`overlord_search_missions` and `overlord_load_mission_context` return data only and draw
+nothing.
+
+`overlord_render_queue` shows the Run Queue of one project (`projectId`, `workspaceId`)
+or of all the caller's projects in execution order, with agent, model and thinking menus
+drawn from the workspace agent catalog. Changing a menu calls `overlord_update_objective`
+with the row's `expectedRevision` and rolls back on `objective_conflict`; up and down call
+`overlord_reorder_run_queue` with the whole order; Remove confirms first and calls
+`overlord_queue_objective` with `remove: true`. Running rows are locked.
+
+`overlord_render_human_action_items` (ADR 0131) shows what needs a person: open human
+actions and open agent questions or choices across all of the caller's projects, one
+project or one mission, blocking first, then questions, then the rest, newest first, with
+All, Blocking and Questions filters. Ticking a row only shares its id and title with the
+chat. Mark done and Dismiss confirm first and call `overlord_resolve_items`; Undo calls
+`overlord_restore_items`; answering a question or choice calls `overlord_answer_request`,
+which needs the request's `expectedRevision` and refuses with `agent_request_conflict` or
+`request_not_deliverable` instead of overwriting.
 
 The local connector MCP bridge scripts for Codex, Cursor, and Antigravity
 advertise the same canonical tool names and input contract shape. Backend tests
@@ -289,3 +331,5 @@ local CLI and runner surfaces.
   lifecycle over the CLI, with the same operation names.
 - [Authentication & troubleshooting](/docs-for-agents/authentication/) — token
   scopes and OAuth errors.
+
+Use `overlord_list_agent_catalog` with a workspace or project to inspect available models, reasoning options and defaults. `overlord_add_objectives` does not expose per-item reasoning effort; set it with `overlord_update_objective` after adding the objective.

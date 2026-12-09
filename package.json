@@ -1,6 +1,6 @@
 {
   "name": "overlord",
-  "version": "0.2612081408.0",
+  "version": "0.2612091508.0",
   "description": "Open-source management and coordination layer for AI coding agents",
   "type": "module",
   "private": true,
@@ -18,7 +18,9 @@
     "desktop",
     "docs",
     "packages/core",
-    "packages/contract"
+    "packages/contract",
+    "packages/presentation",
+    "packages/mcp-ui"
   ],
   "resolutions": {
     "@types/better-sqlite3": "7.6.13",
@@ -84,7 +86,7 @@
     "webapp:dev": "node scripts/with-dev-env.mjs yarn workspace @overlord/webapp dev",
     "docs:build": "yarn workspace @overlord/docs build",
     "docs:dev": "yarn workspace @overlord/docs dev",
-    "typecheck": "yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn typecheck:core && yarn typecheck:cli && yarn typecheck:backend && yarn typecheck:webapp",
+    "typecheck": "yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn typecheck:core && yarn typecheck:cli && yarn typecheck:backend && yarn typecheck:webapp && yarn typecheck:presentation && yarn typecheck:mcp-ui",
     "typecheck:auth": "yarn workspace @overlord/auth typecheck",
     "typecheck:automations": "yarn workspace @overlord/automations typecheck",
     "typecheck:core": "yarn workspace @overlord/core typecheck",
@@ -92,7 +94,9 @@
     "typecheck:cli": "yarn workspace overlord-cli typecheck",
     "typecheck:backend": "yarn workspace @overlord/backend typecheck",
     "typecheck:webapp": "yarn workspace @overlord/webapp typecheck",
-    "test": "yarn check:native:fix && yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn test:database && yarn test:root && yarn test:auth && yarn test:automations && yarn test:cli && yarn test:backend && yarn test:webapp && yarn test:desktop",
+    "typecheck:presentation": "yarn workspace @overlord/presentation typecheck",
+    "typecheck:mcp-ui": "yarn workspace @overlord/mcp-ui typecheck",
+    "test": "yarn check:native:fix && yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn test:database && yarn test:root && yarn test:auth && yarn test:automations && yarn test:cli && yarn test:backend && yarn test:webapp && yarn test:mcp-ui && yarn test:desktop",
     "test:core": "node scripts/with-ovld-home.mjs yarn workspace @overlord/core test",
     "test:root": "yarn test:core",
     "test:database": "node scripts/with-ovld-home.mjs yarn workspace @overlord/database test",
@@ -102,6 +106,7 @@
     "test:cli:e2e": "node scripts/with-ovld-home.mjs yarn workspace overlord-cli test:e2e",
     "test:backend": "node scripts/with-ovld-home.mjs yarn workspace @overlord/backend test",
     "test:webapp": "node scripts/with-ovld-home.mjs yarn workspace @overlord/webapp test",
+    "test:mcp-ui": "yarn workspace @overlord/mcp-ui test",
     "test:desktop": "node scripts/with-ovld-home.mjs yarn workspace Overlord test",
     "test:conformance": "yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn core:build:prod && node scripts/with-test-db.mjs node scripts/with-ovld-home.mjs node --import tsx --test --test-concurrency=1 'database/src/*.postgres-conformance.test.ts' 'backend/**/*.postgres-conformance.test.ts' 'backend/mission-project-move.test.ts' 'packages/core/service/postgres-conformance.test.ts' 'packages/core/service/workspace-agent-catalog.postgres-conformance.test.ts' 'packages/core/service/chat/chat.postgres-conformance.test.ts' 'packages/core/service/chat/proposals.postgres-conformance.test.ts' 'packages/core/service/repository-reads.postgres-conformance.test.ts'",
     "test:with-pg": "node scripts/with-test-db.mjs yarn test",
@@ -124,7 +129,8 @@
     "connectors:antigravity:check": "node --import tsx scripts/check-antigravity-plugin.mts",
     "connectors:mcp-tools": "node --import tsx scripts/generate-mcp-tool-catalog.mts",
     "connectors:mcp-tools:check": "node --import tsx scripts/generate-mcp-tool-catalog.mts --check",
-    "connectors:check": "yarn connectors:version:check && yarn connectors:capabilities:check && yarn connectors:mcp-tools:check && yarn connectors:claude:check && yarn connectors:antigravity:check"
+    "connectors:check": "yarn connectors:version:check && yarn connectors:capabilities:check && yarn connectors:mcp-tools:check && yarn connectors:claude:check && yarn connectors:antigravity:check",
+    "mcp-ui:build": "yarn workspace @overlord/mcp-ui build"
   },
   "dependencies": {
     "@overlord/auth": "workspace:*",

@@ -1,6 +1,6 @@
 import { PERMISSIONS } from '@overlord/auth';
 
-import { type ServiceContext } from '../../packages/core/service/context.ts';
+import { resolveProjectId, type ServiceContext } from '../../packages/core/service/context.ts';
 import { registerActingExecutionTarget } from '../../packages/core/service/project-execution-target.ts';
 import {
   createProject as createProjectService,
@@ -10,7 +10,8 @@ import {
 import { authStatus } from '../../packages/core/service/protocol.ts';
 import { buildWebappServiceContextForWorkspace, serviceDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { requireWorkspacePermission } from '../rbac.ts';
+import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
+import { requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
 import { callerWorkspaceMemberships } from '../repository.ts';
 import { listWorkspaces } from '../workspaces.ts';
 
@@ -161,6 +162,38 @@ async function registerTargetFromProtocol(body: ProtocolRequestBody): Promise<un
 
 export const projectSubcommands: SubcommandTable = {
   // Auth and discovery -----------------------------------------------------
+  'agent-catalog': {
+    permission: null,
+    projectAutomation: 'denied',
+    handler: async (ctx, body) => {
+      const address = readProtocolAddress(body);
+      if (address.projectRef) {
+        if (address.workspaceHint) {
+          const selected = await resolveParentlessWorkspace(body, 'Choose a workspace.');
+          if (selected.kind !== 'workspace' || selected.workspace.id !== ctx.workspace.id) {
+            throw new ApiError(404, 'Project not found in workspace');
+          }
+        }
+        const projectId = await resolveProjectId(ctx, address.projectRef);
+        await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ });
+        await requireWorkspacePermission({
+          workspaceId: ctx.workspace.id,
+          permission: PERMISSIONS.LAUNCH_READ
+        });
+        return readEffectiveAgentCatalog(ctx.db, ctx.workspace.id);
+      }
+      const resolved = await resolveParentlessWorkspace(
+        body,
+        'Choose a workspace and retry with workspaceId.'
+      );
+      if (resolved.kind === 'selection') return resolved.result;
+      await requireWorkspacePermission({
+        workspaceId: resolved.workspace.id,
+        permission: PERMISSIONS.LAUNCH_READ
+      });
+      return readEffectiveAgentCatalog(ctx.db, resolved.workspace.id);
+    }
+  },
   'auth-status': {
     // Intentionally ungated so any authenticated actor can check who it is.
     permission: null,

@@ -40,7 +40,7 @@ config set` opens the interactive backend selector; `ovld config set local
 
 Requirements:
 
-- `ovld create "<objective>"`: create a draft mission/objective from a prompt-like string.
+- `ovld create "<objective>"`: create a draft mission/objective from a prompt-like string. Add `--objective-agent`, `--objective-model`, and `--objective-reasoning-effort` to choose its launch assignment. `ovld prompt` accepts the same flags and forwards the selected model and effort to launch.
 - `ovld create --objectives-json '[{"instructions":"...","autoAdvance":true}]'`: create one mission with ordered objectives. `--auto-advance` / `--no-auto-advance` set the default when an item omits `autoAdvance`.
 - `ovld inbox create --title "<title>" --objective "<objective>": create a private, account-owned unassigned capture; `ovld protocol create --unassigned-to-project` is the protocol equivalent.
 - `ovld prompt "<objective>"`: create a mission and immediately queue or launch execution.

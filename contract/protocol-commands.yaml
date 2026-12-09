@@ -528,6 +528,14 @@ sessionLifecycle:
       - fulfils-delivery-summary-publication
 
 missionDiscovery:
+  agent-catalog:
+    description: 'Read the effective authorized workspace agent catalog without seeding settings'
+    optionalFlags:
+      - --workspace-id
+      - --project-id
+    rules:
+      - 'Requires launch:read in the resolved workspace and project:read for project scope; project automation tokens are denied. Without a project or workspace, multiple memberships require selection.'
+    sideEffects: []
   create:
     description: 'Create a draft mission and objective without attaching, or an explicitly requested account-owned inbox item'
     optionalFlags:
@@ -540,6 +548,7 @@ missionDiscovery:
       - --no-auto-advance
       - --objective-agent
       - --objective-model
+      - --objective-reasoning-effort
       - --objective-instructions
       - --objective-instructions-file
       - --objective-summary
@@ -548,6 +557,7 @@ missionDiscovery:
       - 'Supply --project-id to create a mission, or --unassigned-to-project to deliberately create an account-owned inbox item. The former --inbox alias is retired (ADR 0054) and rejected with HTTP 400 invalid_input. Omitting both is rejected; the Protocol never discovers a project for agent-created work.'
       - '--agent names the connector/agent identifier authoring the row and is recorded as creation provenance (missions.created_by_agent / objectives.created_by_agent); it does not select the agent that will run the work'
       - "Each --objectives-json / --objectives-file item may set agent and model. agent persists as the created objective's assignedAgent; model requires a non-empty agent. When both are omitted, existing project launch-preference defaults apply."
+      - '--objective-reasoning-effort supplies a thinking level alongside --objective-agent; per-item reasoningEffort is accepted, and manual takes neither model nor effort.'
       - '--objective-agent / --objective-model supply the launch selection for items that name no agent of their own; a per-item agent wins, and --objective-model without --objective-agent is rejected. These are distinct from --agent, which is creation provenance only.'
       - '--assigned-to resolves one workspace member by workspace_users.id, profile UUID, orgid:username, bare username, or email; an unresolvable member is rejected with the same "Assignee is not a member of this workspace" error REST uses and is never silently left unassigned'
       - '--session-key additionally attributes the created row to the calling agent session (created_by_session_id) and lets an omitted --assigned-to inherit the session mission assignee'
@@ -573,6 +583,7 @@ missionDiscovery:
       - --no-auto-advance
       - --objective-agent
       - --objective-model
+      - --objective-reasoning-effort
       - --objective-instructions
       - --objective-instructions-file
       - --objective-summary
@@ -822,6 +833,35 @@ missionDiscovery:
       - 'V2 date bounds are inclusive from and exclusive to; dateField is createdAt or updatedAt and defaults to updatedAt only when a bound is supplied'
       - 'V2 fans out only across authorizedWorkspaces in one organization; its even per-workspace quota is deterministic and never redistributes unused slots'
 
+  missionCard:
+    description: 'Read one compact mission card for the MCP render tools (ADR 0130)'
+    readOnly: true
+    requiredFlags:
+      - --mission-id
+    responseShapeVersion: 1
+    sideEffects: []
+    rules:
+      - 'Requires mission:read and objective:read on the mission project. Project automation tokens are denied.'
+      - 'Returns { kind: mission_card, card } with the MissionCard of @overlord/contract/mcp-render: status id, project status name and type, statusEnteredAt, progress counted from objective states, live context, open human actions, open questions and forYou, route, and objectives in position order with display id, key, label, state, agent, model, reasoning effort, open questions and queue membership. Instructions are never included.'
+      - 'Open question and choice requests are counted only when the caller holds session:read; otherwise openQuestions and forYou are null.'
+
+  projectMissions:
+    description: "Read one project's mission view: review, execute and next sections of compact mission cards (ADR 0130)"
+    readOnly: true
+    requiredFlags:
+      - --project-id
+    optionalFlags:
+      - --section
+      - --offset
+      - --limit
+    responseShapeVersion: 1
+    sideEffects: []
+    rules:
+      - 'Requires mission:read, and project:read and objective:read on the project. Project automation tokens are denied. --project-id accepts a project id, slug or name; an ambiguous name returns project_selection_required.'
+      - 'Without --section returns sections in the order review, execute, next. Review is ordered by status_entered_at (else updated_at) newest first and pages 5 by default; execute and next are in board order (status position, then board_position) and page 25 by default. Each section carries its full total, offset and nextOffset, so no mission is left out silently.'
+      - '--section review|execute|next returns only that section from --offset (default 0) with --limit (1..100). --offset without --section is invalid_input.'
+      - 'Draft, complete, blocked and cancelled missions are not listed; excluded reports their status names and counts.'
+
   statuses:
     description: "List one project's ordered board columns (statuses)"
     readOnly: true
@@ -852,10 +892,12 @@ missionDiscovery:
       - --no-auto-advance
       - --objective-agent
       - --objective-model
+      - --objective-reasoning-effort
     rules:
       - 'Each --objectives-json / --objectives-file item may set autoAdvance; --auto-advance / --no-auto-advance supply the default when an item omits it; omitted defaults to false'
       - "Each item may set agent and model. agent persists as the new objective's assignedAgent; model requires a non-empty agent. When both are omitted, existing project launch-preference defaults apply."
       - 'Denied for a project_automation USER_TOKEN before any write (contract v151): that preset creates objectives only as the initial objectives of a mission it creates and never edits an existing mission'
+      - '--objective-reasoning-effort supplies a thinking level alongside --objective-agent; per-item reasoningEffort is accepted, and manual takes neither model nor effort.'
       - '--objective-agent / --objective-model supply the launch selection for items that name no agent of their own; a per-item agent wins, and --objective-model without --objective-agent is rejected'
       - 'Each item carries instructions (required: the complete brief for the executing agent) and may carry summary (string or null: a short overview for people, ADR 0059 renamed by ADR 0083); the retired keys objective and description are refused with 400 invalid_input. The create swap warning applies per item; style and objective_fields_swapped warnings are attached as warnings on the matching returned objective'
     sideEffects:
@@ -885,9 +927,12 @@ missionDiscovery:
       - --objective-agent
       - --objective-model
       - --objective-reasoning-effort
+      - --expected-revision
     responseShape: ObjectiveDto
     rules:
       - 'At least one of --title, --summary/--summary-file, --summary-request, --auto-advance/--no-auto-advance, --instruction-text/--instruction-text-file, or --objective-agent is required'
+      - 'Catalog validation (ADR 0132): with --objective-agent naming an agent the workspace agent catalog lists with at least one model, --objective-model must be one of that agent''s catalog models (enabled or not), else 400 unknown_model; --objective-reasoning-effort must be one of the reasoningOptions of the model it applies to (the one sent, else the agent''s defaultModel), else 400 unsupported_reasoning_effort (a model with no options accepts none). An agent the catalog does not list is not validated further. Both refusals carry details with the allowed values and write nothing.'
+      - '--expected-revision <n> (ADR 0132) is the objective revision the caller read: a different current revision answers 409 objective_conflict with details { revision, assignedAgent, model, reasoningEffort } and writes nothing. Omitted, the write is unconditional as before.'
       - 'An empty --title clears the custom title and returns to instruction-derived presentation; title edits do not change instruction text and are permitted in any state'
       - 'Instruction text may be edited only when the objective is in draft state'
       - "Summaries (ADR 0059, renamed by ADR 0083): --summary / --summary-file replace the human-facing summary; an empty value is Remove, which keeps the summary absent (also across instruction edits and catch-up) until a person selects Summarize. --summary-request summarize|regenerate|retry records a generated-summary request; it cannot be combined with --summary (400 invalid_input). Protocol callers are agents with or without a session: summary changes and requests are allowed only in draft state (400 summary_not_editable). While a person's removal is in force, agent text is not stored and a summary_suppressed warning is returned, and summarize/regenerate are refused (409 summary_suppressed); retry re-requests only a failed generation (409 summary_not_failed) and never clears removal. Instructions shorter than 280 characters are not summarized (409 summary_not_eligible)."
@@ -978,6 +1023,59 @@ missionDiscovery:
       - 'Only open items close. Already decided items are skipped as not_open and superseded items as superseded, each with currentStatus; an earlier decision is never overwritten. Repeated ids in one call are skipped as duplicate.'
       - 'A close is recorded as a person decision (resolved_by_kind person, the caller''s workspace membership), the same row the webapp PUT /api/mission-items/{id}/resolution writes, with a mission_item entity change of source protocol. A dismissed suggestion leaves every open list; rows are never deleted, and a person may restore them in the webapp.'
       - 'Response: responseShapeVersion 1, closed [{ id, kind, status, reason, missionId, missionDisplayId }] and skipped [{ id, problem: not_found|forbidden|not_open|superseded|duplicate, currentStatus?, message }]. Closing never changes mission narrative, publication or session state.'
+
+  restoreItems:
+    description: 'restore-items: reopen items the caller closed, the Undo of resolve-items, without an attached session (ADR 0131)'
+    requiredFlags:
+      - --item-ids-json | --item-ids-file
+    responseShapeVersion: 1
+    sideEffects: [mission_item_update, entity_change_append]
+    rules:
+      - 'Accepts 1..50 item ids; anything else answers 400 invalid_input before any write. Denied for a project_automation USER_TOKEN.'
+      - 'Each id is authorized and written independently, as for resolve-items: mission:update on the item mission and a live source delivery. Unknown or out-of-scope ids are skipped as not_found, permission denial as forbidden, superseded items as superseded and repeated ids as duplicate.'
+      - 'Restoring re-runs the supersede rules, the same path as the webapp DELETE /api/mission-items/{id}/resolution: a done or dismissed item returns to open, or to superseded when a newer delivery replaced it meanwhile. An item that is already open is reported restored with changed false. The change is recorded as a person decision with a mission_item entity change of source protocol.'
+      - 'Response: responseShapeVersion 1, restored [{ id, kind, status, changed, missionId }] and skipped [{ id, problem: not_found|forbidden|superseded|duplicate, currentStatus?, message }].'
+
+  actionItems:
+    description: 'action-items: read what needs a person (open human actions, open question and choice requests) across the caller''s projects, one project or one mission (ADR 0131)'
+    readOnly: true
+    optionalFlags: [--project-id, --workspace-id, --mission-id, --objective-id, --filter, --limit, --offset]
+    responseShapeVersion: 1
+    sideEffects: []
+    rules:
+      - 'Without a project or mission reference reads every workspace of the caller''s active organization that grants mission:read (a hosted OAuth connection: only its authorized workspaces); a workspace without mission:read is skipped, never failing the others. With --project-id (id, slug or name; an ambiguous name answers project_selection_required) or a mission reference, reads that workspace only and requires mission:read there; with both, the mission must belong to the project (else 404 mission_not_found). Denied for a project_automation USER_TOKEN.'
+      - 'Lists open mission_items of kind human_action with a live delivery, mission, objective and project, and, only in workspaces where the caller holds session:read, open agent_requests of kind question or choice attached to a mission; requestsIncluded is false when any workspace withheld requests. Risks and suggestions are never listed. Category is the closed HumanActionCategory set; an unknown stored value reads as other.'
+      - 'Order: blocking human actions first, then questions and choices, then the rest; within each, reportedAt newest first, then id. --filter all|blocking|questions (default all); counts { all, blocking, questions } always describe the whole scope. --limit 1..100 (default 25), --offset non-negative (default 0). At most 500 rows per kind and workspace are read; capped reports when that bound was reached.'
+      - 'Response: responseShapeVersion 1 and ActionItemsView of @overlord/contract/mcp-render: kind human_action_items, scope { kind: all|project|mission, label, projectId?, missionId?, missionDisplayId? }, filter, counts, items, total, offset, limit, nextOffset, requestsIncluded, capped, generatedAt. Each item has id, kind (human_action|question|choice), text, category, blocking, reason, command, verify, link, options, allowsFreeText, answerable, notAnswerableReason, revision, project { id, name, workspaceId }, mission { id, displayId, title, route }, objective { id, displayId, key } and reportedAt. No row is changed.'
+
+  objectiveQueue:
+    description: 'objective-queue: read queued objective executions in execution order with each objective''s agent, model, reasoning effort and revision, and the workspace agent catalog (ADR 0132)'
+    readOnly: true
+    optionalFlags: [--project-id, --workspace-id]
+    responseShapeVersion: 1
+    sideEffects: []
+    rules:
+      - 'Without --project-id reads every workspace of the caller''s active organization that grants objective:read (a hosted OAuth connection: only its authorized workspaces) and, in each, every project with a live Run Queue entry (a project-scoped token: only its projects); a workspace without objective:read is skipped, never failing the others. With --project-id (id, slug or name; an ambiguous name answers project_selection_required) reads that project only and requires objective:read there. Denied for a project_automation USER_TOKEN.'
+      - 'Each non-empty Run Queue is a group in project then queue order, with canEditSettings (objective:update) and canManageQueue (execution_request:create) for the caller in that workspace. Entries keep the authoritative queue order and carry entryId, 1-based position, state (waiting|blocked|dispatched|running), blockedReason, waitingReason, waitingOnObjectiveDisplayId, objective { id, displayId, key, label, state, revision }, mission { id, displayId, title, route }, settings { agent, model, reasoningEffort } read from the objective (what the next dispatch uses), and for a dispatched or running entry runSettings snapshotted on its execution request (else null).'
+      - 'catalogs maps each workspace id that has a group to its effective agent catalog, reduced to agents [{ key, label, availableByDefault, models [{ id, displayName, reasoningOptions, enabled }], defaultModel, defaultReasoningEffort, reasoningLabel }]. It is read under objective:read, without launch:read, and never seeds workspace settings.'
+      - 'Response: responseShapeVersion 1 and ObjectiveQueueView of @overlord/contract/mcp-render: kind objective_queue, scope { kind: all|project, label, projectId? }, queues, catalogs, total, truncated (always false here; the MCP render tool sets it when it trims to its size budget), generatedAt. No row is changed.'
+
+  answerRequest:
+    description: 'answer-request: answer an open question or choice request as the person, through the same path as POST /api/agent-requests/{id}/resolve (ADR 0131)'
+    requiredFlags:
+      - --request-id
+      - --expected-revision
+      - --option-id | --text
+    responseShapeVersion: 1
+    sideEffects:
+      - resolves-agent-request-as-person
+      - appends-entity-change
+      - delivers-answer-to-the-waiting-session
+    rules:
+      - 'Requires session:attach on the request workspace. Denied for a project_automation USER_TOKEN.'
+      - 'Only a request whose delivery mode is latch (or the control-plane answer path) can be answered; any other request answers 409 request_not_deliverable before any write, so the agent never misses an answer it was promised.'
+      - '--expected-revision is the revision the caller read; a stale one answers 409 agent_request_conflict. --option-id must name one of the request options and --text is accepted only when the request allows free text (at most 4000 characters); otherwise 400 invalid_resolution.'
+      - 'Response: the REST resolve body { resolved, request }. resolved false means another answer or a withdrawal won the race; nothing is overwritten.'
 
 artifacts:
   addArtifact:

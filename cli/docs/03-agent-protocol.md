@@ -21,6 +21,7 @@ For MVP, auth commands can be local no-ops or diagnostics, but command names sho
 
 Requirements:
 
+- `agent-catalog`: read the effective authorized workspace agent and model catalog with `--workspace-id` or `--project-id`. It returns models, reasoning options, and defaults as JSON.
 - `auth-status`: report local runtime readiness and whether an interactive local identity or `USER_TOKEN` is being used, without printing token secrets.
 - `discover-project`: resolve project from current working directory, explicit directory, or project identifier. When `.overlord/project.json` lists multiple projects, the result is the `isPrimary` project plus additive `linkedProjects`.
 
@@ -36,8 +37,8 @@ Requirements:
   `--auto-advance` / `--no-auto-advance` map to authoritative Run Queue
   membership (default off). `--objectives-json` items may set per-objective
   `autoAdvance`; the deprecated compatibility projection is derived from live
-  queue membership. Items may also set `agent` and `model` (`model` requires
-  `agent`), and `--objective-agent` / `--objective-model` supply that launch
+  queue membership. Items may also set `agent`, `model`, and `reasoningEffort` (model and effort require
+  `agent`), and `--objective-agent` / `--objective-model` / `--objective-reasoning-effort` supply that launch
   selection for items naming no `agent` of their own — so a mission is created
   with its first objective already assigned instead of needing a second
   objective appended just to name an agent. These are distinct from `--agent`,

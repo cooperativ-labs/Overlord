@@ -1,3 +1,11 @@
+import type {
+  ActionItem,
+  ActionItemsView,
+  MissionCard,
+  ObjectiveQueueView,
+  ProjectMissionsView,
+  QueueEntry
+} from '@overlord/contract/mcp-render';
 import { overlordMcpToolDefinitions } from '@overlord/contract/mcp-tools';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -7,14 +15,19 @@ import path from 'node:path';
 import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 
+import { renderHumanActionItems } from '../mcp/render-action-items.ts';
+import { renderMissionCards, renderProjectMissions } from '../mcp/render-missions.ts';
+import { renderObjectiveQueue } from '../mcp/render-queue.ts';
 import { compactRunQueueResponse } from '../mcp/run-queue-detail.ts';
 import { compactSearchResponse } from '../mcp/search-detail.ts';
 import {
   deliverSessionProtocolBody,
+  dispatchMcpRequest,
   recordWorkProtocolBody,
   referenceSearchProtocolBody,
   runQueueMcpProtocolCall,
-  toolErrorText
+  toolErrorText,
+  updateObjectiveProtocolBody
 } from '../mcp/server.ts';
 import { hostedMcpToolDefinitions } from '../mcp/tool-catalog.ts';
 import { hostedMcpWidgetResources, readHostedMcpWidget } from '../mcp/widgets.ts';
@@ -353,6 +366,7 @@ test('MCP mission creation requires explicit project or unassigned-project inten
   const properties = create.inputSchema.properties as Record<string, { description: string }>;
   assert.ok(properties.projectId);
   assert.ok(properties.unassignedToProject);
+  assert.ok(properties.reasoningEffort);
   assert.match(properties.projectId.description, /Required unless unassignedToProject/);
   assert.match(properties.unassignedToProject.description, /intentionally create/);
   assert.match(create.description, /omission of both is rejected/);
@@ -400,23 +414,44 @@ test('MCP search compact and full detail modes preserve navigation semantics', (
 
 test('hosted MCP widget resources are self-contained and readable', () => {
   assert.deepEqual(hostedMcpWidgetResources.map(resource => resource.uri).sort(), [
+    'ui://overlord/action-items.html',
     'ui://overlord/file-changes.html',
-    'ui://overlord/mission-list.html',
-    'ui://overlord/objective-viewer.html',
+    'ui://overlord/mission-cards.html',
+    'ui://overlord/objective-queue.html',
+    'ui://overlord/project-missions.html',
     'ui://overlord/project-selector.html'
   ]);
   for (const resource of hostedMcpWidgetResources) {
-    const loaded = readHostedMcpWidget(resource.uri);
+    // The inline fallback, served when the @overlord/mcp-ui build is absent.
+    const loaded = readHostedMcpWidget(resource.uri, { distDirs: [] });
     assert.ok(loaded);
+    assert.equal(loaded.source, 'fallback');
     assert.equal(loaded.mimeType, 'text/html;profile=mcp-app');
     assert.match(loaded.text, /ui\/notifications\/tool-result/);
     assert.doesNotMatch(loaded.text, /<iframe/i);
   }
 });
 
+test('built hosted MCP widgets are single self-contained files', t => {
+  const built = readHostedMcpWidget('ui://overlord/mission-cards.html');
+  if (built?.source !== 'built') {
+    t.skip('packages/mcp-ui is not built (yarn workspace @overlord/mcp-ui build)');
+    return;
+  }
+  assert.match(built.text, /^<!doctype html>/i);
+  assert.doesNotMatch(built.text, /<script\b[^>]*\bsrc\s*=/i, 'no external script');
+  assert.doesNotMatch(
+    built.text,
+    /<link\b[^>]*\brel\s*=\s*["']?stylesheet/i,
+    'no external stylesheet'
+  );
+  assert.doesNotMatch(built.text, /<iframe/i);
+  assert.match(built.text, /ui\/initialize/, 'speaks the MCP Apps handshake');
+});
+
 test('hosted MCP widgets initialize with the parent before rendering tool results', () => {
   for (const resource of hostedMcpWidgetResources) {
-    const script = readHostedMcpWidget(resource.uri)?.text.match(
+    const script = readHostedMcpWidget(resource.uri, { distDirs: [] })?.text.match(
       /<script>([\s\S]*?)<\/script>/
     )?.[1];
     assert.ok(script, resource.uri);
@@ -1295,4 +1330,373 @@ test('local connector preserves bounded-run selection and saved run identity', a
   });
   assert.equal(flagValue(resume.structuredContent.argv, '--run-id'), 'saved-run');
   assert.equal(flagValue(resume.structuredContent.argv, '--approve-review'), 'first');
+});
+
+test('agent catalog tool is read-only and supports workspace and project selection', () => {
+  const tool = hostedMcpToolDefinitions.find(item => item.name === 'overlord_list_agent_catalog');
+  assert.ok(tool);
+  assert.equal(tool.annotations.readOnlyHint, true);
+  const properties = tool.inputSchema.properties as Record<string, unknown>;
+  assert.ok(properties.workspaceId);
+  assert.ok(properties.projectId);
+});
+
+test('local MCP forwards catalog scope and creation reasoning', async () => {
+  const catalog = await callLocalShimTool('overlord_list_agent_catalog', { workspaceId: 'ws-1' });
+  assert.equal(flagValue(catalog.structuredContent.argv, '--workspace-id'), 'ws-1');
+  const created = await callLocalShimTool('overlord_create_mission', {
+    projectId: 'project',
+    objectiveInstructions: 'Work',
+    agent: 'codex',
+    model: 'model',
+    reasoningEffort: 'high'
+  });
+  assert.equal(flagValue(created.structuredContent.argv, '--objective-reasoning-effort'), 'high');
+});
+
+test('overlord_update_objective passes expectedRevision through as a Protocol flag', () => {
+  const body = updateObjectiveProtocolBody({
+    objectiveId: 'cc:412.a',
+    agent: 'codex',
+    model: 'sol',
+    reasoningEffort: 'high',
+    expectedRevision: 4
+  });
+  assert.deepEqual(body.flags, {
+    '--objective-id': 'cc:412.a',
+    '--objective-agent': 'codex',
+    '--objective-model': 'sol',
+    '--objective-reasoning-effort': 'high',
+    '--expected-revision': '4'
+  });
+  assert.throws(
+    () => updateObjectiveProtocolBody({ objectiveId: 'x', agent: 'codex', expectedRevision: 0 }),
+    /expectedRevision must be a positive integer/
+  );
+});
+
+// ---- MCP Apps render tools (coo:1469.mv04) ------------------------------------------------
+// The browser suite in packages/mcp-ui/e2e runs the built widgets in an ext-apps basic-host
+// harness against the live endpoint; these checks hold without a browser or a build.
+
+const RENDER_TOOL_RESOURCES: Record<string, string> = {
+  overlord_render_mission_cards: 'ui://overlord/mission-cards.html',
+  overlord_render_project_missions: 'ui://overlord/project-missions.html',
+  overlord_render_human_action_items: 'ui://overlord/action-items.html',
+  overlord_render_queue: 'ui://overlord/objective-queue.html'
+};
+const MCP_APP_MIME = 'text/html;profile=mcp-app';
+const EMPTY_RESOURCE_CSP = { connectDomains: [], resourceDomains: [], frameDomains: [] };
+
+async function rpcResult(
+  method: string,
+  params: Record<string, unknown> | undefined,
+  ui: 'supported' | 'unsupported' | 'unknown'
+): Promise<Record<string, any>> {
+  const response = await dispatchMcpRequest(
+    { jsonrpc: '2.0', id: 1, method, ...(params ? { params } : {}) },
+    { ui, sessionId: null }
+  );
+  assert.ok(response && !('error' in response), `${method}: ${JSON.stringify(response)}`);
+  return (response as { result: Record<string, any> }).result;
+}
+
+test('MCP Apps render tools: read-only, one MCP App resource each, empty CSP and a border', async () => {
+  const { tools } = await rpcResult('tools/list', undefined, 'supported');
+  const { resources } = await rpcResult('resources/list', undefined, 'supported');
+  for (const [name, uri] of Object.entries(RENDER_TOOL_RESOURCES)) {
+    const tool = tools.find((candidate: { name: string }) => candidate.name === name);
+    assert.ok(tool, `${name} is listed`);
+    assert.equal(tool._meta.ui.resourceUri, uri, `${name} links its widget`);
+    // The legacy ChatGPT alias names the same resource.
+    assert.equal(tool._meta['openai/outputTemplate'], uri);
+    // ChatGPT requires the three hints as explicit booleans; render tools change nothing.
+    assert.deepEqual(
+      {
+        readOnlyHint: tool.annotations.readOnlyHint,
+        destructiveHint: tool.annotations.destructiveHint,
+        openWorldHint: tool.annotations.openWorldHint
+      },
+      { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
+      name
+    );
+    assert.match(tool.description, /^Use this /);
+    assert.equal(tool.outputSchema.type, 'object');
+
+    const listed = resources.find((resource: { uri: string }) => resource.uri === uri);
+    assert.ok(listed, `${uri} is in resources/list`);
+    assert.equal(listed.mimeType, MCP_APP_MIME);
+    assert.deepEqual(listed._meta.ui.csp, EMPTY_RESOURCE_CSP);
+    assert.equal(listed._meta.ui.prefersBorder, true);
+
+    const read = await rpcResult('resources/read', { uri }, 'supported');
+    assert.equal(read.contents.length, 1, `${uri} is one document`);
+    const [content] = read.contents;
+    assert.equal(content.uri, uri);
+    assert.equal(content.mimeType, MCP_APP_MIME);
+    assert.deepEqual(content._meta.ui.csp, EMPTY_RESOURCE_CSP);
+    assert.equal(content._meta.ui.prefersBorder, true);
+    assert.match(content.text, /^<!doctype html>/i);
+    assert.doesNotMatch(
+      content.text,
+      /<script\b[^>]*\bsrc\s*=\s*["']?https?:/i,
+      `${uri} loads no remote script`
+    );
+  }
+});
+
+test('without the UI extension the render tools keep their schemas and lose only the UI link', async () => {
+  const supported = (await rpcResult('tools/list', undefined, 'supported')).tools;
+  const unsupported = (await rpcResult('tools/list', undefined, 'unsupported')).tools;
+  const unknown = (await rpcResult('tools/list', undefined, 'unknown')).tools;
+  assert.deepEqual(
+    unsupported.map((tool: { name: string }) => tool.name),
+    supported.map((tool: { name: string }) => tool.name),
+    'a text-only client sees the same tools'
+  );
+  for (const name of Object.keys(RENDER_TOOL_RESOURCES)) {
+    const ui = supported.find((tool: { name: string }) => tool.name === name);
+    const text = unsupported.find((tool: { name: string }) => tool.name === name);
+    assert.equal(text._meta?.ui, undefined, `${name}: no UI link`);
+    assert.equal(text._meta?.['openai/outputTemplate'], undefined, `${name}: no legacy alias`);
+    assert.deepEqual(text.inputSchema, ui.inputSchema);
+    assert.deepEqual(text.outputSchema, ui.outputSchema);
+    assert.deepEqual(text.annotations, ui.annotations);
+    // A client that sent no session keeps the UI metadata, as before detection.
+    const kept = unknown.find((tool: { name: string }) => tool.name === name);
+    assert.equal(kept._meta.ui.resourceUri, RENDER_TOOL_RESOURCES[name]);
+  }
+  assert.deepEqual((await rpcResult('resources/list', undefined, 'unsupported')).resources, []);
+});
+
+/** Claude may drop a tool result over roughly 150,000 characters before the view sees it. */
+const HOST_RESULT_LIMIT = 150_000;
+
+function oversizedCard(index: number): MissionCard {
+  return {
+    id: `m-${index}`,
+    displayId: `cc:${index}`,
+    title: `Mission ${index} ${'t'.repeat(300)}`,
+    projectId: 'p-1',
+    workspaceId: 'w-1',
+    status: { id: 's-review', name: 'In Review', type: 'review' },
+    boardPosition: index,
+    statusEnteredAt: '2026-12-09T09:48:00.000Z',
+    updatedAt: '2026-12-09T09:48:00.000Z',
+    progress: { completed: 1, total: 40 },
+    context: { kind: 'none', objectiveKey: null, objectiveLabel: null, agent: null, since: null },
+    forYou: 0,
+    openHumanActions: 0,
+    openQuestions: 0,
+    route: `/projects/p-1/missions/m-${index}`,
+    url: null,
+    objectives: Array.from({ length: 40 }, (_, position) => ({
+      id: `o-${index}-${position}`,
+      displayId: `cc:${index}.k${position}`,
+      key: `k${position}`,
+      label: `Objective ${position} ${'o'.repeat(200)}`,
+      state: 'draft',
+      position,
+      agent: 'claude',
+      model: 'opus-5.5',
+      reasoningEffort: 'high',
+      openQuestions: 0,
+      queue: null,
+      startedAt: null,
+      completedAt: null
+    }))
+  } as MissionCard;
+}
+
+function oversizedActionItem(index: number): ActionItem {
+  return {
+    id: `i-${index}`,
+    kind: 'human_action',
+    // Each field at its delivery-report maximum (action 280, detail 800, command 600, link 400).
+    text: `Action ${index} ${'a'.repeat(260)}`,
+    category: 'database',
+    blocking: index % 2 === 0,
+    reason: 'r'.repeat(800),
+    command: 'c'.repeat(600),
+    verify: 'v'.repeat(800),
+    link: `https://example.test/${'l'.repeat(379)}`,
+    options: null,
+    allowsFreeText: null,
+    answerable: null,
+    notAnswerableReason: null,
+    revision: 1,
+    project: { id: 'p-1', name: 'Clear Comply', workspaceId: 'w-1' },
+    mission: {
+      id: 'm-1',
+      displayId: 'cc:412',
+      title: 'Wage finding exports',
+      route: '/projects/p-1/missions/m-1',
+      url: null
+    },
+    objective: { id: 'o-1', displayId: 'cc:412.p3ra', key: 'p3ra' },
+    reportedAt: '2026-12-09T09:00:00.000Z'
+  } as ActionItem;
+}
+
+function oversizedQueueEntry(index: number): QueueEntry {
+  return {
+    entryId: `e-${index}`,
+    position: index + 1,
+    state: 'waiting',
+    blockedReason: null,
+    waitingReason: null,
+    waitingOnObjectiveDisplayId: null,
+    objective: {
+      id: `o-${index}`,
+      displayId: `cc:412.k${index}`,
+      key: `k${index}`,
+      label: `Objective ${index} ${'l'.repeat(110)}`,
+      state: 'submitted',
+      revision: 4
+    },
+    mission: {
+      id: 'm-1',
+      displayId: 'cc:412',
+      title: `Wage finding exports ${'m'.repeat(60)}`,
+      route: '/projects/p-1/missions/m-1',
+      url: null
+    },
+    settings: { agent: 'codex', model: 'sol', reasoningEffort: 'medium' },
+    runSettings: null
+  } as QueueEntry;
+}
+
+test('every render tool result, text and structured content together, stays under the host limit', async () => {
+  const context = {
+    webBaseUrl: 'https://app.example.test',
+    now: () => new Date('2026-12-09T10:00:00.000Z')
+  };
+  const results: Record<string, { text: string; structuredContent: Record<string, unknown> }> = {};
+
+  results.overlord_render_mission_cards = await renderMissionCards(
+    { missionIds: Array.from({ length: 25 }, (_, index) => `m-${index}`) },
+    context,
+    async (_subcommand, body) => ({
+      card: oversizedCard(Number(String(body.flags['--mission-id']).slice(2)))
+    })
+  );
+
+  const sections = (['review', 'execute', 'next'] as const).map(key => ({
+    key,
+    statusNames: [key],
+    total: 400,
+    offset: 0,
+    missions: Array.from({ length: 100 }, (_, index) => oversizedCard(index)),
+    nextOffset: 100,
+    order: 'Board order'
+  }));
+  results.overlord_render_project_missions = await renderProjectMissions(
+    { projectId: 'p-1' },
+    context,
+    async () =>
+      ({
+        kind: 'project_missions',
+        project: {
+          id: 'p-1',
+          name: 'Clear Comply',
+          workspaceId: 'w-1',
+          route: '/projects/p-1',
+          url: null
+        },
+        sections,
+        excluded: [],
+        generatedAt: '2026-12-09T10:00:00.000Z'
+      }) as ProjectMissionsView
+  );
+
+  const actionItemsView = (count: number) => async () =>
+    ({
+      kind: 'human_action_items',
+      scope: { kind: 'all', label: 'all projects' },
+      filter: 'all',
+      counts: { all: count, blocking: count / 2, questions: 0 },
+      items: Array.from({ length: count }, (_, index) => oversizedActionItem(index)),
+      total: count,
+      offset: 0,
+      limit: count,
+      nextOffset: null,
+      requestsIncluded: true,
+      generatedAt: '2026-12-09T10:00:00.000Z'
+    }) as ActionItemsView;
+  // The default page (25) and the largest (100), every field at its maximum.
+  results['overlord_render_human_action_items (25)'] = await renderHumanActionItems(
+    {},
+    context,
+    actionItemsView(25)
+  );
+  results.overlord_render_human_action_items = await renderHumanActionItems(
+    {},
+    context,
+    async () =>
+      ({
+        kind: 'human_action_items',
+        scope: { kind: 'all', label: 'all projects' },
+        filter: 'all',
+        counts: { all: 100, blocking: 50, questions: 0 },
+        items: Array.from({ length: 100 }, (_, index) => oversizedActionItem(index)),
+        total: 100,
+        offset: 0,
+        limit: 100,
+        nextOffset: null,
+        requestsIncluded: true,
+        generatedAt: '2026-12-09T10:00:00.000Z'
+      }) as ActionItemsView
+  );
+
+  results.overlord_render_queue = await renderObjectiveQueue(
+    {},
+    context,
+    async () =>
+      ({
+        kind: 'objective_queue',
+        scope: { kind: 'all', label: 'all projects' },
+        queues: Array.from({ length: 4 }, (_, queueIndex) => ({
+          queueId: `q-${queueIndex}`,
+          name: `Queue ${queueIndex}`,
+          isDefault: queueIndex === 0,
+          paused: false,
+          missionDisplayId: null,
+          project: { id: `p-${queueIndex}`, name: 'Clear Comply', workspaceId: 'w-1' },
+          entries: Array.from({ length: 150 }, (_, index) =>
+            oversizedQueueEntry(queueIndex * 150 + index)
+          ),
+          canEditSettings: true,
+          canManageQueue: true
+        })),
+        catalogs: { 'w-1': { agents: [] } },
+        total: 600,
+        truncated: false,
+        generatedAt: '2026-12-09T10:00:00.000Z'
+      }) as ObjectiveQueueView
+  );
+
+  for (const [name, result] of Object.entries(results)) {
+    // What a host receives: the text block plus the structured content.
+    const wire = JSON.stringify({
+      content: [{ type: 'text', text: result.text }],
+      structuredContent: result.structuredContent
+    });
+    assert.ok(wire.length < HOST_RESULT_LIMIT, `${name}: ${wire.length} characters`);
+    assert.ok(result.text.length > 0, `${name}: standalone text`);
+  }
+  // Nothing is dropped silently: each oversized view says it was cut or pages on.
+  const cards = results.overlord_render_mission_cards.structuredContent as {
+    cards: unknown[];
+    missing: unknown[];
+  };
+  assert.equal(cards.cards.length + cards.missing.length, 25);
+  const queue = results.overlord_render_queue.structuredContent as { truncated: boolean };
+  assert.equal(queue.truncated, true);
+  const actions = results.overlord_render_human_action_items.structuredContent as {
+    items: unknown[];
+    nextOffset: number | null;
+  };
+  assert.ok(actions.items.length < 100, 'the largest page is cut to fit');
+  assert.equal(actions.nextOffset, actions.items.length, 'and pages on from where it stopped');
+  assert.match(results.overlord_render_human_action_items.text, /call again with offset/);
 });

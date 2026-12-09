@@ -36,6 +36,8 @@ COPY desktop/package.json desktop/
 COPY docs/package.json docs/
 COPY packages/core/package.json packages/core/
 COPY packages/contract/package.json packages/contract/
+COPY packages/presentation/package.json packages/presentation/
+COPY packages/mcp-ui/package.json packages/mcp-ui/
 # Source is copied after install; skip workspace builds until COPY . . below.
 RUN printf '%s\n' \
   '#!/bin/sh' \
@@ -55,6 +57,7 @@ RUN repo-yarn contract:build:prod \
   && repo-yarn auth:build:prod \
   && repo-yarn automations:build:prod \
   && repo-yarn core:build:prod \
+  && repo-yarn workspace @overlord/mcp-ui build \
   && repo-yarn workspace @overlord/backend build:server:cloud \
   && repo-yarn workspaces focus --production @overlord/automations
 
@@ -76,6 +79,8 @@ ENV NODE_ENV=production \
 # adapter; Postgres goes through migratePostgres.
 COPY --from=builder /app/backend/dist-server ./backend/dist-server
 COPY --from=builder /app/backend/postgres ./backend/postgres
+# Built MCP Apps widgets, staged beside the bundle by build-server.mjs (mcp/widgets.ts).
+COPY --from=builder /app/backend/mcp-ui ./backend/mcp-ui
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 

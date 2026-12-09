@@ -729,6 +729,84 @@ raises `invalid_cursor`. Every call requires the mission, objective, execution r
 and event read permissions in the owning workspace. Project automation is excluded.
 Hosted and connector MCP expose the same operation as `overlord_mission_status(missionId,cursor?,waitMs?)`.
 
+### Mission cards and the project mission view (ADR 0130)
+
+`project-missions --project-id <ref>` and `mission-card --mission-id <ref>` are read-only
+projections for the MCP render tools; they never create a session or change seen state.
+`mission-card` returns one compact card: the project's status name and type, the time the
+mission entered that status (`missions.status_entered_at`), progress counted from objective
+states (completed over total), the live context (waiting on you, executing, finishing a
+delivery, launching, queued, entered review, all complete, idle), open human actions, open
+question and choice requests and their sum `forYou`, the web app route, and every objective in
+position order with display id, short key, a label of at most 120 characters, state, agent,
+model, reasoning effort, open questions and queue membership. Instructions are never included.
+`project-missions` returns sections in the order review, execute, next. Review is ordered by
+`status_entered_at` (else `updated_at`) newest first; execute and next are in board order
+(status position, then `board_position`). Every section carries its full total and pages with
+`--section`, `--offset` and `--limit`, so nothing is omitted silently; draft, complete, blocked
+and cancelled missions are only counted. Both require `mission:read` and `objective:read`
+(`project-missions` also `project:read`) in the owning workspace; open requests are counted
+only for a caller with `session:read`, otherwise those counts are null. Project automation is
+excluded. Hosted MCP exposes them as `overlord_render_mission_cards` and
+`overlord_render_project_missions`.
+
+### Human action items, Undo and answering as the person (ADR 0131)
+
+`action-items` is the read behind the hosted MCP render tool
+`overlord_render_human_action_items`: what needs a person, in one list. It reads open
+`mission_items` of kind `human_action` (live delivery, mission, objective and project) and,
+only in workspaces where the caller holds `session:read`, open `agent_requests` of kind
+`question` or `choice` on a mission; `requestsIncluded` is false when any workspace withheld
+them. Risks and suggestions are never listed. Without a reference it covers every workspace of
+the caller's active organization that grants `mission:read` (a hosted OAuth connection: only
+its authorized workspaces) and skips the others silently; `--project-id` or a mission reference
+narrows it to one project or mission. The order is blocking human actions, then questions and
+choices, then the rest, each newest first. `--filter all|blocking|questions` narrows the page
+while `counts` always describe the whole scope. Each row carries its text, kind, closed
+`HumanActionCategory`, blocking, reason, command, verify, link, options and free-text
+permission, whether an answer can reach the agent (`answerable`, with a reason when not), its
+revision and provenance (project, mission display id and title, objective key, reported time).
+
+`restore-items --item-ids-json '[…]'` is the Undo of `resolve-items`: it reopens items the
+caller closed through the same path as the web app's resolution DELETE, re-running the
+supersede rules, and answers per item (`restored`, or `skipped` as `not_found`, `forbidden`,
+`superseded` or `duplicate`), like `resolve-items`, never failing the batch for one row.
+
+`answer-request --request-id <id> --expected-revision <n> (--option-id <id> | --text <answer>)`
+answers an open question or choice as the person through the same function as
+`POST /api/agent-requests/{id}/resolve`: `session:attach`, a revision compare-and-set
+(409 `agent_request_conflict`), option and free-text validation (400 `invalid_resolution`), and
+409 `request_not_deliverable` when no live session can receive the answer, before any write.
+All three are denied for project automation. Hosted MCP exposes the writes as
+`overlord_restore_items` and `overlord_answer_request`; the widget at
+`ui://overlord/action-items.html` calls them only on an explicit person action, never when a
+row is ticked to share it with the chat.
+
+### Objective queue and guarded settings writes (ADR 0132)
+
+`objective-queue [--project-id <id|slug|name>]` is the read behind the hosted MCP render tool
+`overlord_render_queue`. It requires `objective:read` and is denied for project automation.
+With `--project-id` it reads one project; without it, every project with a live Run Queue entry
+in the workspaces of the active organization that grant `objective:read` (others are skipped
+silently; a token's project list narrows it). Each queue lists its live entries in
+authoritative order with state (`waiting`, `blocked` with its reason, `dispatched`, `running`),
+the waiting reason, the objective (id, display id, key, label, state, `revision`), the mission
+reference, `settings` (agent, model, reasoning effort as stored) and, for a dispatched or
+running entry only, `runSettings` from the execution request the run uses. Each queue carries
+`canEditSettings` (`objective:update`) and `canManageQueue` (`execution_request:create`).
+`catalogs` maps each workspace id to its effective agent catalog (agents with label,
+`availableByDefault`, models with reasoning options and `enabled`, default model, default
+reasoning effort and `reasoningLabel`), served inside this read under `objective:read`.
+
+`update-objective` checks settings when `--objective-agent` is sent: for an agent the
+workspace catalog lists with models, an unknown `--objective-model` answers 400
+`unknown_model` (details `allowedModels`) and a `--objective-reasoning-effort` the effective
+model does not offer answers 400 `unsupported_reasoning_effort` (details
+`allowedReasoningEfforts`); `manual`, unlisted agents and agents without models are not
+checked. `--expected-revision <n>` (REST `expectedRevision`) makes the write conditional:
+a stale value answers 409 `objective_conflict` with the current `revision`, `assignedAgent`,
+`model` and `reasoningEffort`, and nothing is written.
+
 ### Coordinator blockers and answer delivery (ADR 0114)
 
 The status projection additively includes `blockers` and `answerDeliveries` on each
@@ -779,3 +857,7 @@ agent objectives get a paused queue on dispatch. Runs never unpause queues or ca
 membership. The queue sweep advances running plans. Queue membership, worker, brief
 and target changes that invalidate a pending step hold dispatch. Existing direct
 user operations and independently running queues retain their own authority.
+
+### Workspace agent catalog
+
+`ovld protocol agent-catalog` returns the effective catalog without seeding workspace settings. It accepts `--workspace-id` or `--project-id`, requires launch:read in the selected workspace (and project:read when a project is supplied), and denies project automation tokens. With multiple memberships and no scope, it returns workspace selection. Protocol creation accepts `--objective-reasoning-effort` alongside `--objective-agent`; objective JSON items can carry `reasoningEffort`. Manual objectives take no model or reasoning effort.

@@ -1,0 +1,38 @@
+{
+  "name": "@overlord/presentation",
+  "version": "0.1.0",
+  "description": "Presentation pieces shared by the Overlord web app and the MCP Apps widgets: design tokens, status and objective-state vocabulary styling, agent labels and time formatting. Source-only; consumers compile it.",
+  "type": "module",
+  "private": true,
+  "sideEffects": [
+    "*.css"
+  ],
+  "exports": {
+    "./tokens.css": "./src/tokens.css",
+    "./status": "./src/status.ts",
+    "./objective-state": "./src/objective-state.tsx",
+    "./status-motion": "./src/status-motion.tsx",
+    "./agent-labels": "./src/agent-labels.ts",
+    "./format-date": "./src/format-date.ts",
+    "./cn": "./src/cn.ts"
+  },
+  "scripts": {
+    "typecheck": "../../node_modules/.bin/tsc --project tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@overlord/contract": "workspace:*",
+    "clsx": "^2.1.1",
+    "tailwind-merge": "^3.6.0"
+  },
+  "peerDependencies": {
+    "lucide-react": "^1.17.0",
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "lucide-react": "^1.17.0",
+    "react": "^19.0.0",
+    "typescript": "^6.0.3"
+  },
+  "license": "MIT"
+}

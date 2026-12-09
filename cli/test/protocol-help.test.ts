@@ -28,7 +28,9 @@ for (const group of [
   'projects',
   'artifacts',
   'run-queue',
-  'search'
+  'objective-queue',
+  'search',
+  'requests'
 ]) {
   const source = readFileSync(
     new URL(`../../backend/protocol/${group}.ts`, import.meta.url),

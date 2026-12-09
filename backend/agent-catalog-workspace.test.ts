@@ -26,6 +26,7 @@ describe('workspace-scoped agent catalog', () => {
     const { getAgentCatalog, updateAgentCatalog, refreshAgentCatalog } =
       await import('./agent-catalog.ts');
     const { ApiError } = await import('./errors.ts');
+    const { runProtocolSubcommand } = await import('./protocol.ts');
 
     // A second workspace in the same org; the operator (org admin) is
     // auto-granted ADMIN there. `createWorkspace` activates the new workspace,
@@ -53,12 +54,49 @@ describe('workspace-scoped agent catalog', () => {
 
     // Editing B's catalog lands on B and leaves A's catalog untouched.
     const editedAgents = secondaryCatalog.agents.map((agent, index) =>
-      index === 0 ? { ...agent, label: 'Secondary Only Label' } : agent
+      index === 0
+        ? {
+            ...agent,
+            label: 'Secondary Only Label',
+            defaultModel: 'test-model',
+            defaultReasoningEffort: 'high',
+            models: [
+              {
+                id: 'test-model',
+                displayName: 'Test Model',
+                enabled: true,
+                reasoningOptions: ['low', 'high']
+              }
+            ]
+          }
+        : agent
     );
     const updated = await updateAgentCatalog({ agents: editedAgents }, secondary.id);
     assert.equal(updated.agents[0]?.label, 'Secondary Only Label');
     assert.ok(JSON.stringify(storedCatalogOf(secondary.id)).includes('Secondary Only Label'));
 
+    const protocolCatalog = (await runProtocolSubcommand('agent-catalog', {
+      flags: { '--workspace-id': secondary.id }
+    })) as typeof secondaryCatalog;
+    assert.equal(protocolCatalog.agents[0]?.label, 'Secondary Only Label');
+    assert.equal(protocolCatalog.agents[0]?.defaultReasoningEffort, 'high');
+    assert.deepEqual(protocolCatalog.agents[0]?.models[0]?.reasoningOptions, ['low', 'high']);
+    const { createProject } = await import('./repository.ts');
+    const project = await createProject({ name: 'Catalog protocol project' });
+    const created = (await runProtocolSubcommand('create', {
+      flags: {
+        '--project-id': project.id,
+        '--objective-instructions': 'Create with effort',
+        '--objective-agent': 'codex',
+        '--objective-model': 'test-model',
+        '--objective-reasoning-effort': 'high'
+      }
+    })) as { objectives: Array<{ id: string; reasoningEffort: string | null }> };
+    assert.equal(created.objectives[0]?.reasoningEffort, 'high');
+    const persisted = db
+      .prepare('SELECT reasoning_effort FROM objectives WHERE id = ?')
+      .get(created.objectives[0]!.id) as { reasoning_effort: string };
+    assert.equal(persisted.reasoning_effort, 'high');
     const activeCatalog = await getAgentCatalog();
     assert.ok(
       !JSON.stringify(storedCatalogOf(workspaceAId)).includes('Secondary Only Label'),
@@ -79,6 +117,10 @@ describe('workspace-scoped agent catalog', () => {
       workspaceUserId: 'catalog-outsider-workspace-user'
     });
     setActiveWorkspaceUser('catalog-outsider-workspace-user');
+    await assert.rejects(
+      runProtocolSubcommand('agent-catalog', { flags: { '--workspace-id': secondary.id } }),
+      (err: unknown) => err instanceof ApiError && err.status === 404
+    );
     await assert.rejects(
       getAgentCatalog(secondary.id),
       (err: unknown) => err instanceof ApiError && err.status === 404

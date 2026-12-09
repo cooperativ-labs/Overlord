@@ -1208,6 +1208,7 @@ export interface Missions {
   revision: Generated<number>;
   schedule_id: string | null;
   sequence_number: number;
+  status_entered_at: string | null;
   status_id: string;
   status_type: string;
   summary_enabled: Generated<number>;

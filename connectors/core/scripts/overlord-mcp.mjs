@@ -75,6 +75,13 @@ function parseMessages(chunk) {
   return messages;
 }
 
+function jsonToolResult(data) {
+  return {
+    content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
+    structuredContent: data
+  };
+}
+
 async function runProtocol(subcommand, args = {}, stdin) {
   const flags = Object.entries(args).flatMap(([key, value]) => {
     if (value === undefined || value === null) return [];
@@ -95,10 +102,7 @@ async function runProtocol(subcommand, args = {}, stdin) {
     if (stdin !== undefined) pending.child.stdin.end(stdin);
     const { stdout } = await pending;
     const data = stdout.trim() ? JSON.parse(stdout) : {};
-    return {
-      content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
-      structuredContent: data
-    };
+    return jsonToolResult(data);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     // A self-servicing failure (for example mission_summary_conflict) prints its
@@ -268,7 +272,7 @@ const tools = [
     name: 'overlord_search_missions',
     title: 'Search Overlord missions',
     description:
-      "Use this to find missions across the caller's authorized workspaces. Results are mission anchors with only the matching objectives and deliveries in matches; an objective displayId (for example coo:789.2nnh) can be passed directly to overlord_load_mission_context. matches is never the mission's complete objective list. Artifacts are not indexed; load mission context after locating the mission to read them. There is no relative-date parsing or implicit time window: compute absolute ISO bounds and pass from/to. Raise limit for broad questions and inspect workspaceCounts, entityCounts, and truncatedCandidates before claiming a list is complete. appliedFilters.mode 'fallback' means the query contributed nothing and results are a recency listing, not an answer. Compact detail is the default and retains navigation identity while reducing child payload; request full for snippets and child metadata. Ranked results can never prove that no mission mentions something. To prove absence or presence of an exact token (for example a canonical kb-feature: Knowledgebase Feature reference), pass reference with projectId instead: that mode is exhaustive, returns every mission in the project whose live objective text contains the exact token with its statusType, and pages with cursor until complete is true; it accepts only projectId, workspaceId, limit (1-100, default 50) and cursor.",
+      "Use this to find missions across the caller's authorized workspaces. Results are mission anchors with only the matching objectives and deliveries in matches; an objective displayId (for example coo:789.2nnh) can be passed directly to overlord_load_mission_context. matches is never the mission's complete objective list. Artifacts are not indexed; load mission context after locating the mission to read them. There is no relative-date parsing or implicit time window: compute absolute ISO bounds and pass from/to. Raise limit for broad questions and inspect workspaceCounts, entityCounts, and truncatedCandidates before claiming a list is complete. appliedFilters.mode 'fallback' means the query contributed nothing and results are a recency listing, not an answer. Compact detail is the default and retains navigation identity while reducing child payload; request full for snippets and child metadata. Ranked results can never prove that no mission mentions something. To prove absence or presence of an exact token (for example a canonical kb-feature: Knowledgebase Feature reference), pass reference with projectId instead: that mode is exhaustive, returns every mission in the project whose live objective text contains the exact token with its statusType, and pages with cursor until complete is true; it accepts only projectId, workspaceId, limit (1-100, default 50) and cursor. This tool draws nothing; to show missions to the person as cards, pass their ids to overlord_render_mission_cards.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -354,6 +358,32 @@ const tools = [
     }
   },
   {
+    name: 'overlord_list_agent_catalog',
+    title: 'List agent catalog',
+    description:
+      'Use this to read the effective workspace agent catalog, including available models, thinking options and defaults.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        workspaceId: {
+          type: 'string',
+          description: 'Optional workspace id, slug or name.'
+        },
+        projectId: {
+          type: 'string',
+          description: 'Optional project id, slug or name to select its workspace.'
+        }
+      },
+      required: [],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
     name: 'overlord_create_mission',
     title: 'Create Overlord mission',
     description:
@@ -398,6 +428,11 @@ const tools = [
           type: 'string',
           description:
             'Optional model identifier for the assigned agent. Requires agent; rejected without it.'
+        },
+        reasoningEffort: {
+          type: 'string',
+          description:
+            'Optional thinking level for the assigned agent. Requires agent; manual does not accept it.'
         },
         assignedTo: {
           type: 'string',
@@ -448,7 +483,7 @@ const tools = [
     name: 'overlord_load_mission_context',
     title: 'Load mission context',
     description:
-      'Use this when the user wants to inspect one mission, its objectives, history, artifacts, or shared context.',
+      'Use this when the user wants to inspect one mission, its objectives, history, artifacts, or shared context. This tool draws nothing; to show the mission to the person as a card, use overlord_render_mission_cards.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -469,6 +504,103 @@ const tools = [
         }
       },
       required: [],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_render_mission_cards',
+    title: 'Show mission cards',
+    description:
+      'Use this when the person wants to SEE one or more missions, for example "show me the payroll extraction mission" or "show missions related to authentication". It draws interactive mission cards (title, display id, the project status name, live context such as the executing objective or a question waiting on the person, completed/total objective progress, and on tap the objectives with agent, model and state) and returns the same data as text and structuredContent for clients without widgets. Pass missionIds (UUIDs or display ids such as coo:1469) when you know them, or query (with optional projectId and status) to show what a mission search finds. Resolve names first: find a mission by its title with overlord_search_missions and a project by name with overlord_resolve_project; never guess ids. For a whole project board use overlord_render_project_missions instead. To only read or reason about missions without showing them, use overlord_search_missions, overlord_mission_status or overlord_load_mission_context, which draw nothing. Read-only. Missions that cannot be read are listed in missing, never dropped silently.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        missionIds: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 25,
+          items: {
+            type: 'string',
+            description: 'Mission UUID or display id such as coo:1469.'
+          },
+          description:
+            'Missions to show, in this order. Use for one mission or an explicit set. Cannot be combined with query.'
+        },
+        query: {
+          type: 'string',
+          description:
+            'Search text; shows the missions overlord_search_missions ranks highest for it, best first. Cannot be combined with missionIds.'
+        },
+        projectId: {
+          type: 'string',
+          description:
+            'With query: limit the search to one project (UUID, slug or name). An ambiguous name returns project_selection_required; ask, then retry with workspaceId.'
+        },
+        workspaceId: {
+          type: 'string',
+          description:
+            'With query: workspace (id, slug or name) that narrows an ambiguous projectId.'
+        },
+        status: {
+          type: 'string',
+          description:
+            'With query: comma-separated status TYPES such as execute,review (draft, next, execute, review, complete, blocked, cancelled).'
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 25,
+          description: 'With query: most cards to show. Defaults to 10.'
+        }
+      },
+      required: [],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_render_project_missions',
+    title: 'Show project missions',
+    description:
+      'Use this when the person wants to SEE the missions of one project, for example "show me Clear Comply", "show missions for Overlord" or "what have the agents finished?". It draws the project board stacked by what needs attention: first the review-type missions (the five most recently entered, with the full total and Show more), then every execute-type mission in board order, then every next-type mission in board order, using the project’s own status names. Each card expands to its objectives. It returns the same data as text and structuredContent for clients without widgets. Draft, complete, blocked and cancelled missions are not listed, only counted in excluded; show those with overlord_search_missions (status filter) and overlord_render_mission_cards. projectId accepts the project name as the person said it; resolve an unclear name with overlord_resolve_project first, and on project_selection_required ask which one, then retry with workspaceId. section with offset pages one section (each section reports total and nextOffset), so no mission is ever left out silently. Read-only.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: {
+          type: 'string',
+          description: 'Project UUID, slug or name.'
+        },
+        workspaceId: {
+          type: 'string',
+          description: 'Optional workspace (id, slug or name) that narrows an ambiguous projectId.'
+        },
+        section: {
+          type: 'string',
+          enum: ['review', 'execute', 'next'],
+          description: 'Only this section, to page it with offset. Omit for the whole view.'
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          description: 'With section: where the page starts (a nextOffset from the last page).'
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Page size per section. Review defaults to 5, execute and next to 25.'
+        }
+      },
+      required: ['projectId'],
       additionalProperties: false
     },
     annotations: {
@@ -1027,6 +1159,118 @@ const tools = [
     }
   },
   {
+    name: 'overlord_render_human_action_items',
+    title: 'Show what needs a person',
+    description:
+      'Use this when the person wants to SEE what needs them, for example "what needs my attention?", "what do I need to do for Clear Comply?" or "anything blocking on the payroll mission?". It draws an interactive list of open human actions (from deliveries) and open question or choice requests from agents, across all the person’s projects by default, or one project (projectId) or one mission (missionId). Risks and suggested objectives are never listed. Order: blocking human actions first, then questions and choices, then the rest, newest first. Each row has the action or question, kind, the backend category, blocking, reason, command, verify, link and its project, mission, objective and report time. In the widget the person can tick rows to share them with you: the ticked ids arrive as model context (or as a message when they tap Ask agent about these); act on those ids without asking the person to repeat them. Ticking never resolves anything. Resolving is explicit: Mark done or Dismiss calls overlord_resolve_items after an in-place confirmation, Undo calls overlord_restore_items, and an answer to a question or choice calls overlord_answer_request. Do not call those yourself unless the person asks you to. It returns the same list as text and structuredContent for clients without widgets. filter (all, blocking, questions) and offset page the list; counts cover the whole scope. Read-only. To only read items without showing them, use overlord_list_items, which draws nothing.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: {
+          type: 'string',
+          description:
+            'Optional: only this project (UUID, slug or name as the person said it). An ambiguous name returns project_selection_required; ask, then retry with workspaceId. Omit for every project.'
+        },
+        workspaceId: {
+          type: 'string',
+          description: 'Optional workspace (id, slug or name) that narrows an ambiguous projectId.'
+        },
+        missionId: {
+          type: 'string',
+          description: 'Optional: only this mission (UUID or display id such as coo:1469).'
+        },
+        filter: {
+          type: 'string',
+          enum: ['all', 'blocking', 'questions'],
+          description:
+            'all (default), blocking (blocking human actions only) or questions (questions and choices only).'
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 100,
+          description: 'Rows per page. Defaults to 25.'
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          description: 'Where the page starts (a nextOffset from the last page).'
+        }
+      },
+      required: [],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_restore_items',
+    title: 'Reopen resolved mission items',
+    description:
+      'Use this to undo a resolution: reopen items that were marked done or dismissed, for example when the person taps Undo or says an item was closed by mistake. Only when the person asks. Recorded as the person’s own change. Each item needs mission:update on its mission; refusals are skipped per item and never block the rest. An item that is already open is returned unchanged; an item a newer delivery replaced (superseded) cannot be reopened. 1-50 ids per call. Returns restored [{ id, kind, status, changed, missionId }] and skipped [{ id, problem: not_found|forbidden|superseded|duplicate, currentStatus?, message }].',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        itemIds: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 50,
+          items: {
+            type: 'string',
+            description: 'Item id from overlord_resolve_items or overlord_list_items.'
+          }
+        }
+      },
+      required: ['itemIds'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_answer_request',
+    title: 'Answer an agent question',
+    description:
+      'Use this to answer an open question or choice request from an agent, as the person, when the person tells you the answer (or taps it in the Human Action Items widget). Never answer on your own judgement. Pass the requestId and the revision you last read (from overlord_render_human_action_items), and optionId (one of the request’s options) or text (only when the request allows free text). The answer is sent to the waiting agent session. Refusals: agent_request_conflict (409) when the request changed since you read it (re-read and ask again); request_not_deliverable (409) when the agent session can no longer receive an answer; invalid_resolution (400) for an unknown option or free text the request does not allow; request_not_found (404). Returns { resolved, request }: resolved is false when someone else answered or the request was released first; request is the current request with its delivery state.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        requestId: {
+          type: 'string',
+          description: 'Open question or choice request id.'
+        },
+        expectedRevision: {
+          type: 'integer',
+          minimum: 0,
+          description: 'The request revision you read; a stale value is refused.'
+        },
+        optionId: {
+          type: 'string',
+          description: 'The chosen option id.'
+        },
+        text: {
+          type: 'string',
+          minLength: 1,
+          maxLength: 4000,
+          description: 'A typed answer, only when the request allows free text.'
+        }
+      },
+      required: ['requestId', 'expectedRevision'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
     name: 'overlord_changes',
     title: 'List objective file changes',
     description:
@@ -1268,17 +1512,23 @@ const tools = [
         agent: {
           type: 'string',
           description:
-            'Agent to assign, such as codex or claude, or manual (alias human) so a person does the objective instead of an agent. Manual objectives are never launched and the Run Queue holds them until an agent is assigned. Changing agent clears any model or reasoning effort not passed alongside it.'
+            'Agent to assign, such as codex or claude, or manual (alias human) so a person does the objective instead of an agent. Manual objectives are never launched and the Run Queue holds them until an agent is assigned. Changing agent clears any model or reasoning effort not passed alongside it, so send all three together (the agent’s defaultModel and defaultReasoningEffort from the catalog when the person names only the agent).'
         },
         model: {
           type: 'string',
           description:
-            'Optional model identifier for the agent named in agent. Requires agent; rejected for manual.'
+            'Optional model identifier for the agent named in agent. Requires agent; rejected for manual. Must be a model the workspace agent catalog lists for that agent (overlord_render_queue or overlord_list_agent_catalog), else 400 unknown_model.'
         },
         reasoningEffort: {
           type: 'string',
           description:
-            'Optional reasoning-effort setting for the agent named in agent. Requires agent; rejected for manual.'
+            'Optional reasoning-effort setting for the agent named in agent. Requires agent; rejected for manual. Must be one of the reasoningOptions of the model (the one sent, else the agent’s default model), else 400 unsupported_reasoning_effort.'
+        },
+        expectedRevision: {
+          type: 'integer',
+          minimum: 1,
+          description:
+            'Optional: the objective revision you last read (from overlord_render_queue). When the objective changed since, the write is refused with 409 objective_conflict and details { revision, assignedAgent, model, reasoningEffort }; re-read and ask again.'
         }
       },
       required: ['objectiveId'],
@@ -1349,6 +1599,33 @@ const tools = [
     annotations: {
       readOnlyHint: false,
       destructiveHint: true,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_render_queue',
+    title: 'Show the Objective Queue',
+    description:
+      'Use this when the person wants to SEE queued objective executions, for example "show me objectives queued up in Clear Comply", "show all queued objectives" or "what is running next?". It draws the Run Queues of one project (projectId, as the person said it) or of every project with queued work (omit projectId), in authoritative execution order. Each row has its queue position, objective, mission, state (waiting, blocked with the reason, dispatched, running) and the objective’s agent, model and thinking level with inline menus. Agent, model and reasoning effort live on the OBJECTIVE: the dispatcher reads them when it dispatches the entry, so a change applies to the next run. A dispatched or running row is locked and shows the settings its run uses. The result also carries each workspace’s agent catalog (agents, models, per-model reasoningOptions, defaultModel, defaultReasoningEffort, reasoningLabel), each objective’s revision, and whether the caller may edit settings or manage the queue. For a request such as "set everything to high thinking", "switch the first three to Codex" or "move the payroll objective to the top": read this view, then call overlord_update_objective once per objective (always agent, model and reasoningEffort together, values from the catalog, expectedRevision from the row; skip dispatched and running rows), or overlord_reorder_run_queue with the whole order, then call overlord_render_queue again to show the result. Only change settings or order when the person explicitly asks; for "which objectives need a more powerful model?" recommend from the rows and change nothing. In the widget the person changes settings, reorders with up and down, and removes an entry with confirmation; those writes go through overlord_update_objective, overlord_reorder_run_queue and overlord_queue_objective. Returns the same queue as text and structuredContent for clients without widgets. Read-only. To read queue order without drawing anything, use overlord_list_run_queues.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projectId: {
+          type: 'string',
+          description:
+            'Optional: only this project (UUID, slug or name as the person said it). An ambiguous name returns project_selection_required; ask, then retry with workspaceId. Omit for every project with queued work.'
+        },
+        workspaceId: {
+          type: 'string',
+          description: 'Optional workspace (id, slug or name) that narrows an ambiguous projectId.'
+        }
+      },
+      required: [],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
       openWorldHint: false
     }
   },
@@ -2224,6 +2501,13 @@ const tools = [
 ];
 // END GENERATED MCP TOOL CATALOG
 
+function positiveInteger(value, name) {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new Error(`${name} must be a positive integer`);
+  }
+  return value;
+}
+
 function optionalString(args, name) {
   const value = args?.[name];
   return typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -2384,6 +2668,16 @@ async function callOverlordTool(name, args) {
     });
     return detail === 'compact' ? compactSearchResponse(response) : response;
   }
+  if (name === 'overlord_list_agent_catalog') {
+    return runProtocol('agent-catalog', {
+      ...(optionalString(args, 'workspaceId')
+        ? { 'workspace-id': requiredString(args, 'workspaceId') }
+        : {}),
+      ...(optionalString(args, 'projectId')
+        ? { 'project-id': requiredString(args, 'projectId') }
+        : {})
+    });
+  }
   if (name === 'overlord_create_mission') {
     return runProtocol('create', {
       ...(optionalString(args, 'projectId')
@@ -2403,6 +2697,9 @@ async function callOverlordTool(name, args) {
         : {}),
       ...(optionalString(args, 'model')
         ? { 'objective-model': requiredString(args, 'model') }
+        : {}),
+      ...(optionalString(args, 'reasoningEffort')
+        ? { 'objective-reasoning-effort': requiredString(args, 'reasoningEffort') }
         : {}),
       ...(optionalString(args, 'assignedTo')
         ? { 'assigned-to': requiredString(args, 'assignedTo') }
@@ -2507,6 +2804,116 @@ async function callOverlordTool(name, args) {
       JSON.stringify(args.closeItems)
     );
   }
+  if (name === 'overlord_render_mission_cards') {
+    const query = optionalString(args, 'query');
+    let refs;
+    let totalMatched = null;
+    if (args.missionIds !== undefined) {
+      if (query) throw new Error('Pass missionIds or query, not both');
+      if (
+        !Array.isArray(args.missionIds) ||
+        args.missionIds.length < 1 ||
+        args.missionIds.length > 25 ||
+        !args.missionIds.every(id => typeof id === 'string' && id.trim())
+      ) {
+        throw new Error('missionIds must be 1 to 25 mission ids');
+      }
+      refs = [...new Set(args.missionIds.map(id => id.trim()))];
+    } else {
+      if (!query) throw new Error('Pass missionIds, or query to show what a search finds');
+      const limit = args.limit ?? 10;
+      if (!Number.isInteger(limit) || limit < 1 || limit > 25) {
+        throw new Error('limit must be an integer from 1 to 25');
+      }
+      const search = await runProtocol('search', {
+        'response-version': '3',
+        query,
+        limit,
+        'project-id': optionalString(args, 'projectId'),
+        'workspace-id': optionalString(args, 'workspaceId'),
+        status: optionalString(args, 'status')
+      });
+      if (search.isError || search.structuredContent?.status === 'project_selection_required') {
+        return search;
+      }
+      const found = search.structuredContent;
+      refs = (found?.results ?? [])
+        .map(result => result.id)
+        .filter(id => typeof id === 'string')
+        .slice(0, limit);
+      totalMatched = found?.totalMatchedBeforeLimit ?? null;
+    }
+
+    // Resolve each card in its owning workspace through the CLI, keeping input order.
+    const responses = await Promise.all(
+      refs.map(ref => runProtocol('mission-card', { 'mission-id': ref }))
+    );
+    const cards = [];
+    const missing = [];
+    for (const [index, response] of responses.entries()) {
+      const card = response.structuredContent?.card;
+      if (card) cards.push(card);
+      else {
+        missing.push({
+          ref: refs[index],
+          reason: response.isError ? response.content[0].text : 'Not found.'
+        });
+      }
+    }
+    return jsonToolResult({
+      kind: 'mission_cards',
+      cards,
+      source: query ? 'search' : 'ids',
+      query,
+      missing,
+      totalMatched,
+      generatedAt: new Date().toISOString()
+    });
+  }
+  if (name === 'overlord_render_project_missions') {
+    return runProtocol('project-missions', {
+      'project-id': requiredString(args, 'projectId'),
+      'workspace-id': optionalString(args, 'workspaceId'),
+      section: optionalString(args, 'section'),
+      offset: args.offset,
+      limit: args.limit
+    });
+  }
+  if (name === 'overlord_render_human_action_items') {
+    // No widgets in the local shim: the Protocol view's JSON is the complete answer.
+    return runProtocol('action-items', {
+      ...(optionalString(args, 'projectId')
+        ? { 'project-id': requiredString(args, 'projectId') }
+        : {}),
+      ...(optionalString(args, 'missionId')
+        ? { 'mission-id': requiredString(args, 'missionId') }
+        : {}),
+      ...(optionalString(args, 'workspaceId')
+        ? { 'workspace-id': requiredString(args, 'workspaceId') }
+        : {}),
+      ...(optionalString(args, 'filter') ? { filter: requiredString(args, 'filter') } : {}),
+      ...(args.limit !== undefined ? { limit: String(args.limit) } : {}),
+      ...(args.offset !== undefined ? { offset: String(args.offset) } : {})
+    });
+  }
+  if (name === 'overlord_restore_items') {
+    if (!Array.isArray(args.itemIds)) throw new Error('itemIds must be an array');
+    return runProtocol('restore-items', { 'item-ids-file': '-' }, JSON.stringify(args.itemIds));
+  }
+  if (name === 'overlord_answer_request') {
+    if (typeof args.expectedRevision !== 'number' || !Number.isInteger(args.expectedRevision)) {
+      throw new Error('expectedRevision must be an integer');
+    }
+    const optionId = optionalString(args, 'optionId');
+    const text = optionalString(args, 'text');
+    if (!optionId && !text) throw new Error('Provide optionId or text');
+    return runProtocol('answer-request', {
+      'request-id': requiredString(args, 'requestId'),
+      'expected-revision': String(args.expectedRevision),
+      ...(optionId ? { 'option-id': optionId } : {}),
+      ...(text ? { text } : {})
+    });
+  }
   if (name === 'overlord_changes') {
     return runProtocol('objective-changes', {
       ...missionScopeFlags(args),
@@ -2580,6 +2987,11 @@ async function callOverlordTool(name, args) {
       ...(typeof args.model === 'string' ? { 'objective-model': args.model } : {}),
       ...(typeof args.reasoningEffort === 'string'
         ? { 'objective-reasoning-effort': args.reasoningEffort }
+        : {}),
+      ...(args.expectedRevision !== undefined
+        ? {
+            'expected-revision': String(positiveInteger(args.expectedRevision, 'expectedRevision'))
+          }
         : {})
     });
   }
@@ -2618,6 +3030,17 @@ async function callOverlordTool(name, args) {
     return runProtocol('delete-objectives', {
       'objective-ids-json': args.objectiveIds,
       confirm: true
+    });
+  }
+  if (name === 'overlord_render_queue') {
+    // No widgets in the local shim: the Protocol view's JSON is the complete answer.
+    return runProtocol('objective-queue', {
+      ...(optionalString(args, 'projectId')
+        ? { 'project-id': requiredString(args, 'projectId') }
+        : {}),
+      ...(optionalString(args, 'workspaceId')
+        ? { 'workspace-id': requiredString(args, 'workspaceId') }
+        : {})
     });
   }
   if (name === 'overlord_list_run_queues') {
@@ -3460,7 +3883,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.93' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.95' }
       }
     });
     return;

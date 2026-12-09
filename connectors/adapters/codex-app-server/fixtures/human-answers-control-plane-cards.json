@@ -5,7 +5,7 @@
   "path": "backend/agent-request-routes.ts",
   "assert": {
     "mustContain": [
-      "if (controlPlane) {\n        return await resolveControlPlaneRequest({",
+      "if (controlPlane) {\n    return (await resolveControlPlaneRequest({",
       "'Only the member who launched this session can answer its approvals',",
       "'An approval is answered with one of its options only',",
       "'This answer is applied by the session supervisor and cannot be sent again',",

@@ -1,0 +1,9 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "vite/client"],
+    // The suite imports backend modules, which compile without this flag.
+    "noUncheckedIndexedAccess": false
+  },
+  "include": ["./**/*.ts"]
+}

@@ -2686,6 +2686,54 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@modelcontextprotocol/client@npm:^2.5.0":
+  version: 2.5.0
+  resolution: "@modelcontextprotocol/client@npm:2.5.0"
+  dependencies:
+    "@modelcontextprotocol/core": "npm:2.5.0"
+    "@opentelemetry/api": "npm:~1.9.0"
+    cross-spawn: "npm:^7.0.5"
+    eventsource: "npm:^3.0.2"
+    eventsource-parser: "npm:^3.0.8"
+    jose: "npm:^6.1.3"
+    pkce-challenge: "npm:^5.0.0"
+    zod: "npm:^4.2.0"
+  checksum: 10c0/95bd66ce25a0ad4299f44a4a286ca0aeb8669dd1cbed23e03b47d100abe2212e725a90ddbcd8ffd46a1e6878e18fb54ebcb1cabff6b6ec69a5d33bab293351d9
+  languageName: node
+  linkType: hard
+
+"@modelcontextprotocol/core@npm:2.5.0, @modelcontextprotocol/core@npm:^2.5.0":
+  version: 2.5.0
+  resolution: "@modelcontextprotocol/core@npm:2.5.0"
+  dependencies:
+    zod: "npm:^4.2.0"
+  checksum: 10c0/2e1d9c5c65918bbc5cab4dfdcd428c20554b55f058aff4bb1f427884fe862c8a37ea0bef7d480816a121413cb2c51eb1f6f5ec5cc721e5a76a035164020c24c0
+  languageName: node
+  linkType: hard
+
+"@modelcontextprotocol/ext-apps@npm:2.1.0":
+  version: 2.1.0
+  resolution: "@modelcontextprotocol/ext-apps@npm:2.1.0"
+  dependencies:
+    "@standard-schema/spec": "npm:^1.1.0"
+  peerDependencies:
+    "@modelcontextprotocol/client": ^2.0.0
+    "@modelcontextprotocol/core": ^2.0.0
+    "@modelcontextprotocol/server": ^2.0.0
+    react: ^17.0.0 || ^18.0.0 || ^19.0.0
+    react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
+    zod: ^4.2.0
+  peerDependenciesMeta:
+    "@modelcontextprotocol/server":
+      optional: true
+    react:
+      optional: true
+    react-dom:
+      optional: true
+  checksum: 10c0/cd630b646e06edc403c74314c43aaaddf0268192c171b6e825ce482cae3928b8809d8e552f798592b8b72a6e3163503f09314f970752cfc3b7a463d665310dda
+  languageName: node
+  linkType: hard
+
 "@modelcontextprotocol/sdk@npm:^1.26.0":
   version: 1.29.0
   resolution: "@modelcontextprotocol/sdk@npm:1.29.0"
@@ -2814,6 +2862,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@opentelemetry/api@npm:~1.9.0":
+  version: 1.9.1
+  resolution: "@opentelemetry/api@npm:1.9.1"
+  checksum: 10c0/c608485fc8b5a91e1f7e05e843b45b509307456b31cd2ad365933d90813e40ebfedf179f1451c762037e82d7c76aa8500e95d2da3609f640a1206cde5322cd14
+  languageName: node
+  linkType: hard
+
 "@oslojs/encoding@npm:^1.1.0":
   version: 1.1.0
   resolution: "@oslojs/encoding@npm:1.1.0"
@@ -2910,6 +2965,48 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@overlord/mcp-ui@workspace:packages/mcp-ui":
+  version: 0.0.0-use.local
+  resolution: "@overlord/mcp-ui@workspace:packages/mcp-ui"
+  dependencies:
+    "@modelcontextprotocol/client": "npm:^2.5.0"
+    "@modelcontextprotocol/core": "npm:^2.5.0"
+    "@modelcontextprotocol/ext-apps": "npm:2.1.0"
+    "@overlord/contract": "workspace:*"
+    "@overlord/presentation": "workspace:*"
+    "@tailwindcss/vite": "npm:^4.0.0"
+    "@types/react": "npm:^19.0.0"
+    "@types/react-dom": "npm:^19.0.0"
+    "@vitejs/plugin-react": "npm:^4.3.4"
+    lucide-react: "npm:^1.17.0"
+    react: "npm:^19.0.0"
+    react-dom: "npm:^19.0.0"
+    tailwindcss: "npm:^4.0.0"
+    tsx: "npm:^4.22.4"
+    typescript: "npm:^6.0.3"
+    vite: "npm:^6.0.0"
+    vite-plugin-singlefile: "npm:2.3.4"
+    zod: "npm:^4.6.7"
+  languageName: unknown
+  linkType: soft
+
+"@overlord/presentation@workspace:*, @overlord/presentation@workspace:packages/presentation":
+  version: 0.0.0-use.local
+  resolution: "@overlord/presentation@workspace:packages/presentation"
+  dependencies:
+    "@overlord/contract": "workspace:*"
+    "@types/react": "npm:^19.0.0"
+    clsx: "npm:^2.1.1"
+    lucide-react: "npm:^1.17.0"
+    react: "npm:^19.0.0"
+    tailwind-merge: "npm:^3.6.0"
+    typescript: "npm:^6.0.3"
+  peerDependencies:
+    lucide-react: ^1.17.0
+    react: ^19.0.0
+  languageName: unknown
+  linkType: soft
+
 "@overlord/webapp@workspace:webapp":
   version: 0.0.0-use.local
   resolution: "@overlord/webapp@workspace:webapp"
@@ -2923,6 +3020,7 @@ __metadata:
     "@fontsource/ibm-plex-mono": "npm:^5.2.7"
     "@overlord/automations": "workspace:*"
     "@overlord/contract": "workspace:*"
+    "@overlord/presentation": "workspace:*"
     "@serwist/vite": "npm:^9.5.11"
     "@serwist/window": "npm:^9.5.11"
     "@tailwindcss/vite": "npm:^4.0.0"
@@ -7317,6 +7415,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"eventsource-parser@npm:^3.0.8":
+  version: 3.1.1
+  resolution: "eventsource-parser@npm:3.1.1"
+  checksum: 10c0/dd3236c61140587253dcaaf947de528ac0e7371caffdc53c77afaeee36a17661f00e251a6ea16af56c99be5ac138303e67b5d750630e7c41b02e3564e8ad8c44
+  languageName: node
+  linkType: hard
+
 "eventsource@npm:^3.0.2":
   version: 3.0.7
   resolution: "eventsource@npm:3.0.7"
@@ -11523,6 +11628,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"picomatch@npm:^4.0.7":
+  version: 4.0.7
+  resolution: "picomatch@npm:4.0.7"
+  checksum: 10c0/beb6ae02c43ae44e84883b90830196d9046b1726ead292adcf7f57945e0bb0d992d68563d87e03b484b6f3c9a5c6defda7523477f047d7f0e663f126cc01787f
+  languageName: node
+  linkType: hard
+
 "pkce-challenge@npm:^5.0.0":
   version: 5.0.1
   resolution: "pkce-challenge@npm:5.0.1"
@@ -14374,6 +14486,21 @@ __metadata:
   languageName: node
   linkType: hard
 
+"vite-plugin-singlefile@npm:2.3.4":
+  version: 2.3.4
+  resolution: "vite-plugin-singlefile@npm:2.3.4"
+  dependencies:
+    picomatch: "npm:^4.0.7"
+  peerDependencies:
+    rollup: ^4.59.0
+    vite: ^5.4.21 || ^6.0.0 || ^7.0.0 || ^8.0.0
+  peerDependenciesMeta:
+    rollup:
+      optional: true
+  checksum: 10c0/523f20e3209fe9f8893e1c0c20ac7518684715753eaf4751af58c95780c241808ce3ca46d7dc6376c40ae4df5e42ed3456e99f356c513323d5c615fc9d305b8c
+  languageName: node
+  linkType: hard
+
 "vite@npm:^6.0.0":
   version: 6.4.3
   resolution: "vite@npm:6.4.3"
@@ -14870,7 +14997,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"zod@npm:^4.5.4, zod@npm:^4.6.7":
+"zod@npm:^4.2.0, zod@npm:^4.5.4, zod@npm:^4.6.7":
   version: 4.6.7
   resolution: "zod@npm:4.6.7"
   checksum: 10c0/4ce2eb14034317b7254e347ca37b5ad591cf8333147030cf05b9b5d31692d45073f7f2747aa50cf8c6b29012194d2b22978cecc89969cf34a0d18e89d0ee7d7b

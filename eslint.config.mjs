@@ -79,7 +79,10 @@ export default [
           'webapp/tsconfig.json',
           'cli/tsconfig.json',
           'desktop/tsconfig.json',
-          'docs/tsconfig.json'
+          'docs/tsconfig.json',
+          'packages/presentation/tsconfig.json',
+          'packages/mcp-ui/tsconfig.json',
+          'packages/mcp-ui/e2e/tsconfig.json'
         ],
         ecmaVersion: 2022,
         sourceType: 'module',

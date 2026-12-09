@@ -146,6 +146,30 @@ describe('POST /api/objectives launch selection', () => {
     return mission.body.id as string;
   };
 
+  it('persists reasoning effort on a mission initial objective and rejects invalid assignments', async () => {
+    const project = await createProject({ name: `Mission effort ${Date.now()}` });
+    const created = await call('POST', '/api/missions', {
+      projectId: project.id,
+      objectives: [
+        { instructions: 'Work', agent: 'codex', model: 'model', reasoningEffort: 'high' }
+      ]
+    });
+    assert.equal(created.status, 200, JSON.stringify(created.body));
+    assert.equal(created.body.objectives[0].reasoningEffort, 'high');
+    const objectives = await listObjectives(created.body.id);
+    assert.equal(objectives[0]?.reasoningEffort, 'high');
+    for (const selection of [
+      { reasoningEffort: 'high' },
+      { agent: 'human', reasoningEffort: 'high' }
+    ]) {
+      const rejected = await call('POST', '/api/missions', {
+        projectId: project.id,
+        objectives: [{ instructions: 'Invalid', ...selection }]
+      });
+      assert.equal(rejected.status, 400, JSON.stringify(rejected.body));
+    }
+  });
+
   it('creates an objective carrying the full launch selection in one request', async () => {
     const missionId = await newMission();
     const created = await call('POST', '/api/objectives', {

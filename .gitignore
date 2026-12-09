@@ -18,6 +18,7 @@ webapp/database/.local/
 backend/dist-server/
 backend/postgres/
 backend/sqlite/
+backend/mcp-ui/
 
 node_modules/
 **/node_modules/

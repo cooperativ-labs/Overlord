@@ -1,6 +1,6 @@
 # Overlord ChatGPT App publication packet
 
-Last reviewed: 2026-07-10
+Last reviewed: 2026-12-09
 
 ## Submission assessment
 
@@ -32,19 +32,71 @@ ChatGPT web/mobile smoke test.
 | `overlord_list_project_statuses` | Lists one project's board column names and types. | Read-only |
 | `overlord_search_missions` | Searches mission anchors across authorized workspaces, with matched objectives and deliveries plus filtering and completeness metadata. | Read-only |
 | `overlord_load_mission_context` | Shows one mission's objectives, history, artifacts, and shared context. | Read-only |
+| `overlord_render_mission_cards` | Draws missions as cards (one, a set of ids, or a search's top results) with their objectives; Launch asks first. | Read-only; widget `ui://overlord/mission-cards.html` |
+| `overlord_render_project_missions` | Draws one project's review, executing and next missions in board order, with Show more. | Read-only; widget `ui://overlord/project-missions.html` |
+| `overlord_render_human_action_items` | Draws what needs the person: open human actions and agent questions, blocking first. Mark done, Dismiss, Undo and answering are explicit; ticking a row only shares it with the chat. | Read-only; widget `ui://overlord/action-items.html` |
+| `overlord_render_queue` | Draws the Run Queue with agent, model and thinking menus, up/down and remove. | Read-only; widget `ui://overlord/objective-queue.html` |
+| `overlord_resolve_items` / `overlord_restore_items` | Marks human actions done or dismissed with a reason, and undoes that. Called by the action-items widget after a confirm. | Write |
+| `overlord_answer_request` | Answers an agent question or choice as the person, refusing a stale revision. | Write |
+| `overlord_launch_objective` | Queues one objective's normal execution request. Called by the mission-cards widget after a confirm. | Write |
+| `overlord_reorder_run_queue` / `overlord_queue_objective` | Reorders the Run Queue, or removes an entry (`remove: true`). Called by the queue widget; Remove asks first. | Write |
 | `overlord_create_mission` | Creates a draft mission in an explicit project. | Write; no implicit project selection |
 | `overlord_add_objectives` | Adds draft objectives to a mission. | Write |
-| `overlord_update_objective` | Rewrites the title in any state, turns auto-advance on or off, and/or edits instruction text on draft/future objectives. | Write |
+| `overlord_update_objective` | Rewrites the title in any state, turns auto-advance on or off, edits instruction text on draft/future objectives, and/or changes the agent, model and thinking level (the queue widget passes `expectedRevision` and rolls back on `objective_conflict`). | Write |
 | `overlord_attach_session` | Begins requested mission work. | Write |
 | `overlord_update_session` | Posts requested mission progress or a decision. | Write |
 | `overlord_deliver_session` | Delivers requested completed work. | Write |
 
-All tools have `openWorldHint: false` and `destructiveHint: false`: the public
-surface does not publish external content or delete/overwrite data. Write tools
+The table lists the tools a reviewer meets in ChatGPT; the server lists more
+(see the public MCP docs). Every tool has `openWorldHint: false`: none publishes
+external content. Every tool has `destructiveHint: false` except
+`overlord_delete_missions` and `overlord_delete_objectives` (`true`; soft deletes
+that need `confirm: true` after the person approves the resolved list). Write tools
 are marked `readOnlyHint: false`, are narrowly scoped to the caller's authorized
 workspaces, and require explicit user intent in their descriptions. The server
 provides input and output schemas plus `structuredContent`; the presentation
 resources are self-contained and have an empty resource/network/frame CSP.
+
+## Widgets (MCP Apps)
+
+The four render tools link their widget with the portable MCP Apps metadata
+(`_meta.ui.resourceUri`, plus the `openai/outputTemplate` alias) and serve it as
+`text/html;profile=mcp-app` with `_meta.ui.csp` empty and `prefersBorder: true`.
+A widget is one self-contained file: it makes no network request of its own and
+reaches Overlord only through the host bridge (`tools/call` on the tools above,
+`ui/open-link` for Open in Overlord, `ui/message` for Ask agent,
+`ui/update-model-context` for ticked rows). It renders only the tool result,
+follows the host theme, and has no host-specific calls. Every render tool also
+returns standalone text, so a client without MCP Apps support (or a host that
+fails to render) still shows the same data. Results stay under about 150,000
+characters, text and structured content together, paging or marking
+`truncated` instead.
+
+Only a client that declares the `io.modelcontextprotocol/ui` extension at
+`initialize` sees the UI metadata; others get text only. ChatGPT and Claude
+declare it; the upstream ext-apps `basic-host` example and the MCP Inspector CLI
+do not unless told to (the Inspector needs `--advertise-apps`).
+
+### Automated evidence (CI: `.github/workflows/mcp-apps.yml`)
+
+- `backend/mcp.test.ts`: render-tool annotations, resource MIME, empty CSP,
+  `prefersBorder`, the text-only fallback for a client without the extension,
+  and full results under 150,000 characters with oversized data.
+- `packages/mcp-ui/e2e/widgets.e2e.test.ts`: each built widget in a test host
+  wired like the ext-apps `basic-host` (`AppBridge` + sandbox proxy, CSP from
+  the resource) in headless Chrome against the live `/mcp` endpoint and a
+  seeded database. Covers each render path, each write path including the
+  confirm, a refused stale write and its rollback, Undo, theme switch, 390px
+  and 1280px widths, open-link and message events, blocked direct network
+  access, and accessibility (names, keyboard reach and visible focus, 4.5:1
+  contrast in both themes, 44px targets on mobile). Screenshots and an
+  accessibility report are uploaded as the `mcp-apps-screens` artifact.
+- `packages/mcp-ui/e2e/inspector-probe.ts`: MCP Inspector CLI
+  (`--app-info --advertise-apps`, plain `--app-info`, `tools/call`) for each
+  render tool.
+
+The manual host pass (Claude and ChatGPT web, desktop and mobile) is recorded in
+`planning/feature-plans/mcp-apps-host-matrix.md`.
 
 ## Authentication and error behavior
 
@@ -100,9 +152,10 @@ origin in `openai/widgetCSP.redirect_domains`.
 5. Create a fully featured reviewer account with sample projects and missions.
    It must work without MFA, network allowlists, or additional setup. Record
    test prompts and expected results.
-6. Verify the four widgets on ChatGPT web and mobile. Check widget console/UI
-   errors, loading/error states, and that no private tokens or local paths are
-   rendered.
+6. Verify the four widgets on ChatGPT web and mobile with the steps in
+   `planning/feature-plans/mcp-apps-host-matrix.md` and record the results
+   there. Check widget console/UI errors, loading/error states, and that no
+   private tokens or local paths are rendered.
 
 OpenAI requires a public, non-test MCP domain and a resource CSP for an app
 submission; tool scans import schemas, annotations, UI metadata, and server
@@ -115,7 +168,9 @@ instructions. [OpenAI submission guide](https://developers.openai.com/apps-sdk/d
 - [ ] Production HTTPS MCP URL is reachable outside the company network.
 - [ ] OAuth discovery, dynamic registration, consent, PKCE, denial, expiry,
   revocation, and invalid-resource cases pass against the production origin.
-- [ ] Tool scan shows all eight tools, input/output schemas, and annotations.
+- [ ] Tool scan shows every listed tool, input/output schemas, annotations, and
+  the four render tools' widget metadata.
+- [ ] The MCP Apps CI workflow is green on the submitted commit.
 - [ ] Tool annotations and submission justifications accurately match behavior.
 - [ ] Privacy policy is public and covers data categories, purposes, recipients,
   retention, deletion controls, and tool-result handling.

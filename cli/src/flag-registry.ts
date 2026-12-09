@@ -111,6 +111,7 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
     '--resource',
     '--objective-agent',
     '--objective-model',
+    '--objective-reasoning-effort',
     '--auto-advance',
     '--no-auto-advance'
   ],
@@ -128,6 +129,7 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
     '--agent',
     '--objective-agent',
     '--objective-model',
+    '--objective-reasoning-effort',
     '--auto-advance',
     '--no-auto-advance'
   ],

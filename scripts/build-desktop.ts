@@ -235,14 +235,17 @@ function main(): void {
   run('yarn', ['workspace', '@overlord/auth', 'build']);
   run('yarn', ['workspace', '@overlord/automations', 'build']);
   run('yarn', ['workspace', 'overlord-cli', 'build']);
-  // SPA + server bundle.
+  // SPA, MCP Apps widgets, and server bundle.
   run('yarn', ['workspace', '@overlord/webapp', 'build']);
+  run('yarn', ['workspace', '@overlord/mcp-ui', 'build']);
   run('yarn', ['workspace', '@overlord/backend', 'build:server']);
   // Electron main/preload.
   run(process.execPath, [path.join(desktopDir, 'esbuild.mjs')]);
 
   // 2. Stage assets into the desktop workspace for electron-builder.
   stage(path.join(repoRoot, 'backend', 'dist-server'), path.join(desktopDir, 'server'));
+  // mcp/widgets.ts resolves built HTML at <server dir>/../mcp-ui.
+  stage(path.join(repoRoot, 'packages', 'mcp-ui', 'dist'), path.join(desktopDir, 'mcp-ui'));
   stage(path.join(repoRoot, 'webapp', 'dist'), path.join(desktopDir, 'webapp-dist'));
   // The bundled @overlord/database resolves migrations relative to the server
   // bundle (`<dir>/../sqlite/migrations`), i.e. app.asar/sqlite/migrations.

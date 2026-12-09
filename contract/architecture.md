@@ -65,6 +65,8 @@ Does NOT own:
 **Stable identifier**: `cli`
 **Reference spec**: this section; design background (non-normative): [`cli/docs/02-cli-first-product-surface.md`](../cli/docs/02-cli-first-product-surface.md)
 
+`ovld create` and `ovld prompt` accept optional `--objective-agent`, `--objective-model`, and `--objective-reasoning-effort`; objective JSON items can supply `reasoningEffort`. The CLI sends selections through REST mission creation. Prompt forwards the returned selection to launch when the requested launch agent matches it. `ovld protocol agent-catalog` reads the authorized workspace catalog as specified by Protocol.
+
 Owns:
 
 - Management command names and argument shapes, including `ovld setup` (interactive first-run configuration), `ovld serve` (boot a fully-initialized local instance in local/backend packages), `ovld config set` (select local loopback backend URL or hosted/cloud backend URL), and `ovld auth login` (first-run backend onboarding before authentication)
@@ -894,8 +896,13 @@ Owns:
   URI patterns, prompt names, and MCP JSON-RPC response shaping. The public
   ChatGPT surface is mission-first: project resolution and selection, mission
   search, mission-context reads, and explicit mission/session writes. Widget
-  resources are presentation-only and consume the structured result of a
-  corresponding render tool; they never call local filesystem or runner APIs.
+  resources consume the structured result of a corresponding render tool and
+  may call this server's own tools through the host (ADR 0129); they never
+  call local filesystem or runner APIs. Widget HTML is built by
+  `packages/mcp-ui` (`@overlord/mcp-ui`) and served by `mcp/widgets.ts`.
+- Reading the client's MCP Apps capability
+  (`capabilities.extensions["io.modelcontextprotocol/ui"]`) at `initialize` and
+  omitting UI metadata for a client without it (ADR 0129)
 - OAuth protected-resource metadata for the hosted MCP resource
 - Mapping MCP tool calls to existing service/protocol operations
 
@@ -907,7 +914,8 @@ server. The local connector shim serves them only in `--hooks` mode and omits th
 - Hosted `overlord_add_artifact` tool, which forwards to Protocol `add-artifact` and never writes artifact rows directly
 - Hosted `overlord_create_inbox_item` and the explicit `unassignedToProject: true` form of `overlord_create_mission`, both forwarding to the profile-owned inbox service; that form returns an explicit `{ unassigned: true, inboxItem }` result and never chooses a workspace or project. `overlord_create_mission` with neither `projectId` nor `unassignedToProject: true` is rejected.
 - `overlord_search_missions` returns v3 grouped results by default and accepts the v3 filters plus `detail` (`compact` default or `full`). Compact caps matches at two per mission, removes child snippets, and omits child `matchedTerms`, `createdAt`, and `updatedAt`; it retains ids, display ids, entity types, scores, and all envelope completeness metadata. Full preserves the v3 envelope. Hosted MCP and the local connector shim expose the identical schema and semantics.
-- Additive `agent` and `model` inputs on `overlord_create_mission`, forwarded to Protocol `create` as `--objective-agent` / `--objective-model` so the created mission's initial objective carries a launch selection without a second `overlord_add_objectives` call. `model` requires `agent`; both omitted keeps project launch-preference defaulting.
+- `overlord_list_agent_catalog` reads the effective workspace catalog using Protocol `agent-catalog`, requiring launch:read in the resolved workspace and project:read when a project is supplied. Explicit workspace or project scoping follows Protocol resolution; unscoped multi-workspace calls request selection. Project automation tokens are denied. Reads do not seed settings and expose only catalog DTOs.
+- Additive `agent`, `model` and `reasoningEffort` inputs on `overlord_create_mission` forward to Protocol `create` assignment flags. Model and reasoning effort require an agent; manual/human takes neither. Omission retains project launch-preference defaulting, and the response reflects persisted assignments.
 - Additive `assignedTo` input on `overlord_create_mission`, forwarded to the same service-layer member resolver as Protocol `--assigned-to` (accepting `workspace_users.id`, profile UUID, `orgid:username`, bare username, or email). An unresolvable member is an error, never a silent fallback to unassigned. The MCP surface never resolves members itself, and `assignedTo` is meaningless on the unassigned inbox fallback above.
 - Mission and objective results returned through MCP carry the same `createdByKind` / `createdByAgent` / `createdByWorkspaceUserId` provenance fields as the REST DTOs they project; rows an MCP caller creates are authored on the protocol surface and are therefore `agent`-kind.
 - `overlord_create_mission` and `overlord_add_objectives` return structured mission/objective DTOs with persisted launch assignments and objective settings; tool descriptions identify the fields callers should inspect (`assignedAgent`, `model`, `resourceKey`, and `queueEntry` / `autoAdvance`).
@@ -1990,10 +1998,71 @@ Specified in [authorization.md](authorization.md).
   account-owned inbox item, never an implicit project.
 - **Locality**: Hosted MCP must not expose local filesystem/worktree inspection,
   runner queue claiming, execution target mutation, or branch-action tools.
-- **Widget safety**: MCP Apps resources use `ui://overlord/*` URIs and return
-  self-contained HTML. They may render only the associated tool's
-  `structuredContent`; resources must not embed third-party frames, browser
-  credentials, secrets, or unrestricted network access.
+- **Widget safety** (ADR 0129): MCP Apps resources use `ui://overlord/*` URIs,
+  the `text/html;profile=mcp-app` MIME type, an empty CSP (`connectDomains`,
+  `resourceDomains` and `frameDomains` all empty) and `prefersBorder: true`, and
+  return one self-contained HTML file built by `packages/mcp-ui` with scripts
+  and styles inlined (served from `packages/mcp-ui/dist`, or `backend/mcp-ui`
+  beside the bundled server; an inline page is the fallback when no build is
+  present). A widget renders the associated tool's `structuredContent` and
+  `content`. It may also call this server's own MCP tools through the host
+  (`tools/call` proxied by the host, subject to the same authentication, RBAC
+  and host write confirmation as a call from the model), and may use the
+  portable host requests `ui/update-model-context`, `ui/message`,
+  `ui/open-link` and `ui/request-display-mode`. It must not embed third-party
+  frames, hold or read browser credentials or secrets, make network requests
+  of its own, or use host-specific bridges (such as `window.openai`) for core
+  behavior.
+- **Client UI capability** (ADR 0129): `initialize` reads
+  `capabilities.extensions["io.modelcontextprotocol/ui"]` and the server
+  returns an `Mcp-Session-Id` header that the client sends on later requests.
+  For a session whose client did not declare the extension (or declared it
+  without `text/html;profile=mcp-app`), `tools/list` omits each tool's
+  `_meta.ui` and legacy `openai/outputTemplate`, `resources/list` lists no
+  widget resources, and render tools omit UI metadata from their results; the
+  text and `structuredContent` are unchanged, so a text-only client gets a
+  complete answer. A request without a session the server holds (none sent,
+  expired after a day idle, or lost on restart) is treated as before detection
+  and keeps the metadata; it is never refused. Sessions hold only the UI
+  capability and client name, in process memory, bound to the caller like MCP
+  tasks.
+- **Mission render tools** (ADR 0130): mission data is drawn only by the
+  read-only `overlord_render_mission_cards` (`ui://overlord/mission-cards.html`;
+  explicit ids, or a search's top results) and `overlord_render_project_missions`
+  (`ui://overlord/project-missions.html`). They read through Protocol
+  `mission-card`, `project-missions` and `search`, and answer with standalone
+  text (the board 5 fallback) plus compact `structuredContent`
+  (`@overlord/contract/mcp-render`) kept under 110,000 characters by paging
+  a section, never by dropping missions silently. `Open in Overlord` links join
+  the card's web route to the request's web public origin. The data tools
+  `overlord_search_missions` and `overlord_load_mission_context` carry no widget,
+  and the generic `mission-list` and `objective-viewer` templates are retired.
+- **Human action items** (ADR 0131): the read-only
+  `overlord_render_human_action_items` (`ui://overlord/action-items.html`) reads
+  Protocol `action-items`: open human actions and open question or choice
+  requests across the caller's projects, one project or one mission, blocking
+  first, then questions, then the rest, newest first. Ticking a row only
+  shares its id and title with the host (`ui/update-model-context`, or a
+  `ui/message` under 8,000 characters on request); resolving is an explicit
+  confirm that calls `overlord_resolve_items`, Undo calls
+  `overlord_restore_items` (Protocol `restore-items`), and answering calls
+  `overlord_answer_request` (Protocol `answer-request`, the same function as
+  `POST /api/agent-requests/{id}/resolve`). Every write is followed by a
+  re-read, and each row shows the per-item answer, so a superseded item is
+  explained as stale instead of failing the batch.
+- **Objective queue** (ADR 0132): the read-only `overlord_render_queue`
+  (`ui://overlord/objective-queue.html`) reads Protocol `objective-queue`: queued
+  executions in authoritative order with each objective's agent, model,
+  reasoning effort and revision, the run's settings for a dispatched or running
+  entry, and the workspace agent catalog served inside the read. The widget's
+  inline agent, model and thinking menus come only from that catalog and call
+  `overlord_update_objective` with all three settings and `expectedRevision`;
+  up, down and remove call `overlord_reorder_run_queue` (the whole order) and
+  `overlord_queue_objective` (`remove: true`, after an in-place confirmation).
+  Every write is followed by a re-read; a refused, stale or timed-out write
+  restores the server's value with the reason and Retry.
+- **Tool annotations**: every tool in the catalog declares `readOnlyHint`,
+  `destructiveHint` and `openWorldHint` as explicit booleans.
 
 ### Auth → Database (Identity Bridge)
 

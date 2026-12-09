@@ -4,8 +4,21 @@ import type { NextFunction, Request, Response } from 'express';
 import { getActiveProfileId, getActiveTokenId, getActorWorkspaceUserId } from '../backend/db.ts';
 import type { ProtocolRequestBody } from '../backend/protocol.ts';
 import { runProtocolSubcommand } from '../backend/protocol.ts';
+import { webPublicBaseUrl } from '../backend/public-url.ts';
 
+import {
+  type McpClientSession,
+  McpClientSessionStore,
+  type McpUiSupport
+} from './client-sessions.ts';
 import { isRecord } from './records.ts';
+import { renderHumanActionItems } from './render-action-items.ts';
+import {
+  isRenderedToolResult,
+  renderMissionCards,
+  renderProjectMissions
+} from './render-missions.ts';
+import { renderObjectiveQueue } from './render-queue.ts';
 import { compactRunQueueResponse } from './run-queue-detail.ts';
 import { compactSearchResponse } from './search-detail.ts';
 import { McpTaskError, McpTaskStore, MODEL_IMMEDIATE_RESPONSE_META_KEY } from './tasks.ts';
@@ -19,7 +32,7 @@ import { hostedMcpWidgetResources, readHostedMcpWidget } from './widgets.ts';
 const MCP_PROTOCOL_VERSION = '2025-11-25';
 
 // Kept in this exact shape so scripts/sync-connector-versions.mjs can find and bump it.
-const HOSTED_SERVER_IDENTITY = { serverInfo: { name: 'overlord', version: '0.3.93' } };
+const HOSTED_SERVER_IDENTITY = { serverInfo: { name: 'overlord', version: '0.3.95' } };
 
 // MCP 2025-11-25 Implementation display metadata. Without `icons`, agent apps fall back to a
 // favicon lookup on the server's domain, which can show a stale brand mark.
@@ -64,7 +77,31 @@ type ToolCallResult = {
   isError?: boolean;
 };
 
-type ToolHandler = (args: Record<string, unknown>) => Promise<unknown>;
+/**
+ * What a handler knows about the client calling it. `ui` comes from the client's
+ * `initialize` (`capabilities.extensions["io.modelcontextprotocol/ui"]`), read through the
+ * `Mcp-Session-Id` the server issued then. A render tool omits its UI metadata when `ui`
+ * is `unsupported`, so a text-only client gets text and structured content only.
+ */
+export type McpRequestContext = {
+  ui: McpUiSupport;
+  /** The session the request belongs to, or null when the client sent none we hold. */
+  sessionId: string | null;
+  /** Set by `initialize`: the session id the HTTP layer returns as `Mcp-Session-Id`. */
+  issuedSessionId?: string;
+  /**
+   * The web app's public origin for this request (`webPublicBaseUrl`), used by render tools
+   * for `Open in Overlord` links. Absent outside an HTTP request (tests).
+   */
+  webBaseUrl?: string | null;
+};
+
+const UNKNOWN_CLIENT: Readonly<McpRequestContext> = Object.freeze({
+  ui: 'unknown',
+  sessionId: null
+});
+
+type ToolHandler = (args: Record<string, unknown>, context: McpRequestContext) => Promise<unknown>;
 
 type ToolEntry = ToolDefinition & {
   handler: ToolHandler;
@@ -527,8 +564,18 @@ export function updateObjectiveProtocolBody(args: Record<string, unknown>): Prot
     ...(typeof args.model === 'string' ? { '--objective-model': args.model } : {}),
     ...(typeof args.reasoningEffort === 'string'
       ? { '--objective-reasoning-effort': args.reasoningEffort }
+      : {}),
+    ...(args.expectedRevision !== undefined
+      ? { '--expected-revision': expectedRevisionArg(args.expectedRevision) }
       : {})
   });
+}
+
+function expectedRevisionArg(value: unknown): string {
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new Error('expectedRevision must be a positive integer');
+  }
+  return String(value);
 }
 
 const toolHandlers: Record<string, ToolHandler> = {
@@ -618,6 +665,18 @@ const toolHandlers: Record<string, ToolHandler> = {
     );
     return detail === 'compact' ? compactSearchResponse(result) : result;
   },
+  overlord_list_agent_catalog: args =>
+    runProtocolSubcommand(
+      'agent-catalog',
+      protocolBody({
+        ...(optionalString(args, 'workspaceId')
+          ? { '--workspace-id': requiredString(args, 'workspaceId') }
+          : {}),
+        ...(optionalString(args, 'projectId')
+          ? { '--project-id': requiredString(args, 'projectId') }
+          : {})
+      })
+    ),
   overlord_create_mission: args =>
     runProtocolSubcommand(
       'create',
@@ -639,6 +698,9 @@ const toolHandlers: Record<string, ToolHandler> = {
           : {}),
         ...(optionalString(args, 'model')
           ? { '--objective-model': requiredString(args, 'model') }
+          : {}),
+        ...(optionalString(args, 'reasoningEffort')
+          ? { '--objective-reasoning-effort': requiredString(args, 'reasoningEffort') }
           : {}),
         ...(optionalString(args, 'assignedTo')
           ? { '--assigned-to': requiredString(args, 'assignedTo') }
@@ -665,6 +727,10 @@ const toolHandlers: Record<string, ToolHandler> = {
           : {})
       })
     ),
+  overlord_render_mission_cards: (args, context) =>
+    renderMissionCards(args, { webBaseUrl: context.webBaseUrl ?? null }, runProtocolSubcommand),
+  overlord_render_project_missions: (args, context) =>
+    renderProjectMissions(args, { webBaseUrl: context.webBaseUrl ?? null }, runProtocolSubcommand),
   overlord_list_deliveries: args =>
     runProtocolSubcommand('list-deliveries', protocolBody(missionScopeFlags(args))),
   overlord_delivery_receipt: args =>
@@ -799,6 +865,33 @@ const toolHandlers: Record<string, ToolHandler> = {
       'resolve-items',
       protocolBody({ '--close-items-json': JSON.stringify(args.closeItems) })
     ),
+  overlord_render_human_action_items: (args, context) =>
+    renderHumanActionItems(args, { webBaseUrl: context.webBaseUrl ?? null }, runProtocolSubcommand),
+  overlord_restore_items: args => {
+    if (!Array.isArray(args.itemIds)) throw new Error('itemIds must be an array');
+    return runProtocolSubcommand(
+      'restore-items',
+      protocolBody({ '--item-ids-json': JSON.stringify(args.itemIds) })
+    );
+  },
+  overlord_answer_request: args => {
+    const expectedRevision = args.expectedRevision;
+    if (typeof expectedRevision !== 'number' || !Number.isInteger(expectedRevision)) {
+      throw new Error('expectedRevision must be an integer');
+    }
+    const optionId = optionalString(args, 'optionId');
+    const text = optionalString(args, 'text');
+    if (!optionId && !text) throw new Error('Provide optionId or text');
+    return runProtocolSubcommand(
+      'answer-request',
+      protocolBody({
+        '--request-id': requiredString(args, 'requestId'),
+        '--expected-revision': String(expectedRevision),
+        ...(optionId ? { '--option-id': optionId } : {}),
+        ...(text ? { '--text': text } : {})
+      })
+    );
+  },
   overlord_changes: args =>
     runProtocolSubcommand(
       'objective-changes',
@@ -883,6 +976,8 @@ const toolHandlers: Record<string, ToolHandler> = {
       fileInputs: { '--objective-ids-file': JSON.stringify(args.objectiveIds) }
     });
   },
+  overlord_render_queue: (args, context) =>
+    renderObjectiveQueue(args, { webBaseUrl: context.webBaseUrl ?? null }, runProtocolSubcommand),
   overlord_list_run_queues: async args => {
     const detail = optionalString(args, 'detail') ?? 'compact';
     if (detail !== 'compact' && detail !== 'full') {
@@ -998,8 +1093,21 @@ if (extraHandlers.length > 0) {
   throw new Error(`MCP tool handlers without catalog entries: ${extraHandlers.join(', ')}`);
 }
 
-function toolDefinitions(): ToolDefinition[] {
-  return tools.map(({ handler: _handler, ...definition }) => definition);
+/** MCP Apps keys a tool definition carries: the standard one and the legacy ChatGPT alias. */
+const UI_META_KEYS = ['ui', 'openai/outputTemplate'] as const;
+
+/** A tool definition without its widget link, for a client that cannot mount widgets. */
+export function withoutUiMeta(definition: ToolDefinition): ToolDefinition {
+  if (!definition._meta) return definition;
+  const meta = { ...definition._meta };
+  for (const key of UI_META_KEYS) delete meta[key];
+  const { _meta: _dropped, ...rest } = definition;
+  return Object.keys(meta).length > 0 ? { ...rest, _meta: meta } : rest;
+}
+
+function toolDefinitions(context: McpRequestContext = UNKNOWN_CLIENT): ToolDefinition[] {
+  const definitions = tools.map(({ handler: _handler, ...definition }) => definition);
+  return context.ui === 'unsupported' ? definitions.map(withoutUiMeta) : definitions;
 }
 
 function success(id: JsonRpcId | undefined, result: unknown): Record<string, unknown> {
@@ -1010,9 +1118,22 @@ function failure(id: JsonRpcId | undefined, error: JsonRpcError): Record<string,
   return { jsonrpc: '2.0', id: id ?? null, error };
 }
 
-async function runTool(tool: ToolEntry, args: Record<string, unknown>): Promise<ToolCallResult> {
+async function runTool(
+  tool: ToolEntry,
+  args: Record<string, unknown>,
+  context: McpRequestContext
+): Promise<ToolCallResult> {
   try {
-    return jsonText(await tool.handler(args));
+    const value = await tool.handler(args, context);
+    // Render tools answer with readable text and the widget's compact structured
+    // content; every other tool mirrors its JSON result into the text.
+    if (isRenderedToolResult(value)) {
+      return {
+        content: [{ type: 'text', text: value.text }],
+        structuredContent: value.structuredContent
+      };
+    }
+    return jsonText(value);
   } catch (error) {
     return toolErrorText(error);
   }
@@ -1052,7 +1173,10 @@ function immediateTaskResponse(toolName: string, taskId: string): string {
   return `Overlord started ${toolName} in the background as task ${taskId}. Its result arrives when the task finishes. If the task is lost, read the outcome with overlord_delivery_receipt using the operationId you sent.`;
 }
 
-async function callTool(params: unknown): Promise<Record<string, unknown>> {
+async function callTool(
+  params: unknown,
+  context: McpRequestContext
+): Promise<Record<string, unknown>> {
   if (!isRecord(params) || !isRecord(params.arguments)) {
     throw new Error('tools/call requires params.name and params.arguments');
   }
@@ -1066,13 +1190,13 @@ async function callTool(params: unknown): Promise<Record<string, unknown>> {
     if (taskSupport === 'required') {
       throw new McpTaskError(-32601, `Tool ${name} must be called as a task`);
     }
-    return runTool(tool, args);
+    return runTool(tool, args, context);
   }
   if (taskSupport === 'forbidden') {
     throw new McpTaskError(-32601, `Tool ${name} does not support task-augmented execution`);
   }
   const ttl = taskStore.grantedTtl(params.task)!;
-  const task = taskStore.create(taskOwner(), ttl, () => runTool(tool, args));
+  const task = taskStore.create(taskOwner(), ttl, () => runTool(tool, args, context));
   return {
     task,
     _meta: { [MODEL_IMMEDIATE_RESPONSE_META_KEY]: immediateTaskResponse(name, task.taskId) }
@@ -1103,11 +1227,30 @@ function readResource(params: unknown): Record<string, unknown> {
 }
 
 /**
+ * Client sessions (Streamable HTTP `Mcp-Session-Id`). The server issues one on `initialize` to
+ * remember the client's UI capability between requests. Like the task store it lives in this
+ * process; a lost session reads as `unknown`, which keeps the UI metadata.
+ */
+const clientSessions = new McpClientSessionStore();
+
+/**
+ * The request context for a caller's `Mcp-Session-Id`, bound to the same owner as tasks so one
+ * caller cannot read another's session.
+ */
+export function mcpRequestContext(sessionId: string | null | undefined): McpRequestContext {
+  const session: McpClientSession | null = clientSessions.get(sessionId, taskOwner());
+  // Always a fresh object: `initialize` records the session it issues on the context.
+  return session ? { ui: session.ui, sessionId: session.id } : { ...UNKNOWN_CLIENT };
+}
+
+/**
  * Answers one JSON-RPC message from an authenticated `/mcp` caller. Exported for tests; the HTTP
- * route calls it through `handleMcpPost`.
+ * route calls it through `handleMcpPost`, which supplies the context for the caller's
+ * `Mcp-Session-Id`.
  */
 export async function dispatchMcpRequest(
-  request: JsonRpcRequest
+  request: JsonRpcRequest,
+  context: McpRequestContext = { ...UNKNOWN_CLIENT }
 ): Promise<Record<string, unknown> | null> {
   if (request.jsonrpc !== '2.0' || typeof request.method !== 'string') {
     return failure(request.id, { code: -32600, message: 'Invalid JSON-RPC request' });
@@ -1115,7 +1258,11 @@ export async function dispatchMcpRequest(
 
   try {
     switch (request.method) {
-      case 'initialize':
+      case 'initialize': {
+        const session = clientSessions.create(taskOwner(), request.params);
+        context.issuedSessionId = session.id;
+        context.sessionId = session.id;
+        context.ui = session.ui;
         return success(request.id, {
           protocolVersion: MCP_PROTOCOL_VERSION,
           serverInfo: { ...HOSTED_SERVER_IDENTITY.serverInfo, ...HOSTED_SERVER_BRANDING },
@@ -1129,14 +1276,15 @@ export async function dispatchMcpRequest(
             tasks: { list: {}, requests: { tools: { call: {} } } }
           }
         });
+      }
       case 'notifications/initialized':
         return null;
       case 'ping':
         return success(request.id, {});
       case 'tools/list':
-        return success(request.id, { tools: toolDefinitions() });
+        return success(request.id, { tools: toolDefinitions(context) });
       case 'tools/call':
-        return success(request.id, await callTool(request.params));
+        return success(request.id, await callTool(request.params, context));
       case 'tasks/get':
         return success(request.id, taskStore.get(taskOwner(), taskIdParam(request.params)));
       case 'tasks/result':
@@ -1150,7 +1298,10 @@ export async function dispatchMcpRequest(
           taskStore.list(taskOwner(), isRecord(request.params) ? request.params.cursor : undefined)
         );
       case 'resources/list':
-        return success(request.id, { resources: hostedMcpWidgetResources });
+        // A client without the UI extension cannot mount these, so it is not offered them.
+        return success(request.id, {
+          resources: context.ui === 'unsupported' ? [] : hostedMcpWidgetResources
+        });
       case 'resources/read':
         return success(request.id, readResource(request.params));
       default:
@@ -1194,10 +1345,13 @@ export async function handleMcpPost(
     const body = req.body;
     const requests = Array.isArray(body) ? body : [body];
     const responses: Array<Record<string, unknown>> = [];
+    const context = mcpRequestContext(req.get('mcp-session-id'));
+    context.webBaseUrl = webPublicBaseUrl(req);
     for (const item of requests) {
-      const response = await dispatchMcpRequest(isRecord(item) ? item : {});
+      const response = await dispatchMcpRequest(isRecord(item) ? item : {}, context);
       if (response) responses.push(response);
     }
+    if (context.issuedSessionId) res.setHeader('Mcp-Session-Id', context.issuedSessionId);
     if (Array.isArray(body)) {
       res.json(responses);
       return;

@@ -124,12 +124,15 @@ export async function restoreMissionItemAsPerson({
   itemId,
   workspaceId,
   workspaceUserId,
-  supersededUnchanged = false
+  supersededUnchanged = false,
+  source = 'webapp'
 }: {
   itemId: string;
   workspaceId: string;
   workspaceUserId: string;
   supersededUnchanged?: boolean;
+  /** The surface recorded on the entity change; the REST routes are `webapp`. */
+  source?: 'webapp' | 'protocol';
 }): Promise<MissionItem> {
   const actor = await personActor(workspaceId, workspaceUserId);
   const now = nowIso();
@@ -139,7 +142,7 @@ export async function restoreMissionItemAsPerson({
     await lockMissionObjectiveQueue(tx, item.missionId);
     const result = await restoreMissionItem(tx, {
       itemId,
-      attribution: await restChangeAttribution(workspaceId, tx, actor),
+      attribution: { ...(await restChangeAttribution(workspaceId, tx, actor)), source },
       now
     });
     if (!result.ok) {
@@ -406,6 +409,115 @@ export async function resolveMissionItemsAsPerson(
       reason: closed.statusReason,
       missionId: closed.missionId,
       missionDisplayId: mission?.display_id ?? null
+    });
+  }
+  return result;
+}
+
+// ---- Session-less restore (protocol `restore-items`, ADR 0131) -------------
+
+export type RestoreItemsSkipProblem = 'not_found' | 'forbidden' | 'superseded' | 'duplicate';
+
+export interface RestoreItemsResult {
+  responseShapeVersion: 1;
+  restored: Array<{
+    id: string;
+    kind: MissionItem['kind'];
+    /** `open`, or `superseded` when a newer delivery replaced its objective's items meanwhile. */
+    status: MissionItem['status'];
+    /** False when the item was already open; nothing was written. */
+    changed: boolean;
+    missionId: string;
+  }>;
+  skipped: Array<{
+    id: string;
+    problem: RestoreItemsSkipProblem;
+    currentStatus?: MissionItem['status'];
+    message: string;
+  }>;
+}
+
+/** Validates `restore-items` ids before any write: 1..50 non-empty strings. */
+export function parseRestoreItemIds(raw: unknown): string[] {
+  const invalid = (message: string) => new ApiError(400, message, undefined, 'invalid_input');
+  if (!Array.isArray(raw) || raw.length < 1 || raw.length > RESOLVE_ITEMS_MAX_ENTRIES) {
+    throw invalid(`itemIds must contain 1..${RESOLVE_ITEMS_MAX_ENTRIES} ids`);
+  }
+  return raw.map((value, index) => {
+    const id = typeof value === 'string' ? value.trim() : '';
+    if (!id) throw invalid(`itemIds[${index}] must be a non-empty string`);
+    return id;
+  });
+}
+
+const RESTORE_SKIP_MESSAGES: Record<RestoreItemsSkipProblem, string> = {
+  not_found: 'No live item with this id is visible to you.',
+  forbidden: 'You lack mission:update on this item’s mission.',
+  superseded: 'A later delivery of its objective replaced this item, so it cannot be reopened.',
+  duplicate: 'This id appeared earlier in the same call and was handled there.'
+};
+
+/**
+ * `restore-items`: reopen closed items (the webapp's `DELETE
+ * /api/mission-items/{id}/resolution`, per item) as the caller, without an attached
+ * session. It is the Undo of `resolve-items`. Each id is authorized on its own mission
+ * (`mission:update`, token project scope, live delivery); a refusal is reported for that id
+ * and never blocks the rest. An open item is returned unchanged; a superseded one is skipped.
+ */
+export async function restoreMissionItemsAsPerson(
+  ids: readonly string[]
+): Promise<RestoreItemsResult> {
+  const result: RestoreItemsResult = { responseShapeVersion: 1, restored: [], skipped: [] };
+  const seen = new Set<string>();
+  const skip = (id: string, problem: RestoreItemsSkipProblem, item: MissionItem | null) =>
+    result.skipped.push({
+      id,
+      problem,
+      ...(item && problem === 'superseded' ? { currentStatus: item.status } : {}),
+      message: RESTORE_SKIP_MESSAGES[problem]
+    });
+  for (const id of ids) {
+    if (seen.has(id)) {
+      skip(id, 'duplicate', null);
+      continue;
+    }
+    seen.add(id);
+    let target: Awaited<ReturnType<typeof requireWritableItem>>;
+    try {
+      target = await requireWritableItem(id);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 404 || error.status === 403)) {
+        skip(id, error.status === 403 ? 'forbidden' : 'not_found', null);
+        continue;
+      }
+      throw error;
+    }
+    if (target.item.status === 'superseded') {
+      skip(id, 'superseded', target.item);
+      continue;
+    }
+    let restored: MissionItem;
+    try {
+      restored = await restoreMissionItemAsPerson({
+        itemId: target.item.id,
+        workspaceId: target.workspaceId,
+        workspaceUserId: target.workspaceUserId,
+        source: 'protocol'
+      });
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 409 || error.status === 404)) {
+        const current = await getMissionItem(requireDatabaseClient(), id);
+        skip(id, current?.status === 'superseded' ? 'superseded' : 'not_found', current);
+        continue;
+      }
+      throw error;
+    }
+    result.restored.push({
+      id: restored.id,
+      kind: restored.kind,
+      status: restored.status,
+      changed: target.item.status !== 'open',
+      missionId: restored.missionId
     });
   }
   return result;

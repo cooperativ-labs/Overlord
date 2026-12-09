@@ -31,6 +31,10 @@ The hosted server advertises these mission-lifecycle tools:
 | `overlord_list_project_statuses`     | Lists one project's board columns (names and order are per project; the status type is not).                                                 |
 | `overlord_search_missions`           | Searches mission groups with matching objectives and deliveries; compact detail is the default. `reference` + `projectId` is an exhaustive exact-token lookup paged by `cursor`. |
 | `overlord_load_mission_context`      | Shows one mission's objectives, history, artifacts, and shared context. Pass `objectiveId` to read a specific objective.                     |
+| `overlord_render_mission_cards`      | Shows missions as interactive cards: one mission, a set of ids, or the top results of a search. Cards expand to their objectives; text-only clients get the same data as text. |
+| `overlord_render_project_missions`   | Shows one project's missions as review (most recently entered first), executing and next sections, in board order, with Show more. |
+| `overlord_render_human_action_items` | Shows what needs you: open human actions and agent questions across your projects, one project or one mission, blocking first. Tick rows to share them with the chat; Mark done, Dismiss, Undo and answering are explicit. |
+| `overlord_render_queue`              | Shows the Run Queue in execution order with agent, model and thinking menus from your workspace's agent catalog, up/down and remove. Running rows are locked; text-only clients get the queue as text. |
 | `overlord_list_deliveries`           | Reads a `{ items, total, limit }` page (items capped at 200) of normalized delivery summaries for one mission. A display id such as `coo:756.k7xm` supplies the mission. |
 | `overlord_delivery_receipt`          | Reads your own accepted deliver/record-work receipt by `operationId` or `deliveryId`, for example after a lost response. |
 | `overlord_report_draft`              | Reads your session's provisional report draft and what deliver would seal from it (opt-in draft evidence).               |
@@ -41,11 +45,14 @@ The hosted server advertises these mission-lifecycle tools:
 | `overlord_close_items`               | Closes 1–50 verified open items of any mission in the attached session's project as `done` or `dismissed`, each with a reason, without delivering. Requires `sessionKey`. |
 | `overlord_list_items`                | Lists the live open risks, human actions and suggested objectives of a project (`projectId`) or one mission (`missionId`) with full detail, filtered by `kinds` and `query`. Default 50 rows, at most 200. No session needed. |
 | `overlord_resolve_items`             | Closes 1–50 verified open items as `done` or `dismissed`, each with a reason, as your own decision. Dismissing a suggested objective removes it from open lists. No session needed; each item needs `mission:update`. |
+| `overlord_restore_items`             | Reopens 1–50 items you closed (the Undo of `overlord_resolve_items`), answering per item; a superseded item stays closed. |
+| `overlord_answer_request`            | Answers an open agent question or choice as you, with the `expectedRevision` you read; refuses a stale revision or a request no session can receive. |
 | `overlord_changes` | Reads one objective's synchronized changed-file evidence (`ObjectiveFileChangesDto`, scope `server_objective`, capped at 200 with `total`/`truncated` and capture diagnostics). Excludes unsynchronized local evidence. |
+| `overlord_list_agent_catalog` | Reads the authorized workspace agent and model catalog, including thinking options and defaults. |
 | `overlord_create_mission`            | Creates a draft mission in a project you specify, or an account-owned inbox item when no project is given (never chooses a project for you). |
 | `overlord_create_inbox_item`         | Creates a private, account-owned unassigned task capture.                                                                                    |
 | `overlord_add_objectives`            | Appends draft objectives to an existing mission; each item has `instructions` and may carry a human-facing `summary`.                                           |
-| `overlord_update_objective`          | Turns auto-advance on or off, edits instruction text or the `summary` (or asks for one with `summaryRequest`) on a draft objective, and/or reassigns it to another agent (optional `model`, `reasoningEffort`) or to a person (`agent: manual`, alias `human`). Requires `objectiveId` (UUID or display id). |
+| `overlord_update_objective`          | Turns auto-advance on or off, edits instruction text or the `summary` (or asks for one with `summaryRequest`) on a draft objective, and/or reassigns it to another agent (optional `model`, `reasoningEffort`) or to a person (`agent: manual`, alias `human`). Model and level are checked against the workspace agent catalog; pass `expectedRevision` to refuse a stale write with `objective_conflict`. Requires `objectiveId` (UUID or display id). |
 | `overlord_launch_objective`          | Queues the normal execution request for one objective. Requires `objectiveId` (UUID or display id) and `agent`. Does not attach this agent.  |
 | `overlord_update_mission_due_date`   | Sets, changes, or removes a mission due date. Pass `missionId` (UUID or display id) and exactly one of `dueDatetime` (ISO-8601) or `clearDueDate: true`. Requires `mission:update`; clearing the date leaves any linked schedule unchanged. |
 | `overlord_reorder_objectives`        | Replaces one mission's complete draft/submitted objective order.                                                                             |
@@ -102,8 +109,17 @@ stored and summary requests are refused (`summary_suppressed`). Responses carry
 advisory `warnings` (`objective_fields_swapped`, `summary_style`,
 `summary_suppressed`); the text is stored as written.
 
-Read tools may also render Overlord MCP Apps widgets (`ui://overlord/*`) for project
-selection, mission lists, objective viewers, and file-change summaries. Hosted MCP
+In a host that supports MCP Apps (Claude and ChatGPT), the four `overlord_render_*`
+tools draw an interactive widget (`ui://overlord/*`, `text/html;profile=mcp-app`):
+mission cards, a project's missions, what needs you, and the Run Queue. Project
+selection and delivery file changes have widgets too. Every widget is one
+self-contained page with an empty CSP: it shows only the tool result and reaches
+Overlord only through the host, calling the same tools the model can. A write
+from a widget (Launch, Mark done, Dismiss, Undo, answering, changing an
+objective's agent, model or thinking, reordering or removing a queue entry) asks
+you to confirm or is undoable, and a stale write is refused and the row shows
+what the server has. A client that does not declare MCP Apps support, such as
+Claude Code, gets the same tools and the same data as readable text. Hosted MCP
 does not expose local filesystem, runner, or branch actions — those stay on the
 desktop CLI and connectors.
 
@@ -155,3 +171,5 @@ the deeper agent-facing walkthrough, see
 [Authentication & troubleshooting](/docs-for-agents/authentication/).
 
 Related: [Agents and connectors](/agents/) · [CLI](/cli/)
+
+The initial objective can be assigned with `agent`, `model`, and `reasoningEffort` on `overlord_create_mission`. Reasoning effort requires an agent and is unavailable for manual objectives. `overlord_add_objectives` does not expose per-item effort; use `overlord_update_objective` after adding one.

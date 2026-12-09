@@ -6,8 +6,11 @@ import {
 
 /** Backend and local-only protocol subcommands exposed by the CLI. */
 export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
+  'action-items',
   'add-artifact',
   'add-objectives',
+  'agent-catalog',
+  'answer-request',
   'ask',
   'attach',
   'attachment-download-url',
@@ -18,7 +21,9 @@ export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'project-items',
   'mission-run',
   'mission-status',
+  'mission-card',
   'mission-items',
+  'objective-queue',
   'close-items',
   'connect',
   'create',
@@ -50,12 +55,14 @@ export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'reorder-project-run-queues',
   'reorder-run-queue',
   'resolve-items',
+  'restore-items',
   'run-queue',
   'queue-objective',
   'resume-follow-up',
   'retry-queue-entry',
   'search',
   'statuses',
+  'project-missions',
   'sync-changes',
   'update',
   'update-artifact',
@@ -138,6 +145,7 @@ Agent workflow (required):
 
 Subcommands:
   auth-status            Return machine-readable auth/backend readiness
+  agent-catalog          Read the effective agent and model catalog for a workspace
   discover-project       Resolve a project from the working directory or explicit id
   create-project         Create a project in one authorized workspace
   register-target        Register this machine as an execution target
@@ -149,6 +157,8 @@ Subcommands:
   reorder-objectives     Replace one mission's complete order of unstarted (draft/submitted) objectives
   search                 Find grouped mission/objective/delivery matches
   statuses                List one project's ordered board columns
+  project-missions       Read a project's review, execute and next missions as compact cards
+  mission-card           Read one mission as a compact card (progress, live context, objectives)
   discuss-objective      Mark a draft objective as submitted (does not start execution)
   add-objectives         Append ordered objectives to an existing mission
   update-objective       Set title, summary, auto-advance, instruction text, and/or agent on an objective
@@ -180,6 +190,9 @@ Subcommands:
   close-items           Close verified same-project items (--close-items-json or --close-items-file); requires a session
   list-items            List live open items of a project or mission (--project-id or --mission-id); no session
   resolve-items         Close verified open items as your own decision (--close-items-json or --close-items-file); no session
+  restore-items         Reopen items closed by mistake (--item-ids-json or --item-ids-file); no session
+  action-items          What needs a person: open human actions, questions and choices (all projects, --project-id or --mission-id)
+  answer-request        Answer an open question or choice as yourself (--request-id --expected-revision --option-id|--text)
   objective-changes      Read the objective's synchronized evidence across sessions and devices
   read-context           Read shared persistent context for this mission
   write-context          Write shared persistent context for future sessions
@@ -189,6 +202,8 @@ Subcommands:
   attachment-download-url  Get the download URL for a specific attachment
   sync-changes           Retry synchronization of local objective-ledger evidence
   run-queue              Read the project's authoritative Run Queues
+  objective-queue        Queued objectives with agent, model, thinking and the agent catalog
+                         (--project-id, or every project with queued work)
   queue-objective        Add or move an objective in a Run Queue
   dequeue-objective      Remove an objective from a Run Queue
   retry-queue-entry      Retry a held Run Queue entry
@@ -241,6 +256,13 @@ auth-status:
   Returns:
     JSON with ready, workspaceId, workspaceName, authMode, and actorWorkspaceUserId.
     Authentication or transport failures exit non-zero. Does not print secrets.
+
+agent-catalog:
+  Purpose:
+    Read the effective agent and model catalog for an authorized workspace.
+  Optional:
+    --workspace-id <id>   Workspace id, slug or name
+    --project-id <id>     Project used to select its workspace
 
 discover-project:
   Purpose:
@@ -449,6 +471,70 @@ resolve-items:
     missionDisplayId }], skipped [{ id, problem, currentStatus?, message }] }. problem is
     not_found, forbidden (needs mission:update), not_open (already decided), superseded
     or duplicate. Each entry is authorized and written on its own; only open items close.
+
+restore-items:
+  Purpose:
+    Reopen items that were marked done or dismissed (the Undo of resolve-items), as your
+    own change, without an attached session.
+  Required:
+    --item-ids-json <json> / --item-ids-file <path|->
+                                1..50 item ids
+  Returns:
+    responseShapeVersion 1: { restored [{ id, kind, status, changed, missionId }], skipped
+    [{ id, problem, currentStatus?, message }] }. problem is not_found, forbidden (needs
+    mission:update), superseded (a newer delivery replaced it) or duplicate. An open item
+    is returned unchanged (changed false).
+
+objective-queue:
+  Purpose:
+    Read queued objective executions in execution order, with each objective's
+    agent, model and reasoning effort (what the next dispatch reads), its
+    revision, the settings a dispatched or running entry's run uses, and the
+    workspace agent catalog of valid choices. Read-only.
+  Optional:
+    --project-id <ref>          Only this project (UUID, slug or name); omit for
+                                every project with queued work
+    --workspace-id <ref>        Only to answer project_selection_required
+  Returns:
+    responseShapeVersion 1: { kind: objective_queue, scope, queues [{ queueId,
+    name, isDefault, paused, project, canEditSettings, canManageQueue, entries
+    [{ entryId, position, state, blockedReason, waitingReason, objective { id,
+    displayId, key, label, state, revision }, mission, settings, runSettings }]
+    }], catalogs { <workspaceId>: { agents } }, total, truncated, generatedAt }.
+    Requires objective:read; the catalog is included under it.
+
+action-items:
+  Purpose:
+    Read what needs a person: open human actions and open question or choice requests,
+    across your projects, one project or one mission. Risks and suggestions are excluded.
+  Optional:
+    --project-id <ref>          Only this project (UUID, slug or name)
+    --workspace-id <ref>        Only to answer project_selection_required
+    --mission-id <ref>          Only this mission (UUID or display id)
+    --filter <all|blocking|questions>
+                                Default all; counts always cover the whole scope
+    --limit <n>                 1..100, default 25
+    --offset <n>                Default 0
+  Returns:
+    responseShapeVersion 1: { kind: human_action_items, scope, filter, counts { all,
+    blocking, questions }, items, total, offset, limit, nextOffset, requestsIncluded,
+    capped, generatedAt }. Blocking human actions first, then questions and choices, then
+    the rest, newest first. Requires mission:read; requests need session:read.
+
+answer-request:
+  Purpose:
+    Answer an open question or choice request as yourself (the same path as the web
+    app's answer). The answer is sent to the waiting agent session.
+  Required:
+    --request-id <id>
+    --expected-revision <n>     The revision you read; a stale value answers 409
+                                agent_request_conflict
+    --option-id <id> / --text <text>
+                                One of the request's options, or a typed answer when
+                                the request allows free text
+  Returns:
+    { resolved, request }. 409 request_not_deliverable when the agent session can no
+    longer receive an answer. Requires session:attach.
 
 report-draft:
   Purpose:
@@ -786,6 +872,32 @@ statuses:
     JSON array of statuses ordered by position, each with id, projectId, key,
     name, type, position, isDefault, and isTerminal.
 
+project-missions:
+  Purpose:
+    Read one project's missions as compact cards in three sections, in this order:
+    review (most recently entered first), execute and next (board order). Draft,
+    complete, blocked and cancelled missions are counted in excluded, not listed.
+  Required:
+    --project-id <id>           Project id, slug, or name
+  Optional:
+    --section <review|execute|next>
+                                Only this section, for paging
+    --offset <n>                With --section; default 0
+    --limit <n>                 1..100; review defaults to 5, the others to 25
+  Returns:
+    { kind: project_missions, project, sections, excluded, generatedAt }. Each section
+    has total, offset and nextOffset; follow nextOffset with --section until null.
+
+mission-card:
+  Purpose:
+    Read one mission as a compact card: status name and type, when it entered that
+    status, progress counted from objective states, the live context (waiting on
+    you, executing, queued) and objectives with agent, model and short key.
+  Required:
+    --mission-id <id>           Mission UUID or display id
+  Returns:
+    { kind: mission_card, card }. Open questions and forYou are null without session:read.
+
 discuss-objective:
   Purpose:
     Mark the selected draft objective (or first draft by position) as submitted. Does not start execution — use attach.
@@ -806,7 +918,7 @@ add-objectives:
   Optional:
     --auto-advance / --no-auto-advance
         Default auto-advance for items that omit "autoAdvance". Defaults to off.
-    --objective-agent <id> / --objective-model <id>
+    --objective-agent <id> / --objective-model <id> / --objective-reasoning-effort <value>
         Default launch selection for items that name no "agent" of their own.
         --objective-model requires --objective-agent.
   Item fields:
@@ -814,7 +926,7 @@ add-objectives:
                     context, steps and done-when. Usually the LONG text.
     "summary"       (optional) Short overview for people, 1-3 paragraphs, about
                     120 words. Never sent to the agent. Usually the SHORT text.
-    "title", "agent", "model", "autoAdvance", "resourceKey"
+    "title", "agent", "model", "reasoningEffort", "autoAdvance", "resourceKey"
   Notes:
     Each item is { "instructions": "...", "summary": "...", "title": "...",
     "agent": "codex", "model": "gpt-6.1-terra", "autoAdvance": true|false,
@@ -849,7 +961,14 @@ update-objective:
     --objective-model <id> / --objective-reasoning-effort <value>
         Model and reasoning effort for the agent named by --objective-agent
         (required with either). Omitted ones are cleared, since a model chosen
-        for the previous agent rarely exists for the next.
+        for the previous agent rarely exists for the next. A model the
+        workspace agent catalog does not list for that agent answers 400
+        unknown_model; a level the model (sent, else the agent's default) does
+        not offer answers 400 unsupported_reasoning_effort.
+    --expected-revision <n>
+        The objective revision you read; a stale value answers 409
+        objective_conflict with the current revision and settings, and writes
+        nothing.
   Rules:
     --objective-agent manual (alias human) assigns the objective to a person:
     it takes no model or reasoning effort, launch-objective rejects it, and the
@@ -944,7 +1063,7 @@ create:
     --auto-advance / --no-auto-advance
         Add matching objectives to the authoritative Run Queue. Defaults to off.
         Per-item override: "autoAdvance": true|false in --objectives-json items.
-    --objective-agent <id> / --objective-model <id>
+    --objective-agent <id> / --objective-model <id> / --objective-reasoning-effort <value>
         Assign a launch agent (and its model) to the objectives created here, so
         a mission can be created already assigned instead of appending a second
         objective just to name an agent. This is not --agent, which records

@@ -6,6 +6,10 @@ import {
   resolveProjectId,
   type ServiceContext
 } from '../../packages/core/service/context.ts';
+import {
+  readMissionCards,
+  readProjectMissions
+} from '../../packages/core/service/mission-cards.ts';
 import { accessMissionRun, previewMissionRun } from '../../packages/core/service/mission-run.ts';
 import { readMissionStatus } from '../../packages/core/service/mission-status.ts';
 import {
@@ -22,10 +26,12 @@ import {
   protocolPrompt,
   recordWork
 } from '../../packages/core/service/protocol.ts';
+import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
 import { getActiveTokenProjectIds, requireDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { launchObjective } from '../execution/launch.ts';
 import { resolveObjectiveIdForRest } from '../objective-ref.ts';
+import { assertObjectiveSettingsInCatalog } from '../objective-settings-validation.ts';
 import { actorCan, requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
 import {
   createInboxItem,
@@ -305,6 +311,63 @@ export const missionSubcommands: SubcommandTable = {
     }
   },
 
+  // Compact card reads for the MCP render tools (ADR 0130). Read-only; requests
+  // (open questions and choices) are counted only for a caller with session:read.
+  'mission-card': {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: 'denied',
+    handler: async (ctx, body) => {
+      const mission = await resolveMissionId(ctx, missionRefFlag(body));
+      await requireProjectPermission({
+        projectId: mission.projectId,
+        permission: PERMISSIONS.OBJECTIVE_READ
+      });
+      const requests = await actorCan(PERMISSIONS.SESSION_READ, {
+        workspaceId: ctx.workspace.id,
+        workspaceUserId: ctx.actorWorkspaceUserId
+      });
+      const [card] = await readMissionCards(ctx, [mission.id], { requests });
+      if (!card) throw new ApiError(404, 'Mission not found');
+      return { kind: 'mission_card', card };
+    }
+  },
+
+  'project-missions': {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: 'denied',
+    handler: async (ctx, body) => {
+      const projectId = await resolveProjectId(
+        ctx,
+        requireFlagValue(readProtocolAddress(body).projectRef, '--project-id')
+      );
+      await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ });
+      await requireProjectPermission({ projectId, permission: PERMISSIONS.OBJECTIVE_READ });
+      const section = strFlag(body, '--section');
+      if (section !== undefined && !['review', 'execute', 'next'].includes(section)) {
+        throw new ApiError(400, '--section must be review, execute or next');
+      }
+      if (section === undefined && hasFlag(body, '--offset')) {
+        throw new ApiError(400, '--offset requires --section');
+      }
+      const offset = integerFlag(body, '--offset', { min: 0 });
+      const limit = integerFlag(body, '--limit', { min: 1, max: 100 });
+      const requests = await actorCan(PERMISSIONS.SESSION_READ, {
+        workspaceId: ctx.workspace.id,
+        workspaceUserId: ctx.actorWorkspaceUserId
+      });
+      return readProjectMissions(
+        ctx,
+        projectId,
+        { requests },
+        {
+          ...(section !== undefined ? { section: section as 'review' | 'execute' | 'next' } : {}),
+          ...(offset !== undefined ? { offset } : {}),
+          ...(limit !== undefined ? { limit } : {})
+        }
+      );
+    }
+  },
+
   'load-context': {
     permission: PERMISSIONS.MISSION_READ,
     projectAutomation: 'admitted',
@@ -411,6 +474,18 @@ export const missionSubcommands: SubcommandTable = {
         body,
         what => assertDraftOnProtocolSurface(objectiveId, what)
       );
+      // Agent-authored settings are checked against the workspace catalog (ADR 0132).
+      if (update.assignedAgent) {
+        const objective = await resolveObjectiveIdForRest({ ref: objectiveId, db: ctx.db });
+        assertObjectiveSettingsInCatalog(
+          await readEffectiveAgentCatalog(ctx.db, objective.workspaceId),
+          {
+            agent: update.assignedAgent,
+            model: update.model ?? null,
+            reasoningEffort: update.reasoningEffort ?? null
+          }
+        );
+      }
       // Protocol writes (CLI, hosted MCP) are agent-authored, attached or not.
       const { origin } = await withAgentOrigin({ ctx, body });
       const options = origin ? { origin } : {};

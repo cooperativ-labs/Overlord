@@ -43,15 +43,19 @@ test('unsettled answers follow up on every device; confirmed ones only where ans
   const failed = req('failed', {}, { stage: 'failed', canRedeliver: true });
   const confirmedElsewhere = req('confirmed-elsewhere', {}, { stage: 'confirmed' });
   const open = req('open', { status: 'open', resolution: null, resolvedAt: null });
-  const permission = req('permission', { kind: 'permission' }, { stage: null });
+  const approval = req(
+    'approval',
+    { kind: 'permission', resolution: { optionId: 'allow' }, applicationState: 'pending' },
+    { stage: 'recorded', state: 'pending', attempt: null }
+  );
   const selected = selectAnswerFollowUps({
-    serverRequests: [failed, confirmedElsewhere, open, permission],
+    serverRequests: [failed, confirmedElsewhere, open, approval],
     local: undefined,
     closedIds: undefined
   });
   assert.deepEqual(
-    selected.map(r => r.id),
-    ['failed']
+    selected.map(r => r.id).sort(),
+    ['approval', 'failed']
   );
 
   const answeredHere = req('answered-here', {}, { stage: 'confirmed' });

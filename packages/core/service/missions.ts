@@ -565,9 +565,9 @@ export async function insertObjective({
     title: resolvedTitle,
     instruction_text: instruction,
     state: resolvedState,
-    assigned_agent: explicitAgent,
-    model: model ?? null,
-    reasoning_effort: reasoningEffort ?? null,
+    assigned_agent: resolvedAssignedAgent,
+    model: resolvedModel,
+    reasoning_effort: resolvedReasoningEffort,
     queue_member: autoAdvance ? 1 : 0,
     resource_key: normalizedResourceKey,
     display_key: displayKey,
@@ -665,8 +665,8 @@ export async function createMissionWithObjectives({
             assigned_workspace_user_id, due_datetime, created_from_chat_thread_id,
             created_by_kind, created_by_agent, created_by_session_id,
             created_by_token_id, created_by_token_label,
-            created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            status_entered_at, created_at, updated_at, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       [
         missionId,
         ctx.workspace.id,
@@ -687,6 +687,7 @@ export async function createMissionWithObjectives({
         origin.sessionId,
         creatorToken?.id ?? null,
         creatorToken?.label ?? null,
+        now,
         now,
         now
       ]
@@ -1042,6 +1043,7 @@ export async function addObjectivesToMission({
     autoAdvance?: boolean;
     agent?: string | null;
     model?: string | null;
+    reasoningEffort?: string | null;
     resourceKey?: string | null;
   }>;
 }): Promise<ObjectiveSummary[]> {
@@ -1065,6 +1067,7 @@ export async function addObjectivesToMission({
           autoAdvance: item.autoAdvance ?? false,
           ...(item.agent !== undefined ? { assignedAgent: item.agent } : {}),
           ...(item.model !== undefined ? { model: item.model } : {}),
+          ...(item.reasoningEffort !== undefined ? { reasoningEffort: item.reasoningEffort } : {}),
           ...(item.resourceKey !== undefined ? { resourceKey: item.resourceKey } : {}),
           state: 'draft'
         })
@@ -1473,10 +1476,13 @@ export async function moveMissionToReview({
   const now = nowIso();
   const boardPosition = await topBoardPosition(ctx.db, mission.projectId, reviewStatus.id);
 
+  // status_entered_at moves only on a real transition: a mission re-moved into the
+  // review status it already holds keeps the time it first entered it.
   await ctx.db.run(
-    `UPDATE missions SET status_id = ?, status_type = ?, board_position = ?, updated_at = ?, revision = revision + 1
+    `UPDATE missions SET status_entered_at = CASE WHEN status_id = ? THEN status_entered_at ELSE ? END,
+       status_id = ?, status_type = ?, board_position = ?, updated_at = ?, revision = revision + 1
        WHERE id = ?`,
-    [reviewStatus.id, reviewStatus.type, boardPosition, now, mission.id]
+    [reviewStatus.id, now, reviewStatus.id, reviewStatus.type, boardPosition, now, mission.id]
   );
 
   await recordChange({
@@ -1486,7 +1492,10 @@ export async function moveMissionToReview({
     operation: 'update',
     projectId: mission.projectId,
     missionId: mission.id,
-    changedFields: ['status_id', 'status_type', 'board_position']
+    changedFields:
+      mission.statusId === reviewStatus.id
+        ? ['status_id', 'status_type', 'board_position']
+        : ['status_id', 'status_type', 'board_position', 'status_entered_at']
   });
   await enqueueWebhookEvent(ctx, {
     type: 'mission.status_changed',
@@ -1513,9 +1522,10 @@ export async function moveMissionToExecute({
 
   await ctx.db.run(
     `UPDATE missions
-       SET status_id = ?, status_type = ?, board_position = ?, updated_at = ?, revision = revision + 1
+       SET status_entered_at = CASE WHEN status_id = ? THEN status_entered_at ELSE ? END,
+           status_id = ?, status_type = ?, board_position = ?, updated_at = ?, revision = revision + 1
        WHERE id = ?`,
-    [executeStatus.id, executeStatus.type, boardPosition, now, mission.id]
+    [executeStatus.id, now, executeStatus.id, executeStatus.type, boardPosition, now, mission.id]
   );
 
   await recordChange({
@@ -1525,7 +1535,7 @@ export async function moveMissionToExecute({
     operation: 'update',
     projectId: mission.projectId,
     missionId: mission.id,
-    changedFields: ['status_id', 'status_type', 'board_position']
+    changedFields: ['status_id', 'status_type', 'board_position', 'status_entered_at']
   });
   await enqueueWebhookEvent(ctx, {
     type: 'mission.status_changed',

@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "182.25.1";
+export const contractVersion = "182.31.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "7.17.1";
+export const apiVersion = "7.21.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -513,6 +513,10 @@ export interface MissionDto {
    * Status before entering complete, or null when unavailable.
    */
   previousStatusId?: string | null;
+  /**
+   * When the mission entered its current status (ADR 0130). Set on every status change and at creation; a re-save of the same status leaves it unchanged. Rows older than the column carry a best-effort backfill from the change feed, else `updatedAt`. Null only when unknown.
+   */
+  statusEnteredAt?: DateTime | null;
   statusType: StatusType;
   boardPosition: number;
   priority: MissionPriority | null;
@@ -548,7 +552,7 @@ export interface MissionDto {
    */
   objectives?: ObjectiveDto[];
 }
-const missionDtoShape = { "id": z.string(), "workspaceId": z.string(), "projectId": z.string(), "displayId": z.string(), "sequenceNumber": z.int().min(1), "title": z.string(), "statusId": z.string(), "previousStatusId": z.exactOptional(z.string().nullable()), "statusType": statusTypeSchema, "boardPosition": z.int(), "priority": missionPrioritySchema.nullable(), "assignedWorkspaceUserId": z.string().nullable(), "notes": z.string().nullable(), "scheduleId": z.string().nullable(), "dueDatetime": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": z.int().min(1), "objectiveCount": z.int().min(0), "completedObjectiveCount": z.int().min(0), "hasExecutingObjective": z.boolean(), "hasCompletedObjective": z.boolean(), "hasPendingObjectiveWithInstructions": z.boolean(), "hasUnseenBlockingQuestion": z.boolean(), "hasUnseenReturnedToExecute": z.boolean(), "allowParallelObjectives": z.boolean(), "draftObjectiveResourceKey": z.string().nullable(), "tags": z.array(projectTagDtoSchema), "createdByKind": createdByKindSchema, "createdByAgent": z.string().nullable(), "createdByWorkspaceUserId": z.string().nullable(), "createdByToken": missionCreatorTokenDtoSchema.nullable(), "objectives": z.exactOptional(z.array(objectiveDtoSchema)) };
+const missionDtoShape = { "id": z.string(), "workspaceId": z.string(), "projectId": z.string(), "displayId": z.string(), "sequenceNumber": z.int().min(1), "title": z.string(), "statusId": z.string(), "previousStatusId": z.exactOptional(z.string().nullable()), "statusEnteredAt": z.exactOptional(dateTimeSchema.nullable()), "statusType": statusTypeSchema, "boardPosition": z.int(), "priority": missionPrioritySchema.nullable(), "assignedWorkspaceUserId": z.string().nullable(), "notes": z.string().nullable(), "scheduleId": z.string().nullable(), "dueDatetime": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": z.int().min(1), "objectiveCount": z.int().min(0), "completedObjectiveCount": z.int().min(0), "hasExecutingObjective": z.boolean(), "hasCompletedObjective": z.boolean(), "hasPendingObjectiveWithInstructions": z.boolean(), "hasUnseenBlockingQuestion": z.boolean(), "hasUnseenReturnedToExecute": z.boolean(), "allowParallelObjectives": z.boolean(), "draftObjectiveResourceKey": z.string().nullable(), "tags": z.array(projectTagDtoSchema), "createdByKind": createdByKindSchema, "createdByAgent": z.string().nullable(), "createdByWorkspaceUserId": z.string().nullable(), "createdByToken": missionCreatorTokenDtoSchema.nullable(), "objectives": z.exactOptional(z.array(objectiveDtoSchema)) };
 export const missionDtoSchema: z.ZodType<MissionDto> = z.object(missionDtoShape);
 
 export interface ExecutionRequestDto {
@@ -1989,6 +1993,10 @@ export interface CreateMissionBody {
      * Requires a non-empty `agent` (400 `validation_error` otherwise).
      */
     model?: string | null;
+    /**
+     * Optional thinking level; requires a non-empty agent. Manual agents take neither model nor reasoning effort.
+     */
+    reasoningEffort?: string | null;
     resourceKey?: string | null;
   }>;
   /**
@@ -1996,7 +2004,7 @@ export interface CreateMissionBody {
    */
   tagIds?: string[];
 }
-export const createMissionBodySchema: z.ZodType<CreateMissionBody> = z.object({ "projectId": z.string(), "title": z.exactOptional(z.string()), "priority": z.exactOptional(missionPrioritySchema), "dueDatetime": z.exactOptional(z.string().nullable()), "statusId": z.exactOptional(z.string()), "assignedWorkspaceUserId": z.exactOptional(z.string().nullable()), "firstObjective": z.exactOptional(z.string()), "objectives": z.exactOptional(z.array(z.object({ "instructions": z.string(), "title": z.exactOptional(z.string().nullable()), "summary": z.exactOptional(objectiveSummaryInputSchema), "autoAdvance": z.exactOptional(z.boolean()), "agent": z.exactOptional(z.string().nullable()), "model": z.exactOptional(z.string().nullable()), "resourceKey": z.exactOptional(z.string().nullable()) }))), "tagIds": z.exactOptional(z.array(z.string())) });
+export const createMissionBodySchema: z.ZodType<CreateMissionBody> = z.object({ "projectId": z.string(), "title": z.exactOptional(z.string()), "priority": z.exactOptional(missionPrioritySchema), "dueDatetime": z.exactOptional(z.string().nullable()), "statusId": z.exactOptional(z.string()), "assignedWorkspaceUserId": z.exactOptional(z.string().nullable()), "firstObjective": z.exactOptional(z.string()), "objectives": z.exactOptional(z.array(z.object({ "instructions": z.string(), "title": z.exactOptional(z.string().nullable()), "summary": z.exactOptional(objectiveSummaryInputSchema), "autoAdvance": z.exactOptional(z.boolean()), "agent": z.exactOptional(z.string().nullable()), "model": z.exactOptional(z.string().nullable()), "reasoningEffort": z.exactOptional(z.string().nullable()), "resourceKey": z.exactOptional(z.string().nullable()) }))), "tagIds": z.exactOptional(z.array(z.string())) });
 
 /**
  * Partial update; omitted members are unchanged.
@@ -2941,6 +2949,10 @@ export interface UpdateObjectiveBody {
    */
   expectedSummaryRevision?: number;
   /**
+   * Optional optimistic-concurrency check for the whole write: the objective `revision` the caller last read. A different current revision answers 409 `objective_conflict` (with the current `revision`, `assignedAgent`, `model` and `reasoningEffort` in `details`) and writes nothing (ADR 0132).
+   */
+  expectedRevision?: number;
+  /**
    * Moving an executed objective back to `draft` reopens it (a new run) and moves it to the head of the mission's draft queue, redistributing only the queued objectives' existing position slots; leaving an active state dequeues it and clears its active execution requests. Setting `draft` never changes another objective's state.
    */
   state?: ObjectiveState;
@@ -2962,7 +2974,7 @@ export interface UpdateObjectiveBody {
    */
   launchConfigAgent?: string;
 }
-export const updateObjectiveBodySchema: z.ZodType<UpdateObjectiveBody> = z.object({ "instructionText": z.exactOptional(z.string()), "title": z.exactOptional(z.string().nullable()), "summary": z.exactOptional(objectiveSummaryInputSchema), "expectedSummaryRevision": z.exactOptional(z.int().min(0)), "state": z.exactOptional(objectiveStateSchema), "autoAdvance": z.exactOptional(z.boolean()), "position": z.exactOptional(z.int().min(0)), "assignedAgent": z.exactOptional(z.string().nullable()), "model": z.exactOptional(z.string().nullable()), "reasoningEffort": z.exactOptional(z.string().nullable()), "resourceKey": z.exactOptional(z.string().nullable()), "launchConfigOverride": z.exactOptional(agentLaunchConfigInputSchema.nullable()), "launchConfigAgent": z.exactOptional(z.string()) });
+export const updateObjectiveBodySchema: z.ZodType<UpdateObjectiveBody> = z.object({ "instructionText": z.exactOptional(z.string()), "title": z.exactOptional(z.string().nullable()), "summary": z.exactOptional(objectiveSummaryInputSchema), "expectedSummaryRevision": z.exactOptional(z.int().min(0)), "expectedRevision": z.exactOptional(z.int().min(1)), "state": z.exactOptional(objectiveStateSchema), "autoAdvance": z.exactOptional(z.boolean()), "position": z.exactOptional(z.int().min(0)), "assignedAgent": z.exactOptional(z.string().nullable()), "model": z.exactOptional(z.string().nullable()), "reasoningEffort": z.exactOptional(z.string().nullable()), "resourceKey": z.exactOptional(z.string().nullable()), "launchConfigOverride": z.exactOptional(agentLaunchConfigInputSchema.nullable()), "launchConfigAgent": z.exactOptional(z.string()) });
 
 export interface LaunchObjectiveBody {
   /**
@@ -7101,6 +7113,14 @@ export const postOauthRegisterResponse400Schema: z.ZodType<PostOauthRegisterResp
 export type PostOauthTokenResponse400 = OAuthErrorBody | ErrorEnvelope;
 export const postOauthTokenResponse400Schema: z.ZodType<PostOauthTokenResponse400> = z.union([oAuthErrorBodySchema, errorEnvelopeSchema]);
 
+export interface PostMcpHeaderParams {
+  /**
+   * The session id this server returned from `initialize` (Streamable HTTP). Optional; it only selects the client's recorded MCP Apps capability.
+   */
+  "mcp-session-id"?: string;
+}
+export const postMcpHeaderParamsSchema: z.ZodType<PostMcpHeaderParams> = z.object({ "mcp-session-id": z.exactOptional(z.string().max(128)) });
+
 export type PostMcpRequestBody = JsonRpcRequest | JsonRpcRequest[];
 export const postMcpRequestBodySchema: z.ZodType<PostMcpRequestBody> = z.union([jsonRpcRequestSchema, z.array(jsonRpcRequestSchema)]);
 
@@ -9853,9 +9873,9 @@ export const apiOperations = {
     consumers: ["external","mobile"],
     extension: null,
     security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: null, header: null },
+    parameters: { path: null, query: null, header: postMcpHeaderParamsSchema },
     requestBody: { required: true, content: { "application/json": { kind: "json", schema: postMcpRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: postMcpResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: ["WWW-Authenticate"], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+    responses: { "200": { headers: ["Mcp-Session-Id"], content: { "application/json": { kind: "json", schema: postMcpResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: ["WWW-Authenticate"], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
    * GET /api/agent-session-channels/v1/self: Read the calling channel

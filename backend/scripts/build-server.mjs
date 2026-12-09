@@ -17,7 +17,7 @@
 // output file's directory, so we stage the migrations to `<outdir>/../sqlite/
 // migrations` (mirrored into the packaged app at `app.asar/sqlite/migrations`).
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -65,6 +65,22 @@ mkdirSync(path.dirname(postgresMigrationsDest), { recursive: true });
 cpSync(path.join(repoRoot, 'database', 'postgres', 'migrations'), postgresMigrationsDest, {
   recursive: true
 });
+
+// Stage the built MCP Apps widgets (`yarn workspace @overlord/mcp-ui build`) one
+// directory up from the bundle, where mcp/widgets.ts looks for them once bundled
+// (`<bundle dir>/../mcp-ui`). Without them the hosted MCP server serves its inline
+// fallback page, so a missing build is a warning, not a failure.
+const mcpUiDist = path.join(repoRoot, 'packages', 'mcp-ui', 'dist');
+const mcpUiDest = path.join(backendRoot, 'mcp-ui');
+rmSync(mcpUiDest, { recursive: true, force: true });
+if (existsSync(path.join(mcpUiDist, 'manifest.json'))) {
+  cpSync(mcpUiDist, mcpUiDest, { recursive: true });
+  console.log('Staged packages/mcp-ui/dist as backend/mcp-ui');
+} else {
+  console.warn(
+    'packages/mcp-ui/dist is missing; hosted MCP widgets will use the inline fallback. Run `yarn workspace @overlord/mcp-ui build` first.'
+  );
+}
 
 if (cloudBuild) {
   rmSync(path.join(backendRoot, 'sqlite'), { recursive: true, force: true });

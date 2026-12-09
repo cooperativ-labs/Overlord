@@ -163,3 +163,13 @@ record and the index disagree.
 - [0124 — Open saved Codex conversations on desktop](0124-open-saved-codex-conversations-on-desktop.md)
 - [0125 — Answer delivery negotiates a state-only Latch snapshot](0125-state-only-latch-answer-handshake.md)
 - [0126 — Known-risk reporting guidance has one canonical text](0126-known-risk-reporting-guidance.md)
+
+- [0127 — MCP agent catalog and creation reasoning](0127-mcp-agent-catalog-and-reasoning.md)
+
+- [0128 — CLI creation reasoning](0128-cli-creation-reasoning.md)
+
+- [0129 — MCP Apps widget foundations](0129-mcp-apps-widget-foundations.md)
+
+- [0130 — Mission render tools and status entry time](0130-mission-render-tools-and-status-entered-at.md)
+- [0131 — Human action items render tool, Undo and answering as the person](0131-human-action-items-render-and-answer-tools.md)
+- [0132 — Objective queue render tool and guarded settings writes](0132-objective-queue-render-and-settings-guards.md)

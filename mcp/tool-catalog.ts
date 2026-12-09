@@ -11,11 +11,17 @@ export type ToolDefinition = McpToolDefinition & {
 /** Agent identifier recorded when a hosted MCP caller attaches without naming one. */
 export const HOSTED_MCP_DEFAULT_AGENT = 'hosted-mcp';
 
-/** MCP Apps widget each hosted tool renders with; the local shim has no widgets. */
-const HOSTED_TOOL_WIDGETS: Readonly<Record<string, string>> = {
+/**
+ * MCP Apps widget each hosted tool renders with; the local shim has no widgets. Mission data
+ * is drawn only by the read-only render tools (ADR 0130): the search and context data tools
+ * mount nothing, so a background lookup by the model never opens a widget.
+ */
+export const HOSTED_TOOL_WIDGETS: Readonly<Record<string, string>> = {
   overlord_resolve_project: 'ui://overlord/project-selector.html',
-  overlord_search_missions: 'ui://overlord/mission-list.html',
-  overlord_load_mission_context: 'ui://overlord/objective-viewer.html',
+  overlord_render_mission_cards: 'ui://overlord/mission-cards.html',
+  overlord_render_project_missions: 'ui://overlord/project-missions.html',
+  overlord_render_human_action_items: 'ui://overlord/action-items.html',
+  overlord_render_queue: 'ui://overlord/objective-queue.html',
   overlord_deliver_session: 'ui://overlord/file-changes.html',
   overlord_record_work: 'ui://overlord/file-changes.html'
 };

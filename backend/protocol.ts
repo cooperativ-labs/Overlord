@@ -11,8 +11,10 @@ import { artifactSubcommands } from './protocol/artifacts.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './protocol/flags.ts';
 import { itemSubcommands } from './protocol/items.ts';
 import { missionSubcommands } from './protocol/missions.ts';
+import { objectiveQueueSubcommands } from './protocol/objective-queue.ts';
 import { ProjectSelectionRequiredError } from './protocol/project-refs.ts';
 import { projectSubcommands } from './protocol/projects.ts';
+import { requestSubcommands } from './protocol/requests.ts';
 import { runQueueSubcommands } from './protocol/run-queue.ts';
 import { searchSubcommands } from './protocol/search.ts';
 import { sessionSubcommands } from './protocol/session.ts';
@@ -129,8 +131,10 @@ const SUBCOMMANDS = mergeSubcommandTables(
   missionSubcommands,
   searchSubcommands,
   runQueueSubcommands,
+  objectiveQueueSubcommands,
   artifactSubcommands,
-  projectSubcommands
+  projectSubcommands,
+  requestSubcommands
 );
 
 /**

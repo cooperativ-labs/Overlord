@@ -91,6 +91,8 @@ describe('objective creation agent defaulting', () => {
       assert.equal(stored.assigned_agent, 'claude');
       assert.equal(stored.model, 'claude-opus-4-8');
       assert.equal(stored.reasoning_effort, 'high');
+      assert.equal(objective.reasoningEffort, 'high');
+      assert.equal(objective.assignedAgent, 'claude');
     }
 
     await db.close();
@@ -126,6 +128,29 @@ describe('objective creation agent defaulting', () => {
     const second = await agentOf(ctx, objectives[1]?.id as string);
     assert.equal(second.assigned_agent, 'claude');
 
+    await db.close();
+  });
+
+  it('persists and returns an explicit thinking level and rejects manual effort', async () => {
+    const { db, ctx } = await setup();
+    const project = await createProject({ ctx, name: 'Explicit effort' });
+    const { objectives } = await createMissionWithObjectives({
+      ctx,
+      projectId: project.id,
+      objectives: [
+        { instructions: 'Work', agent: 'codex', model: 'model', reasoningEffort: 'high' }
+      ]
+    });
+    assert.equal(objectives[0]?.reasoningEffort, 'high');
+    assert.equal((await agentOf(ctx, objectives[0]!.id)).reasoning_effort, 'high');
+    await assert.rejects(
+      createMissionWithObjectives({
+        ctx,
+        projectId: project.id,
+        objectives: [{ instructions: 'Work', agent: 'human', reasoningEffort: 'high' }]
+      }),
+      /takes no model or reasoning effort/
+    );
     await db.close();
   });
 

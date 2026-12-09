@@ -26,6 +26,10 @@
       "types": "./dist/mcp-tools.d.ts",
       "default": "./dist/mcp-tools.js"
     },
+    "./mcp-render": {
+      "types": "./dist/mcp-render.d.ts",
+      "default": "./dist/mcp-render.js"
+    },
     "./ext/everhour": {
       "types": "./dist/ext/everhour.d.ts",
       "default": "./dist/ext/everhour.js"

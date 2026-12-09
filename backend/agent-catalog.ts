@@ -105,6 +105,14 @@ function toCatalogDto(stored: StoredCatalog): AgentCatalogDto {
   };
 }
 
+/** Read the effective catalog without seeding workspace settings. Caller authorizes the workspace. */
+export async function readEffectiveAgentCatalog(
+  db: DatabaseClient,
+  workspaceId: string
+): Promise<AgentCatalogDto> {
+  return toCatalogDto(await resolveWorkspaceAgentCatalog(db, workspaceId));
+}
+
 /**
  * Read a workspace's agent catalog, seeding it from the bundled default on
  * first use. Defaults to the request's active workspace; an explicit

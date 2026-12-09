@@ -5,6 +5,108 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.31.0] - 2026-12-09
+
+### Version
+
+- Minor contract version 182.31.0, from 182.30.0.
+
+Contract impact: minor. Objective queue render tool and guarded settings writes (ADR 0132).
+New read-only Protocol subcommand `objective-queue [--project-id]` (`objective:read`, denied to
+project automation): queued executions in authoritative order with each entry's state, hold
+reason, objective revision, mission reference, `settings` (agent, model, reasoning effort),
+`runSettings` for dispatched or running entries, per-queue `canEditSettings` and
+`canManageQueue`, and the workspace agent catalog served inside the read. `update-objective`
+checks model and effort against the workspace catalog when an agent is sent (400
+`unknown_model`, 400 `unsupported_reasoning_effort`; `manual`, unlisted agents and agents
+without models unchecked) and accepts `--expected-revision` (REST `expectedRevision`, MCP
+`expectedRevision`): a stale value answers 409 `objective_conflict` with the current settings
+and writes nothing. New MCP tool `overlord_render_queue` (read-only,
+`ui://overlord/objective-queue.html`, standalone text plus `ObjectiveQueueView` structured
+content under 110,000 characters); the widget writes through `overlord_update_objective`,
+`overlord_reorder_run_queue` and `overlord_queue_objective` remove, each followed by a re-read.
+OpenAPI 7.21.0. The local connector shim gains the tool and passes `expectedRevision`.
+
+## [182.30.0] - 2026-12-09
+
+### Version
+
+- Minor contract version 182.30.0, from 182.29.0.
+
+Contract impact: minor. Human action items render tool, Undo and answering as the person
+(ADR 0131). New read-only Protocol subcommand `action-items`: open human actions and open
+question or choice requests across every workspace of the active organization that grants
+`mission:read`, one project or one mission; blocking first, then questions and choices, then the
+rest, newest first; `--filter all|blocking|questions` with whole-scope `counts`; requests only
+with `session:read` (`requestsIncluded`). New Protocol `restore-items` (the Undo of
+`resolve-items`, per-item `restored` / `skipped`) and `answer-request` (the
+`POST /api/agent-requests/{id}/resolve` path: revision compare-and-set 409
+`agent_request_conflict`, 409 `request_not_deliverable`, 400 `invalid_resolution`); all three
+denied to project automation. New MCP tools `overlord_render_human_action_items` (read-only,
+`ui://overlord/action-items.html`, standalone text plus `ActionItemsView` structured content of
+`@overlord/contract/mcp-render`), `overlord_restore_items` and `overlord_answer_request` (write,
+no widget). Additive for every consumer; the connector shim catalog gains the three tools and the
+CLI gains `--item-ids-file`.
+
+## [182.29.0] - 2026-12-09
+
+### Version
+
+- Minor contract version 182.29.0, from 182.28.0.
+
+Contract impact: minor. Mission render tools and status entry time (ADR 0130). New nullable
+`missions.status_entered_at` (SQLite and Postgres migration `20261209120000`), stamped by every
+status write (insert, review/execute moves, PATCH, project move, board reorder, scheduled
+duplicate) and unchanged by a same-status re-save; backfilled from the newest change-feed
+`status_id` update, else the insert row, else `updated_at`. OpenAPI `MissionDto` gains optional
+`statusEnteredAt` (`info.version` 7.20.0). New read-only Protocol subcommands `mission-card` and
+`project-missions` (review newest-entered first, then execute and next in board order; full
+totals with `nextOffset` paging; other status types counted in `excluded`), denied to project
+automation. New read-only MCP tools `overlord_render_mission_cards`
+(`ui://overlord/mission-cards.html`) and `overlord_render_project_missions`
+(`ui://overlord/project-missions.html`) return standalone text plus `structuredContent` typed by
+`@overlord/contract/mcp-render`, under 110,000 characters. `overlord_search_missions` and
+`overlord_load_mission_context` no longer mount a widget; the `mission-list` and
+`objective-viewer` templates are retired. Additive for every consumer; the connector shim catalog
+gains the two tools.
+
+## [182.28.0] - 2026-12-09
+
+### Version
+
+- Minor contract version 182.28.0, from 182.27.0.
+
+Contract impact: minor. MCP Apps widget foundations (ADR 0129). Widget HTML is built by the new
+`packages/mcp-ui` workspace as one self-contained file per widget on the
+`@modelcontextprotocol/ext-apps` 2.1.0 `App` bridge and served by `mcp/widgets.ts` (inline page as
+fallback). The widget rule in `architecture.md` now lets a widget call this server's own tools
+through the host and use the portable model-context, message, open-link and display-mode
+requests; third-party frames, credentials, own network access and host-specific bridges stay
+forbidden and the CSP stays empty. `initialize` reads
+`capabilities.extensions["io.modelcontextprotocol/ui"]` and answers an `Mcp-Session-Id`; a
+session without the extension gets tools without `_meta.ui` or `openai/outputTemplate` and no
+widget resources, while a request without a held session keeps the metadata (OpenAPI `postMcp`
+documents the optional header, `info.version` 7.19.0). Every catalog tool declares explicit
+boolean `readOnlyHint`, `destructiveHint` and `openWorldHint`. Design tokens and status, objective
+state, agent label and relative-time presentation move to `packages/presentation`, shared by the
+web app (unchanged behavior) and the widgets.
+
+## [182.27.0] - 2026-12-09
+
+### Version
+
+- Minor contract version 182.27.0, from 182.26.0.
+
+Contract impact: minor. REST mission creation and CLI create/prompt accept objective reasoning effort; prompt retains the selected agent, model and effort when launching. See ADR 0128.
+
+## [182.26.0] - 2026-12-09
+
+### Version
+
+- Minor contract version 182.26.0, from 182.25.1.
+
+Contract impact: minor. MCP exposes the authorized effective workspace agent catalog and accepts reasoningEffort on mission creation. Protocol agent-catalog and creation assignment flags support both hosted and local adapters; creation responses report persisted launch defaults. See ADR 0127.
+
 ## [182.25.1] - 2026-12-08
 
 ### Version

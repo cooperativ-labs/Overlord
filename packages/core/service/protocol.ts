@@ -4072,6 +4072,7 @@ export async function protocolCreate({
     agent?: string | null;
     /** Model for `agent`; rejected without a non-empty agent. */
     model?: string | null;
+    reasoningEffort?: string | null;
     resourceKey?: string | null;
   }>;
   title?: string | null;
@@ -4117,6 +4118,7 @@ export async function protocolPrompt({
     agent?: string | null;
     /** Model for `agent`; rejected without a non-empty agent. */
     model?: string | null;
+    reasoningEffort?: string | null;
     resourceKey?: string | null;
   }>;
   title?: string | null;

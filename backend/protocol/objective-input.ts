@@ -10,6 +10,7 @@ import { ApiError } from '../errors.ts';
 
 import {
   hasFlag,
+  integerFlag,
   optionalBoolFlag,
   parseJsonArrayInput,
   type ProtocolRequestBody,
@@ -49,11 +50,12 @@ export function withDefaultAgentSelection(
 ): ObjectiveInput[] {
   const agent = strFlag(body, '--objective-agent')?.trim() || undefined;
   const model = strFlag(body, '--objective-model')?.trim() || undefined;
-  if (agent === undefined && model === undefined) return items;
-  if (model !== undefined && agent === undefined) {
+  const reasoningEffort = strFlag(body, '--objective-reasoning-effort')?.trim() || undefined;
+  if (agent === undefined && model === undefined && reasoningEffort === undefined) return items;
+  if ((model !== undefined || reasoningEffort !== undefined) && agent === undefined) {
     throw new ApiError(
       400,
-      '--objective-model requires --objective-agent',
+      '--objective-model and --objective-reasoning-effort require --objective-agent',
       undefined,
       'invalid_input'
     );
@@ -65,6 +67,10 @@ export function withDefaultAgentSelection(
       ? {
           ...item,
           agent,
+          ...(reasoningEffort !== undefined &&
+          (item.reasoningEffort === undefined || item.reasoningEffort === null)
+            ? { reasoningEffort }
+            : {}),
           ...(model !== undefined && (item.model === undefined || item.model === null)
             ? { model }
             : {})
@@ -187,6 +193,7 @@ type ObjectiveInput = {
   autoAdvance?: boolean;
   agent?: string | null;
   model?: string | null;
+  reasoningEffort?: string | null;
   resourceKey?: string | null;
 };
 
@@ -199,6 +206,7 @@ const OBJECTIVE_INPUT_KEYS = new Set([
   'autoAdvance',
   'agent',
   'model',
+  'reasoningEffort',
   'resourceKey'
 ]);
 
@@ -252,7 +260,14 @@ export function parseObjectiveArrayInput(body: ProtocolRequestBody): ObjectiveIn
         'invalid_input'
       );
     }
-    for (const key of ['title', 'summary', 'agent', 'model', 'resourceKey'] as const) {
+    for (const key of [
+      'title',
+      'summary',
+      'agent',
+      'model',
+      'reasoningEffort',
+      'resourceKey'
+    ] as const) {
       if (item[key] !== undefined && item[key] !== null && typeof item[key] !== 'string') {
         throw new ApiError(
           400,
@@ -435,6 +450,9 @@ export async function objectiveUpdateFromFlags(
         }
       : null;
   Object.assign(update, objectiveAssignmentUpdate(body));
+  // Optional whole-write precondition (ADR 0132): the revision the caller last read.
+  const expectedRevision = integerFlag(body, '--expected-revision', { min: 1 });
+  if (expectedRevision !== undefined) update.expectedRevision = expectedRevision;
   if (
     autoAdvance === undefined &&
     update.instructionText === undefined &&

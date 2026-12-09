@@ -690,6 +690,7 @@ interface MissionRow {
   title: string;
   status_id: string;
   previous_status_id: string | null;
+  status_entered_at?: string | null;
   status_type: string;
   board_position: number;
   priority: string | null;
@@ -993,6 +994,7 @@ function toMissionDto(r: MissionRow, tags: ProjectTagDto[] = []): MissionDto {
     title: r.title,
     statusId: r.status_id,
     previousStatusId: r.previous_status_id ?? null,
+    statusEnteredAt: r.status_entered_at ?? null,
     statusType: r.status_type as StatusType,
     boardPosition: r.board_position,
     priority: r.priority as MissionDto['priority'],
@@ -3864,7 +3866,8 @@ const missionHasUnseenReturnedToExecuteSql = `
 function selectMissionsSql(dialect: SqlDialect): string {
   return `
   SELECT t.id, t.workspace_id, t.project_id, t.display_id, t.sequence_number, t.title,
-         t.status_id, t.previous_status_id, t.status_type, t.board_position, t.priority,
+         t.status_id, t.previous_status_id, t.status_entered_at, t.status_type,
+         t.board_position, t.priority,
          t.assigned_workspace_user_id,
          t.notes_text,
          t.schedule_id, t.due_datetime,
@@ -5349,7 +5352,7 @@ async function createMissionTx(
     // only REST-side rule is the shape; the service layer owns the semantic
     // "a model needs an agent" rejection.
     for (const [index, item] of objectiveInputs.entries()) {
-      for (const key of ['agent', 'model', 'summary'] as const) {
+      for (const key of ['agent', 'model', 'reasoningEffort', 'summary'] as const) {
         const value = item[key];
         if (value !== undefined && value !== null && typeof value !== 'string') {
           throw new ApiError(400, `objectives[${index}].${key} must be a string or null`);
@@ -5381,6 +5384,7 @@ async function createMissionTx(
         autoAdvance: item.autoAdvance ?? false,
         ...(item.agent !== undefined ? { agent: item.agent } : {}),
         ...(item.model !== undefined ? { model: item.model } : {}),
+        ...(item.reasoningEffort !== undefined ? { reasoningEffort: item.reasoningEffort } : {}),
         ...(item.resourceKey !== undefined ? { resourceKey: item.resourceKey } : {})
       })),
       title: explicitTitle || initialTitleFromInstruction(instruction),
@@ -5826,6 +5830,11 @@ async function patchMissionFieldsTx(missionRef: string, body: UpdateMissionBody)
         fields.push('board_position = ?');
         setParams.push(await topBoardPosition(tx, existing.project_id, statusRow.id, id));
         changed.push('board_position');
+        // Entering a different status stamps the entry time; a no-op re-save of the
+        // same status keeps it (contract/data/README.md, missions.status_entered_at).
+        fields.push('status_entered_at = ?');
+        setParams.push(nowIso());
+        changed.push('status_entered_at');
         // Only an actual transition into this status should spawn a scheduled
         // duplicate — re-saving the same status (e.g. a no-op PATCH) must not.
         scheduleTriggerStatusType = statusRow.type as StatusType;
@@ -5996,6 +6005,12 @@ async function moveMissionProjectTx({
       await topBoardPosition(tx, targetProjectId, statusRow.id, id)
     ];
     const changed = ['project_id', 'status_id', 'status_type', 'board_position'];
+    if (statusRow.id !== existing.status_id) {
+      // Statuses belong to one project, so a move always enters a new status.
+      fields.push('status_entered_at = ?');
+      setParams.push(nowIso());
+      changed.push('status_entered_at');
+    }
 
     if (body.title !== undefined) {
       const title = body.title.trim();
@@ -6328,9 +6343,9 @@ export async function reorderBoardColumn(
       const setParams: unknown[] = [boardPosition];
       const changed = ['board_position'];
       if (statusChanged) {
-        setClauses.push('status_id = ?', 'status_type = ?');
-        setParams.push(statusId, statusRow.type);
-        changed.push('status_id', 'status_type');
+        setClauses.push('status_id = ?', 'status_type = ?', 'status_entered_at = ?');
+        setParams.push(statusId, statusRow.type, now);
+        changed.push('status_id', 'status_type', 'status_entered_at');
         if (statusRow.type === 'execute' && existing.status_type !== 'execute') {
           setClauses.push('returned_to_execute_at = ?');
           setParams.push(now);
@@ -6566,8 +6581,8 @@ async function createScheduledDuplicateIfNeeded(
         notes_text, execution_target_intent_json,
         metadata_json, schedule_id, due_datetime, allow_parallel_objectives,
         created_by_kind, created_by_agent, created_by_session_id,
-        created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, 'automation', NULL, NULL, ?, ?, 1)`,
+        status_entered_at, created_at, updated_at, revision)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, 'automation', NULL, NULL, ?, ?, ?, 1)`,
     [
       newMissionId,
       mission.workspace_id,
@@ -6584,6 +6599,7 @@ async function createScheduledDuplicateIfNeeded(
       mission.schedule_id,
       nextDueDatetime,
       bindBool(DATABASE_DIALECT, isTruthyFlag(mission.allow_parallel_objectives)),
+      now,
       now,
       now
     ]
@@ -7217,6 +7233,37 @@ function readExpectedSummaryRevision(value: unknown): number | undefined {
   return value;
 }
 
+function readExpectedObjectiveRevision(value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
+    throw new ApiError(
+      400,
+      'expectedRevision must be a positive integer',
+      undefined,
+      'validation_error'
+    );
+  }
+  return value;
+}
+
+/**
+ * 409 `objective_conflict` for a stale `expectedRevision`, with what the objective holds now so
+ * a caller (the Objective Queue widget) can restore the server's settings and say why.
+ */
+function objectiveRevisionConflict(row: ObjectiveRow): ServiceError {
+  return new ServiceError(
+    'The objective changed since you read it. Reload it and try again.',
+    'objective_conflict',
+    409,
+    {
+      revision: row.revision,
+      assignedAgent: row.assigned_agent ?? null,
+      model: row.model ?? null,
+      reasoningEffort: row.reasoning_effort ?? null
+    }
+  );
+}
+
 async function updateObjectiveTx(
   idRef: string,
   body: UpdateObjectiveBody,
@@ -7258,6 +7305,12 @@ async function updateObjectiveTx(
       }
       existing = await readExisting(true);
       if (!existing) throw new ApiError(404, 'Objective not found');
+    }
+    // Optional whole-write precondition (ADR 0132): a caller that read revision N writes only
+    // while the objective is still at N. The UPDATE below repeats the check in its WHERE.
+    const expectedRevision = readExpectedObjectiveRevision(body.expectedRevision);
+    if (expectedRevision !== undefined && existing.revision !== expectedRevision) {
+      throw objectiveRevisionConflict(existing);
     }
 
     const fields: string[] = [];
@@ -7469,11 +7522,22 @@ async function updateObjectiveTx(
       OBJECTIVE_REOPENABLE_STATES.includes(existing.state);
     if (reopening) await lockMissionObjectiveQueue(tx, existing.mission_id);
 
-    await tx.run(
+    const written = await tx.run(
       `UPDATE objectives SET ${[...fields, 'updated_at = ?', 'revision = ?'].join(', ')}
-         WHERE id = ? AND workspace_id = ?`,
-      [...setParams, now, revision, id, workspaceId]
+         WHERE id = ? AND workspace_id = ?${expectedRevision !== undefined ? ' AND revision = ?' : ''}`,
+      [
+        ...setParams,
+        now,
+        revision,
+        id,
+        workspaceId,
+        ...(expectedRevision !== undefined ? [expectedRevision] : [])
+      ]
     );
+    if (expectedRevision !== undefined && written.changes === 0) {
+      const current = await readExisting(false);
+      throw objectiveRevisionConflict(current ?? existing);
+    }
     // Brief intent and its job commit together (ADR 0058).
     if (briefPlan.titleRequested || briefPlan.summaryRequested) {
       await enqueueObjectiveBriefComposeJob({ db: tx, workspaceId, objectiveId: id });
