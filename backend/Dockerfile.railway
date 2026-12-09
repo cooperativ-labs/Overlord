@@ -55,6 +55,11 @@ COPY packages/core/service packages/core/service
 COPY packages/core/types packages/core/types
 COPY backend backend
 COPY mcp mcp
+# MCP Apps widgets (packages/mcp-ui) and the presentation source they compile.
+COPY packages/presentation/src packages/presentation/src
+COPY packages/mcp-ui/scripts packages/mcp-ui/scripts
+COPY packages/mcp-ui/src packages/mcp-ui/src
+COPY packages/mcp-ui/widgets packages/mcp-ui/widgets
 
 # The server still imports a small CLI config/env/catalog subset at runtime.
 COPY cli/src/agent-catalog.ts \
@@ -74,6 +79,7 @@ RUN repo-yarn contract:build:prod \
   && repo-yarn auth:build:prod \
   && repo-yarn automations:build:prod \
   && repo-yarn core:build:prod \
+  && repo-yarn workspace @overlord/mcp-ui build \
   && repo-yarn workspace @overlord/backend build:server:cloud \
   && repo-yarn workspaces focus --production @overlord/automations
 
@@ -93,6 +99,9 @@ ENV NODE_ENV=production \
 # and SQLite migrations are not copied into this hosted Postgres-only image.
 COPY --from=builder /app/backend/dist-server ./backend/dist-server
 COPY --from=builder /app/backend/postgres ./backend/postgres
+# Built MCP Apps widgets, staged beside the bundle by build-server.mjs. Without
+# them mcp/widgets.ts serves its inline text-only fallback page.
+COPY --from=builder /app/backend/mcp-ui ./backend/mcp-ui
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 

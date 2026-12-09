@@ -66,8 +66,16 @@
 
 !packages/presentation/
 !packages/presentation/package.json
+!packages/presentation/src/
+!packages/presentation/src/**
 !packages/mcp-ui/
 !packages/mcp-ui/package.json
+!packages/mcp-ui/scripts/
+!packages/mcp-ui/scripts/build-widgets.mjs
+!packages/mcp-ui/src/
+!packages/mcp-ui/src/**
+!packages/mcp-ui/widgets/
+!packages/mcp-ui/widgets/**
 
 !webapp/
 !webapp/package.json
