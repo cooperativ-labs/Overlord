@@ -64,6 +64,11 @@
 !packages/core/types/
 !packages/core/types/**
 
+!packages/presentation/
+!packages/presentation/package.json
+!packages/mcp-ui/
+!packages/mcp-ui/package.json
+
 !webapp/
 !webapp/package.json
 !webapp/tsconfig.json

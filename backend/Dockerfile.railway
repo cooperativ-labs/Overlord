@@ -30,6 +30,8 @@ COPY desktop/package.json desktop/
 COPY docs/package.json docs/
 COPY packages/core/package.json packages/core/tsconfig.build.json packages/core/
 COPY packages/contract/package.json packages/contract/tsconfig.build.json packages/contract/
+COPY packages/presentation/package.json packages/presentation/
+COPY packages/mcp-ui/package.json packages/mcp-ui/
 RUN printf '%s\n' \
   '#!/bin/sh' \
   'set -e' \
