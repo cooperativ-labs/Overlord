@@ -3,7 +3,7 @@ import { once } from 'node:events';
 import { createServer, type RequestListener, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-import { apiErrorHandler } from '../errors.ts';
+import { ApiError, apiErrorHandler } from '../errors.ts';
 
 import { installRequestValidation } from './request-validation.ts';
 import { apiResponseConformance } from './response-conformance.ts';
@@ -44,6 +44,10 @@ export function routerTestApp(
   if (json) app.use(express.json());
   mount(app, testRouteHandler);
   installRequestValidation(app);
+  // A route the test did not mount answers the contract's JSON 404, not Express's
+  // HTML page: clients under test (the CLI, the connector shim) probe routes such
+  // as /api/workspaces that a narrow fixture leaves out.
+  app.use('/api', (_req, _res, next) => next(new ApiError(404, 'Not found')));
   app.use(apiErrorHandler);
   return app;
 }
