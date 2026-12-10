@@ -9,6 +9,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 import { createAuth } from '../auth/src/auth/config.ts';
 
+import { trustedProxyIpHeaders } from './http/auth-proxy.ts';
 import { resolveSessionFromBrowserRequest } from './http/bearer-session.ts';
 import { resolveAllowedBrowserOrigins } from './http/browser-origins.ts';
 import { clientDeviceFromRequest } from './http/client-device.ts';
@@ -115,6 +116,7 @@ export const auth = createAuth({
   database: authDatabaseFromAdapter(resolveAdapter({ databasePath: DATABASE_PATH })),
   baseURL: authBaseUrl,
   trustedOrigins: getAllowedBrowserOrigins(),
+  trustedProxyIpHeaders,
   onDeleteUser: cascadeDeleteAccount,
   sendVerificationEmail: verificationEmailSenderFromEnv(),
   sendEmailOTP: emailOTPSenderFromEnv()
