@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { useCallServerTool, useToolInput, useToolResult } from '../../src/bridge/host-bridge.tsx';
 import type { WidgetError } from '../../src/bridge/result.ts';
+import { FullscreenControl } from '../../src/components/FullscreenControl.tsx';
 import { EmptyState, LoadingSkeleton, WidgetErrorView } from '../../src/components/states.tsx';
 import {
   MissionCardView,
@@ -137,6 +138,7 @@ export function ProjectMissions() {
           </button>
         ) : null}
         <OpenInOverlord url={view.project.url} label="Open board" />
+        <FullscreenControl />
       </header>
       {refreshError ? (
         <WidgetErrorView

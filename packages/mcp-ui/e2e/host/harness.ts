@@ -135,7 +135,7 @@ function newBridge(client: Client, iframe: HTMLIFrameElement): AppBridge {
     styles: { variables: HOST_STYLE_VARIABLES },
     containerDimensions: { maxHeight: 6000, width: iframe.clientWidth || undefined },
     displayMode: 'inline',
-    availableDisplayModes: ['inline', 'fullscreen'],
+    availableDisplayModes: params.get('fullscreen') === '0' ? ['inline'] : ['inline', 'fullscreen'],
     locale: 'en-US',
     timeZone: 'UTC'
   };

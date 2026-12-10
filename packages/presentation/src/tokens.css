@@ -87,7 +87,9 @@
   --secondary: oklch(0.97 0.001 106.424);
   --secondary-foreground: oklch(0.216 0.006 56.043);
   --muted: oklch(0.97 0.001 106.424);
-  --muted-foreground: oklch(0.553 0.013 58.071);
+  /* 0.52, not stock stone 0.553: keeps muted text at 4.5:1 or better on bg-muted (5.1:1) and on
+     tinted chip grounds such as emerald/10 (4.9:1). */
+  --muted-foreground: oklch(0.52 0.013 58.071);
   --accent: oklch(0.97 0.001 106.424);
   --accent-foreground: oklch(0.216 0.006 56.043);
   --destructive: oklch(0.577 0.245 27.325);
@@ -110,7 +112,7 @@
 
   /* Overlord design system extensions */
   --fg1: oklch(0.147 0.004 49.25);
-  --fg2: oklch(0.553 0.013 58.071);
+  --fg2: oklch(0.52 0.013 58.071);
   --fg3: oklch(0.709 0.01 56.259);
   --bg-subtle: oklch(0.97 0.001 106.424);
   --bg-muted: oklch(0.97 0.001 106.424);

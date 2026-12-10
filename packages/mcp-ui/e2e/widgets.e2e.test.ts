@@ -106,13 +106,15 @@ async function mount(
     theme = 'light',
     width = 1280,
     mobile = false,
-    message = 'accept'
+    message = 'accept',
+    fullscreen = true
   }: {
     ui?: boolean;
     theme?: 'light' | 'dark';
     width?: number;
     mobile?: boolean;
     message?: 'accept' | 'decline';
+    fullscreen?: boolean;
   } = {}
 ): Promise<Mounted> {
   const page = await browser.newPage();
@@ -125,7 +127,8 @@ async function mount(
       ui: ui ? '1' : '0',
       theme,
       platform: mobile ? 'mobile' : 'web',
-      message
+      message,
+      fullscreen: fullscreen ? '1' : '0'
     })
   );
   const host = <T>(expression: string) => page.evaluate<T>(expression);
@@ -466,6 +469,7 @@ describe('MCP Apps widgets in the basic-host test host', { skip, concurrency: fa
       await m.until(`pageText().includes('Card mission')`, 'the card');
       const text = await m.w<string>('return pageText();');
       assert.match(text, new RegExp(cardMission.displayId.replace(/[.:]/g, '\\$&')));
+      assert.equal(await m.w("return Boolean(byText('Full screen'));"), false);
       await m.shot('mission-cards-light-compact');
       // A single card opens expanded; collapse and expand it again.
       assert.equal(
@@ -915,4 +919,46 @@ describe('MCP Apps widgets in the basic-host test host', { skip, concurrency: fa
     );
     assert.deepEqual(problems, []);
   });
+
+  for (const [tool, label] of [
+    ['overlord_render_project_missions', 'Executing mission A'],
+    ['overlord_render_human_action_items', 'For you'],
+    ['overlord_render_queue', 'Run Queue']
+  ] as const) {
+    test(`${tool} offers Full screen only when the host advertises it`, async () => {
+      for (const fullscreen of [true, false]) {
+        const m = await mount(tool, renderArgs(tool), { fullscreen });
+        try {
+          await m.until(`pageText().includes(${JSON.stringify(label)})`, 'the list');
+          assert.equal(await m.w("return Boolean(byText('Full screen'));"), fullscreen);
+          if (!fullscreen) {
+            assert.deepEqual(await m.events('display-mode'), []);
+            continue;
+          }
+
+          await m.w("byText('Full screen').click();");
+          await m.until(
+            "document.documentElement.dataset.displayMode === 'fullscreen' && byText('Exit full screen')?.disabled === false",
+            'the fullscreen view'
+          );
+          assert.equal(await m.host('document.body.dataset.displayMode'), 'fullscreen');
+
+          await m.w("byText('Exit full screen').click();");
+          await m.until(
+            "document.documentElement.dataset.displayMode === 'inline' && byText('Full screen')",
+            'the inline view'
+          );
+          assert.deepEqual(
+            (await m.events('display-mode')).map(event => event.params),
+            [
+              { requested: 'fullscreen', granted: 'fullscreen' },
+              { requested: 'inline', granted: 'inline' }
+            ]
+          );
+        } finally {
+          await m.page.close();
+        }
+      }
+    });
+  }
 });

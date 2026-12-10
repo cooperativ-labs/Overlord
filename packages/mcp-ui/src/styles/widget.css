@@ -151,14 +151,9 @@
  * Accessibility floor for widgets (coo:1469.mv04 integration checks). Unlayered, so it wins
  * over the utility classes a control was drawn with.
  *
- * Contrast: the shared light muted-foreground (oklch 0.553) measures 4.2-4.4:1 on the tinted
- * chips and running rows widgets draw (stone-100, emerald/10), under the 4.5:1 floor. Widgets
- * darken it to 0.52 (4.9:1 or better on those grounds); the shared token, which the web app
- * also uses, is unchanged.
+ * Contrast comes from the shared --muted-foreground token, which clears 4.5:1 on the tinted
+ * chips and running rows widgets draw.
  */
-:root:not(.dark) {
-  --muted-foreground: oklch(0.52 0.013 58.071);
-}
 
 /* Touch: every control is at least 44 by 44 CSS pixels (a checkbox counts its label). */
 html[data-platform='mobile'] :is(button, select, a[href], input:not([type='checkbox'], [type='radio'])),

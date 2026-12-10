@@ -36,6 +36,7 @@ import {
   useUpdateModelContext
 } from '../../src/bridge/host-bridge.tsx';
 import type { WidgetError } from '../../src/bridge/result.ts';
+import { FullscreenControl } from '../../src/components/FullscreenControl.tsx';
 import {
   EmptyState,
   LoadingSkeleton,
@@ -364,6 +365,7 @@ export function ActionItems() {
               {clock(updatedAt)}
             </button>
           ) : null}
+          <FullscreenControl />
         </header>
 
         {!server.supported ? (

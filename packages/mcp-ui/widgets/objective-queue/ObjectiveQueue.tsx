@@ -18,6 +18,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useCallServerTool, useToolResult } from '../../src/bridge/host-bridge.tsx';
 import type { ToolOutcome, WidgetError } from '../../src/bridge/result.ts';
+import { FullscreenControl } from '../../src/components/FullscreenControl.tsx';
 import {
   EmptyState,
   LoadingSkeleton,
@@ -286,6 +287,7 @@ export function ObjectiveQueue() {
 
   return (
     <section aria-label="Objective queue" className="ov-queue flex flex-col gap-2 p-2">
+      <FullscreenControl />
       {!server.supported ? (
         <div className="overflow-hidden rounded-[10px] border border-border">
           <ReadOnlyNotice>
