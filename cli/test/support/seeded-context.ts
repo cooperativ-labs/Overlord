@@ -1,6 +1,9 @@
 import { createServiceContext, type ServiceContext } from '@overlord/core/service/context';
-import { seedServiceOperator } from '@overlord/core/service/test-helpers';
 import { createSqliteClient, type DatabaseClient, openInMemoryDatabase } from '@overlord/database';
+
+// test-helpers.ts is excluded from the @overlord/core build (tsconfig.build.json), so
+// `@overlord/core/service/test-helpers` never resolves; import the source directly.
+import { seedServiceOperator } from '../../../packages/core/service/test-helpers.ts';
 
 /**
  * In-memory SQLite + operator seed for CLI unit tests. Fresh migrations no longer

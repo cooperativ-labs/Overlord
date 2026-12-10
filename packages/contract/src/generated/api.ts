@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "182.31.0";
+export const contractVersion = "182.31.1";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "7.21.0";
+export const apiVersion = "7.21.1";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -5616,9 +5616,12 @@ export interface RunnerLaunchedBody {
   providerSession?: {
     provider: "latch";
     providerSessionId: string;
-    sessionName?: string;
-    executionTargetId?: string;
-    agentSessionId?: string;
+    sessionName?: string | null;
+    executionTargetId?: string | null;
+    /**
+     * Null at launch; the CLI records the agent session later.
+     */
+    agentSessionId?: string | null;
     createdAt?: string;
     /**
      * Defaults to `running`.
@@ -5626,7 +5629,7 @@ export interface RunnerLaunchedBody {
     lastObservedState?: string;
   };
 }
-export const runnerLaunchedBodySchema: z.ZodType<RunnerLaunchedBody> = z.object({ "providerSession": z.exactOptional(z.object({ "provider": z.literal("latch"), "providerSessionId": z.string(), "sessionName": z.exactOptional(z.string()), "executionTargetId": z.exactOptional(z.string()), "agentSessionId": z.exactOptional(z.string()), "createdAt": z.exactOptional(z.string()), "lastObservedState": z.exactOptional(z.string()) })) });
+export const runnerLaunchedBodySchema: z.ZodType<RunnerLaunchedBody> = z.object({ "providerSession": z.exactOptional(z.object({ "provider": z.literal("latch"), "providerSessionId": z.string(), "sessionName": z.exactOptional(z.union([z.string(), z.null()])), "executionTargetId": z.exactOptional(z.union([z.string(), z.null()])), "agentSessionId": z.exactOptional(z.union([z.string(), z.null()])), "createdAt": z.exactOptional(z.string()), "lastObservedState": z.exactOptional(z.string()) })) });
 
 export interface RunnerFailedBody {
   /**

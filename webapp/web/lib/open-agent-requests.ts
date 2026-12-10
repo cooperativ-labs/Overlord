@@ -71,7 +71,7 @@ export async function fetchCompleteOpenAgentRequests(
   return { requests: [...byId.values()].sort(compareRequests), complete, pages };
 }
 
-/** Open question/choice requests: the ones that block an objective. */
+/** Open question, choice and permission requests: the ones that block an objective. */
 export function blockingOpenRequests(
   requests: readonly HumanAgentRequestDto[]
 ): HumanAgentRequestDto[] {

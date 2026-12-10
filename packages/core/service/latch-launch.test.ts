@@ -1,3 +1,4 @@
+import { runnerLaunchedBodySchema } from '@overlord/contract/api';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -185,6 +186,27 @@ test('existing Latch environment marker creates a correlation-only provider mapp
     lastObservedState: 'running'
   });
   assert.equal(existingLatchProviderSession({ latchSessionId: '   ' }), null);
+});
+
+test('the provider mappings the CLI posts satisfy the RunnerLaunchedBody contract', () => {
+  // The runner posts these mappings to POST /api/runner/requests/:id/launched; null
+  // fields (no agent session yet, no Latch display name) must validate.
+  const created = toExecutionProviderSession({
+    createReport: {
+      protocolVersion: 2,
+      session: {
+        id: 'ses_01JTEST',
+        name: 'n',
+        state: 'running',
+        createdAt: '2026-08-12T14:00:00.000Z'
+      }
+    }
+  });
+  const inherited = existingLatchProviderSession({ latchSessionId: 'ses_existing' });
+  for (const providerSession of [created, inherited]) {
+    const parsed = runnerLaunchedBodySchema.safeParse({ providerSession });
+    assert.equal(parsed.success, true, JSON.stringify(parsed.error?.issues));
+  }
 });
 
 test('providerSession metadata round-trips', () => {

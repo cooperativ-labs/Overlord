@@ -1396,7 +1396,11 @@ for (const adapter of adapters) {
         assert.deepEqual(closed.item.resolvedBy, {
           kind: 'agent',
           objectiveId: 'ob',
-          deliveryId: 'dB2'
+          deliveryId: 'dB2',
+          missionId: 'm-items',
+          sessionId: null,
+          missionDisplayId: 'w-items:1',
+          objectiveDisplayId: 'w-items:1.bbbb'
         });
         const restored = await restoreMissionItem(client, { itemId: risk.id, attribution });
         assert.ok(restored.ok && restored.changed && restored.item.status === 'open');

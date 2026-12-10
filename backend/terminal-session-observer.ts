@@ -1,4 +1,5 @@
 /** Observe terminals even after their objectives deliver. No terminal output is retained. */
+import { ServiceError } from '../packages/core/service/errors.ts';
 import { parseMetadataJson } from '../packages/core/service/execution-requests.ts';
 import { providerSessionFromMetadata } from '../packages/core/service/latch-launch.ts';
 import { forgetLatchProviderSession } from '../packages/core/service/latch-provider-session.ts';
@@ -15,6 +16,37 @@ import {
 
 import { buildWebappServiceContextForWorkspace, requireDatabaseClient } from './db.ts';
 import { PollLoop } from './poll-loop.ts';
+
+/**
+ * Log rejected observations. A `terminal_session_conflict` means a concurrent
+ * end, forget or overlapping sweep (two instances during a deploy) changed the
+ * mapping first; the row is retried on a later sweep, so those are summarized in
+ * one line instead of a stack trace each. Anything else is logged in full.
+ */
+export function reportObservationFailures(
+  results: PromiseSettledResult<unknown>[],
+  log: Pick<Console, 'info' | 'warn'> = console
+): { conflicts: number; failures: number } {
+  let conflicts = 0;
+  let failures = 0;
+  for (const result of results) {
+    if (result.status !== 'rejected') continue;
+    if (
+      result.reason instanceof ServiceError &&
+      result.reason.code === 'terminal_session_conflict'
+    ) {
+      conflicts++;
+      continue;
+    }
+    failures++;
+    log.warn('[terminal-sessions] observation failed', result.reason);
+  }
+  if (conflicts > 0)
+    log.info(
+      `[terminal-sessions] ${conflicts} observation(s) raced a concurrent update; retrying next sweep`
+    );
+  return { conflicts, failures };
+}
 
 export class TerminalSessionObserver extends PollLoop {
   private nextReportAt = Date.now() + 60 * 60_000;
@@ -140,11 +172,7 @@ export class TerminalSessionObserver extends PollLoop {
         });
       })
     );
-    for (const result of results)
-      if (result.status === 'rejected') {
-        // A concurrent end/forget may change the mapping; retry it on a later sweep.
-        console.warn('[terminal-sessions] observation failed', result.reason);
-      }
+    reportObservationFailures(results);
     this.metrics.pruned += await pruneTerminalProbes(db);
     if (db.dialect === 'postgres' && process.env.OVERLORD_CHANGE_FEED_PRUNING_ENABLED === 'true') {
       this.metrics.pruned += await pruneLegacyTerminalProbes(db);

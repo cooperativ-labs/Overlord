@@ -23,6 +23,35 @@ function tempHome(): string {
   return mkdtempSync(path.join(os.tmpdir(), 'ovld-setup-'));
 }
 
+/**
+ * A stand-in Claude CLI so these tests never spawn a real `claude` from PATH (which
+ * would try to start the hooks server against a throwaway home and report it
+ * disconnected). `plugin install` enables the plugin in `<home>/.claude/settings.json`
+ * as the real CLI does, and `mcp get` reports the hooks server connected. Hook-health
+ * failure paths are covered in claude-hook-health.test.ts.
+ */
+function fakeClaude(home: string) {
+  return (args: string[]) => {
+    if (args[0] === '--version')
+      return { status: 0, stdout: '2.1.329 (Claude Code)\n', stderr: '' };
+    if (args[0] === 'plugin' && args[1] === 'install') {
+      mkdirSync(path.join(home, '.claude'), { recursive: true });
+      writeFileSync(
+        path.join(home, '.claude', 'settings.json'),
+        JSON.stringify({ enabledPlugins: { 'overlord@overlord-local': true } })
+      );
+    }
+    if (args[0] === 'mcp' && args[1] === 'get') {
+      return {
+        status: 0,
+        stdout: 'plugin:overlord:overlord-hooks:\n  Status: ✔ Connected\n',
+        stderr: ''
+      };
+    }
+    return { status: 0, stdout: '', stderr: '' };
+  };
+}
+
 test('parseConnectorManifestYaml reads the constrained manifest subset', () => {
   const parsed = parseConnectorManifestYaml(
     [
@@ -98,7 +127,7 @@ test('setup installs exactly the managed files and is idempotent', () => {
   const home = tempHome();
   try {
     const manifest = readConnectorManifest('claude');
-    const first = setupConnector({ agentKey: 'claude', home });
+    const first = setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.equal(first.files.length, manifest.connector.managedFiles.length);
     assert.ok(first.files.every(file => file.action === 'written'));
 
@@ -107,7 +136,7 @@ test('setup installs exactly the managed files and is idempotent', () => {
     }
     assert.ok(existsSync(path.join(home, '.ovld', 'connectors', 'claude.json')));
 
-    const second = setupConnector({ agentKey: 'claude', home });
+    const second = setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.ok(second.files.every(file => file.action === 'unchanged'));
 
     inspectAndAssertHealthy(home);
@@ -119,7 +148,7 @@ test('setup installs exactly the managed files and is idempotent', () => {
 test('setup removes unchanged obsolete managed files and preserves modified ones', () => {
   const home = tempHome();
   try {
-    const first = setupConnector({ agentKey: 'claude', home });
+    const first = setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     const statePath = path.join(home, '.ovld', 'connectors', 'claude.json');
     const obsoletePath = 'scripts/obsolete-hook.sh';
     const obsoleteTarget = path.join(first.installPath, obsoletePath);
@@ -134,7 +163,7 @@ test('setup removes unchanged obsolete managed files and preserves modified ones
     });
     writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`);
 
-    const cleaned = setupConnector({ agentKey: 'claude', home });
+    const cleaned = setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.ok(cleaned.files.some(file => file.path === obsoletePath && file.action === 'removed'));
     assert.equal(existsSync(obsoleteTarget), false);
 
@@ -144,7 +173,7 @@ test('setup removes unchanged obsolete managed files and preserves modified ones
       .digest('hex');
     writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`);
 
-    const preserved = setupConnector({ agentKey: 'claude', home });
+    const preserved = setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.ok(existsSync(obsoleteTarget));
     assert.ok(
       preserved.warnings.some(warning =>
@@ -333,7 +362,7 @@ test('Codex permission config merge preserves unrelated settings and is idempote
 test('claude setup writes a local marketplace pointing at the installed plugin', () => {
   const home = tempHome();
   try {
-    const result = setupConnector({ agentKey: 'claude', home });
+    const result = setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.ok(result.files.every(file => file.action === 'written'));
 
     const marketplacePath = path.join(
@@ -363,7 +392,7 @@ test('claude setup writes a local marketplace pointing at the installed plugin',
 });
 
 function inspectAndAssertHealthy(home: string, agentKey = 'claude'): void {
-  const report = inspectConnector({ agentKey, home });
+  const report = inspectConnector({ agentKey, home, claudeRunner: fakeClaude(home) });
   assert.ok(report.installed);
   assert.ok(report.healthy, report.problems.join('; '));
 }
@@ -371,11 +400,11 @@ function inspectAndAssertHealthy(home: string, agentKey = 'claude'): void {
 test('doctor detects a modified managed file', () => {
   const home = tempHome();
   try {
-    const result = setupConnector({ agentKey: 'claude', home });
+    const result = setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     const target = path.join(result.installPath, 'commands', 'attach.md');
     writeFileSync(target, `${readFileSync(target, 'utf8')}\n<!-- tampered -->`);
 
-    const report = inspectConnector({ agentKey: 'claude', home });
+    const report = inspectConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.equal(report.healthy, false);
     assert.ok(report.problems.some(problem => problem.includes('commands/attach.md')));
   } finally {
@@ -386,10 +415,10 @@ test('doctor detects a modified managed file', () => {
 test('doctor detects a missing managed file', () => {
   const home = tempHome();
   try {
-    const result = setupConnector({ agentKey: 'claude', home });
+    const result = setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     rmSync(path.join(result.installPath, 'prompt-wrapper.md'));
 
-    const report = inspectConnector({ agentKey: 'claude', home });
+    const report = inspectConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.equal(report.healthy, false);
     assert.ok(report.problems.some(problem => problem.includes('Missing managed file')));
   } finally {
@@ -400,13 +429,13 @@ test('doctor detects a missing managed file', () => {
 test('doctor detects a stale contract version', () => {
   const home = tempHome();
   try {
-    setupConnector({ agentKey: 'claude', home });
+    setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     const statePath = path.join(home, '.ovld', 'connectors', 'claude.json');
     const state = JSON.parse(readFileSync(statePath, 'utf8'));
     state.contractVersion = '0.0-ancient';
     writeFileSync(statePath, JSON.stringify(state, null, 2));
 
-    const report = inspectConnector({ agentKey: 'claude', home });
+    const report = inspectConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.ok(report.staleContractVersion);
     assert.equal(report.healthy, false);
   } finally {
@@ -417,7 +446,7 @@ test('doctor detects a stale contract version', () => {
 test('doctor does not report an install stale within the same contract major', () => {
   const home = tempHome();
   try {
-    setupConnector({ agentKey: 'claude', home });
+    setupConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     const statePath = path.join(home, '.ovld', 'connectors', 'claude.json');
     const state = JSON.parse(readFileSync(statePath, 'utf8'));
     const declaredMajor = contractMajorVersion(state.contractVersion);
@@ -426,7 +455,7 @@ test('doctor does not report an install stale within the same contract major', (
     state.contractVersion = declaredMajor;
     writeFileSync(statePath, JSON.stringify(state, null, 2));
 
-    const report = inspectConnector({ agentKey: 'claude', home });
+    const report = inspectConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.equal(report.staleContractVersion, false);
   } finally {
     rmSync(home, { recursive: true, force: true });
@@ -570,7 +599,7 @@ test('antigravity setup and doctor name unmanaged files in the plugin directory'
 test('inspect reports not-installed connectors', () => {
   const home = tempHome();
   try {
-    const report = inspectConnector({ agentKey: 'claude', home });
+    const report = inspectConnector({ agentKey: 'claude', home, claudeRunner: fakeClaude(home) });
     assert.equal(report.installed, false);
     assert.equal(report.healthy, false);
   } finally {

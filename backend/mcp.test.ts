@@ -1484,7 +1484,7 @@ function oversizedCard(index: number): MissionCard {
     statusEnteredAt: '2026-12-09T09:48:00.000Z',
     updatedAt: '2026-12-09T09:48:00.000Z',
     progress: { completed: 1, total: 40 },
-    context: { kind: 'none', objectiveKey: null, objectiveLabel: null, agent: null, since: null },
+    context: { kind: 'idle', objectiveKey: null, objectiveLabel: null, agent: null, since: null },
     forYou: 0,
     openHumanActions: 0,
     openQuestions: 0,
@@ -1577,7 +1577,7 @@ test('every render tool result, text and structured content together, stays unde
     { missionIds: Array.from({ length: 25 }, (_, index) => `m-${index}`) },
     context,
     async (_subcommand, body) => ({
-      card: oversizedCard(Number(String(body.flags['--mission-id']).slice(2)))
+      card: oversizedCard(Number(String(body.flags?.['--mission-id']).slice(2)))
     })
   );
 

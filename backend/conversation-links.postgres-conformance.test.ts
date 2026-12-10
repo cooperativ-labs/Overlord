@@ -2,7 +2,6 @@ import { missionDetailDtoSchema } from '@overlord/contract/api';
 import {
   createSqliteClient,
   migrateDatabase,
-  migratePostgres,
   openDatabase
 } from '@overlord/database';
 import assert from 'node:assert/strict';
@@ -50,9 +49,13 @@ for (const adapter of conformanceAdapters()) {
     const sqlite = adapter === 'sqlite' ? openDatabase({ databasePath: sqlitePath }) : null;
     const postgres =
       adapter === 'postgres'
-        ? await createConformanceDatabase(adapter, 'ovld_conv', { stopBeforeVersion: version })
+        ? await createConformanceDatabase(adapter, 'ovld_conv')
         : null;
-    if (sqlite) migrateDatabase(sqlite, { stopBeforeVersion: version });
+    // Fully migrated: the service code below writes columns added after the
+    // conversation-links migration (e.g. missions.status_entered_at), so it cannot
+    // run against a schema stopped before it. That migration only adds an empty
+    // table, so a session created on the current schema is equivalent.
+    if (sqlite) migrateDatabase(sqlite);
     const db = postgres?.db ?? createSqliteClient(sqlite!);
     t.after(() => (postgres ? postgres.cleanup() : db.close()));
     const owner = await seedAuthenticatedOperatorClient({ client: db });
@@ -70,12 +73,7 @@ for (const adapter of conformanceAdapters()) {
     });
     assert.ok(first && sibling);
     const legacy = await attachSession({ ctx, missionId: mission.id, objectiveId: first.id });
-    if (sqlite) {
-      migrateDatabase(sqlite);
-      process.env.OVERLORD_SQLITE_PATH = sqlitePath;
-    } else {
-      await migratePostgres(db);
-    }
+    if (sqlite) process.env.OVERLORD_SQLITE_PATH = sqlitePath;
     await bindWebappDatabaseClient({ client: db });
     const { currentMaxSeq, setActiveProfileId, withRequestContextAsync } = await import('./db.ts');
     const { createUserToken, getMissionDetail, updateMission } = await import('./repository.ts');

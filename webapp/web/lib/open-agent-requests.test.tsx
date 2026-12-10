@@ -227,9 +227,10 @@ describe('useMissionOpenAgentRequests', () => {
       ['perm', 'q1', 'q2'],
       'oldest first, ties by id'
     );
+    // An open permission request blocks too (control-plane approvals, ADR 0094).
     assert.deepEqual(
       result.current.blocking.map(item => item.id),
-      ['q1', 'q2']
+      ['perm', 'q1', 'q2']
     );
     assert.deepEqual(
       result.current.blockingByObjective.get('objective-2')?.map(item => item.id),
@@ -244,7 +245,7 @@ describe('useMissionOpenAgentRequests', () => {
     await waitFor(() => assert.equal(result.current.state, 'error'));
     assert.equal(result.current.stale, true);
     assert.equal(result.current.authoritative, false, 'a failed read is never authoritative');
-    assert.equal(result.current.blocking.length, 2, 'the last successful view is retained');
+    assert.equal(result.current.blocking.length, 3, 'the last successful view is retained');
 
     fail = false;
     await act(async () => {

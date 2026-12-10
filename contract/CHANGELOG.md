@@ -5,6 +5,19 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.31.1] - 2026-12-10
+
+### Version
+
+- Patch contract version 182.31.1, from 182.31.0.
+
+Contract impact: patch. `RunnerLaunchedBody.providerSession` now declares `sessionName`,
+`executionTargetId` and `agentSessionId` as nullable. The CLI has always sent `null` for an
+unknown value (`ExecutionProviderSession`, `packages/core/service/latch/launch.ts`) and the backend
+already normalizes blanks and `null` to absent, so production request validation logged
+`invalid_type` on `providerSession.agentSessionId` for valid launches. OpenAPI 7.21.1. No
+behavior change.
+
 ## [182.31.0] - 2026-12-09
 
 ### Version
