@@ -84,6 +84,7 @@ import { createGitHubExtensionRouter } from './ext/github/routes.ts';
 import { createGitHubUserOAuth } from './ext/github/user-oauth.ts';
 import { isAllowedBrowserOrigin } from './http/browser-origins.ts';
 import { runnerRegistrationFromBody } from './http/client-device.ts';
+import { withTrustedAuthProxy } from './http/auth-proxy.ts';
 import { authProviders, buildMeta, buildServerMeta, effectiveBackendMode } from './http/meta.ts';
 import { sendMissionReadResponse } from './http/mission-read-response.ts';
 import { resolveAuthBaseUrl } from './http/public-backend-url.ts';
@@ -452,7 +453,9 @@ app.use(
 // Better Auth owns `/api/auth/*` except this browser-to-desktop handoff. The
 // browser session becomes a one-time opaque ticket that the native client
 // exchanges for the session token, so no credential is placed in the URL.
-const nativeOAuthHandler = toNodeHandler(createNativeGitHubOAuth(auth, resolveAuthBaseUrl()));
+const nativeOAuthHandler = withTrustedAuthProxy(
+  toNodeHandler(createNativeGitHubOAuth(auth, resolveAuthBaseUrl()))
+);
 app.get('/api/auth/desktop/github', nativeOAuthHandler);
 
 app.get(

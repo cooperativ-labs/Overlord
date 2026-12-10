@@ -40,6 +40,8 @@ export interface CreateAuthOptions {
   database: AuthDatabaseConfig;
   /** Origins allowed to call Better Auth (e.g. the Vite dev server in split-port dev). */
   trustedOrigins?: string[];
+  /** Client IP headers verified by the HTTP ingress before calling Better Auth. */
+  trustedProxyIpHeaders?: string[];
   /** Public HTTPS origin for Better Auth cookies, redirects, and CSRF checks. */
   baseURL?: string;
   /**
@@ -201,6 +203,8 @@ export function createAuth(dbPathOrOptions?: string | CreateAuthOptions) {
 
   const auth = betterAuth({
     database: createBetterAuthDatabase(options.database),
+    // Override Better Auth's implicit X-Forwarded-For trust when no ingress is configured.
+    advanced: { ipAddress: { ipAddressHeaders: options.trustedProxyIpHeaders ?? [] } },
     ...(options.baseURL ? { baseURL: options.baseURL } : {}),
     ...(options.trustedOrigins ? { trustedOrigins: options.trustedOrigins } : {}),
     // `requireEmailVerification` also gates sign-in for unverified accounts,

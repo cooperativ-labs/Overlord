@@ -204,3 +204,41 @@ test('session freshAge is disabled so valid sessions never age out of sensitive 
     cleanup();
   }
 });
+
+test('rate limiting uses forwarded client IPs only with an explicitly trusted header', async t => {
+  for (const trustedProxyIpHeaders of [['x-real-ip'], undefined]) {
+    await t.test(trustedProxyIpHeaders ? 'trusted header' : 'default', async () => {
+      const { path, cleanup } = createMigratedDatabasePath();
+      try {
+        const baseURL = 'http://localhost:4310';
+        const auth = createAuth({
+          database: { type: 'sqlite', path },
+          baseURL,
+          ...(trustedProxyIpHeaders ? { trustedProxyIpHeaders } : {})
+        });
+        // Better Auth enables its limiter by default only in production.
+        (await auth.$context).rateLimit.enabled = true;
+        const signIn = (ip: string) =>
+          auth.handler(
+            new Request(`${baseURL}/api/auth/sign-in/email`, {
+              method: 'POST',
+              headers: {
+                'content-type': 'application/json',
+                'x-real-ip': ip,
+                'x-forwarded-for': ip
+              },
+              body: '{}'
+            })
+          );
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          assert.equal((await signIn('192.0.2.1')).status, 400);
+        }
+        assert.equal((await signIn('192.0.2.1')).status, 429);
+        assert.equal((await signIn('192.0.2.2')).status, trustedProxyIpHeaders ? 400 : 429);
+      } finally {
+        cleanup();
+      }
+    });
+  }
+});
