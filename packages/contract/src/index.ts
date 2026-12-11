@@ -52,8 +52,8 @@ export type {
   OpenCodexConversationResult
 } from './conversation-links.js';
 export { isCodexLocalThreadUrl } from './conversation-links.js';
-export * from './report-draft.js';
 export * from './known-risk-guidance.js';
+export * from './report-draft.js';
 // Every REST DTO is generated from contract/api/openapi.yaml (ADR 0006). The
 // chat, search and extension DTOs are re-exported from their own modules.
 export type {

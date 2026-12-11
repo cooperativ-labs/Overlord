@@ -103,14 +103,7 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
     '--access',
     '--workspace-resource-id'
   ],
-  'add-url': [
-    '--url',
-    '--project-id',
-    '--key',
-    '--primary',
-    '--access',
-    '--workspace-resource-id'
-  ],
+  'add-url': ['--url', '--project-id', '--key', '--primary', '--access', '--workspace-resource-id'],
   'add-et': ['--name', '--workspace-id'],
   create: [
     '--objectives-json',

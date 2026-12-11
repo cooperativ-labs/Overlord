@@ -193,14 +193,6 @@ import { resolveProjectExecutionTargetForLaunch } from '../packages/core/service
 import { deriveProjectResourceKey } from '../packages/core/service/project-resource-key.ts';
 import { loadProjectResourceLatchHosts } from '../packages/core/service/project-resource-latch-host.ts';
 import { seedDefaultProjectStatuses } from '../packages/core/service/projects.ts';
-import {
-  assignNewProjectResourceIdentity,
-  bindVerifiedProviderRepository,
-  getWorkspaceResource,
-  githubRepositoryFullNameFromUrl,
-  linkProjectResourceToWorkspaceResource,
-  listWorkspaceResourceProjectLinks
-} from '../packages/core/service/workspace-resources.ts';
 import { parseMetadataJson } from '../packages/core/service/records.ts';
 import {
   enqueueObjectiveAfterLastQueuedSibling,
@@ -221,6 +213,14 @@ import {
   toCreatedByKind
 } from '../packages/core/service/util.ts';
 import { enqueueObjectiveBriefComposeJob } from '../packages/core/service/worker-jobs.ts';
+import {
+  assignNewProjectResourceIdentity,
+  bindVerifiedProviderRepository,
+  getWorkspaceResource,
+  githubRepositoryFullNameFromUrl,
+  linkProjectResourceToWorkspaceResource,
+  listWorkspaceResourceProjectLinks
+} from '../packages/core/service/workspace-resources.ts';
 
 import { generateCommitMessageFromDiff } from './automation/commit-message-automation.ts';
 import {

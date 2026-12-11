@@ -8,9 +8,9 @@ import {
   listProjectStatuses
 } from '../../packages/core/service/projects.ts';
 import { authStatus } from '../../packages/core/service/protocol.ts';
+import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
 import { buildWebappServiceContextForWorkspace, serviceDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
 import { requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
 import { callerWorkspaceMemberships } from '../repository.ts';
 import { listWorkspaces } from '../workspaces.ts';
