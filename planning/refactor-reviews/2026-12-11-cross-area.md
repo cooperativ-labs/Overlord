@@ -231,12 +231,24 @@ These are group 4, the low-value items. I deferred them; they are not worth a mi
 - The active-backend localStorage key, the `string[]` branch of `normalizeAgentLaunchFlags`, the
   `legacyDeliveryReport` rename, and `relativeTime` in `SyncBar`.
 
-These are group 5, decisions for a person rather than refactors:
-- Whether to squash the announcement migrations and fold ADRs 0134–0139 together. This depends
-  on the production database state, and the plan is still "Draft".
-- Keep `openai/outputTemplate`. ChatGPT Apps still reads it.
-- `docs/chatgpt-app-publication.md` lists 22 of the 50 tools. This is a docs task (see
-  `drift-review`).
+These are group 5, decisions for a person rather than refactors. All three were decided on
+2026-12-11:
+- **Announcement migrations and ADRs: keep them as they are.** The migrations were not yet in
+  production, but migrations 2 and 3 only add tables and columns, and a squash would fail the
+  migration ledger's checksum check on any database that already applied them. ADRs are an
+  append-only log. The plan is now marked implemented, with its open items listed.
+- **`openai/outputTemplate`: remove it.** OpenAI's Apps SDK reference calls it an "optional
+  compatibility alias" for `_meta.ui.resourceUri`, which ChatGPT reads. Removing a tool-metadata
+  field is a major contract change, so it lands together with coo:1482's other major changes.
+- **ChatGPT tool surface: restrict it.** `mcp/docs/chatgpt-app-publication.md` lists 22 of the
+  50 tools, but nothing filters `tools/list`, so ChatGPT sees all 50. These include the
+  agent-only announcement tools and other tools that need an attached session. The fix:
+  - Record on the OAuth token when it was approved for a `chatgpt.com` redirect. This needs a
+    new `user_tokens` column.
+  - List only the chat-audience tools to those tokens.
+  - Generate the doc's table from the same tool list.
+
+  This is also major (it narrows one client's tools), and it ships with the same batch.
 
 Also not recommended:
 - The lazy assignment of `workspace_resource_id` (`backend/repository.ts:3009`) looks like a
