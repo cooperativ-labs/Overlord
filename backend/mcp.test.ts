@@ -1484,7 +1484,13 @@ function oversizedCard(index: number): MissionCard {
     statusEnteredAt: '2026-12-09T09:48:00.000Z',
     updatedAt: '2026-12-09T09:48:00.000Z',
     progress: { completed: 1, total: 40 },
-    context: { kind: 'none', objectiveKey: null, objectiveLabel: null, agent: null, since: null },
+    context: {
+      kind: 'entered_status',
+      objectiveKey: null,
+      objectiveLabel: null,
+      agent: null,
+      since: '2026-12-09T09:48:00.000Z'
+    },
     forYou: 0,
     openHumanActions: 0,
     openQuestions: 0,
@@ -1505,7 +1511,7 @@ function oversizedCard(index: number): MissionCard {
       startedAt: null,
       completedAt: null
     }))
-  } as MissionCard;
+  };
 }
 
 function oversizedActionItem(index: number): ActionItem {
@@ -1576,9 +1582,11 @@ test('every render tool result, text and structured content together, stays unde
   results.overlord_render_mission_cards = await renderMissionCards(
     { missionIds: Array.from({ length: 25 }, (_, index) => `m-${index}`) },
     context,
-    async (_subcommand, body) => ({
-      card: oversizedCard(Number(String(body.flags['--mission-id']).slice(2)))
-    })
+    async (_subcommand, body) => {
+      const missionId = body.flags?.['--mission-id'];
+      assert.ok(typeof missionId === 'string');
+      return { card: oversizedCard(Number(missionId.slice(2))) };
+    }
   );
 
   const sections = (['review', 'execute', 'next'] as const).map(key => ({

@@ -96,6 +96,7 @@ test('fresh database: summary columns, the agent author and item constraints', (
       ['idx_mission_items_objective_status', 0],
       ['idx_mission_items_resolver_session', 0],
       ['idx_mission_items_resolver_delivery', 0],
+      ['idx_mission_items_cross_close_seen', 0],
       ['sqlite_autoindex_mission_items_1', 1]
     ])
   );

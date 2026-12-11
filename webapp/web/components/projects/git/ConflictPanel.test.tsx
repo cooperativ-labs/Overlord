@@ -259,6 +259,7 @@ test('hand to an agent creates an objective with the conflict context', async t 
   await waitFor(() => assert.equal(created.mock.callCount(), 1));
   assert.equal(addObjective.mock.callCount(), 0);
   const body = created.mock.calls[0]!.arguments[0];
+  assert.ok(body);
   assert.equal(body.projectId, 'project');
   const objective = body.objectives![0]!;
   assert.equal(objective.resourceKey, 'repo');

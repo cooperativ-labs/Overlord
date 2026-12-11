@@ -76,12 +76,12 @@ test('update-objective reassigns between an agent and Manual', async () => {
     flags: {
       '--objective-id': objective.id,
       '--objective-agent': 'claude',
-      '--objective-model': 'opus',
+      '--objective-model': 'claude-opus-5-5',
       '--objective-reasoning-effort': 'high'
     }
   })) as UpdatedObjective;
   assert.equal(backToAgent.assignedAgent, 'claude');
-  assert.equal(backToAgent.model, 'opus');
+  assert.equal(backToAgent.model, 'claude-opus-5-5');
   assert.equal(backToAgent.reasoningEffort, 'high');
 });
 

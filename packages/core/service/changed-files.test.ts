@@ -90,7 +90,7 @@ describe('compact changed-file evidence', () => {
           sessionKey: session.sessionKey,
           summary: 'Must remain closed'
         }),
-        /Invalid or expired/
+        /This protocol session ended at delivery\./
       );
       const other = await mission();
       await assert.rejects(

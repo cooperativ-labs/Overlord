@@ -46,7 +46,7 @@ test('unsettled answers follow up on every device; confirmed ones only where ans
   const approval = req(
     'approval',
     { kind: 'permission', resolution: { optionId: 'allow' }, applicationState: 'pending' },
-    { stage: 'recorded', state: 'pending', attempt: null }
+    { stage: 'recorded', state: null, attempt: null }
   );
   const selected = selectAnswerFollowUps({
     serverRequests: [failed, confirmedElsewhere, open, approval],

@@ -19,7 +19,7 @@ import {
   recordAttachedCodexConversation
 } from '../packages/core/service/conversation-links.ts';
 import { createProject } from '../packages/core/service/projects.ts';
-import { attachSession, protocolCreate } from '../packages/core/service/protocol.ts';
+import { generateSessionKey } from '../packages/core/service/util.ts';
 
 import { listenForTest } from './http/test-app-fixture.ts';
 import {
@@ -59,17 +59,83 @@ for (const adapter of conformanceAdapters()) {
     const ctx = await createServiceContext({ db, source: 'protocol' });
     const workspaceId = ctx.workspace.id;
     const project = await createProject({ ctx, name: 'Conversation project' });
-    const {
-      mission,
-      objectives: [first, sibling]
-    } = await protocolCreate({
-      ctx,
-      projectId: project.id,
-      title: 'Private conversation history',
-      objectives: [{ instructions: 'First chat' }, { instructions: 'Second chat' }]
+    // Seed with the historical schema before today's services access newer columns.
+    const mission = { id: randomUUID(), displayId: `${ctx.workspace.slug}:1` };
+    const first = { id: randomUUID(), displayKey: 'frst' };
+    const sibling = { id: randomUUID(), displayKey: 'scnd' };
+    const legacySessionId = randomUUID();
+    const { prefix, hash } = generateSessionKey();
+    await db.transaction(async tx => {
+      const status = await tx.get<{ id: string }>(
+        `SELECT id FROM project_statuses WHERE project_id = ? AND type = 'execute'
+          ORDER BY position LIMIT 1`,
+        [project.id]
+      );
+      assert.ok(status);
+      await tx.run(
+        `INSERT INTO missions
+           (id, workspace_id, project_id, display_id, sequence_number, title,
+            status_id, status_type, created_by_workspace_user_id, assigned_workspace_user_id,
+            created_at, updated_at)
+         VALUES (?, ?, ?, ?, 1, 'Private conversation history', ?, 'execute', ?, ?, ?, ?)`,
+        [
+          mission.id,
+          workspaceId,
+          project.id,
+          mission.displayId,
+          status.id,
+          owner,
+          owner,
+          stamp,
+          stamp
+        ]
+      );
+      await tx.run(
+        `INSERT INTO objectives
+           (id, workspace_id, project_id, mission_id, position, display_key, instruction_text,
+            state, started_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 0, ?, 'First chat', 'executing', ?, ?, ?),
+                (?, ?, ?, ?, 1, ?, 'Second chat', 'draft', NULL, ?, ?)`,
+        [
+          first.id,
+          workspaceId,
+          project.id,
+          mission.id,
+          first.displayKey,
+          stamp,
+          stamp,
+          stamp,
+          sibling.id,
+          workspaceId,
+          project.id,
+          mission.id,
+          sibling.displayKey,
+          stamp,
+          stamp
+        ]
+      );
+      await tx.run(
+        `INSERT INTO agent_sessions
+           (id, workspace_id, project_id, mission_id, objective_id, session_key_prefix,
+            session_key_hash, agent_identifier, connection_method, phase, delivery_state,
+            started_at, last_heartbeat_at, created_by_workspace_user_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'unknown', 'cli', 'execute', 'not_delivered', ?, ?, ?, ?, ?)`,
+        [
+          legacySessionId,
+          workspaceId,
+          project.id,
+          mission.id,
+          first.id,
+          prefix,
+          hash,
+          stamp,
+          stamp,
+          owner,
+          stamp,
+          stamp
+        ]
+      );
     });
-    assert.ok(first && sibling);
-    const legacy = await attachSession({ ctx, missionId: mission.id, objectiveId: first.id });
     if (sqlite) {
       migrateDatabase(sqlite);
       process.env.OVERLORD_SQLITE_PATH = sqlitePath;
@@ -87,6 +153,13 @@ for (const adapter of conformanceAdapters()) {
       }) as Promise<{ session: { id: string }; sessionKey: string }>;
 
     assert.ok(await db.get('SELECT version FROM schema_migrations WHERE version = ?', [version]));
+    assert.deepEqual(
+      await db.get('SELECT objective_id, phase, ended_at FROM agent_sessions WHERE id = ?', [
+        legacySessionId
+      ]),
+      { objective_id: first.id, phase: 'execute', ended_at: null }
+    );
+    assert.equal((await db.all('SELECT id FROM agent_session_conversation_links')).length, 0);
     const detail = () => getMissionDetail(mission.id, { includeConversationLinks: true });
     assert.equal((await detail()).conversationLinksByObjective, undefined);
     assert.ok(missionDetailDtoSchema.safeParse(await detail()).success);
@@ -187,7 +260,7 @@ for (const adapter of conformanceAdapters()) {
       await assert.rejects(capture(a, bad), { code: 'invalid_conversation_reference' });
     }
     await assert.rejects(capture({ ...a, sessionId: b.sessionId }), unavailable);
-    await assert.rejects(capture({ ...a, sessionId: legacy.session.id }), unavailable);
+    await assert.rejects(capture({ ...a, sessionId: legacySessionId }), unavailable);
     await assert.rejects(capture(wrongOwner), unavailable);
     await assert.rejects(capture(a, thread, 'b'.repeat(32)), unavailable);
     await assert.rejects(capture({ ...a, channelCredential: 'out_test_automation' }), unavailable);
@@ -411,7 +484,7 @@ for (const adapter of conformanceAdapters()) {
         ] as const) {
           const result = await mcp(id, 'tools/call', {
             name: 'overlord_attach_session',
-            arguments: { objectiveId: first.displayId },
+            arguments: { objectiveId: `${mission.displayId}.${first.displayKey}` },
             ...metadata
           });
           assert.equal(result.isError, undefined);

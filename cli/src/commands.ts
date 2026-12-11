@@ -2086,7 +2086,8 @@ export async function runManagementCommand({
               ...item,
               agent: objectiveAgent,
               model: item.model ?? objectiveModel ?? null,
-              ...(item.reasoningEffort == null && objectiveReasoningEffort !== undefined
+              ...((item.reasoningEffort === null || item.reasoningEffort === undefined) &&
+              objectiveReasoningEffort !== undefined
                 ? { reasoningEffort: objectiveReasoningEffort }
                 : {})
             }
