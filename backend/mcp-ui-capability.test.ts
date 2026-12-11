@@ -175,7 +175,7 @@ test('an unknown or missing session keeps the UI metadata as before detection', 
 test('withoutUiMeta drops only the widget keys', () => {
   const tool = {
     ...hostedMcpToolDefinitions[0]!,
-    _meta: { ui: { resourceUri: 'ui://x' }, 'openai/outputTemplate': 'ui://x', other: 1 }
+    _meta: { ui: { resourceUri: 'ui://x' }, other: 1 }
   };
   assert.deepEqual(withoutUiMeta(tool)._meta, { other: 1 });
   const bare = withoutUiMeta({ ...tool, _meta: { ui: { resourceUri: 'ui://x' } } });

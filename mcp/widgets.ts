@@ -153,8 +153,6 @@ export function legacyWidgetHtml(title: string): string {
       protocolVersion: '2026-01-26'
     }
   }, '*');
-
-  if (window.openai && window.openai.toolOutput) render(window.openai.toolOutput);
 </script></body></html>`;
 }
 

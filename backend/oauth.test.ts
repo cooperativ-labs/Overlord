@@ -439,3 +439,46 @@ test('a resource mismatch names both origins so the deployment can be fixed', as
     }
   );
 });
+
+test('approval records the redirect origin the token was issued for (ADR 0140)', async () => {
+  const { getUserTokenOAuthRedirectOrigin } = await import('./repository.ts');
+  const { hostedMcpAudienceForOrigin } = await import('../mcp/tool-catalog.ts');
+  const chatgptRedirect = 'https://chatgpt.com/connector/oauth/test-callback';
+  const register = mockResponse();
+  oauth.handleOAuthRegister(
+    requestWith({ client_name: 'ChatGPT Origin Client', redirect_uris: [chatgptRedirect] }),
+    register
+  );
+  const clientId = (register.payload as { client_id: string }).client_id;
+  const approve = mockResponse();
+  await oauth.handleOAuthApprove(
+    requestWith({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: chatgptRedirect,
+      code_challenge_method: 'S256',
+      code_challenge: CODE_CHALLENGE,
+      resource: MCP_RESOURCE,
+      state: 'test-state',
+      decision: 'approve',
+      organizationId: DEFAULT_TEST_ORGANIZATION_ID,
+      workspaceIds: ['local-workspace'],
+      allWorkspaces: false
+    }),
+    approve
+  );
+  const chatgpt = db
+    .prepare(`SELECT id, oauth_redirect_origin FROM user_tokens WHERE label = ?`)
+    .get('OAuth MCP: ChatGPT Origin Client') as { id: string; oauth_redirect_origin: string };
+  assert.equal(chatgpt.oauth_redirect_origin, 'https://chatgpt.com');
+  assert.equal(await getUserTokenOAuthRedirectOrigin(chatgpt.id), 'https://chatgpt.com');
+  assert.equal(hostedMcpAudienceForOrigin(chatgpt.oauth_redirect_origin), 'chat');
+
+  await approveAndGetCode(registerClient('Loopback Origin Client'));
+  const loopback = db
+    .prepare(`SELECT id, oauth_redirect_origin FROM user_tokens WHERE label = ?`)
+    .get('OAuth MCP: Loopback Origin Client') as { id: string; oauth_redirect_origin: string };
+  assert.equal(loopback.oauth_redirect_origin, 'http://127.0.0.1:9876');
+  assert.equal(hostedMcpAudienceForOrigin(loopback.oauth_redirect_origin), 'agent');
+  assert.equal(hostedMcpAudienceForOrigin(null), 'agent', 'a token not issued through OAuth');
+});

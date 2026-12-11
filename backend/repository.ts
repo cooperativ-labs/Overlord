@@ -8387,6 +8387,19 @@ export async function listUserTokens(): Promise<UserTokenDto[]> {
   return Promise.all(rows.map(row => toUserTokenDto(client, row)));
 }
 
+/**
+ * The redirect origin a hosted MCP OAuth approval recorded on a token (ADR 0140), or null
+ * for a token issued any other way or before the column existed. The value is immutable
+ * after issuance, so callers may cache it by token id.
+ */
+export async function getUserTokenOAuthRedirectOrigin(tokenId: string): Promise<string | null> {
+  const row = await requireDatabaseClient().get<{ oauth_redirect_origin: string | null }>(
+    `SELECT oauth_redirect_origin FROM user_tokens WHERE id = ?`,
+    [tokenId]
+  );
+  return row?.oauth_redirect_origin ?? null;
+}
+
 export async function createUserToken(
   body: CreateUserTokenBody,
   consent?: {
@@ -8395,6 +8408,11 @@ export async function createUserToken(
     workspaceIds: string[];
     issuanceWorkspaceId: string;
     issuanceWorkspaceUserId: string;
+    /**
+     * Origin of the redirect URI a hosted MCP OAuth approval issued the token for
+     * (ADR 0140). Server-derived from the validated redirect URI; never a client field.
+     */
+    oauthRedirectOrigin?: string;
   }
 ): Promise<CreateUserTokenResultDto> {
   return requireDatabaseClient().transaction(async tx => {
@@ -8507,8 +8525,9 @@ export async function createUserToken(
       `INSERT INTO user_tokens (
          id, workspace_id, organization_id, all_workspaces, profile_id, workspace_user_id, label, scope,
          token_prefix, token_hash, hash_algorithm, status, expires_at,
-         last_used_context_json, metadata_json, created_at, updated_at, revision
-       ) VALUES (?, ?, ?, false, ?, ?, ?, ?, ?, ?, ?, 'active', ?, '{}', '{}', ?, ?, 1)`,
+         last_used_context_json, metadata_json, oauth_redirect_origin, created_at, updated_at,
+         revision
+       ) VALUES (?, ?, ?, false, ?, ?, ?, ?, ?, ?, ?, 'active', ?, '{}', '{}', ?, ?, ?, 1)`,
       [
         id,
         workspaceId,
@@ -8521,6 +8540,7 @@ export async function createUserToken(
         generated.hash,
         USER_TOKEN_HASH_ALGORITHM,
         expiresAt,
+        consent?.oauthRedirectOrigin ?? null,
         now,
         now
       ]

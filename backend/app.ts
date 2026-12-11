@@ -13,7 +13,12 @@ import { fileURLToPath } from 'node:url';
 
 import { loadConfig } from '../cli/src/config.ts';
 import { isExplicitRuntimeEnv, resolveLayeredEnv } from '../cli/src/env.ts';
-import { handleMcpPost, mcpServerInfo, onHostedMcpTaskSettled } from '../mcp/server.ts';
+import {
+  handleMcpPost,
+  hostedMcpCallerAudience,
+  mcpServerInfo,
+  onHostedMcpTaskSettled
+} from '../mcp/server.ts';
 import { Conversations } from '../packages/core/service/chat/conversations.ts';
 import { ChatRuns } from '../packages/core/service/chat/runs.ts';
 import type { LocalTargetBridgeCall } from '../packages/core/service/local-target/desktop-bridge.ts';
@@ -630,9 +635,14 @@ app.post(
 if (mcpEnabled) {
   // A task-augmented tool call finishes after its `/mcp` response; nudge the poll loops then too.
   onHostedMcpTaskSettled(pollAfterMutation);
-  app.get('/mcp', requireAuthenticatedSession, projectAutomationRouteGuard, (req, res) => {
-    res.json(mcpServerInfo(req));
-  });
+  app.get(
+    '/mcp',
+    requireAuthenticatedSession,
+    projectAutomationRouteGuard,
+    asyncRoute(async (req, res) => {
+      res.json(mcpServerInfo(req, await hostedMcpCallerAudience()));
+    })
+  );
   app.post(
     '/mcp',
     requireAuthenticatedSession,

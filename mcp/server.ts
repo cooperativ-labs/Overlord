@@ -5,6 +5,7 @@ import { getActiveProfileId, getActiveTokenId, getActorWorkspaceUserId } from '.
 import type { ProtocolRequestBody } from '../backend/protocol.ts';
 import { runProtocolSubcommand } from '../backend/protocol.ts';
 import { webPublicBaseUrl } from '../backend/public-url.ts';
+import { getUserTokenOAuthRedirectOrigin } from '../backend/repository.ts';
 
 import {
   type McpClientSession,
@@ -23,7 +24,10 @@ import { compactRunQueueResponse } from './run-queue-detail.ts';
 import { compactSearchResponse } from './search-detail.ts';
 import { McpTaskError, McpTaskStore, MODEL_IMMEDIATE_RESPONSE_META_KEY } from './tasks.ts';
 import {
+  HOSTED_CHAT_TOOLS,
   HOSTED_MCP_DEFAULT_AGENT,
+  type HostedMcpAudience,
+  hostedMcpAudienceForOrigin,
   hostedMcpToolDefinitions,
   type ToolDefinition
 } from './tool-catalog.ts';
@@ -89,6 +93,11 @@ export type McpRequestContext = {
   sessionId: string | null;
   /** Set by `initialize`: the session id the HTTP layer returns as `Mcp-Session-Id`. */
   issuedSessionId?: string;
+  /**
+   * The caller's tool set (ADR 0140), from the OAuth redirect origin its token recorded.
+   * Absent means `agent`: every hosted tool.
+   */
+  audience?: HostedMcpAudience;
   /**
    * The web app's public origin for this request (`webPublicBaseUrl`), used by render tools
    * for `Open in Overlord` links. Absent outside an HTTP request (tests).
@@ -1149,8 +1158,8 @@ if (extraHandlers.length > 0) {
   throw new Error(`MCP tool handlers without catalog entries: ${extraHandlers.join(', ')}`);
 }
 
-/** MCP Apps keys a tool definition carries: the standard one and the legacy ChatGPT alias. */
-const UI_META_KEYS = ['ui', 'openai/outputTemplate'] as const;
+/** MCP Apps keys a tool definition carries (the standard `_meta.ui`). */
+const UI_META_KEYS = ['ui'] as const;
 
 /** A tool definition without its widget link, for a client that cannot mount widgets. */
 export function withoutUiMeta(definition: ToolDefinition): ToolDefinition {
@@ -1161,8 +1170,15 @@ export function withoutUiMeta(definition: ToolDefinition): ToolDefinition {
   return Object.keys(meta).length > 0 ? { ...rest, _meta: meta } : rest;
 }
 
+/** Whether the caller's tool set (ADR 0140) includes `name`. */
+function toolInAudience(name: string, context: McpRequestContext): boolean {
+  return context.audience !== 'chat' || HOSTED_CHAT_TOOLS.has(name);
+}
+
 function toolDefinitions(context: McpRequestContext = UNKNOWN_CLIENT): ToolDefinition[] {
-  const definitions = tools.map(({ handler: _handler, ...definition }) => definition);
+  const definitions = tools
+    .filter(tool => toolInAudience(tool.name, context))
+    .map(({ handler: _handler, ...definition }) => definition);
   return context.ui === 'unsupported' ? definitions.map(withoutUiMeta) : definitions;
 }
 
@@ -1239,6 +1255,9 @@ async function callTool(
   const name = typeof params.name === 'string' ? params.name : '';
   const tool = tools.find(candidate => candidate.name === name);
   if (!tool) throw new Error(`Unknown MCP tool: ${name}`);
+  if (!toolInAudience(name, context)) {
+    throw new Error(`MCP tool ${name} is not available to this client`);
+  }
   const args = params.arguments;
   const taskSupport = tool.execution?.taskSupport ?? 'forbidden';
 
@@ -1297,6 +1316,33 @@ export function mcpRequestContext(sessionId: string | null | undefined): McpRequ
   const session: McpClientSession | null = clientSessions.get(sessionId, taskOwner());
   // Always a fresh object: `initialize` records the session it issues on the context.
   return session ? { ui: session.ui, sessionId: session.id } : { ...UNKNOWN_CLIENT };
+}
+
+/**
+ * Tool sets of recently seen tokens. A token's redirect origin is immutable after issuance, so
+ * an entry never goes stale; the map is only bounded.
+ */
+const tokenAudiences = new Map<string, HostedMcpAudience>();
+const MAX_CACHED_TOKEN_AUDIENCES = 10_000;
+
+/**
+ * The authenticated caller's tool set (ADR 0140): `chat` for a token that a hosted MCP OAuth
+ * approval issued for ChatGPT's redirect origin, otherwise `agent`. A browser session or a
+ * token without a recorded origin is `agent`.
+ */
+export async function hostedMcpCallerAudience(): Promise<HostedMcpAudience> {
+  const tokenId = getActiveTokenId();
+  if (!tokenId) return 'agent';
+  const cached = tokenAudiences.get(tokenId);
+  if (cached) return cached;
+  const audience = hostedMcpAudienceForOrigin(await getUserTokenOAuthRedirectOrigin(tokenId));
+  tokenAudiences.set(tokenId, audience);
+  while (tokenAudiences.size > MAX_CACHED_TOKEN_AUDIENCES) {
+    const oldest = tokenAudiences.keys().next().value;
+    if (oldest === undefined) break;
+    tokenAudiences.delete(oldest);
+  }
+  return audience;
 }
 
 /**
@@ -1377,7 +1423,10 @@ export async function dispatchMcpRequest(
   }
 }
 
-export function mcpServerInfo(req: Request): Record<string, unknown> {
+export function mcpServerInfo(
+  req: Request,
+  audience: HostedMcpAudience = 'agent'
+): Record<string, unknown> {
   const resource = new URL(
     '/mcp',
     `${req.protocol}://${req.get('host') ?? 'localhost'}`
@@ -1386,7 +1435,10 @@ export function mcpServerInfo(req: Request): Record<string, unknown> {
     name: 'overlord',
     protocolVersion: MCP_PROTOCOL_VERSION,
     endpoint: resource,
-    capabilities: { tools: toolDefinitions(), resources: hostedMcpWidgetResources },
+    capabilities: {
+      tools: toolDefinitions({ ...UNKNOWN_CLIENT, audience }),
+      resources: hostedMcpWidgetResources
+    },
     instructions:
       'Resolve project identity before creating work. Use read tools before writes. Mission and session writes require explicit user intent.'
   };
@@ -1403,6 +1455,7 @@ export async function handleMcpPost(
     const responses: Array<Record<string, unknown>> = [];
     const context = mcpRequestContext(req.get('mcp-session-id'));
     context.webBaseUrl = webPublicBaseUrl(req);
+    context.audience = await hostedMcpCallerAudience();
     for (const item of requests) {
       const response = await dispatchMcpRequest(isRecord(item) ? item : {}, context);
       if (response) responses.push(response);

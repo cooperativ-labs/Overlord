@@ -1846,6 +1846,7 @@ export interface UserTokens {
   last_used_at: string | null;
   last_used_context_json: Generated<string>;
   metadata_json: Generated<string>;
+  oauth_redirect_origin: string | null;
   organization_id: string | null;
   predecessor_token_id: string | null;
   profile_id: string;

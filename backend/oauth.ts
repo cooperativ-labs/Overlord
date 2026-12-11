@@ -466,7 +466,11 @@ export async function handleOAuthApprove(req: Request, res: Response): Promise<v
       allWorkspaces: consent.allWorkspaces,
       workspaceIds: consent.workspaceIds,
       issuanceWorkspaceId: consent.issuanceWorkspace.workspaceId,
-      issuanceWorkspaceUserId: consent.issuanceWorkspace.workspaceUserId
+      issuanceWorkspaceUserId: consent.issuanceWorkspace.workspaceUserId,
+      // Hosted MCP picks a client's tool set from this (ADR 0140). The redirect URI is one
+      // the signed client registration lists, and the code is only ever delivered there, so
+      // a token recorded for an origin reached a client that controls that origin.
+      oauthRedirectOrigin: new URL(parsed.redirectUri).origin
     }
   );
   const code = `${AUTH_CODE_PREFIX}${randomBytes(32).toString('base64url')}`;
