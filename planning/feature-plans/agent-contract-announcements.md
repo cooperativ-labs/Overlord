@@ -1,6 +1,8 @@
 # Agent contract announcements
 
-Draft implementation plan for coo:1478.
+Status: implemented (shipped on `main` 2026-12-11 with ADRs 0134–0139 and three SQLite/PostgreSQL migrations, `20261211130000`–`20261211150000`; not yet in a production release). Open items are listed under "Status after shipping" at the end.
+
+Implementation plan for coo:1478.
 
 Contract impact: minor
 
@@ -106,3 +108,19 @@ For peer observations, CLI instructions name `ovld protocol announcement-flag-cl
 | Peer observation | A decisive peer flag retires only that reservation, including after the owner session ends. Verify active-list removal, preserved evidence and thread references, idempotent concurrent reports, rejection of superseded revisions and a replacement with a new ID. An ambiguous date observation leaves the reservation active. Sibling claims and threads stay open. |
 | Incompatible decisions | Agents reconcile numbering themselves. An unresolved behavioral contradiction produces one referenced blocking question. Independent work continues. |
 | Launch and follow-up | Both connection modes receive the applicable action names at attach and resume. Replies and flags cause no wake-up or automatic acknowledgment. |
+
+## Status after shipping
+
+The board, claims, replies, peer claim retirement, the CLI and MCP surfaces (hosted and local shim) and the attach/resume guidance shipped as planned. The 2026-12-11 cross-area refactor review (`planning/refactor-reviews/2026-12-11-cross-area.md`) found the following still open. Each item is filed as a mission objective:
+
+- **Default board chosen two ways.** The attach and resume instructions say the board is "selected automatically" in cases where the service answers `announcement_resource_not_found`, for example when an objective is still bound to a renamed resource key. Filed as coo:1485.err3.
+- **Workspace resources not backfilled.** Step 2 above called for a backfill. Instead, `announcement-list`, which the contract declares read-only, creates the `workspace_resources` identity on first read when `project_resources.workspace_resource_id` is null. Filed as coo:1485.err3.
+- **Missing recovery hint on the board.** The board looks up the session by key with its own copy of the code, so it drops the follow-up recovery hint that the other Protocol commands give for a session that ended at delivery. Filed as coo:1486.1a1a.
+- **Oversized service module.** `packages/core/service/announcements.ts` is 2,294 lines and builds the author view in four places. Filed as coo:1487.xmfc.
+- **Board tools visible to ChatGPT.** The board is agent-facing only, but the hosted MCP server lists the seven `overlord_announcement_*` tools to every client, ChatGPT included. A ChatGPT client has no attached session to use them with. This is not filed yet; it waits on a decision about the ChatGPT tool surface.
+- **Acceptance run not recorded.** This plan has no record that the acceptance scenarios above were run through both the CLI and MCP.
+
+Decided after shipping (2026-12-11), so a later review does not reopen them:
+
+- **The three same-day migrations stay separate.** Migrations 2 and 3 only add tables and columns, so squashing them would only tidy the file list. The migration ledger checks each migration's checksum, so a squash would stop any database that had already applied them from starting.
+- **ADRs 0134–0139 stay separate.** `contract/decisions/README.md` treats ADRs as an append-only log. A later change gets a new ADR that supersedes or amends them.
