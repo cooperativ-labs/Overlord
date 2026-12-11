@@ -39,10 +39,7 @@ export const HOSTED_TASK_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 function widget(uri: string): Record<string, unknown> {
-  return {
-    'openai/outputTemplate': uri,
-    ui: { resourceUri: uri }
-  };
+  return { ui: { resourceUri: uri } };
 }
 
 export const hostedMcpToolDefinitions: ToolDefinition[] = overlordMcpToolDefinitions({

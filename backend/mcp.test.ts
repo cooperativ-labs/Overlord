@@ -1408,8 +1408,8 @@ test('MCP Apps render tools: read-only, one MCP App resource each, empty CSP and
     const tool = tools.find((candidate: { name: string }) => candidate.name === name);
     assert.ok(tool, `${name} is listed`);
     assert.equal(tool._meta.ui.resourceUri, uri, `${name} links its widget`);
-    // The legacy ChatGPT alias names the same resource.
-    assert.equal(tool._meta['openai/outputTemplate'], uri);
+    // Only the standard key: ChatGPT reads `_meta.ui.resourceUri`.
+    assert.equal(tool._meta['openai/outputTemplate'], undefined, `${name}: no legacy alias`);
     // ChatGPT requires the three hints as explicit booleans; render tools change nothing.
     assert.deepEqual(
       {

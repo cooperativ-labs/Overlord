@@ -240,8 +240,8 @@ tools, and delivery results:
 - `ui://overlord/objective-queue.html` (`overlord_render_queue`)
 - `ui://overlord/file-changes.html`
 
-A widget is linked through the tool's `_meta.ui.resourceUri` (and the legacy
-`openai/outputTemplate` alias) only for a client whose `initialize` declares the
+A widget is linked through the tool's `_meta.ui.resourceUri` only for a client
+whose `initialize` declares the
 `io.modelcontextprotocol/ui` extension with `text/html;profile=mcp-app`. Any other
 client gets the same tools, schemas and annotations without UI metadata and an
 empty `resources/list`, and reads every render tool's plain text. Each resource is

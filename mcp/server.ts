@@ -1149,8 +1149,8 @@ if (extraHandlers.length > 0) {
   throw new Error(`MCP tool handlers without catalog entries: ${extraHandlers.join(', ')}`);
 }
 
-/** MCP Apps keys a tool definition carries: the standard one and the legacy ChatGPT alias. */
-const UI_META_KEYS = ['ui', 'openai/outputTemplate'] as const;
+/** MCP Apps keys a tool definition carries (the standard `_meta.ui`). */
+const UI_META_KEYS = ['ui'] as const;
 
 /** A tool definition without its widget link, for a client that cannot mount widgets. */
 export function withoutUiMeta(definition: ToolDefinition): ToolDefinition {

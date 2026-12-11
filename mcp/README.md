@@ -160,7 +160,7 @@ project mission view have their own widgets; project selection and file changes 
 
 `initialize` reads `capabilities.extensions["io.modelcontextprotocol/ui"]` and answers an
 `Mcp-Session-Id` header ([`client-sessions.ts`](client-sessions.ts)). For a session without the
-extension, `tools/list` omits `_meta.ui` and `openai/outputTemplate` and `resources/list` is empty;
+extension, `tools/list` omits `_meta.ui` and `resources/list` is empty;
 tool handlers receive the same `McpRequestContext` so render tools can omit UI metadata. A request
 without a held session keeps the metadata and is never refused.
 
