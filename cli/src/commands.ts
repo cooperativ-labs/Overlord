@@ -66,8 +66,8 @@ import {
   resolveProjectByIdOrName
 } from './discover-project-local.js';
 import {
-  CliError,
   announcementErrorOutput,
+  CliError,
   finalizationErrorOutput,
   isUnlinkableExecutionRequestError,
   missionSummaryConflictOutput,

@@ -53,10 +53,7 @@ test('unsettled answers follow up on every device; confirmed ones only where ans
     local: undefined,
     closedIds: undefined
   });
-  assert.deepEqual(
-    selected.map(r => r.id).sort(),
-    ['approval', 'failed']
-  );
+  assert.deepEqual(selected.map(r => r.id).sort(), ['approval', 'failed']);
 
   const answeredHere = req('answered-here', {}, { stage: 'confirmed' });
   const withLocal = selectAnswerFollowUps({

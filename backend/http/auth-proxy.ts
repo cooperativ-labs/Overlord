@@ -1,6 +1,6 @@
+import type { Request, Response } from 'express';
 import { validateHeaderName } from 'node:http';
 import { BlockList, isIP } from 'node:net';
-import type { Request, Response } from 'express';
 
 const splitList = (value: string | undefined) =>
   (value ?? '')

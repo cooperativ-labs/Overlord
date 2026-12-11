@@ -3,22 +3,25 @@
 // the outer sandbox proxy on its own origin that relays messages to and from the widget
 // iframe, whose CSP comes from the HTTP header the test server sets (e2e/fixture-server.ts).
 
-import type { McpUiSandboxProxyReadyNotification, McpUiSandboxResourceReadyNotification } from "@modelcontextprotocol/ext-apps/app-bridge";
-import { buildAllowAttribute } from "@modelcontextprotocol/ext-apps/app-bridge";
+import type {
+  McpUiSandboxProxyReadyNotification,
+  McpUiSandboxResourceReadyNotification
+} from '@modelcontextprotocol/ext-apps/app-bridge';
+import { buildAllowAttribute } from '@modelcontextprotocol/ext-apps/app-bridge';
 
 const ALLOWED_REFERRER_PATTERN = /^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/;
 
 if (window.self === window.top) {
-  throw new Error("This file is only to be used in an iframe sandbox.");
+  throw new Error('This file is only to be used in an iframe sandbox.');
 }
 
 if (!document.referrer) {
-  throw new Error("No referrer, cannot validate embedding site.");
+  throw new Error('No referrer, cannot validate embedding site.');
 }
 
 if (!document.referrer.match(ALLOWED_REFERRER_PATTERN)) {
   throw new Error(
-    `Embedding domain not allowed in referrer ${document.referrer}. (Consider updating the validation logic to allow your domain.)`,
+    `Embedding domain not allowed in referrer ${document.referrer}. (Consider updating the validation logic to allow your domain.)`
   );
 }
 
@@ -32,11 +35,11 @@ const OWN_ORIGIN = new URL(window.location.href).origin;
 // This MUST throw a SecurityError -- if `window.top` is accessible, the sandbox
 // configuration is dangerously broken and untrusted content could escape.
 try {
-  window.top!.alert("If you see this, the sandbox is not setup securely.");
-  throw "FAIL";
+  window.top!.alert('If you see this, the sandbox is not setup securely.');
+  throw 'FAIL';
 } catch (e) {
-  if (e === "FAIL") {
-    throw new Error("The sandbox is not setup securely.");
+  if (e === 'FAIL') {
+    throw new Error('The sandbox is not setup securely.');
   }
 
   // Expected: SecurityError confirms proper sandboxing.
@@ -46,17 +49,17 @@ try {
 // iframe on a separate origin. It creates an inner iframe for untrusted HTML
 // content. Per the specification, the Host and the Sandbox MUST have different
 // origins.
-const inner = document.createElement("iframe");
-inner.style = "width:100%; height:100%; border:none;";
-inner.setAttribute("sandbox", "allow-scripts allow-same-origin allow-forms");
+const inner = document.createElement('iframe');
+inner.style = 'width:100%; height:100%; border:none;';
+inner.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms');
 // Note: allow attribute is set later when receiving sandbox-resource-ready notification
 // based on the permissions requested by the app
 document.body.appendChild(inner);
 
-const RESOURCE_READY_NOTIFICATION: McpUiSandboxResourceReadyNotification["method"] =
-  "ui/notifications/sandbox-resource-ready";
-const PROXY_READY_NOTIFICATION: McpUiSandboxProxyReadyNotification["method"] =
-  "ui/notifications/sandbox-proxy-ready";
+const RESOURCE_READY_NOTIFICATION: McpUiSandboxResourceReadyNotification['method'] =
+  'ui/notifications/sandbox-resource-ready';
+const PROXY_READY_NOTIFICATION: McpUiSandboxProxyReadyNotification['method'] =
+  'ui/notifications/sandbox-proxy-ready';
 
 // Message relay: This Sandbox (outer iframe) acts as a bidirectional bridge,
 // forwarding messages between:
@@ -74,15 +77,15 @@ const PROXY_READY_NOTIFICATION: McpUiSandboxProxyReadyNotification["method"] =
 // Security: CSP is enforced via HTTP headers on sandbox.html (set by serve.ts
 // based on ?csp= query param). This is tamper-proof unlike meta tags.
 
-window.addEventListener("message", async (event) => {
+window.addEventListener('message', async event => {
   if (event.source === window.parent) {
     // Validate that messages from parent come from the expected host origin.
     // This prevents malicious pages from sending messages to this sandbox.
     if (event.origin !== EXPECTED_HOST_ORIGIN) {
       console.error(
-        "[Sandbox] Rejecting message from unexpected origin:",
+        '[Sandbox] Rejecting message from unexpected origin:',
         event.origin,
-        "expected:",
+        'expected:',
         EXPECTED_HOST_ORIGIN
       );
       return;
@@ -90,16 +93,16 @@ window.addEventListener("message", async (event) => {
 
     if (event.data && event.data.method === RESOURCE_READY_NOTIFICATION) {
       const { html, sandbox, permissions } = event.data.params;
-      if (typeof sandbox === "string") {
-        inner.setAttribute("sandbox", sandbox);
+      if (typeof sandbox === 'string') {
+        inner.setAttribute('sandbox', sandbox);
       }
       // Set Permission Policy allow attribute if permissions are requested
       const allowAttribute = buildAllowAttribute(permissions);
       if (allowAttribute) {
-        console.log("[Sandbox] Setting allow attribute:", allowAttribute);
-        inner.setAttribute("allow", allowAttribute);
+        console.log('[Sandbox] Setting allow attribute:', allowAttribute);
+        inner.setAttribute('allow', allowAttribute);
       }
-      if (typeof html === "string") {
+      if (typeof html === 'string') {
         // Use document.write instead of srcdoc (which the CesiumJS Map won't work with)
         const doc = inner.contentDocument || inner.contentWindow?.document;
         if (doc) {
@@ -108,21 +111,21 @@ window.addEventListener("message", async (event) => {
           doc.close();
         } else {
           // Fallback to srcdoc if document is not accessible
-          console.warn("[Sandbox] document.write not available, falling back to srcdoc");
+          console.warn('[Sandbox] document.write not available, falling back to srcdoc');
           inner.srcdoc = html;
         }
       }
     } else {
       if (inner && inner.contentWindow) {
-        inner.contentWindow.postMessage(event.data, "*");
+        inner.contentWindow.postMessage(event.data, '*');
       }
     }
   } else if (event.source === inner.contentWindow) {
     if (event.origin !== OWN_ORIGIN) {
       console.error(
-        "[Sandbox] Rejecting message from inner iframe with unexpected origin:",
+        '[Sandbox] Rejecting message from inner iframe with unexpected origin:',
         event.origin,
-        "expected:",
+        'expected:',
         OWN_ORIGIN
       );
       return;
@@ -135,8 +138,11 @@ window.addEventListener("message", async (event) => {
 
 // Notify the Host that the Sandbox is ready to receive view HTML.
 // Use specific origin instead of "*" to ensure only the expected host receives this.
-window.parent.postMessage({
-  jsonrpc: "2.0",
-  method: PROXY_READY_NOTIFICATION,
-  params: {},
-}, EXPECTED_HOST_ORIGIN);
+window.parent.postMessage(
+  {
+    jsonrpc: '2.0',
+    method: PROXY_READY_NOTIFICATION,
+    params: {}
+  },
+  EXPECTED_HOST_ORIGIN
+);

@@ -82,9 +82,9 @@ import {
 } from './ext/github/connection-provider.ts';
 import { createGitHubExtensionRouter } from './ext/github/routes.ts';
 import { createGitHubUserOAuth } from './ext/github/user-oauth.ts';
+import { withTrustedAuthProxy } from './http/auth-proxy.ts';
 import { isAllowedBrowserOrigin } from './http/browser-origins.ts';
 import { runnerRegistrationFromBody } from './http/client-device.ts';
-import { withTrustedAuthProxy } from './http/auth-proxy.ts';
 import { authProviders, buildMeta, buildServerMeta, effectiveBackendMode } from './http/meta.ts';
 import { sendMissionReadResponse } from './http/mission-read-response.ts';
 import { resolveAuthBaseUrl } from './http/public-backend-url.ts';
