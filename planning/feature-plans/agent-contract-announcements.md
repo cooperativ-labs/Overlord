@@ -117,10 +117,10 @@ The board, claims, replies, peer claim retirement, the CLI and MCP surfaces (hos
 - **Workspace resources not backfilled.** Step 2 above called for a backfill. Instead, `announcement-list`, which the contract declares read-only, creates the `workspace_resources` identity on first read when `project_resources.workspace_resource_id` is null. Filed as coo:1485.err3.
 - **Missing recovery hint on the board.** The board looks up the session by key with its own copy of the code, so it drops the follow-up recovery hint that the other Protocol commands give for a session that ended at delivery. Filed as coo:1486.1a1a.
 - **Oversized service module.** `packages/core/service/announcements.ts` is 2,294 lines and builds the author view in four places. Filed as coo:1487.xmfc.
-- **Board tools visible to ChatGPT.** The board is agent-facing only, but the hosted MCP server lists the seven `overlord_announcement_*` tools to every client, ChatGPT included. A ChatGPT client has no attached session to use them with. This is not filed yet; it waits on a decision about the ChatGPT tool surface.
 - **Acceptance run not recorded.** This plan has no record that the acceptance scenarios above were run through both the CLI and MCP.
 
 Decided after shipping (2026-12-11), so a later review does not reopen them:
 
 - **The three same-day migrations stay separate.** Migrations 2 and 3 only add tables and columns, so squashing them would only tidy the file list. The migration ledger checks each migration's checksum, so a squash would stop any database that had already applied them from starting.
+- **The board tools stay visible to every hosted MCP client, ChatGPT included.** ChatGPT can attach to objectives and do work, so it may need the board too.
 - **ADRs 0134–0139 stay separate.** `contract/decisions/README.md` treats ADRs as an append-only log. A later change gets a new ADR that supersedes or amends them.

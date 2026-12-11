@@ -239,16 +239,16 @@ These are group 5, decisions for a person rather than refactors. All three were 
   append-only log. The plan is now marked implemented, with its open items listed.
 - **`openai/outputTemplate`: remove it.** OpenAI's Apps SDK reference calls it an "optional
   compatibility alias" for `_meta.ui.resourceUri`, which ChatGPT reads. Removing a tool-metadata
-  field is a major contract change, so it lands together with coo:1482's other major changes.
-- **ChatGPT tool surface: restrict it.** `mcp/docs/chatgpt-app-publication.md` lists 22 of the
-  50 tools, but nothing filters `tools/list`, so ChatGPT sees all 50. These include the
-  agent-only announcement tools and other tools that need an attached session. The fix:
-  - Record on the OAuth token when it was approved for a `chatgpt.com` redirect. This needs a
-    new `user_tokens` column.
-  - List only the chat-audience tools to those tokens.
-  - Generate the doc's table from the same tool list.
-
-  This is also major (it narrows one client's tools), and it ships with the same batch.
+  field is a major contract change, so it lands with coo:1482.rajr, the objective that removes the
+  other MCP legacy code.
+- **ChatGPT tool surface: no restriction, and no publication packet for now.** ChatGPT orchestrates
+  agents and can also work on objectives itself, so it legitimately needs nearly every hosted tool.
+  Filtering it to a subset (by recording the OAuth redirect origin on the token) was built and
+  dropped. The packet (`mcp/docs/chatgpt-app-publication.md`) was deleted. It was the only file
+  that existed just for the ChatGPT store submission, and it was already out of date: it listed 20
+  of the 50 tools that ChatGPT actually sees. Write a fresh packet immediately before submitting;
+  the deleted one stays in git history (removed on 2026-12-11) for its listing fields and the
+  submission blockers.
 
 Also not recommended:
 - The lazy assignment of `workspace_resource_id` (`backend/repository.ts:3009`) looks like a
