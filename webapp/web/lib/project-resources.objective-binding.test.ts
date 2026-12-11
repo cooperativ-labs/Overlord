@@ -20,6 +20,7 @@ function resource(
     executionTargetId:
       'executionTargetId' in partial ? (partial.executionTargetId ?? null) : 'target-id',
     resourceKey: partial.resourceKey,
+    workspaceResourceId: partial.workspaceResourceId ?? null,
     type: 'local_directory',
     label: partial.label ?? partial.resourceKey,
     path: partial.path ?? `/tmp/${partial.resourceKey}`,

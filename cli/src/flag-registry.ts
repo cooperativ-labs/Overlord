@@ -95,8 +95,22 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
     '--no-input',
     '--if-needed'
   ],
-  'add-cwd': ['--directory', '--key', '--project-id', '--primary', '--access'],
-  'add-url': ['--url', '--project-id', '--key', '--primary', '--access'],
+  'add-cwd': [
+    '--directory',
+    '--key',
+    '--project-id',
+    '--primary',
+    '--access',
+    '--workspace-resource-id'
+  ],
+  'add-url': [
+    '--url',
+    '--project-id',
+    '--key',
+    '--primary',
+    '--access',
+    '--workspace-resource-id'
+  ],
   'add-et': ['--name', '--workspace-id'],
   create: [
     '--objectives-json',

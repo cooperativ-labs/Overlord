@@ -40,6 +40,24 @@ ovld add-url --url <git-url> --project-id <project-id>
 You can use the same `--key` and `--primary` options to associate it with the
 right logical resource.
 
+## Share a resource between projects
+
+Each project resource has a workspace-wide identity, reported as
+`workspaceResourceId`. A new resource gets its own identity: Overlord never
+merges resources because they share a label, key or checkout path. When two
+projects work on the same repository, link the second project's resource to the
+first one's identity:
+
+```bash
+ovld add-cwd --project-id <second-project-id> --workspace-resource-id <workspace-resource-id>
+```
+
+`add-url` accepts the same option. Each project keeps its own key, sources and
+access mode. You can only link to an identity that one of your readable
+projects already uses. Resources created from a GitHub repository that a
+project is linked to share an identity automatically, because GitHub confirms
+the repository ID.
+
 ## Why resources matter
 
 When you launch work from a project, Overlord can target the correct checkout

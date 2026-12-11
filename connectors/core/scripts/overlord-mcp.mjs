@@ -88,7 +88,11 @@ async function runProtocol(subcommand, args = {}, stdin) {
     if (typeof value === 'boolean') return value ? [`--${key}`] : [];
     if (Array.isArray(value)) return [`--${key}`, JSON.stringify(value)];
     if (typeof value === 'object') return [`--${key}-json`, JSON.stringify(value)];
-    return [`--${key}`, String(value)];
+    const text = String(value);
+    // The CLI reads a separate argument that starts with a dash as the next flag,
+    // so text such as a Markdown list is attached to its flag. `-` means stdin.
+    if (text.startsWith('-') && text !== '-') return [`--${key}=${text}`];
+    return [`--${key}`, text];
   });
 
   try {
@@ -872,6 +876,542 @@ const tools = [
     },
     annotations: {
       readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_announcement_list',
+    title: 'List contract announcements',
+    description:
+      'Use this before and while changing a contract rule or writing an ADR, to see what other objectives expect to change. Lists the active announcements of one board (repository resource and intended merge target branch), oldest first, with their active version and ADR claims, authors and the follow-up actions. Pass resourceKey when the project links several resources. Page until nextOffset is null.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionKey: {
+          type: 'string',
+          description:
+            'Your live attached session key. The session’s objective is the author or reporter.'
+        },
+        missionId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own mission.'
+        },
+        objectiveId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own objective.'
+        },
+        targetBranch: {
+          type: 'string',
+          maxLength: 255,
+          description: 'The intended merge target, such as main.'
+        },
+        resourceKey: {
+          type: 'string',
+          description: 'Project resource key that selects the board.'
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          default: 50
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          default: 0
+        }
+      },
+      required: ['sessionKey', 'targetBranch'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_announcement_show',
+    title: 'Read an announcement thread',
+    description:
+      'Use this to read one announcement with every claim, active and ended, and a page of its replies, oldest first. Page the thread until thread.nextOffset is null.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionKey: {
+          type: 'string',
+          description:
+            'Your live attached session key. The session’s objective is the author or reporter.'
+        },
+        missionId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own mission.'
+        },
+        objectiveId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own objective.'
+        },
+        announcementId: {
+          type: 'string',
+          description: 'Announcement id from list or post.'
+        },
+        limit: {
+          type: 'integer',
+          minimum: 1,
+          maximum: 200,
+          default: 50
+        },
+        offset: {
+          type: 'integer',
+          minimum: 0,
+          default: 0
+        }
+      },
+      required: ['sessionKey', 'announcementId'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: true,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_announcement_post',
+    title: 'Announce an expected contract change',
+    description:
+      'Use this to tell other objectives which contract rule you expect to change, optionally claiming a version or ADR numbers. The post and its claims are written together. announcement_claim_conflict means another post holds a value: read that post, then claim another value or post without the claim and refer to it. Send a clientRequestId so a retry returns the original post. The board is advisory and never blocks a merge.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionKey: {
+          type: 'string',
+          description:
+            'Your live attached session key. The session’s objective is the author or reporter.'
+        },
+        missionId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own mission.'
+        },
+        objectiveId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own objective.'
+        },
+        targetBranch: {
+          type: 'string',
+          maxLength: 255,
+          description: 'The intended merge target, such as main.'
+        },
+        resourceKey: {
+          type: 'string',
+          description: 'Project resource key that selects the board.'
+        },
+        rule: {
+          type: 'string',
+          maxLength: 500,
+          description: 'The contract rule or section affected.'
+        },
+        expectedChange: {
+          type: 'string',
+          maxLength: 4000,
+          description: 'What you expect to change.'
+        },
+        expectedDecision: {
+          type: 'string',
+          maxLength: 4000,
+          description: 'The expected decision, with or without an ADR.'
+        },
+        versionClaims: {
+          type: 'array',
+          maxItems: 20,
+          description: 'Versions you expect to take, at most one per version file and field.',
+          items: {
+            type: 'object',
+            properties: {
+              path: {
+                type: 'string',
+                maxLength: 1000,
+                description: 'Repository-relative path of the version file.'
+              },
+              field: {
+                type: 'string',
+                maxLength: 200,
+                description: 'The field, when the file holds several versions.'
+              },
+              impact: {
+                type: 'string',
+                maxLength: 40,
+                description: 'Bump classification, when the repository uses one.'
+              },
+              version: {
+                type: 'string',
+                maxLength: 100,
+                description: 'Expected version, exactly as the repository writes it.'
+              }
+            },
+            required: ['path', 'version'],
+            additionalProperties: false
+          }
+        },
+        adrClaims: {
+          type: 'array',
+          maxItems: 20,
+          description: 'ADR numbers you expect to take.',
+          items: {
+            type: 'object',
+            properties: {
+              path: {
+                type: 'string',
+                maxLength: 1000,
+                description: 'Repository-relative ADR directory that owns the numbers.'
+              },
+              number: {
+                type: 'integer',
+                minimum: 0
+              },
+              title: {
+                type: 'string',
+                maxLength: 300,
+                description: 'ADR title.'
+              },
+              expectedDecision: {
+                type: 'string',
+                maxLength: 4000,
+                description: 'The decision the ADR is expected to record.'
+              }
+            },
+            required: ['path', 'number', 'title', 'expectedDecision'],
+            additionalProperties: false
+          }
+        },
+        clientRequestId: {
+          type: 'string',
+          maxLength: 200,
+          description: 'Your retry identity for this post.'
+        }
+      },
+      required: ['sessionKey', 'targetBranch', 'rule', 'expectedChange'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_announcement_update',
+    title: 'Update your announcement',
+    description:
+      'Use this to keep your own objective’s announcement true: edit its text, revise, withdraw or fulfill claims, add or replace claims, or close it once the change lands or is abandoned (which releases its remaining claims). Pass the revision you read as expectedRevision; on announcement_revision_conflict read it again.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionKey: {
+          type: 'string',
+          description:
+            'Your live attached session key. The session’s objective is the author or reporter.'
+        },
+        missionId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own mission.'
+        },
+        objectiveId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own objective.'
+        },
+        announcementId: {
+          type: 'string',
+          description: 'Your announcement id.'
+        },
+        expectedRevision: {
+          type: 'integer',
+          minimum: 1
+        },
+        rule: {
+          type: 'string',
+          maxLength: 500,
+          description: 'New affected rule or section.'
+        },
+        expectedChange: {
+          type: 'string',
+          maxLength: 4000,
+          description: 'New expected change.'
+        },
+        expectedDecision: {
+          type: 'string',
+          maxLength: 4000,
+          description: 'New expected decision.'
+        },
+        clearExpectedDecision: {
+          type: 'boolean',
+          description: 'Remove the expected decision. Do not combine with expectedDecision.'
+        },
+        versionClaims: {
+          type: 'array',
+          maxItems: 20,
+          description: 'Versions you expect to take, at most one per version file and field.',
+          items: {
+            type: 'object',
+            properties: {
+              path: {
+                type: 'string',
+                maxLength: 1000,
+                description: 'Repository-relative path of the version file.'
+              },
+              field: {
+                type: 'string',
+                maxLength: 200,
+                description: 'The field, when the file holds several versions.'
+              },
+              impact: {
+                type: 'string',
+                maxLength: 40,
+                description: 'Bump classification, when the repository uses one.'
+              },
+              version: {
+                type: 'string',
+                maxLength: 100,
+                description: 'Expected version, exactly as the repository writes it.'
+              },
+              replacesClaimId: {
+                type: 'string',
+                description: 'An ended claim of the same kind that this one replaces.'
+              }
+            },
+            required: ['path', 'version'],
+            additionalProperties: false
+          }
+        },
+        adrClaims: {
+          type: 'array',
+          maxItems: 20,
+          description: 'ADR numbers you expect to take.',
+          items: {
+            type: 'object',
+            properties: {
+              path: {
+                type: 'string',
+                maxLength: 1000,
+                description: 'Repository-relative ADR directory that owns the numbers.'
+              },
+              number: {
+                type: 'integer',
+                minimum: 0
+              },
+              title: {
+                type: 'string',
+                maxLength: 300,
+                description: 'ADR title.'
+              },
+              expectedDecision: {
+                type: 'string',
+                maxLength: 4000,
+                description: 'The decision the ADR is expected to record.'
+              },
+              replacesClaimId: {
+                type: 'string',
+                description: 'An ended claim of the same kind that this one replaces.'
+              }
+            },
+            required: ['path', 'number', 'title', 'expectedDecision'],
+            additionalProperties: false
+          }
+        },
+        claimUpdates: {
+          type: 'array',
+          maxItems: 40,
+          description:
+            'Changes to existing claims. revise takes version and impact (version claim) or number, title and expectedDecision (ADR claim); withdraw and fulfill take no other field.',
+          items: {
+            type: 'object',
+            properties: {
+              claimId: {
+                type: 'string',
+                description: 'A claim of this announcement.'
+              },
+              action: {
+                type: 'string',
+                enum: ['revise', 'withdraw', 'fulfill']
+              },
+              version: {
+                type: 'string',
+                maxLength: 100,
+                description: 'Revised version.'
+              },
+              impact: {
+                type: 'string',
+                maxLength: 40,
+                description: 'Revised bump classification.'
+              },
+              number: {
+                type: 'integer',
+                minimum: 0
+              },
+              title: {
+                type: 'string',
+                maxLength: 300,
+                description: 'Revised ADR title.'
+              },
+              expectedDecision: {
+                type: 'string',
+                maxLength: 4000,
+                description: 'Revised ADR decision.'
+              }
+            },
+            required: ['claimId', 'action'],
+            additionalProperties: false
+          }
+        },
+        close: {
+          type: 'boolean',
+          description: 'Close the announcement.'
+        },
+        closeNote: {
+          type: 'string',
+          maxLength: 1000,
+          description: 'Why it closed; only with close.'
+        }
+      },
+      required: ['sessionKey', 'announcementId', 'expectedRevision'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_announcement_flag_claim',
+    title: 'Retire a stale claim with evidence',
+    description:
+      'Use this only when the target branch decisively shows that an active claim, yours or another objective’s, can no longer be used. It retires that reservation at once. A version claim takes reason stale, its own file and field, the observed version and a convention (semver_per_change: observed is equal or higher; repository_rule: state the rule). An ADR claim takes reason number_occupied and the committed ADR path with that exact number. If the observation is uncertain, use overlord_announcement_reply instead.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionKey: {
+          type: 'string',
+          description:
+            'Your live attached session key. The session’s objective is the author or reporter.'
+        },
+        missionId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own mission.'
+        },
+        objectiveId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own objective.'
+        },
+        claimId: {
+          type: 'string',
+          description: 'The active claim to retire.'
+        },
+        expectedRevision: {
+          type: 'integer',
+          minimum: 1,
+          description: 'The claim revision you read.'
+        },
+        targetCommit: {
+          type: 'string',
+          description: 'Full 40- or 64-character commit id of the target branch that you inspected.'
+        },
+        reason: {
+          type: 'string',
+          enum: ['stale', 'number_occupied']
+        },
+        evidencePath: {
+          type: 'string',
+          maxLength: 1000,
+          description: 'The claimed version file, or the committed ADR.'
+        },
+        evidenceField: {
+          type: 'string',
+          maxLength: 200,
+          description: 'The claimed field, for a version claim that has one.'
+        },
+        observedVersion: {
+          type: 'string',
+          maxLength: 100,
+          description: 'Committed version, for a version claim.'
+        },
+        convention: {
+          type: 'string',
+          enum: ['semver_per_change', 'repository_rule']
+        },
+        repositoryRule: {
+          type: 'string',
+          maxLength: 2000,
+          description:
+            'The repository rule that makes the claimed value unusable (repository_rule only).'
+        }
+      },
+      required: [
+        'sessionKey',
+        'claimId',
+        'expectedRevision',
+        'targetCommit',
+        'reason',
+        'evidencePath'
+      ],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      openWorldHint: false
+    }
+  },
+  {
+    name: 'overlord_announcement_reply',
+    title: 'Reply on an announcement',
+    description:
+      'Use this to raise or answer a concrete conflict or question on an active announcement. Name claimId when it concerns one claim and replyingToReplyId when it answers one reply. Send a clientRequestId so a retry returns the original reply. A reply wakes no one.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionKey: {
+          type: 'string',
+          description:
+            'Your live attached session key. The session’s objective is the author or reporter.'
+        },
+        missionId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own mission.'
+        },
+        objectiveId: {
+          type: 'string',
+          description: 'Optional; when sent it must be the session’s own objective.'
+        },
+        announcementId: {
+          type: 'string',
+          description: 'Announcement id.'
+        },
+        body: {
+          type: 'string',
+          maxLength: 4000,
+          description: 'The reply text.'
+        },
+        claimId: {
+          type: 'string',
+          description: 'A claim of this announcement.'
+        },
+        replyingToReplyId: {
+          type: 'string',
+          description: 'The reply of this thread that you are answering.'
+        },
+        clientRequestId: {
+          type: 'string',
+          maxLength: 200,
+          description: 'Your retry identity for this reply.'
+        }
+      },
+      required: ['sessionKey', 'announcementId', 'body'],
+      additionalProperties: false
+    },
+    annotations: {
+      readOnlyHint: false,
       destructiveHint: false,
       openWorldHint: false
     }
@@ -2561,7 +3101,48 @@ function missionScopeFlags(args) {
   };
 }
 
+/**
+ * The six announcement tools are the Protocol commands of the same name. The
+ * catalog schema is the mapping: each input is the command's flag in kebab-case.
+ */
+function callAnnouncementTool(tool, args) {
+  const { properties, required } = tool.inputSchema;
+  const flags = {
+    ...(optionalString(args, 'missionId') || optionalString(args, 'objectiveId')
+      ? missionScopeFlags(args)
+      : {}),
+    'connection-method': 'mcp'
+  };
+  const arrays = [];
+  for (const [key, { type }] of Object.entries(properties)) {
+    if (key === 'missionId' || key === 'objectiveId') continue;
+    const value = args[key];
+    const missing =
+      value === undefined || value === null || (typeof value === 'string' && !value.trim());
+    if (required.includes(key) && missing) throw new Error(`Missing required argument: ${key}`);
+    if (value === undefined || value === null) continue;
+    const flag = key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
+    if (type === 'boolean') flags[flag] = value === true;
+    else if (type === 'array') arrays.push({ flag, json: JSON.stringify(value) });
+    else flags[flag] = String(value);
+  }
+  // One argument has an operating-system size limit, so the largest array goes on stdin.
+  arrays.sort((a, b) => b.json.length - a.json.length);
+  const [largest, ...rest] = arrays;
+  if (largest) flags[`${largest.flag}-file`] = '-';
+  for (const { flag, json } of rest) flags[`${flag}-json`] = json;
+  return runProtocol(
+    tool.name.replace(/^overlord_/, '').replaceAll('_', '-'),
+    flags,
+    largest?.json
+  );
+}
+
 async function callOverlordTool(name, args) {
+  if (name.startsWith('overlord_announcement_')) {
+    const tool = tools.find(candidate => candidate.name === name);
+    if (tool) return callAnnouncementTool(tool, args);
+  }
   if (name === 'overlord_resolve_project') {
     return runProtocol('discover-project', {
       ...(optionalString(args, 'projectId')
@@ -3883,7 +4464,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.95' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.96' }
       }
     });
     return;

@@ -7,6 +7,7 @@ import {
   type ProtocolAddress,
   readProtocolAddress
 } from './protocol/addressing.ts';
+import { announcementSubcommands } from './protocol/announcements.ts';
 import { artifactSubcommands } from './protocol/artifacts.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './protocol/flags.ts';
 import { itemSubcommands } from './protocol/items.ts';
@@ -134,7 +135,8 @@ const SUBCOMMANDS = mergeSubcommandTables(
   objectiveQueueSubcommands,
   artifactSubcommands,
   projectSubcommands,
-  requestSubcommands
+  requestSubcommands,
+  announcementSubcommands
 );
 
 /**

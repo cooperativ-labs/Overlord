@@ -8,6 +8,12 @@ import {
 export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
   'action-items',
   'add-artifact',
+  'announcement-flag-claim',
+  'announcement-list',
+  'announcement-post',
+  'announcement-reply',
+  'announcement-show',
+  'announcement-update',
   'add-objectives',
   'agent-catalog',
   'answer-request',
@@ -193,6 +199,12 @@ Subcommands:
   restore-items         Reopen items closed by mistake (--item-ids-json or --item-ids-file); no session
   action-items          What needs a person: open human actions, questions and choices (all projects, --project-id or --mission-id)
   answer-request        Answer an open question or choice as yourself (--request-id --expected-revision --option-id|--text)
+  announcement-list      Active posts and claims on the resource's board for --target-branch; requires a session
+  announcement-show      One announcement with every claim and a page of its thread; requires a session
+  announcement-reply     Answer, ask or report a conflict in an active announcement's thread
+  announcement-post      Announce a contract change with optional version and ADR claims; requires a session
+  announcement-update    Edit, revise or end claims, or close your own announcement (--expected-revision)
+  announcement-flag-claim  Retire another objective's stale or occupied claim with target-commit evidence
   objective-changes      Read the objective's synchronized evidence across sessions and devices
   read-context           Read shared persistent context for this mission
   write-context          Write shared persistent context for future sessions
@@ -437,6 +449,194 @@ close-items:
     [{ missionDisplayId, closed }]. Other missions require mission:update. Out-of-scope,
     already-closed and person-restored foreign items are skipped. Delivered sessions
     must resume follow-up first. Standalone closes link at first delivery acceptance.
+
+announcement-list:
+  Purpose:
+    List the active announcements on the board of one repository resource and intended
+    merge target, with their active version and ADR claims and the author objective.
+  Required:
+    --session-key <key>         Live attached session; its objective's project selects the board
+    --target-branch <branch>    Intended merge target, e.g. main (not the checkout branch)
+  Optional:
+    --resource-key <key>        The project's resource, when it links several
+    --mission-id <id>           Or --objective-id with a display id
+    --objective-id <id>
+    --limit <n>                 1..200, default 50
+    --offset <n>                Default 0
+    --connection-method <cli|mcp>
+                                Wording of the returned actions (default: the session's)
+  Returns:
+    responseShapeVersion 1: { board { workspaceResourceId, resourceKey, targetBranch },
+    announcements [{ announcementId, revision, state, rule, expectedChange,
+    expectedDecision, author { objectiveId, objectiveDisplayId, objectiveTitle,
+    missionDisplayId, sessionId }, isOwn, claims, replyCount,
+    actions { show, update, reply } }], total, limit,
+    offset, nextOffset }. Oldest first; only active claims, each with claimId and
+    revision for announcement-flag-claim.
+  Next:
+    Each announcement's actions are ready-made commands: actions.show reads the post and its
+    thread, actions.reply answers it (add --body), actions.update edits your own.
+
+announcement-show:
+  Purpose:
+    Read one announcement on a board your project links, with every claim and its status
+    and its thread of replies, oldest first.
+  Required:
+    --session-key <key>         Live attached session
+    --announcement-id <id>
+  Optional:
+    --limit <n>                 Replies per page, 1..200, default 50
+    --offset <n>                Replies to skip, default 0
+    --mission-id <id>           Or --objective-id with a display id
+    --objective-id <id>
+    --connection-method <cli|mcp>
+  Returns:
+    responseShapeVersion 1: { announcement, thread } where announcement has active,
+    withdrawn, fulfilled, released and retired claims and thread is { replies [{ replyId,
+    position, body, claimId, replyingToReplyId, author { objectiveDisplayId,
+    objectiveTitle, sessionId, ... }, isOwn, createdAt, actions { reply } }], total, limit,
+    offset, nextOffset }. An unknown or unreachable announcement is 404
+    announcement_not_found.
+
+announcement-reply:
+  Purpose:
+    Append a concrete conflict, question or answer to an active announcement on a board
+    your project links. Your session's objective is recorded as the author. Replies wake
+    no one and are not tracked as read or unread; read them with announcement-show.
+  Required:
+    --session-key <key>         Live attached session; you are its objective
+    --announcement-id <id>
+    --body <text> / --body-file <path|->
+                                The message (<= 4000)
+  Optional:
+    --claim-id <id>             A claim of this announcement that the reply is about
+    --replying-to-reply-id <id> The reply in this thread that you are answering
+    --client-request-id <id>    A retry with the same id and content returns the original reply
+    --mission-id <id>           Or --objective-id with a display id
+    --objective-id <id>
+    --connection-method <cli|mcp>
+  Returns:
+    responseShapeVersion 1: { replayed, announcementId, reply { replyId, position, body,
+    claimId, replyingToReplyId, author, isOwn, createdAt, actions { reply } },
+    actions { show } }. Errors: 404 announcement_not_found, announcement_claim_not_found
+    or announcement_reply_not_found (a reference outside this thread), 409
+    announcement_closed or announcement_request_conflict.
+
+announcement-post:
+  Purpose:
+    Announce an expected contract change, and optionally reserve versions and ADR numbers,
+    before merging. Claims are optional: post without claims for a decision-only change or
+    to share another announcement's release.
+  Required:
+    --session-key <key>         Live attached session; you are its objective
+    --target-branch <branch>    Intended merge target
+    --rule <text>               Affected contract rule or section (<= 500)
+    --expected-change <text> / --expected-change-file <path|->
+                                What will change (<= 4000)
+  Optional:
+    --resource-key <key>        The project's resource, when it links several
+    --expected-decision <text> / --expected-decision-file <path|->
+    --version-claim <json>      One version claim { path, field?, impact?, version }; repeat
+                                for more. path is the version file relative to the
+                                repository root; version is a JSON string in any scheme
+                                ("12.2.0", "2026-12-10", "R7 (draft)"), compared as text;
+                                one version per file and field
+    --adr-claim <json>          One ADR claim { path, number, title, expectedDecision };
+                                repeat for more. path is the ADR directory relative to the
+                                repository root
+    --version-claims-json <json> / --version-claims-file <path|->
+    --adr-claims-json <json> / --adr-claims-file <path|->
+                                The same claims as one JSON array; do not combine with the
+                                repeatable flag of that kind
+    --client-request-id <id>    A retry with the same id and body returns the original post
+    --mission-id <id>           Or --objective-id with a display id
+    --objective-id <id>
+    --connection-method <cli|mcp>
+  Returns:
+    responseShapeVersion 1: { replayed, announcement } with its id, revision and stable
+    claim ids. announcement.actions has ready-made show, update and reply commands. A value
+    already held on the board fails the whole post with 409 announcement_claim_conflict;
+    details.conflicts name each holder's announcementId, claimId and objective (read it with
+    announcement-show --announcement-id <id>, or answer with announcement-reply).
+  Example:
+    ${primaryCommand} protocol announcement-post --target-branch main \\
+      --rule "protocol.md: session lifecycle" --expected-change "Add a resume command" \\
+      --version-claim '{"path":"contract/VERSION","impact":"minor","version":"12.2.0"}' \\
+      --adr-claim '{"path":"docs/decisions","number":7,"title":"Resume","expectedDecision":"Resume reuses the session"}'
+
+announcement-update:
+  Purpose:
+    Edit your own announcement (any live session of the author objective): change the rule,
+    expected change or decision, revise, withdraw or fulfill claims, add claims (with
+    replacesClaimId for an ended one), or close it, releasing its remaining claims.
+  Required:
+    --session-key <key>         Live attached session of the author objective
+    --announcement-id <id>
+    --expected-revision <n>     The revision you read; a stale one is 409
+  Optional:
+    --rule <text>
+    --expected-change <text> / --expected-change-file <path|->
+    --expected-decision <text> / --expected-decision-file <path|->
+    --clear-expected-decision   Remove the expected decision
+    --version-claim <json>      A version claim to add; repeatable, as in announcement-post
+    --adr-claim <json>          An ADR claim to add; repeatable
+    --version-claims-json <json> / --version-claims-file <path|->
+    --adr-claims-json <json> / --adr-claims-file <path|->
+                                Claims to add as one array. Any added claim may carry
+                                replacesClaimId naming an ended claim
+    --claim-updates-json <json> / --claim-updates-file <path|->
+                                [{ claimId, action: revise|withdraw|fulfill, version?, impact?,
+                                number?, title?, expectedDecision? }]; revise keeps the claim id
+    --close                     Close the announcement and release its active claims
+    --close-note <text>         Only with --close
+    --mission-id <id>           Or --objective-id with a display id
+    --objective-id <id>
+    --connection-method <cli|mcp>
+  Returns:
+    responseShapeVersion 1: { announcement }. Errors: 403 announcement_not_owner, 409
+    announcement_revision_conflict (details.currentRevision), announcement_closed,
+    announcement_claim_conflict, announcement_claim_not_active.
+
+announcement-flag-claim:
+  Purpose:
+    Retire one active version or ADR claim on a board your project links, including another
+    objective's and after its session ended, with decisive evidence from a commit of the
+    claim's target branch. Only that reservation ends: the announcement, its other claims
+    and its thread stay open, and nothing is said about whether the change landed. If the
+    evidence is not decisive (for example a date that may still be open), reply in the
+    thread instead and leave the claim active.
+  Required:
+    --session-key <key>         Live attached session; you are recorded as the reporter
+    --claim-id <id>             The claim, from announcement-list or announcement-show
+    --expected-revision <n>     The claim revision you read (not the announcement's); a
+                                superseded one is 409
+    --target-commit <sha>       Full commit ID of the target branch you inspected
+    --reason <stale|number_occupied>
+                                stale for a version claim, number_occupied for an ADR claim
+    --evidence-path <path>      Version: the claim's version file. ADR: the committed ADR
+                                with the claimed number in the claimed directory
+  Optional:
+    --evidence-field <field>    Version claims on one field of a version file
+    --observed-version <text>   Version claims: the committed version (required for them);
+                                write --observed-version=<text> if it starts with -
+    --convention <semver_per_change|repository_rule>
+                                Version claims (required for them). semver_per_change: the
+                                committed version is equal to or higher than the claimed one
+                                (checked). repository_rule: give the rule that makes the
+                                claimed value unusable
+    --repository-rule <text> / --repository-rule-file <path|->
+                                The repository's numbering rule (<= 2000)
+    --mission-id <id>           Or --objective-id with a display id
+    --objective-id <id>
+    --connection-method <cli|mcp>
+  Returns:
+    responseShapeVersion 1: { replayed, announcementId, claim, actions { show } } where
+    claim.status is retired and claim.retirement { reason, targetCommit, claimRevision,
+    evidence { path, field, observedVersion, convention, repositoryRule }, reportedBy,
+    retiredAt }. An already retired claim returns its recorded retirement with replayed
+    true. Errors: 404 announcement_claim_not_found, 409 announcement_claim_not_active,
+    409 announcement_claim_revision_conflict (details.currentRevision), 400
+    announcement_flag_evidence_mismatch, 400 announcement_flag_not_decisive.
 
 list-items:
   Purpose:

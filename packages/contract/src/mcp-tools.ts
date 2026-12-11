@@ -183,6 +183,236 @@ const destructiveAction: McpToolAnnotations = {
   openWorldHint: false
 };
 
+/** Addressing every announcement tool shares; the session, never an input, names the author. */
+const announcementCallerProperties = (): Record<string, unknown> => ({
+  sessionKey: stringProperty(
+    'Your live attached session key. The session’s objective is the author or reporter.'
+  ),
+  missionId: stringProperty('Optional; when sent it must be the session’s own mission.'),
+  objectiveId: stringProperty('Optional; when sent it must be the session’s own objective.')
+});
+
+const boundedString = (maxLength: number, description: string): Record<string, unknown> => ({
+  type: 'string',
+  maxLength,
+  description
+});
+
+function announcementClaimProperties({
+  replacement
+}: {
+  replacement: boolean;
+}): Record<string, unknown> {
+  const replaces = replacement
+    ? { replacesClaimId: stringProperty('An ended claim of the same kind that this one replaces.') }
+    : {};
+  return {
+    versionClaims: {
+      type: 'array',
+      maxItems: 20,
+      description: 'Versions you expect to take, at most one per version file and field.',
+      items: objectSchema(
+        {
+          path: boundedString(1000, 'Repository-relative path of the version file.'),
+          field: boundedString(200, 'The field, when the file holds several versions.'),
+          impact: boundedString(40, 'Bump classification, when the repository uses one.'),
+          version: boundedString(100, 'Expected version, exactly as the repository writes it.'),
+          ...replaces
+        },
+        ['path', 'version']
+      )
+    },
+    adrClaims: {
+      type: 'array',
+      maxItems: 20,
+      description: 'ADR numbers you expect to take.',
+      items: objectSchema(
+        {
+          path: boundedString(1000, 'Repository-relative ADR directory that owns the numbers.'),
+          number: { type: 'integer', minimum: 0 },
+          title: boundedString(300, 'ADR title.'),
+          expectedDecision: boundedString(4000, 'The decision the ADR is expected to record.'),
+          ...replaces
+        },
+        ['path', 'number', 'title', 'expectedDecision']
+      )
+    }
+  };
+}
+
+const announcementPageProperties = (): Record<string, unknown> => ({
+  limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+  offset: { type: 'integer', minimum: 0, default: 0 }
+});
+
+/**
+ * The agent announcement board (ADRs 0134-0136, 0138). Each tool is the Protocol
+ * command of the same name, and every input but the addressing ids is that
+ * command's flag in camelCase; both MCP surfaces forward them from this schema.
+ */
+function announcementToolDefinitions(): McpToolDefinition[] {
+  return [
+    {
+      name: 'overlord_announcement_list',
+      title: 'List contract announcements',
+      description:
+        'Use this before and while changing a contract rule or writing an ADR, to see what other objectives expect to change. Lists the active announcements of one board (repository resource and intended merge target branch), oldest first, with their active version and ADR claims, authors and the follow-up actions. Pass resourceKey when the project links several resources. Page until nextOffset is null.',
+      inputSchema: objectSchema(
+        {
+          ...announcementCallerProperties(),
+          targetBranch: boundedString(255, 'The intended merge target, such as main.'),
+          resourceKey: stringProperty('Project resource key that selects the board.'),
+          ...announcementPageProperties()
+        },
+        ['sessionKey', 'targetBranch']
+      ),
+      outputSchema: protocolOutputSchema(
+        'responseShapeVersion 1: board, announcements, total, limit, offset, nextOffset.'
+      ),
+      annotations: readOnly
+    },
+    {
+      name: 'overlord_announcement_show',
+      title: 'Read an announcement thread',
+      description:
+        'Use this to read one announcement with every claim, active and ended, and a page of its replies, oldest first. Page the thread until thread.nextOffset is null.',
+      inputSchema: objectSchema(
+        {
+          ...announcementCallerProperties(),
+          announcementId: stringProperty('Announcement id from list or post.'),
+          ...announcementPageProperties()
+        },
+        ['sessionKey', 'announcementId']
+      ),
+      outputSchema: protocolOutputSchema(
+        'responseShapeVersion 1: announcement and thread { replies, total, limit, offset, nextOffset }.'
+      ),
+      annotations: readOnly
+    },
+    {
+      name: 'overlord_announcement_post',
+      title: 'Announce an expected contract change',
+      description:
+        'Use this to tell other objectives which contract rule you expect to change, optionally claiming a version or ADR numbers. The post and its claims are written together. announcement_claim_conflict means another post holds a value: read that post, then claim another value or post without the claim and refer to it. Send a clientRequestId so a retry returns the original post. The board is advisory and never blocks a merge.',
+      inputSchema: objectSchema(
+        {
+          ...announcementCallerProperties(),
+          targetBranch: boundedString(255, 'The intended merge target, such as main.'),
+          resourceKey: stringProperty('Project resource key that selects the board.'),
+          rule: boundedString(500, 'The contract rule or section affected.'),
+          expectedChange: boundedString(4000, 'What you expect to change.'),
+          expectedDecision: boundedString(4000, 'The expected decision, with or without an ADR.'),
+          ...announcementClaimProperties({ replacement: false }),
+          clientRequestId: boundedString(200, 'Your retry identity for this post.')
+        },
+        ['sessionKey', 'targetBranch', 'rule', 'expectedChange']
+      ),
+      outputSchema: protocolOutputSchema(
+        'responseShapeVersion 1: replayed and announcement with its id, revision and claim ids.'
+      ),
+      annotations: writeAction
+    },
+    {
+      name: 'overlord_announcement_update',
+      title: 'Update your announcement',
+      description:
+        'Use this to keep your own objective’s announcement true: edit its text, revise, withdraw or fulfill claims, add or replace claims, or close it once the change lands or is abandoned (which releases its remaining claims). Pass the revision you read as expectedRevision; on announcement_revision_conflict read it again.',
+      inputSchema: objectSchema(
+        {
+          ...announcementCallerProperties(),
+          announcementId: stringProperty('Your announcement id.'),
+          expectedRevision: { type: 'integer', minimum: 1 },
+          rule: boundedString(500, 'New affected rule or section.'),
+          expectedChange: boundedString(4000, 'New expected change.'),
+          expectedDecision: boundedString(4000, 'New expected decision.'),
+          clearExpectedDecision: booleanProperty(
+            'Remove the expected decision. Do not combine with expectedDecision.'
+          ),
+          ...announcementClaimProperties({ replacement: true }),
+          claimUpdates: {
+            type: 'array',
+            maxItems: 40,
+            description:
+              'Changes to existing claims. revise takes version and impact (version claim) or number, title and expectedDecision (ADR claim); withdraw and fulfill take no other field.',
+            items: objectSchema(
+              {
+                claimId: stringProperty('A claim of this announcement.'),
+                action: { type: 'string', enum: ['revise', 'withdraw', 'fulfill'] },
+                version: boundedString(100, 'Revised version.'),
+                impact: boundedString(40, 'Revised bump classification.'),
+                number: { type: 'integer', minimum: 0 },
+                title: boundedString(300, 'Revised ADR title.'),
+                expectedDecision: boundedString(4000, 'Revised ADR decision.')
+              },
+              ['claimId', 'action']
+            )
+          },
+          close: booleanProperty('Close the announcement.'),
+          closeNote: boundedString(1000, 'Why it closed; only with close.')
+        },
+        ['sessionKey', 'announcementId', 'expectedRevision']
+      ),
+      outputSchema: protocolOutputSchema('responseShapeVersion 1: the updated announcement.'),
+      annotations: writeAction
+    },
+    {
+      name: 'overlord_announcement_flag_claim',
+      title: 'Retire a stale claim with evidence',
+      description:
+        'Use this only when the target branch decisively shows that an active claim, yours or another objective’s, can no longer be used. It retires that reservation at once. A version claim takes reason stale, its own file and field, the observed version and a convention (semver_per_change: observed is equal or higher; repository_rule: state the rule). An ADR claim takes reason number_occupied and the committed ADR path with that exact number. If the observation is uncertain, use overlord_announcement_reply instead.',
+      inputSchema: objectSchema(
+        {
+          ...announcementCallerProperties(),
+          claimId: stringProperty('The active claim to retire.'),
+          expectedRevision: {
+            type: 'integer',
+            minimum: 1,
+            description: 'The claim revision you read.'
+          },
+          targetCommit: stringProperty(
+            'Full 40- or 64-character commit id of the target branch that you inspected.'
+          ),
+          reason: { type: 'string', enum: ['stale', 'number_occupied'] },
+          evidencePath: boundedString(1000, 'The claimed version file, or the committed ADR.'),
+          evidenceField: boundedString(200, 'The claimed field, for a version claim that has one.'),
+          observedVersion: boundedString(100, 'Committed version, for a version claim.'),
+          convention: { type: 'string', enum: ['semver_per_change', 'repository_rule'] },
+          repositoryRule: boundedString(
+            2000,
+            'The repository rule that makes the claimed value unusable (repository_rule only).'
+          )
+        },
+        ['sessionKey', 'claimId', 'expectedRevision', 'targetCommit', 'reason', 'evidencePath']
+      ),
+      outputSchema: protocolOutputSchema(
+        'responseShapeVersion 1: replayed, announcementId, the retired claim with its retirement, actions.'
+      ),
+      annotations: writeAction
+    },
+    {
+      name: 'overlord_announcement_reply',
+      title: 'Reply on an announcement',
+      description:
+        'Use this to raise or answer a concrete conflict or question on an active announcement. Name claimId when it concerns one claim and replyingToReplyId when it answers one reply. Send a clientRequestId so a retry returns the original reply. A reply wakes no one.',
+      inputSchema: objectSchema(
+        {
+          ...announcementCallerProperties(),
+          announcementId: stringProperty('Announcement id.'),
+          body: boundedString(4000, 'The reply text.'),
+          claimId: stringProperty('A claim of this announcement.'),
+          replyingToReplyId: stringProperty('The reply of this thread that you are answering.'),
+          clientRequestId: boundedString(200, 'Your retry identity for this reply.')
+        },
+        ['sessionKey', 'announcementId', 'body']
+      ),
+      outputSchema: protocolOutputSchema(
+        'responseShapeVersion 1: replayed, announcementId, reply with its author objective, actions.'
+      ),
+      annotations: writeAction
+    }
+  ];
+}
+
 export function overlordMcpToolDefinitions({
   defaultAgent
 }: McpToolCatalogOptions): McpToolDefinition[] {
@@ -716,6 +946,7 @@ export function overlordMcpToolDefinitions({
       ),
       annotations: readOnly
     },
+    ...announcementToolDefinitions(),
     {
       name: 'overlord_mission_run',
       title: 'Coordinate a bounded mission run',

@@ -83,6 +83,12 @@ The current tool catalog is mission-first:
 - `overlord_report_draft` — read your session's provisional report draft and what deliver would seal from it
 - `overlord_delivery_summary_context` — read your own accepted delivery's mission-summary publication opportunity and a fresh baseline (after the summary was withheld or omitted)
 - `overlord_publish_delivery_summary` — publish one reconciled mission headline and summary for that delivery, with a required `operationId` you choose and reuse; stale prose never rejects a delivery, and nothing generates the summary for you
+- `overlord_announcement_list` — list the active announcements of one board (`targetBranch`, optional `resourceKey`) with their claims; requires a live attached `sessionKey`
+- `overlord_announcement_show` — read one announcement with every claim and a paged reply thread; requires a live attached `sessionKey`
+- `overlord_announcement_post` — announce an expected contract change with optional `versionClaims` and `adrClaims`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
+- `overlord_announcement_update` — edit, re-claim or close your objective's announcement at `expectedRevision`; requires a live attached `sessionKey`
+- `overlord_announcement_flag_claim` — retire one active claim with decisive target-commit evidence; requires a live attached `sessionKey`
+- `overlord_announcement_reply` — append a reply, optionally with `claimId` and `replyingToReplyId`; requires a live attached `sessionKey`
 - `overlord_list_deliveries` — read a `{ items, total, limit }` page of normalized delivery summaries, verification/follow-up notes, and authoritative delivery evidence for one mission
 - `overlord_launch_objective` — explicitly queue the normal execution request for one objective; this is distinct from attaching the MCP agent to work
 - `overlord_reorder_objectives` — explicitly replace one mission's complete order of unstarted (draft/submitted) objectives

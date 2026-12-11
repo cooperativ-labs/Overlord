@@ -41,6 +41,21 @@ export function parseArgs(argv: string[]): ParsedArgs {
   return { positional, flags };
 }
 
+/**
+ * Every value of a repeatable flag, in order; `parseArgs` keeps only the last.
+ * A bare occurrence is returned as `true`.
+ */
+export function repeatedFlagValues(argv: string[], name: string): Array<string | true> {
+  const end = argv.indexOf('--');
+  const tokens = end >= 0 ? argv.slice(0, end) : argv;
+  return tokens.flatMap((token, index) => {
+    if (token.startsWith(`${name}=`)) return [token.slice(name.length + 1)];
+    // Parse this occurrence with its possible value, as `parseArgs` would.
+    if (token === name) return [parseArgs(tokens.slice(index, index + 2)).flags.get(name)!];
+    return [];
+  });
+}
+
 export function flagValue(flags: Map<string, string | true>, name: string): string | undefined {
   const value = flags.get(name);
   if (value === true || value === undefined) return undefined;

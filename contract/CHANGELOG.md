@@ -5,6 +5,155 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+## [182.38.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 182.38.0, from 182.37.0.
+
+Contract impact: minor. Announcement board guidance on attach and resume-follow-up (ADR 0139,
+coo:1478). When the session's project links at least one resource, `agentInstructions` adds a
+"Contract announcement board" section that names the board resource and the six announcement
+actions of the caller's connection method, and states when to check, post, reply, retire a claim
+and raise a blocking question (`protocol.md` "Announcement board", `protocol-commands.yaml`
+`attach` and `resume-follow-up`, `components.yaml`). `load-context` and projects without a
+resource are unchanged, as are response shapes, commands, permissions, stored data and OpenAPI.
+Impact on other modules: only the backend's instruction text; CLI and MCP servers pass it
+through, and connectors, database, webapp, desktop and mobile are unaffected.
+
+## [182.37.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 182.37.0, from 182.36.0.
+
+Contract impact: minor. Announcement board MCP tools (ADR 0138, coo:1478). Hosted MCP and the
+local connector shim publish `overlord_announcement_list`, `_show`, `_post`, `_update`,
+`_flag_claim` and `_reply` from the shared catalog, each forwarding to the Protocol command of
+the same name with `--connection-method mcp`; `sessionKey` is required and no tool accepts an
+author (`protocol.md` "Announcement board", `protocol-commands.yaml` `announcementBoard`,
+`components.yaml`). A refused `announcement-*` CLI command that carries `details` now also
+prints `{ error, code, details }` on stdout. Protocol commands, permissions, stored data and
+OpenAPI are unchanged. Impact on other modules: hosted MCP and the connector shim gain the
+tools (connector 0.3.96, re-run `ovld agent-setup <agent>`); the CLI adds the refusal output;
+backend, database, webapp, desktop and mobile are unaffected.
+
+## [182.36.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 182.36.0, from 182.35.0.
+
+Contract impact: minor. CLI claim inputs for the announcement board (ADR 0137, coo:1478).
+`ovld protocol announcement-post` and `announcement-update` gain the repeatable flags
+`--version-claim <json>` and `--adr-claim <json>`, which the CLI sends as the existing
+`--version-claims-json` and `--adr-claims-json` arrays (`protocol.md` "Announcement board",
+`protocol-commands.yaml` `announcementBoard`). Existing inputs, the backend, stored data,
+permissions and OpenAPI are unchanged. Impact on other modules: only the CLI; MCP tools take
+typed arrays and do not use these flags.
+
+## [182.35.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 182.35.0, from 182.34.0.
+
+Contract impact: minor. Objective-attributed announcement replies (ADR 0136, coo:1478). New
+protocol command `announcement-reply` (`event:create`, denied for project automation,
+`protocol.md` "Announcement board", `protocol-commands.yaml` `announcementReply`,
+`authorization.md` "Announcement board access"): any objective with a live session and board
+access, from any linked project, appends `--body` to an active announcement, optionally with
+`--claim-id` and `--replying-to-reply-id` from the same thread, and `--client-request-id` for
+objective-scoped retries. Errors: 404 `announcement_not_found`, `announcement_claim_not_found`
+or `announcement_reply_not_found`; 409 `announcement_closed` or
+`announcement_request_conflict`. `announcement-show` gains `--limit`/`--offset` and an additive
+`thread` page of replies in position order; announcement views gain `replyCount` and
+`actions.reply`. New core table `announcement_replies`, plus a unique
+`(announcement_id, id)` index on `announcement_claims` (migration
+`20261211150000_announcement_replies`). Replies wake no one and carry no unread state. OpenAPI
+is unchanged: the protocol transport envelope and its permission candidates are the same.
+Impact on other modules: the CLI forwards and documents the command; MCP tools and attach
+guidance do not yet name it.
+
+## [182.34.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 182.34.0, from 182.33.0.
+
+Contract impact: minor. Evidence-backed peer retirement of announcement claims (ADR 0135,
+coo:1478). New protocol command `announcement-flag-claim` (`event:create`, denied for project
+automation, `protocol.md` "Announcement board", `protocol-commands.yaml`
+`announcementFlagClaim`, `authorization.md` "Announcement board access"): any objective with a
+live session and access to the board retires one active claim, including another objective's
+and after the owner's session ended, with `--claim-id`, `--expected-revision` (the claim's),
+a full 40- or 64-character `--target-commit`, `--reason` (`stale` for versions,
+`number_occupied` for ADRs) and evidence checked against the claim: a version claim's own file
+and field with the observed version under `semver_per_change` (equal or higher by Semantic
+Versioning precedence) or `repository_rule` (with the stated rule); an ADR claim's committed
+ADR path carrying the exact number in the claimed directory. Errors: 400
+`announcement_flag_evidence_mismatch`, 400 `announcement_flag_not_decisive` (uncertain
+observations go to a thread reply), 404 `announcement_claim_not_found`, 409
+`announcement_claim_revision_conflict`, 409 `announcement_claim_not_active`; an already retired
+claim returns its recorded retirement with `replayed: true`. In one transaction, serialized with
+owner updates, the claim becomes `retired` and new core table `announcement_claim_retirements`
+(migration `20261211140000_announcement_claim_retirements`; closed vocabularies `reason`
+`stale|number_occupied` and `convention` `semver_per_change|repository_rule`) records the
+reason, commit, evidence, claim revision and reporting objective and session. Retirement ends
+only that reservation: the announcement state and revision, sibling claims and thread are
+unchanged, the owner may add a replacement with a new claim ID, and nothing is concluded about
+delivery or merge. Claim views gain an additive `retirement` field (null unless retired). The
+`retired` claim status reserved by ADR 0134 is now written. OpenAPI is unchanged: the protocol
+transport envelope and its permission candidates are the same.
+
+## [182.33.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 182.33.0, from 182.32.0.
+
+Contract impact: minor. Agent announcement board (ADR 0134, coo:1478). New protocol commands
+`announcement-list` and `announcement-show` (`mission:read`) and `announcement-post` and
+`announcement-update` (`event:create`), all bound to a live attached session and denied for
+project automation (`protocol.md` "Announcement board", `protocol-commands.yaml`
+`announcementBoard`, `authorization.md` "Announcement board access"). A board is a workspace
+resource (ADR 0133) and an intended target branch, reached only through the session project's
+resource link (404 `announcement_not_found` otherwise, checked before any collision). The author
+is the session's objective; only it updates its post, from any live session. New core tables
+`announcements` and `announcement_claims` (migration `20261211130000_announcements`): posts with
+revision CAS and `(author_objective_id, client_request_id)` idempotency; version claims (exact
+text, repository-relative file, optional field and impact) and ADR claims (integer number,
+repository-relative directory, title, expected decision), unique while active per board, kind,
+path, field and value; closed vocabularies `active|closed` and
+`active|withdrawn|fulfilled|released|retired` (`retired` reserved for peer flags, not yet
+written). Posts and claims are written atomically (409 `announcement_claim_conflict` naming each
+holder), retries replay (409 `announcement_request_conflict` for a different body), updates
+refuse stale revisions (409 `announcement_revision_conflict`), keep claim IDs on revision and
+preserve history on close. The CLI forwards the commands with JSON claim flags. OpenAPI is
+unchanged: the protocol transport envelope and its permission candidates are the same.
+
+## [182.32.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 182.32.0, from 182.31.0.
+
+Contract impact: minor. Workspace resource identity shared across linked projects (ADR 0133,
+coo:1478). New core table `workspace_resources` (workspace-wide identity with an optional verified
+`provider` + `provider_repository_id`, one live identity per verified repository per workspace)
+and nullable `project_resources.workspace_resource_id` (same-workspace link enforced by a
+composite foreign key in Postgres and triggers in SQLite; one live resource per project per
+identity). Migration `20261211120000_workspace_resources` gives every live project resource its
+own identity without changing its revision; registrations are never merged. Every resource writer
+assigns a fresh identity; identities are shared only by an explicit link or a verified GitHub
+repository match (the created repository, or a `git` source naming the project's linked
+repository), never by label, key, path or URL alone. REST: `ProjectResourceDto.workspaceResourceId`;
+optional `workspaceResourceId` on resource create and update, requiring `project:read` on a project
+already linked to the identity (404 `workspace_resource_not_found` otherwise), with 409
+`workspace_resource_already_linked` and 409 `workspace_resource_repository_mismatch`. OpenAPI
+7.22.0. CLI `add-cwd` and `add-url` gain `--workspace-resource-id`. Project keys, sources, target
+resolution and launches are unchanged.
+
 ## [182.31.0] - 2026-12-09
 
 ### Version

@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "182.31.0";
+export const contractVersion = "182.38.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "7.21.0";
+export const apiVersion = "7.22.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -351,6 +351,10 @@ export interface ProjectResourceDto {
   executionTargetId: string | null;
   resourceKey: string;
   /**
+   * The workspace-wide identity this project resource links to (coo:1478). Projects that link their own resources to the same identity share it; `resourceKey`, sources and access mode stay per project. Null only for a row no writer has assigned one yet.
+   */
+  workspaceResourceId: string | null;
+  /**
    * `local_directory` when the representative source is `local_checkout`, otherwise that source's kind (`git`, …), or `remote_directory` when the resource has no source. The TypeScript type lists `local_directory`, `remote_directory`, `git`, `source_bundle`.
    */
   type: string;
@@ -375,7 +379,7 @@ export interface ProjectResourceDto {
   revision: number;
   sources: ProjectResourceSourceDto[];
 }
-export const projectResourceDtoSchema: z.ZodType<ProjectResourceDto> = z.object({ "id": z.string(), "workspaceId": z.string(), "projectId": z.string(), "executionTargetId": z.string().nullable(), "resourceKey": z.string(), "type": z.string(), "label": z.string().nullable(), "path": z.string(), "isPrimary": z.boolean(), "accessMode": projectResourceAccessModeSchema, "status": z.enum(["active", "missing", "archived"]), "observedAt": dateTimeSchema.nullable(), "observationSource": z.literal("client").nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": z.int().min(1), "sources": z.array(projectResourceSourceDtoSchema) });
+export const projectResourceDtoSchema: z.ZodType<ProjectResourceDto> = z.object({ "id": z.string(), "workspaceId": z.string(), "projectId": z.string(), "executionTargetId": z.string().nullable(), "resourceKey": z.string(), "workspaceResourceId": z.string().nullable(), "type": z.string(), "label": z.string().nullable(), "path": z.string(), "isPrimary": z.boolean(), "accessMode": projectResourceAccessModeSchema, "status": z.enum(["active", "missing", "archived"]), "observedAt": dateTimeSchema.nullable(), "observationSource": z.literal("client").nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": z.int().min(1), "sources": z.array(projectResourceSourceDtoSchema) });
 
 export interface MissionCreatorTokenDto {
   tokenId: string;
@@ -1770,8 +1774,12 @@ export interface CreateProjectResourceBody {
    * A primary resource is always `read_write`; a non-primary one defaults to `read`.
    */
   accessMode?: ProjectResourceAccessMode;
+  /**
+   * Link the resource to this existing workspace resource instead of giving a new resource its own identity, or relink an existing resource with the derived key. The identity must belong to the project's workspace and one of its linked projects must be readable by the caller (404 `workspace_resource_not_found` otherwise); 409 `workspace_resource_already_linked` when another resource of this project already links to it, 409 `workspace_resource_repository_mismatch` when both are verified as different provider repositories. Omitted or null never merges identities.
+   */
+  workspaceResourceId?: string | null;
 }
-export const createProjectResourceBodySchema: z.ZodType<CreateProjectResourceBody> = z.object({ "directoryPath": z.exactOptional(z.string()), "path": z.exactOptional(z.string()), "sourceUrl": z.exactOptional(z.string()), "resourceKey": z.exactOptional(z.string().nullable()), "label": z.exactOptional(z.string().nullable()), "isPrimary": z.exactOptional(z.boolean()), "executionTargetId": z.exactOptional(z.string().nullable()), "accessMode": z.exactOptional(projectResourceAccessModeSchema) });
+export const createProjectResourceBodySchema: z.ZodType<CreateProjectResourceBody> = z.object({ "directoryPath": z.exactOptional(z.string()), "path": z.exactOptional(z.string()), "sourceUrl": z.exactOptional(z.string()), "resourceKey": z.exactOptional(z.string().nullable()), "label": z.exactOptional(z.string().nullable()), "isPrimary": z.exactOptional(z.boolean()), "executionTargetId": z.exactOptional(z.string().nullable()), "accessMode": z.exactOptional(projectResourceAccessModeSchema), "workspaceResourceId": z.exactOptional(z.string().nullable()) });
 
 /**
  * Partial update; omitted members are unchanged.
@@ -1789,8 +1797,12 @@ export interface UpdateProjectResourceBody {
    * Ignored for a primary resource.
    */
   accessMode?: ProjectResourceAccessMode;
+  /**
+   * Relink the resource to this existing workspace resource; its key, label, access mode and sources are unchanged, and the identity it leaves is retired when nothing else links to it. Same 404 and 409 answers as on create. Omitted, null or the current identity changes nothing.
+   */
+  workspaceResourceId?: string | null;
 }
-export const updateProjectResourceBodySchema: z.ZodType<UpdateProjectResourceBody> = z.object({ "resourceKey": z.exactOptional(z.string().nullable()), "isPrimary": z.exactOptional(z.boolean()), "accessMode": z.exactOptional(projectResourceAccessModeSchema) });
+export const updateProjectResourceBodySchema: z.ZodType<UpdateProjectResourceBody> = z.object({ "resourceKey": z.exactOptional(z.string().nullable()), "isPrimary": z.exactOptional(z.boolean()), "accessMode": z.exactOptional(projectResourceAccessModeSchema), "workspaceResourceId": z.exactOptional(z.string().nullable()) });
 
 export interface UpdateProjectResourceLatchHostBody {
   sourceRevision: number;

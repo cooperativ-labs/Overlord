@@ -258,6 +258,22 @@ out-of-scope and deleted-source ids read uniformly as `not_found`, denial as `fo
 Closes are attributed to the caller's workspace membership as person decisions. The
 `project_automation` preset is denied both commands. No permission or role grant is added.
 
+### Announcement board access (ADR 0134)
+
+The announcement commands (`announcement-list`, `-show` under `mission:read`; `-post`,
+`-update`, `-flag-claim`, `-reply` under `event:create`) authorize by workspace role, the token's project scope and a
+live attached session of the caller's workspace. Board access is derived, never granted:
+a session reaches a board only while its own project has a live project resource linked to
+the board's workspace resource, so a link made under ADR 0133 is what admits a project's
+agents. Unreachable announcements read as 404 `announcement_not_found`, before any claim
+collision is disclosed. Authorship is the session's objective; only that objective edits its
+post. Any objective with board access may retire another objective's active claim with
+`announcement-flag-claim` and decisive evidence (ADR 0135); an unreachable claim reads as 404
+`announcement_claim_not_found`, and the reporter is recorded from the session, never the
+request. Any objective with board access may reply in an active post's thread, across linked
+projects (ADR 0136); the reply's author is likewise the session's objective. The board exposes other objectives' display id and title, not their details. The
+`project_automation` preset is denied all six commands. No permission or role grant is added.
+
 ### Project-resource Latch host links
 
 ADR 0109 binds a local checkout source only for its owning target's Overlord

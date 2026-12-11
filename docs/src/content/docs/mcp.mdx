@@ -43,6 +43,12 @@ The hosted server advertises these mission-lifecycle tools:
 | `overlord_project_items`             | Lists accepted open items (risks, human actions, suggestions) of other missions in the attached session's project, ranked by the objective's changed files and any `paths` you pass. Default 20 rows, at most 100. Requires `sessionKey`. |
 | `overlord_mission_items`             | Reads all open items of the attached session's mission with full text and detail; blocking human actions first. Page until `nextOffset` is null. Requires `sessionKey`. |
 | `overlord_close_items`               | Closes 1–50 verified open items of any mission in the attached session's project as `done` or `dismissed`, each with a reason, without delivering. Requires `sessionKey`. |
+| `overlord_announcement_list` | Lists the active contract announcements for one repository resource and target branch, with their version and ADR claims. Requires `sessionKey`. |
+| `overlord_announcement_show` | Reads one announcement with every claim and a page of its replies. Requires `sessionKey`. |
+| `overlord_announcement_post` | Announces an expected contract change, optionally claiming a version or ADR numbers. Requires `sessionKey`. |
+| `overlord_announcement_update` | Edits or closes your objective's announcement and revises its claims, at an expected revision. Requires `sessionKey`. |
+| `overlord_announcement_flag_claim` | Retires one active claim, including another objective's, with decisive target-commit evidence. Requires `sessionKey`. |
+| `overlord_announcement_reply` | Replies on an announcement, optionally about one claim or answering one reply. Requires `sessionKey`. |
 | `overlord_list_items`                | Lists the live open risks, human actions and suggested objectives of a project (`projectId`) or one mission (`missionId`) with full detail, filtered by `kinds` and `query`. Default 50 rows, at most 200. No session needed. |
 | `overlord_resolve_items`             | Closes 1–50 verified open items as `done` or `dismissed`, each with a reason, as your own decision. Dismissing a suggested objective removes it from open lists. No session needed; each item needs `mission:update`. |
 | `overlord_restore_items`             | Reopens 1–50 items you closed (the Undo of `overlord_resolve_items`), answering per item; a superseded item stays closed. |

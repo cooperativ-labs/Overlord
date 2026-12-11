@@ -12,6 +12,10 @@ import type {
 import type { DatabaseClient } from '@overlord/database';
 import { createHmac, createSign, timingSafeEqual } from 'node:crypto';
 
+import {
+  bindVerifiedProviderRepository,
+  githubRepositoryFullNameFromUrl
+} from '../../../packages/core/service/workspace-resources.ts';
 import { newId, nowIso, recordChange, requireDatabaseClient } from '../../db.ts';
 import { ApiError } from '../../errors.ts';
 import { requireWorkspacePermission } from '../../rbac.ts';
@@ -486,8 +490,68 @@ export async function linkProjectGitHub(
         tx
       );
     }
+    await bindProjectGitHubRepositoryToResources(tx, { projectId, workspaceId, now });
   });
   return { projectId, repo: next };
+}
+
+/**
+ * Verified-repository matching for workspace resource identity (coo:1478).
+ *
+ * The project's GitHub link names a repository whose ID GitHub's API returned.
+ * A project resource is that repository only when one of its live `git`
+ * sources is the repository's GitHub URL; those resources record (or join the
+ * workspace identity that already holds) `github` + the repository ID. Labels,
+ * keys and checkout paths are never compared.
+ */
+export async function bindProjectGitHubRepositoryToResources(
+  tx: DatabaseClient,
+  {
+    projectId,
+    workspaceId,
+    now = nowIso(),
+    resourceIds = null
+  }: {
+    projectId: string;
+    workspaceId: string;
+    now?: string;
+    resourceIds?: string[] | null;
+  }
+): Promise<void> {
+  const link = await tx.get<{ github_repo_id: string; full_name: string }>(
+    `SELECT github_repo_id, full_name FROM ext_github_project_links
+      WHERE project_id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+    [projectId, workspaceId]
+  );
+  if (!link) return;
+  const fullName = link.full_name.toLowerCase();
+  const sources = await tx.all<{ resource_id: string; descriptor_json: unknown }>(
+    `SELECT prs.resource_id, prs.descriptor_json
+       FROM project_resource_sources prs
+       JOIN project_resources pr ON pr.id = prs.resource_id AND pr.deleted_at IS NULL
+      WHERE prs.project_id = ? AND prs.workspace_id = ? AND prs.source_kind = 'git'
+        AND prs.deleted_at IS NULL
+      ORDER BY pr.created_at ASC, pr.id ASC`,
+    [projectId, workspaceId]
+  );
+  const matched = new Set<string>();
+  for (const source of sources) {
+    if (resourceIds && !resourceIds.includes(source.resource_id)) continue;
+    const descriptor =
+      typeof source.descriptor_json === 'string'
+        ? (JSON.parse(source.descriptor_json) as { url?: unknown })
+        : ((source.descriptor_json ?? {}) as { url?: unknown });
+    const url = typeof descriptor.url === 'string' ? descriptor.url : '';
+    if (githubRepositoryFullNameFromUrl(url) === fullName) matched.add(source.resource_id);
+  }
+  for (const resourceId of matched) {
+    await bindVerifiedProviderRepository(tx, {
+      workspaceId,
+      projectResourceId: resourceId,
+      repository: { provider: 'github', repositoryId: link.github_repo_id },
+      now
+    });
+  }
 }
 
 async function readPullRequest(

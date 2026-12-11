@@ -5,7 +5,7 @@ import { protocolAttachResponseSchema } from '../../contract/src/generated/api.j
 
 import { ServiceError } from './errors.js';
 import { createMissionWithObjectives } from './missions.js';
-import { createProject } from './projects.js';
+import { addProjectResource, createProject } from './projects.js';
 import {
   attachSession,
   deliverSession,
@@ -207,6 +207,129 @@ test('fixed five-objective attach fixture fits 12000 response / 6500 instruction
       );
       assert.ok(responseSize <= 12000, `response: ${responseSize}`);
       assert.ok(instructionSize <= 6500, `instructions: ${instructionSize}`);
+    }
+  } finally {
+    await db.close();
+  }
+});
+
+const BOARD_ACTIONS = ['list', 'post', 'show', 'reply', 'update', 'flag-claim'];
+
+function assertBoardGuidance(instructions: string, connectionMethod: string, label: string) {
+  assert.match(instructions, /## Contract announcement board/, label);
+  const mcp = connectionMethod === 'mcp';
+  for (const action of BOARD_ACTIONS) {
+    const name = mcp
+      ? `overlord_announcement_${action.replace('-', '_')}`
+      : `ovld protocol announcement-${action}`;
+    assert.ok(instructions.includes(name), `${label}: ${name}`);
+  }
+  if (mcp) assert.doesNotMatch(instructions, /\bovld\b|--[a-z]/, label);
+  else assert.doesNotMatch(instructions, /overlord_announcement_/, label);
+  for (const rule of [
+    /early/,
+    /Before finalizing, list again/,
+    /Describe expected decisions even when the repository has no ADRs/,
+    /version file \(and field when needed\) or ADR directory relative to the repository root/,
+    /concrete conflict, question or answer/,
+    /decisive target-commit evidence immediately retires that reservation/,
+    /observation is uncertain/,
+    /Clarify contradictory decisions in the thread/,
+    /raise one blocking question/,
+    /Reference the question in the thread/,
+    /Pause dependent work and continue independent work/
+  ]) {
+    assert.match(instructions, rule, label);
+  }
+  assert.ok(
+    instructions.includes(mcp ? 'ask it in this conversation' : '`ovld protocol ask`'),
+    label
+  );
+}
+
+test('attach and resume-follow-up give board guidance in each connection wording', async () => {
+  const { db, ctx } = await createSeededServiceContext({ source: 'protocol' });
+  try {
+    const project = await createProject({ ctx, name: 'Board Guidance' });
+    await addProjectResource({
+      ctx,
+      projectId: project.id,
+      directoryPath: '/tmp/board-guidance-app',
+      resourceKey: 'app',
+      isPrimary: true
+    });
+    for (const connectionMethod of ['cli', 'mcp']) {
+      const { mission, objectives } = await createMissionWithObjectives({
+        ctx,
+        projectId: project.id,
+        objectives: [{ instructions: `Change the contract over ${connectionMethod}` }]
+      });
+      const target = { ctx, missionId: mission.id, objectiveId: objectives[0]!.id };
+      const attached = await attachSession({ ...target, connectionMethod });
+      assertBoardGuidance(attached.agentInstructions, connectionMethod, 'attach');
+      assert.match(attached.agentInstructions, /Board resource: `app`, selected automatically/);
+      const reattached = await attachSession({
+        ctx,
+        missionId: mission.id,
+        existingSessionKey: attached.sessionKey,
+        connectionMethod
+      });
+      assertBoardGuidance(reattached.agentInstructions, connectionMethod, 'reattach');
+      const read = await loadMissionContext(target);
+      assert.doesNotMatch(read.agentInstructions, /announcement/);
+      await deliverSession({
+        ctx,
+        missionId: mission.id,
+        sessionKey: attached.sessionKey,
+        summary: 'Delivered.'
+      });
+      const resumed = await resumeFollowUp({ ...target, connectionMethod });
+      assertBoardGuidance(resumed.agentInstructions, connectionMethod, 'resume-follow-up');
+    }
+  } finally {
+    await db.close();
+  }
+});
+
+test('board guidance names the resource to select and is absent without one', async () => {
+  const { db, ctx } = await createSeededServiceContext({ source: 'protocol' });
+  try {
+    const bare = await createProject({ ctx, name: 'No Resources' });
+    const linked = await createProject({ ctx, name: 'Two Resources' });
+    for (const [key, isPrimary] of [
+      ['web', true],
+      ['api', false]
+    ] as const) {
+      await addProjectResource({
+        ctx,
+        projectId: linked.id,
+        directoryPath: `/tmp/board-guidance-${key}`,
+        resourceKey: key,
+        isPrimary
+      });
+    }
+    for (const connectionMethod of ['cli', 'mcp']) {
+      const attach = async (projectId: string) => {
+        const { mission, objectives } = await createMissionWithObjectives({
+          ctx,
+          projectId,
+          objectives: [{ instructions: 'Work' }]
+        });
+        return await attachSession({
+          ctx,
+          missionId: mission.id,
+          objectiveId: objectives[0]!.id,
+          connectionMethod
+        });
+      };
+      assert.doesNotMatch((await attach(bare.id)).agentInstructions, /announcement/);
+      const { agentInstructions } = await attach(linked.id);
+      assert.ok(
+        agentInstructions.includes(
+          connectionMethod === 'mcp' ? '`resourceKey: "web"`' : '`--resource-key web`'
+        )
+      );
+      assert.match(agentInstructions, /pass its key instead: `api`\./);
     }
   } finally {
     await db.close();

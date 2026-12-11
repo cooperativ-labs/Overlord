@@ -193,6 +193,14 @@ import { resolveProjectExecutionTargetForLaunch } from '../packages/core/service
 import { deriveProjectResourceKey } from '../packages/core/service/project-resource-key.ts';
 import { loadProjectResourceLatchHosts } from '../packages/core/service/project-resource-latch-host.ts';
 import { seedDefaultProjectStatuses } from '../packages/core/service/projects.ts';
+import {
+  assignNewProjectResourceIdentity,
+  bindVerifiedProviderRepository,
+  getWorkspaceResource,
+  githubRepositoryFullNameFromUrl,
+  linkProjectResourceToWorkspaceResource,
+  listWorkspaceResourceProjectLinks
+} from '../packages/core/service/workspace-resources.ts';
 import { parseMetadataJson } from '../packages/core/service/records.ts';
 import {
   enqueueObjectiveAfterLastQueuedSibling,
@@ -224,6 +232,7 @@ import { listMissionTerminalSessions } from './execution/latch-sessions.ts';
 import { dequeueObjective, listMissionExecutionRequests } from './execution/launch.ts';
 import { resolveProjectLocalTargetProvider } from './execution/local-target-mutation-queue.ts';
 import {
+  bindProjectGitHubRepositoryToResources,
   createProjectInitialization,
   type ProjectInitializationRow,
   readProjectInitialization,
@@ -618,6 +627,7 @@ interface ProjectResourceRow {
   is_primary: number;
   access_mode: string | null;
   status: string;
+  workspace_resource_id?: string | null;
   created_at: string;
   updated_at: string;
   revision: number;
@@ -833,6 +843,7 @@ async function toProjectResourceDto(
     projectId: r.project_id,
     executionTargetId: source?.execution_target_id ?? null,
     resourceKey: r.resource_key,
+    workspaceResourceId: r.workspace_resource_id ?? null,
     type: (source?.source_kind === 'local_checkout'
       ? 'local_directory'
       : (source?.source_kind ?? 'remote_directory')) as ProjectResourceDto['type'],
@@ -925,7 +936,7 @@ async function getProjectResourceRow(
   await getProject(projectId, db, permission);
   const row = (await db.get(
     `SELECT id, workspace_id, project_id, resource_key, label,
-              is_primary, access_mode, status, created_at, updated_at, revision
+              is_primary, access_mode, status, workspace_resource_id, created_at, updated_at, revision
          FROM project_resources
         WHERE id = ? AND project_id = ? AND deleted_at IS NULL`,
     [resourceId, projectId]
@@ -2734,7 +2745,7 @@ export async function listProjectResources(projectId: string): Promise<ProjectRe
   });
   const rows = (await db.all(
     `SELECT id, workspace_id, project_id, resource_key, label,
-              is_primary, access_mode, status, created_at, updated_at, revision
+              is_primary, access_mode, status, workspace_resource_id, created_at, updated_at, revision
          FROM project_resources
         WHERE project_id = ? AND deleted_at IS NULL
         ORDER BY status ASC, is_primary DESC, label ASC, resource_key ASC`,
@@ -2804,6 +2815,32 @@ async function findProjectResourceSource({
   )) as { id: string; descriptor_json: string } | undefined;
 }
 
+/**
+ * An explicit link may only join a workspace resource the caller can already
+ * see: one of its live linked projects must be readable under the caller's
+ * workspace role and token project scope. Unknown, foreign-workspace and
+ * unreadable identities answer the same 404, so the request cannot probe
+ * another project's resources (coo:1478).
+ */
+async function authorizeWorkspaceResourceLink(
+  db: DatabaseClient,
+  { workspaceId, workspaceResourceId }: { workspaceId: string; workspaceResourceId: string }
+): Promise<void> {
+  await getWorkspaceResource(db, { workspaceId, workspaceResourceId });
+  const links = await listWorkspaceResourceProjectLinks(db, { workspaceId, workspaceResourceId });
+  for (const projectId of new Set(links.map(link => link.projectId))) {
+    try {
+      await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ, db });
+      return;
+    } catch (error) {
+      if (!(error instanceof ApiError) || (error.status !== 404 && error.status !== 403)) {
+        throw error;
+      }
+    }
+  }
+  throw new ServiceError('Workspace resource not found', 'workspace_resource_not_found', 404);
+}
+
 async function insertProjectResource(
   db: DatabaseClient,
   project: Pick<ProjectDto, 'id' | 'workspaceId'>,
@@ -2826,6 +2863,14 @@ async function insertProjectResource(
   const executionTargetId = sourceUrl
     ? (body.executionTargetId ?? null)
     : await resolveResourceExecutionTargetId(db, project.workspaceId, body.executionTargetId);
+
+  const requestedWorkspaceResourceId = body.workspaceResourceId?.trim() || null;
+  if (requestedWorkspaceResourceId) {
+    await authorizeWorkspaceResourceLink(db, {
+      workspaceId: project.workspaceId,
+      workspaceResourceId: requestedWorkspaceResourceId
+    });
+  }
 
   const willBePrimary = body.isPrimary !== false;
   // coo:368: primary resources are always read & write; a non-primary resource
@@ -2920,6 +2965,33 @@ async function insertProjectResource(
     );
   }
 
+  // coo:1478: a new resource gets its own workspace identity unless the caller
+  // names one to share; an existing resource keeps its identity unless the
+  // caller names a different one. Matching never uses labels, keys or paths.
+  if (!existing) {
+    await assignNewProjectResourceIdentity(db, {
+      workspaceId: project.workspaceId,
+      projectResourceId: resourceId,
+      workspaceResourceId: requestedWorkspaceResourceId,
+      now
+    });
+  } else if (requestedWorkspaceResourceId) {
+    await linkProjectResourceToWorkspaceResource(db, {
+      workspaceId: project.workspaceId,
+      projectResourceId: resourceId,
+      workspaceResourceId: requestedWorkspaceResourceId,
+      now
+    });
+  }
+  if (sourceUrl) {
+    await bindProjectGitHubRepositoryToResources(db, {
+      projectId: project.id,
+      workspaceId: project.workspaceId,
+      now,
+      resourceIds: [resourceId]
+    });
+  }
+
   // Client/desktop owns `.overlord/project.json` on linked paths (WS-F3).
 
   await recordChange(
@@ -2933,7 +3005,8 @@ async function insertProjectResource(
         sourceUrl ? 'source_url' : 'path',
         'resource_key',
         'is_primary',
-        'access_mode'
+        'access_mode',
+        ...(requestedWorkspaceResourceId ? ['workspace_resource_id'] : [])
       ],
       workspaceId: project.workspaceId,
       actorWorkspaceUserId: options.actorWorkspaceUserId
@@ -2954,7 +3027,7 @@ export async function createProjectResource(
 
     const row = (await tx.get(
       `SELECT id, workspace_id, project_id, resource_key, label,
-                is_primary, access_mode, status, created_at, updated_at, revision
+                is_primary, access_mode, status, workspace_resource_id, created_at, updated_at, revision
            FROM project_resources
           WHERE id = ?`,
       [id]
@@ -3000,6 +3073,27 @@ export async function updateProjectResource(
           [nextResourceKey, now, revision, resourceId]
         );
         changedFields.push('resource_key');
+      }
+    }
+
+    const requestedWorkspaceResourceId = body.workspaceResourceId?.trim() || null;
+    if (
+      requestedWorkspaceResourceId &&
+      requestedWorkspaceResourceId !== (existing.workspace_resource_id ?? null)
+    ) {
+      await authorizeWorkspaceResourceLink(tx, {
+        workspaceId: existing.workspace_id,
+        workspaceResourceId: requestedWorkspaceResourceId
+      });
+      const linked = await linkProjectResourceToWorkspaceResource(tx, {
+        workspaceId: existing.workspace_id,
+        projectResourceId: resourceId,
+        workspaceResourceId: requestedWorkspaceResourceId,
+        now
+      });
+      if (linked.changed) {
+        revision += 1;
+        changedFields.push('workspace_resource_id');
       }
     }
 
@@ -3637,7 +3731,7 @@ async function persistInitializedRepository({
     const project = await getProject(current.project_id, tx, PERMISSIONS.PROJECT_READ);
     const now = nowIso();
     await recordPrivateRepositoryLink(tx, { project, repo, now });
-    await insertProjectResource(
+    const resourceId = await insertProjectResource(
       tx,
       project,
       {
@@ -3648,6 +3742,14 @@ async function persistInitializedRepository({
       },
       'GitHub clone URL is required'
     );
+    // GitHub returned this repository's ID when it created it, and this
+    // resource's source is its clone URL: a verified repository match.
+    await bindVerifiedProviderRepository(tx, {
+      workspaceId: project.workspaceId,
+      projectResourceId: resourceId,
+      repository: { provider: 'github', repositoryId: repo.id },
+      now
+    });
     return recordProvisioningSuccess(tx, { id: current.id, repo, now });
   });
 }

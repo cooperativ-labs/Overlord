@@ -81,6 +81,20 @@ export function reportDraftErrorOutput(error: unknown): Record<string, unknown> 
   };
 }
 
+/**
+ * An announcement board refusal that carries details (ADR 0138), such as who
+ * holds a claimed number or the current revision, printed to stdout so the agent
+ * (and the local MCP shim) can act on it.
+ */
+export function announcementErrorOutput(error: unknown): Record<string, unknown> | null {
+  if (!(error instanceof CliError) || !error.payload || typeof error.payload !== 'object') {
+    return null;
+  }
+  const record = error.payload as Record<string, unknown>;
+  if (typeof record.code !== 'string' || record.details === undefined) return null;
+  return { error: record.error ?? null, code: record.code, details: record.details };
+}
+
 const FINALIZATION_ERROR_CODES = new Set([
   'delivery_already_accepted',
   'delivery_operation_conflict',

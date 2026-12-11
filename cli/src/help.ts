@@ -65,9 +65,12 @@ Organizations:
 
 Projects:
   ${primaryCommand} create-project --name "<name>" [--directory <path>|--no-directory]
-  ${primaryCommand} add-cwd [--directory <path>] [--project-id <id>] [--key <resourceKey>] [--primary true|false] [--access read|read_write]
+  ${primaryCommand} add-cwd [--directory <path>] [--project-id <id>] [--key <resourceKey>] [--primary true|false] [--access read|read_write] [--workspace-resource-id <id>]
                                                  (prompts to pick a project when --project-id is omitted)
-  ${primaryCommand} add-url --url <git-url> --project-id <id> [--key <resourceKey>] [--primary true|false] [--access read|read_write]
+  ${primaryCommand} add-url --url <git-url> --project-id <id> [--key <resourceKey>] [--primary true|false] [--access read|read_write] [--workspace-resource-id <id>]
+                                                 --workspace-resource-id links the resource to the shared
+                                                 workspace identity another project's resource reports
+                                                 (\`workspaceResourceId\`); omitted, it gets its own.
 
 Execution targets:
   ${primaryCommand} add-et --name "<name>" [--workspace-id <id-or-name>] [--json]

@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 7.21.0
+  version: 7.22.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 182.31.0
+  x-overlord-contract-version: 182.38.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -12193,6 +12193,7 @@ components:
           projectId,
           executionTargetId,
           resourceKey,
+          workspaceResourceId,
           type,
           label,
           path,
@@ -12217,6 +12218,15 @@ components:
             - type: string
             - type: 'null'
         resourceKey: { type: string }
+        workspaceResourceId:
+          description: >-
+            The workspace-wide identity this project resource links to (coo:1478). Projects that
+            link their own resources to the same identity share it; `resourceKey`, sources and
+            access mode stay per project. Null only for a row no writer has assigned one yet.
+          oneOf:
+            - type: string
+              format: uuid
+            - type: 'null'
         type:
           type: string
           description: >-
@@ -14448,6 +14458,18 @@ components:
         accessMode:
           $ref: '#/components/schemas/ProjectResourceAccessMode'
           description: A primary resource is always `read_write`; a non-primary one defaults to `read`.
+        workspaceResourceId:
+          description: >-
+            Link the resource to this existing workspace resource instead of giving a new resource
+            its own identity, or relink an existing resource with the derived key. The identity must
+            belong to the project's workspace and one of its linked projects must be readable by the
+            caller (404 `workspace_resource_not_found` otherwise); 409
+            `workspace_resource_already_linked` when another resource of this project already links
+            to it, 409 `workspace_resource_repository_mismatch` when both are verified as different
+            provider repositories. Omitted or null never merges identities.
+          oneOf:
+            - type: string
+            - type: 'null'
     UpdateProjectResourceBody:
       type: object
       description: Partial update; omitted members are unchanged.
@@ -14464,6 +14486,15 @@ components:
         accessMode:
           $ref: '#/components/schemas/ProjectResourceAccessMode'
           description: Ignored for a primary resource.
+        workspaceResourceId:
+          description: >-
+            Relink the resource to this existing workspace resource; its key, label, access mode and
+            sources are unchanged, and the identity it leaves is retired when nothing else links to
+            it. Same 404 and 409 answers as on create. Omitted, null or the current identity changes
+            nothing.
+          oneOf:
+            - type: string
+            - type: 'null'
     UpdateProjectResourceLatchHostBody:
       type: object
       additionalProperties: false

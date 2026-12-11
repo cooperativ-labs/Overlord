@@ -724,6 +724,7 @@ function resource(key: string, isPrimary: boolean): ProjectResourceDto {
     projectId: 'project-1',
     executionTargetId: null,
     resourceKey: key,
+    workspaceResourceId: null,
     type: 'local_directory',
     label: key,
     path: `/tmp/${key}`,

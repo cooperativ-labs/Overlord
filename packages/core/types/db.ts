@@ -3,11 +3,12 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from "kysely";
+import type { ColumnType } from 'kysely';
 
-export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
-  ? ColumnType<S, I | undefined, U>
-  : ColumnType<T, T | undefined, T>;
+export type Generated<T> =
+  T extends ColumnType<infer S, infer I, infer U>
+    ? ColumnType<S, I | undefined, U>
+    : ColumnType<T, T | undefined, T>;
 
 export interface Account {
   accessToken: string | null;
@@ -244,6 +245,86 @@ export interface AgentSessions {
   started_at: string;
   updated_at: string;
   workspace_id: string;
+}
+
+export interface AnnouncementClaimRetirements {
+  announcement_id: string;
+  claim_id: string;
+  claim_revision: number;
+  convention: string | null;
+  created_at: string;
+  evidence_field: string | null;
+  evidence_path: string;
+  id: string | null;
+  kind: string;
+  observed_version: string | null;
+  reason: string;
+  reporter_objective_id: string;
+  reporter_session_id: string;
+  repository_rule: string | null;
+  target_commit: string;
+  workspace_id: string;
+}
+
+export interface AnnouncementClaims {
+  announcement_id: string;
+  created_at: string;
+  created_by_session_id: string;
+  expected_decision: string | null;
+  field: string | null;
+  id: string | null;
+  impact: string | null;
+  kind: string;
+  path: string;
+  position: number;
+  replaces_claim_id: string | null;
+  revision: Generated<number>;
+  status: Generated<string>;
+  status_changed_at: string | null;
+  status_changed_by_session_id: string | null;
+  target_branch: string;
+  title: string | null;
+  updated_at: string;
+  value: string;
+  workspace_id: string;
+  workspace_resource_id: string;
+}
+
+export interface AnnouncementReplies {
+  announcement_id: string;
+  author_objective_id: string;
+  author_session_id: string;
+  body: string;
+  claim_id: string | null;
+  client_request_id: string | null;
+  created_at: string;
+  id: string | null;
+  position: number;
+  replying_to_reply_id: string | null;
+  request_digest: string | null;
+  workspace_id: string;
+}
+
+export interface Announcements {
+  author_objective_id: string;
+  author_session_id: string;
+  client_request_id: string | null;
+  close_note: string | null;
+  closed_at: string | null;
+  closed_by_session_id: string | null;
+  created_at: string;
+  expected_change: string;
+  expected_decision: string | null;
+  id: string | null;
+  request_digest: string | null;
+  revision: Generated<number>;
+  rule: string;
+  state: Generated<string>;
+  target_branch: string;
+  updated_at: string;
+  updated_by_session_id: string | null;
+  workspace_id: string;
+  workspace_resource_id: string;
 }
 
 export interface Artifacts {
@@ -1445,6 +1526,7 @@ export interface ProjectResources {
   status: string;
   updated_at: string;
   workspace_id: string;
+  workspace_resource_id: string | null;
 }
 
 export interface ProjectResourceSources {
@@ -1902,6 +1984,19 @@ export interface WorkspaceInvitations {
   workspace_id: string;
 }
 
+export interface WorkspaceResources {
+  created_at: string;
+  deleted_at: string | null;
+  id: string | null;
+  label: string | null;
+  metadata_json: Generated<string>;
+  provider: string | null;
+  provider_repository_id: string | null;
+  revision: Generated<number>;
+  updated_at: string;
+  workspace_id: string;
+}
+
 export interface Workspaces {
   created_at: string;
   deleted_at: string | null;
@@ -1953,6 +2048,10 @@ export interface DB {
   agent_session_events: AgentSessionEvents;
   agent_session_inputs: AgentSessionInputs;
   agent_sessions: AgentSessions;
+  announcement_claim_retirements: AnnouncementClaimRetirements;
+  announcement_claims: AnnouncementClaims;
+  announcement_replies: AnnouncementReplies;
+  announcements: Announcements;
   artifacts: Artifacts;
   attachments: Attachments;
   changed_files: ChangedFiles;
@@ -2062,6 +2161,7 @@ export interface DB {
   worker_jobs: WorkerJobs;
   workspace_images: WorkspaceImages;
   workspace_invitations: WorkspaceInvitations;
+  workspace_resources: WorkspaceResources;
   workspace_user_execution_targets: WorkspaceUserExecutionTargets;
   workspace_users: WorkspaceUsers;
   workspaces: Workspaces;

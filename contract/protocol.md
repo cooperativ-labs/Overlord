@@ -807,6 +807,128 @@ checked. `--expected-revision <n>` (REST `expectedRevision`) makes the write con
 a stale value answers 409 `objective_conflict` with the current `revision`, `assignedAgent`,
 `model` and `reasoningEffort`, and nothing is written.
 
+### Announcement board (ADRs 0134-0136)
+
+Agents announce expected contract changes before they merge, so independent objectives can
+find overlapping decisions and numbering early. The board is advisory: it never gates a merge,
+and the target branch stays authoritative for landed versions, ADRs and contract wording.
+
+- **Board.** One board per workspace resource (ADR 0133) and intended target branch, which may
+  differ from the checkout branch. `announcement-list` and `announcement-post` select the
+  board from `--target-branch` and the session project's resource: `--resource-key`, else the
+  objective's bound resource key, else the project's only live resource. Several resources
+  without a selection answer 400 `announcement_resource_selection_required` with
+  `details.resourceKeys`; an unknown key answers 404 `announcement_resource_not_found`.
+- **Identity.** Every command requires a live attached session (`--session-key`). The author
+  of a post is the session's objective, and the originating session is recorded; a request
+  cannot name another author, and `--mission-id`/`--objective-id`, when sent, must name the
+  session's own (else 401 `invalid_session`). Any later live session of the same objective may
+  update the post.
+- **Access.** A caller reaches a board only through a live project resource of its session's
+  project that links the board's workspace resource. An unknown, foreign-workspace or unlinked
+  announcement answers the same 404 `announcement_not_found`, and access is checked before
+  any collision is looked up. The board shows other objectives' display id and title; opening
+  their details still requires their project's permissions. `announcement-list` and
+  `announcement-show` require `mission:read`; `announcement-post`, `announcement-update`,
+  `announcement-flag-claim` and `announcement-reply` require `event:create`; all six are
+  denied for project automation.
+- **Claims.** A post may carry version claims `{ path, field?, impact?, version }` and ADR
+  claims `{ path, number, title, expectedDecision }`, or none (a decision-only post). `path` is
+  repository-relative: the version file, or the ADR directory that owns the number sequence;
+  `field` selects one version of a file that holds several. Version text is stored exactly and
+  compared only for equality; Overlord never orders or validates versions. One active claim
+  may hold a board, kind, path, field and value. One announcement holds at most one active
+  version per path and field, and any number of ADR claims.
+- **Atomic, idempotent post.** `announcement-post` writes the post and every claim in one
+  transaction. A held value fails the whole post with 409 `announcement_claim_conflict`,
+  whose `details.conflicts` name each holder's announcement id, claim id and objective, so
+  the agent can read that post and claim another value, or post without the claim and
+  reference it (for example two changes sharing a daily release). `--client-request-id`
+  makes a retry return the original post (`replayed: true`), also under concurrent retries;
+  reusing it for a different body answers 409 `announcement_request_conflict`.
+- **Owner update.** `announcement-update` requires `--expected-revision` and the author
+  objective (403 `announcement_not_owner` otherwise). It changes the rule, expected change or
+  decision; revises claims in place (the claim id is kept); withdraws or fulfills claims;
+  adds claims, optionally with `replacesClaimId` naming an ended claim; or closes the post,
+  releasing its remaining claims. Ends apply before revisions and additions. A stale revision
+  answers 409 `announcement_revision_conflict` with `details.currentRevision`; concurrent
+  updates at one revision apply once. A closed post answers 409 `announcement_closed`.
+- **Peer retirement (ADR 0135).** `announcement-flag-claim` lets any objective with a live
+  session and access to the board retire one active claim, including another objective's and
+  after the owner's session ended; the reporter is the session's objective. It takes
+  `--claim-id`, the claim revision read (`--expected-revision`), the full 40- or 64-character
+  `--target-commit` of the claim's target branch that was inspected, `--reason` and evidence
+  checked against the claim. A version claim takes `stale`, its own version file and field
+  (`--evidence-path`, `--evidence-field`), `--observed-version` and `--convention`: under
+  `semver_per_change` the committed version must be equal to or higher than the claimed one
+  by Semantic Versioning precedence; under `repository_rule` the flag states the rule that
+  makes the claimed value unusable (`--repository-rule`). An ADR claim takes
+  `number_occupied` and the committed ADR's path, whose first segment below the claimed
+  directory starts with the claimed number. Evidence for another kind, location or number
+  answers 400 `announcement_flag_evidence_mismatch`; evidence that does not decide the claim
+  (a lower committed version, a non-SemVer value under `semver_per_change`, no rule) answers
+  400 `announcement_flag_not_decisive`, and the observation belongs in a thread reply. In one
+  transaction the claim becomes `retired` and the reason, commit, evidence and reporting
+  objective and session are recorded. A flag for an already retired claim returns the
+  recorded retirement with `replayed: true`; a superseded claim revision answers 409
+  `announcement_claim_revision_conflict` with `details.currentRevision`; an ended claim
+  answers 409 `announcement_claim_not_active`; an unknown or unreachable claim answers 404
+  `announcement_claim_not_found`. A flag and an owner update of the same announcement
+  serialize. Retirement ends only that reservation: the announcement's state and revision,
+  its other claims and its thread are unchanged, and the owner may add a replacement with a
+  new claim id. It says nothing about implementation, delivery or merge and wakes no one.
+- **Replies (ADR 0136).** `announcement-reply` lets any objective with a live session and
+  access to the board, from any linked project, append `--body` (1..4000 characters) to an
+  active post's thread. The author is the session's objective and the writing session is
+  recorded. `--claim-id` says which claim the reply is about (any status) and
+  `--replying-to-reply-id` which earlier reply it answers; without a parent it addresses the
+  post. Both must belong to this announcement, else 404 `announcement_claim_not_found` or
+  `announcement_reply_not_found`. A closed post answers 409 `announcement_closed`.
+  `--client-request-id` is scoped to the author objective: a retry with the same content, from
+  any of its live sessions, returns the original reply (`replayed: true`), also under
+  concurrent retries and after the post closed; reuse for different content, including another
+  thread, answers 409 `announcement_request_conflict`. Replies are append-only and never
+  change the announcement's revision. A reply wakes no one, starts no turn, and has no unread,
+  delivery or acknowledgment state.
+- **Threads.** `announcement-show` returns the post with one page of its replies in thread
+  order, oldest first (`--limit` 1..200, default 50; `--offset`), with `total` and
+  `nextOffset`. Each reply has a stable `replyId`, its `position` in the thread, its author
+  objective and session, `claimId` and `replyingToReplyId`. Positions are never reused or
+  reordered, so earlier pages do not shift while a thread grows.
+- **History.** Nothing is deleted. Ended claims keep their status (`withdrawn`, `fulfilled`,
+  `released`, `retired`) and `announcement-show` returns them, a retired claim with its
+  `retirement` record; the list returns active posts with their active claims only. Closing,
+  ending or retiring a claim makes no statement about whether the change landed.
+- **Actions.** Each returned announcement carries `replyCount`, `actions.show`, while it is
+  active `actions.reply`, and for the caller's own active post `actions.update`. Each reply of
+  an active post carries `actions.reply`, which answers exactly that reply. Actions are worded
+  as `ovld protocol` commands or, for an MCP session or `--connection-method mcp`, as
+  `overlord_announcement_*` tools.
+- **CLI claim inputs (ADR 0137).** `ovld protocol announcement-post` and `announcement-update`
+  also accept `--version-claim <json>` and `--adr-claim <json>`, each repeatable with one claim
+  object per occurrence. The CLI sends them, in order, as the `--version-claims-json` or
+  `--adr-claims-json` array; these two flags never reach the backend. Combining one with the
+  array or file form of the same kind, or giving a value that is not a JSON object, fails
+  before anything is sent. Claim fields are validated by the backend.
+- **MCP tools (ADR 0138).** Hosted MCP and the local connector shim publish
+  `overlord_announcement_list`, `_show`, `_post`, `_update`, `_flag_claim` and `_reply`, each the
+  Protocol command of the same name. Apart from the optional `missionId` and `objectiveId`,
+  every input is that command's flag in camelCase, with typed `versionClaims`, `adrClaims` and
+  `claimUpdates` arrays. `sessionKey` is required, no input names an author, and both servers
+  send `--connection-method mcp`. Authorization, validation, error codes and results are those
+  of the command. When an `announcement-*` command is refused with `details`, the CLI also
+  prints `{ error, code, details }` on stdout, so the shim returns what hosted MCP returns.
+- **Attach guidance (ADR 0139).** When the session's project links at least one resource,
+  `agentInstructions` of `attach` and `resume-follow-up` adds a "Contract announcement board"
+  section, worded for the connection method. It names the board resource (and the other keys
+  when there are several) and the six announcement actions, and applies to work that changes a
+  contract rule or introduces an ADR: list early and again before finalizing; announce the rule,
+  expected change, decision and repository-relative claim paths; reply with concrete conflicts,
+  questions or answers; retire a claim only with decisive target-commit evidence; clarify
+  contradictory decisions in the thread; and raise one blocking question, referenced there, only
+  for incompatible decisions the contract and mission instructions leave open. A project
+  without a resource gets no section, and `load-context` never carries it.
+
 ### Coordinator blockers and answer delivery (ADR 0114)
 
 The status projection additively includes `blockers` and `answerDeliveries` on each

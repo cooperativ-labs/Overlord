@@ -39,7 +39,8 @@ import {
   flagOptionalBoolean,
   flagValue,
   parseArgs,
-  rejectOversizedInlineJson
+  rejectOversizedInlineJson,
+  repeatedFlagValues
 } from './args.js';
 import { type BranchAutomationPayload, prepareMissionBranch } from './branch-preparation.js';
 import { captureChangeFromPayload } from './capture-change.js';
@@ -66,6 +67,7 @@ import {
 } from './discover-project-local.js';
 import {
   CliError,
+  announcementErrorOutput,
   finalizationErrorOutput,
   isUnlinkableExecutionRequestError,
   missionSummaryConflictOutput,
@@ -132,6 +134,22 @@ import { fetchTerminalProfile, terminalProfileToLaunchSettings } from './termina
  * (including absent) omits the field so the backend applies its default (primary
  * → read_write, non-primary → read).
  */
+/**
+ * `--workspace-resource-id <id>` links the new or existing resource to a shared
+ * workspace resource identity (coo:1478); without it the resource keeps (or
+ * gets) its own.
+ */
+function workspaceResourceIdBody(value: string | true | undefined): {
+  workspaceResourceId?: string;
+} {
+  if (value === undefined) return {};
+  const trimmed = typeof value === 'string' ? value.trim() : '';
+  if (!trimmed) {
+    throw new CliError({ message: 'Missing value for --workspace-resource-id <id>.' });
+  }
+  return { workspaceResourceId: trimmed };
+}
+
 function resourceAccessModeBody(value: string | true | undefined): {
   accessMode?: 'read' | 'read_write';
 } {
@@ -693,6 +711,13 @@ const PROTOCOL_FILE_FLAGS = [
   '--report-draft-file',
   '--close-items-file',
   '--item-ids-file',
+  '--expected-change-file',
+  '--expected-decision-file',
+  '--version-claims-file',
+  '--adr-claims-file',
+  '--claim-updates-file',
+  '--repository-rule-file',
+  '--body-file',
   '--paths-file',
   '--value-file',
   '--content-text-file',
@@ -707,8 +732,55 @@ const PROTOCOL_FILE_FLAGS = [
   '--objective-summary-file'
 ] as const;
 
+/** Repeatable one-claim flags and the array inputs the Protocol Layer accepts. */
+const ANNOUNCEMENT_CLAIM_FLAGS = [
+  { flag: '--version-claim', jsonFlag: '--version-claims-json', fileFlag: '--version-claims-file' },
+  { flag: '--adr-claim', jsonFlag: '--adr-claims-json', fileFlag: '--adr-claims-file' }
+] as const;
+
+/**
+ * Collect each `--version-claim` / `--adr-claim` object into the matching
+ * `--*-claims-json` array, so claims need no hand-written array. Field
+ * validation stays with the backend.
+ */
+function collectAnnouncementClaimFlags({
+  args,
+  flags
+}: {
+  args: string[];
+  flags: Record<string, string | true>;
+}): void {
+  for (const { flag, jsonFlag, fileFlag } of ANNOUNCEMENT_CLAIM_FLAGS) {
+    const values = repeatedFlagValues(args, flag);
+    if (values.length === 0) continue;
+    if (jsonFlag in flags || fileFlag in flags) {
+      throw new CliError({ message: `Use either ${flag} or ${jsonFlag}/${fileFlag}, not both.` });
+    }
+    const claims = values.map(value => {
+      let claim: unknown = null;
+      try {
+        if (typeof value === 'string') claim = JSON.parse(value);
+      } catch {
+        // Reported below with the expected shape.
+      }
+      if (!claim || typeof claim !== 'object' || Array.isArray(claim)) {
+        throw new CliError({ message: `${flag} takes one JSON object per occurrence.` });
+      }
+      return claim;
+    });
+    delete flags[flag];
+    flags[jsonFlag] = JSON.stringify(claims);
+  }
+}
+
 /** Protocol subcommands that require a session key the cache can auto-inject. */
 const SESSION_KEY_SUBCOMMANDS = new Set([
+  'announcement-list',
+  'announcement-show',
+  'announcement-post',
+  'announcement-update',
+  'announcement-flag-claim',
+  'announcement-reply',
   'project-items',
   'mission-items',
   'report-draft',
@@ -734,6 +806,12 @@ const SESSION_KEY_SUBCOMMANDS = new Set([
  * commands, where an objective reference has no meaning.
  */
 const OBJECTIVE_SCOPED_SUBCOMMANDS = new Set([
+  'announcement-list',
+  'announcement-show',
+  'announcement-post',
+  'announcement-update',
+  'announcement-flag-claim',
+  'announcement-reply',
   'add-artifact',
   'report-draft',
   'ask',
@@ -1047,6 +1125,9 @@ export async function runProtocolCommand({
 
   const workingDirectory = process.cwd();
   const flags = Object.fromEntries(parsed.flags);
+  if (subcommand === 'announcement-post' || subcommand === 'announcement-update') {
+    collectAnnouncementClaimFlags({ args, flags });
+  }
   const explicitMissionId = flagValue(parsed.flags, '--mission-id') ?? parsed.positional[0];
   const codexControlPlane = process.env[CONTROL_PLANE_SURFACE_ENV] === CODEX_APP_SERVER_ADAPTER_KEY;
   const nativeBinding =
@@ -1519,6 +1600,10 @@ export async function runProtocolCommand({
       // so the agent rebases instead of guessing.
       const draftRefusal = reportDraftErrorOutput(error);
       if (draftRefusal) printJson(draftRefusal);
+      const boardRefusal = subcommand.startsWith('announcement-')
+        ? announcementErrorOutput(error)
+        : null;
+      if (boardRefusal) printJson(boardRefusal);
       throw error;
     }
   }
@@ -1884,7 +1969,8 @@ export async function runManagementCommand({
           directoryPath: directory,
           ...(resourceKey ? { resourceKey } : {}),
           isPrimary: flagValue(parsed.flags, '--primary') !== 'false',
-          ...resourceAccessModeBody(flagValue(parsed.flags, '--access'))
+          ...resourceAccessModeBody(flagValue(parsed.flags, '--access')),
+          ...workspaceResourceIdBody(flagValue(parsed.flags, '--workspace-resource-id'))
         }
       });
       writeProjectJsonFromResource({ directory, projectId, resource });
@@ -1903,7 +1989,8 @@ export async function runManagementCommand({
           sourceUrl,
           resourceKey: flagValue(parsed.flags, '--key'),
           isPrimary: flagValue(parsed.flags, '--primary') !== 'false',
-          ...resourceAccessModeBody(flagValue(parsed.flags, '--access'))
+          ...resourceAccessModeBody(flagValue(parsed.flags, '--access')),
+          ...workspaceResourceIdBody(flagValue(parsed.flags, '--workspace-resource-id'))
         }
       });
       if (json) printJson({ resource });

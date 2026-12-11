@@ -11,6 +11,7 @@ function resource(overrides: Partial<ProjectResourceDto> = {}): ProjectResourceD
     projectId: 'proj-1',
     executionTargetId: 'et-1',
     resourceKey: 'primary',
+    workspaceResourceId: null,
     type: 'local_directory',
     label: 'Overlord',
     path: '/tmp/overlord',

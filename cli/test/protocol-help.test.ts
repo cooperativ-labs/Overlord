@@ -30,7 +30,8 @@ for (const group of [
   'run-queue',
   'objective-queue',
   'search',
-  'requests'
+  'requests',
+  'announcements'
 ]) {
   const source = readFileSync(
     new URL(`../../backend/protocol/${group}.ts`, import.meta.url),

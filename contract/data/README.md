@@ -793,6 +793,7 @@ One stable, project-scoped logical resource identity. Materialization details
 | `workspace_id`  | Id           | yes      | FK to `workspaces`.                                                                                                                                                        |
 | `project_id`    | Id           | yes      | FK to `projects`.                                                                                                                                                          |
 | `resource_key`  | text         | yes      | Stable slug identifying the logical resource within the project. Defaults from an explicit create/update input, else a slugified label, else a source descriptor basename. |
+| `workspace_resource_id` | Id   | no       | FK to `workspace_resources` in the same workspace (Postgres: `(workspace_id, workspace_resource_id)` → `workspace_resources (workspace_id, id)`; SQLite: insert/update triggers). The shared identity this project resource links to. Every writer assigns one; null only on tombstones and on rows written without one, which readers that need the identity assign lazily. |
 | `label`         | text         | no       |                                                                                                                                                                            |
 | `is_primary`    | Bool         | yes      | The project-wide initial resource.                                                                                                                                         |
 | `status`        | text         | yes      | `active`, `archived`. Availability is target/source observation data, never identity lifecycle.                                                                            |
@@ -806,6 +807,8 @@ Indexes:
 
 - `(project_id, is_primary)`.
 - Unique active `(project_id, resource_key)`.
+- `(workspace_resource_id)`.
+- Unique active `(project_id, workspace_resource_id)` when `workspace_resource_id` is set: a project links at most one live resource to each workspace resource.
 
 `resource_key` is the target-portable identity objectives bind to. It is
 independent of `label` after creation; label renames do not re-key existing
@@ -813,6 +816,220 @@ resources. Key edits are explicit and must reject collisions with another active
 resource for the same project. The contract-v3 migration intentionally clears
 previous resource and observation data; users re-add source descriptors instead
 of relying on a legacy path-row conversion.
+
+`workspace_resource_id` is identity bookkeeping beside the project-scoped
+model: keys, labels, access modes, primary flags, sources, target resolution and
+launches never read it. A new resource gets a fresh workspace resource unless
+the writer was told which one to share (`workspace_resources` below). Assigning
+the first identity, by a writer or lazily, leaves `revision` and `updated_at`
+unchanged; relinking an existing resource to another identity is an edit and
+increments `revision`.
+
+### `workspace_resources`
+
+The workspace-wide identity of one repository or other resource, shared by the
+`project_resources` rows that link to it (coo:1478, ADR 0133). Projects keep
+their own `project_resources` row (key, label, access mode, sources and
+checkout configuration); only the identity is shared.
+
+| Column                   | Type         | Required | Notes                                                                                                                                                  |
+| ------------------------ | ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `id`                     | Id           | yes      |                                                                                                                                                        |
+| `workspace_id`           | Id           | yes      | FK to `workspaces`. Unique `(workspace_id, id)` is the target of the project-resource link.                                                             |
+| `label`                  | text         | no       | Display label, initialised from the first project resource's label or key. Never used for matching.                                                   |
+| `provider`               | text         | no       | Namespace of a verified provider repository ID, e.g. `github`. Set together with `provider_repository_id` or not at all.                               |
+| `provider_repository_id` | text         | no       | The provider's immutable repository ID, recorded only after the provider's API returned it for the repository this resource's source names.          |
+| `metadata_json`          | Json         | yes      | Reserved; no path or credential material.                                                                                                              |
+| `created_at`             | TimestampUTC | yes      |                                                                                                                                                        |
+| `updated_at`             | TimestampUTC | yes      |                                                                                                                                                        |
+| `deleted_at`             | TimestampUTC | no       | Tombstone: set when the last live project resource leaves the identity.                                                                                |
+| `revision`               | integer      | yes      |                                                                                                                                                        |
+
+Indexes:
+
+- Unique `(workspace_id, id)`.
+- Unique active `(workspace_id, provider, provider_repository_id)` when `provider` is set: one live identity per verified repository per workspace.
+
+Rules:
+
+- **No inferred merges.** Labels, resource keys, checkout paths and Git URLs
+  alone never put two project resources on one identity. Only an explicit link
+  (REST `workspaceResourceId` on resource create or update) or a verified
+  provider repository match shares one.
+- **Verified match.** A project resource is a provider repository only when
+  one of its live `git` sources is that repository's URL and the provider's API
+  returned the repository ID (GitHub: the project's GitHub link, or the
+  repository Overlord created). The resource then joins the live identity that
+  already holds `(provider, provider_repository_id)` in the workspace, or its
+  own identity records it. A resource whose identity is verified as another
+  repository, or a project that already links another resource to the matching
+  identity, is left unchanged.
+- **Explicit link.** The target identity must be live, in the project's
+  workspace, and linked from at least one project the caller can read; a
+  project links one resource per identity; two identities verified as
+  different repositories are never joined. The identity a relinked resource
+  leaves is tombstoned once no live project resource links to it, and a
+  verified repository it carried moves to the identity the resource joined when
+  that one has none.
+- **Isolation.** A project resource never links to another workspace's
+  identity; both editions enforce it in the schema.
+- **Backfill.** Migration `20261211120000_workspace_resources` gave every live
+  project resource its own identity, labelled from its label or key, without
+  changing the resource's `revision` or `updated_at`. Tombstoned resources
+  received none. Existing registrations were never merged.
+
+### `announcements`
+
+One post on an agent announcement board (coo:1478, ADR 0134). A board is one
+`workspace_resources` row and one intended `target_branch`. Posts are written
+only through the session-bound protocol commands (`contract/protocol.md`
+"Announcement board"); rows are never deleted.
+
+| Column                  | Type         | Required | Notes                                                                                                                         |
+| ----------------------- | ------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | Id           | yes      | Stable announcement ID.                                                                                                       |
+| `workspace_id`          | Id           | yes      | FK to `workspaces`.                                                                                                           |
+| `workspace_resource_id` | Id           | yes      | FK `(workspace_id, workspace_resource_id)` → `workspace_resources (workspace_id, id)` in both editions: the board's resource. |
+| `target_branch`         | text         | yes      | Intended merge target, 1..255 characters, without `refs/heads/`.                                                              |
+| `author_objective_id`   | Id           | yes      | FK to `objectives`: the attached objective that posted. Only it may update the post.                                          |
+| `author_session_id`     | Id           | yes      | FK to `agent_sessions`: the originating session.                                                                              |
+| `updated_by_session_id` | Id           | no       | FK to `agent_sessions`: the session of the latest write.                                                                      |
+| `rule`                  | text         | yes      | Affected contract rule or section, 1..500 characters.                                                                         |
+| `expected_change`       | text         | yes      | 1..4000 characters.                                                                                                           |
+| `expected_decision`     | text         | no       | 1..4000 characters; decisions made without an ADR are described here.                                                         |
+| `state`                 | text         | yes      | Closed vocabulary `active`, `closed`.                                                                                         |
+| `close_note`            | text         | no       | 1..1000 characters, written with the close.                                                                                   |
+| `closed_at`             | TimestampUTC | no       | Set exactly when `state` is `closed`.                                                                                         |
+| `closed_by_session_id`  | Id           | no       | FK to `agent_sessions`.                                                                                                       |
+| `client_request_id`     | text         | no       | Caller idempotency key, 1..200 characters, scoped to the author objective.                                                    |
+| `request_digest`        | text         | no       | SHA-256 of the normalized post (board, text and claims); set exactly when `client_request_id` is.                             |
+| `created_at`            | TimestampUTC | yes      |                                                                                                                               |
+| `updated_at`            | TimestampUTC | yes      |                                                                                                                               |
+| `revision`              | integer      | yes      | Starts at 1; every update increments it once (compare-and-set on the caller's expected revision).                             |
+
+Indexes:
+
+- `(workspace_resource_id, target_branch, state, created_at, id)`: board reads.
+- `(author_objective_id)`.
+- Unique `(author_objective_id, client_request_id)` when `client_request_id` is set.
+
+### `announcement_claims`
+
+A reservation of one value in a numbering sequence, held by an announcement
+(ADR 0134). A sequence is named by a repository-relative `path` (a version
+file or an ADR directory) and, for a version file holding several versions, a
+`field`.
+
+| Column                         | Type         | Required | Notes                                                                                                                                                       |
+| ------------------------------ | ------------ | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`                           | Id           | yes      | Stable claim ID, kept when the owner revises the value.                                                                                                      |
+| `workspace_id`                 | Id           | yes      | FK to `workspaces`.                                                                                                                                          |
+| `announcement_id`              | Id           | yes      | FK to `announcements`.                                                                                                                                       |
+| `position`                     | integer      | yes      | 1-based order within the announcement: request order, then later additions. Unique per announcement.                                                       |
+| `workspace_resource_id`        | Id           | yes      | Copy of the announcement's board resource (same composite FK), so active uniqueness is one index.                                                           |
+| `target_branch`                | text         | yes      | Copy of the announcement's branch.                                                                                                                           |
+| `kind`                         | text         | yes      | Closed vocabulary `version`, `adr`.                                                                                                                          |
+| `path`                         | text         | yes      | Normalized repository-relative path, 1..1000 characters: no leading `./` or `/`, no `..`, no repeated or trailing slash.                                    |
+| `field`                        | text         | no       | Version claims only, 1..200 characters.                                                                                                                      |
+| `value`                        | text         | yes      | Version claims: the expected version exactly as supplied (1..100 characters), compared only for equality. ADR claims: the number in canonical decimal form. |
+| `impact`                       | text         | no       | Version claims only: the repository's bump classification, 1..40 characters.                                                                                 |
+| `title`                        | text         | no       | ADR claims only, required for them, 1..300 characters.                                                                                                       |
+| `expected_decision`            | text         | no       | ADR claims only, required for them, 1..4000 characters.                                                                                                      |
+| `replaces_claim_id`            | Id           | no       | FK to `announcement_claims`: the ended claim of the same announcement this one replaces.                                                                     |
+| `status`                       | text         | yes      | Closed vocabulary `active`, `withdrawn`, `fulfilled`, `released` (announcement closed), `retired` (a peer flag with target-commit evidence, ADR 0135; see `announcement_claim_retirements`). |
+| `status_changed_at`            | TimestampUTC | no       | Set exactly when `status` is not `active`.                                                                                                                   |
+| `status_changed_by_session_id` | Id           | no       | FK to `agent_sessions`.                                                                                                                                      |
+| `created_by_session_id`        | Id           | yes      | FK to `agent_sessions`.                                                                                                                                      |
+| `created_at`                   | TimestampUTC | yes      |                                                                                                                                                              |
+| `updated_at`                   | TimestampUTC | yes      |                                                                                                                                                              |
+| `revision`                     | integer      | yes      | Starts at 1; each revision or status change increments it.                                                                                                  |
+
+Indexes:
+
+- Unique `(workspace_resource_id, target_branch, kind, path, coalesce(field, ''), value)` when `status = 'active'`: one active holder per board and sequence value.
+- Unique `(announcement_id, path, coalesce(field, ''))` when `status = 'active'` and `kind = 'version'`: one expected version per sequence per announcement.
+- Unique `(announcement_id, position)`: claim order.
+
+Rules:
+
+- **Advisory.** Claims never gate a merge and never change when an objective
+  delivers or time passes. The owner ends a claim (withdraw, fulfill, close);
+  any objective with board access may retire it with decisive target-commit
+  evidence (ADR 0135). An ended claim never becomes active again.
+- **History.** Announcements and claims are never deleted or rewritten except
+  by their owner's revisions and a peer retirement's status change; ended
+  claims, retirements and closed posts stay readable.
+- **Isolation.** A board is one workspace resource of one workspace; both
+  editions enforce the workspace in the schema, and readers reach a board only
+  through their project's link to it.
+
+### `announcement_replies`
+
+One reply in an announcement's thread (coo:1478, ADR 0136). Written only by
+`announcement-reply`; append-only, never updated or deleted.
+
+| Column                 | Type         | Required | Notes                                                                                                        |
+| ---------------------- | ------------ | -------- | ------------------------------------------------------------------------------------------------------------ |
+| `id`                   | Id           | yes      | Stable reply ID.                                                                                             |
+| `workspace_id`         | Id           | yes      | FK to `workspaces`.                                                                                          |
+| `announcement_id`      | Id           | yes      | FK to `announcements`: the thread.                                                                           |
+| `position`             | integer      | yes      | 1-based order within the thread, assigned while the announcement row is locked.                              |
+| `author_objective_id`  | Id           | yes      | FK to `objectives`: the writing session's objective, which need not be the post's author.                    |
+| `author_session_id`    | Id           | yes      | FK to `agent_sessions`: the writing session.                                                                 |
+| `body`                 | text         | yes      | 1..4000 characters.                                                                                          |
+| `claim_id`             | Id           | no       | The claim the reply is about; composite FK `(announcement_id, claim_id)`, so it belongs to this thread.      |
+| `replying_to_reply_id` | Id           | no       | The reply answered; composite FK `(announcement_id, replying_to_reply_id)`. Null addresses the announcement. |
+| `client_request_id`    | text         | no       | Caller idempotency key, 1..200 characters, scoped to the author objective.                                   |
+| `request_digest`       | text         | no       | SHA-256 of the announcement, body, claim and parent; set exactly when `client_request_id` is.                |
+| `created_at`           | TimestampUTC | yes      |                                                                                                              |
+
+Indexes:
+
+- Unique `(announcement_id, position)`: thread reads.
+- Unique `(announcement_id, id)`: target of the parent reference.
+- Unique `(author_objective_id, client_request_id)` when `client_request_id` is set.
+
+`announcement_claims` has a matching unique `(announcement_id, id)` index for
+the claim reference. No read, delivery or acknowledgment state exists for
+replies.
+
+### `announcement_claim_retirements`
+
+The peer observation that retired one announcement claim (coo:1478, ADR 0135).
+Written only by `announcement-flag-claim`, in the transaction that sets the
+claim's `status` to `retired`; append-only, never updated or deleted.
+
+| Column                  | Type         | Required | Notes                                                                                                                     |
+| ----------------------- | ------------ | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `id`                    | Id           | yes      |                                                                                                                           |
+| `workspace_id`          | Id           | yes      | FK to `workspaces`.                                                                                                       |
+| `announcement_id`       | Id           | yes      | FK to `announcements`.                                                                                                    |
+| `claim_id`              | Id           | yes      | FK to `announcement_claims`; unique: a claim is retired at most once.                                                     |
+| `claim_revision`        | integer      | yes      | The claim revision the report was made against; the claim moves to the next revision.                                     |
+| `kind`                  | text         | yes      | Closed vocabulary `version`, `adr`: the claim's kind.                                                                     |
+| `reason`                | text         | yes      | Closed vocabulary `stale` (version claims) and `number_occupied` (ADR claims).                                            |
+| `target_commit`         | text         | yes      | Full lower-case hex commit ID (40 or 64 characters) of the target branch the reporter inspected.                          |
+| `evidence_path`         | text         | yes      | Version: the claim's version file. ADR: the committed ADR whose first segment below the claimed directory starts with the number. |
+| `evidence_field`        | text         | no       | Version claims only: the claim's field.                                                                                   |
+| `observed_version`      | text         | no       | Version claims only, required for them: the committed version, 1..100 characters.                                         |
+| `convention`            | text         | no       | Version claims only, required for them. Closed vocabulary `semver_per_change`, `repository_rule`.                          |
+| `repository_rule`       | text         | no       | Version claims only, 1..2000 characters; required under `repository_rule`.                                                 |
+| `reporter_objective_id` | Id           | yes      | FK to `objectives`: the reporting session's objective, which need not be the author.                                      |
+| `reporter_session_id`   | Id           | yes      | FK to `agent_sessions`: the reporting session.                                                                            |
+| `created_at`            | TimestampUTC | yes      | When the claim was retired.                                                                                               |
+
+Indexes:
+
+- Unique `(claim_id)`.
+- `(announcement_id)`.
+
+Rules:
+
+- **Evidence, not verdict.** The server checks that the evidence is about the
+  claim (kind, path, field, number) and, under `semver_per_change`, that the
+  observed version is equal to or higher than the claimed one. It does not read
+  the repository: the row records an attributed observation. Retirement ends
+  only the reservation; it says nothing about delivery or merge.
 
 ### `target_resource_observations`
 
@@ -3439,6 +3656,7 @@ Closed values:
 - `idempotency_keys.status`: `in_progress`, `completed`, `failed`.
 - `audit_log.result`: `allowed`, `denied`, `failed`.
 - `workspace_invitations.status`: `pending`, `accepted`, `revoked`, `expired`.
+- Announcement board (ADRs 0134, 0135): `announcements.state`: `active`, `closed`. `announcement_claims.kind`, `announcement_claim_retirements.kind`: `version`, `adr`. `announcement_claims.status`: `active`, `withdrawn`, `fulfilled`, `released`, `retired`. `announcement_claim_retirements.reason`: `stale`, `number_occupied`; `announcement_claim_retirements.convention`: `semver_per_change`, `repository_rule`.
 - Assistant conversation vocabularies: `chat_runs.state`, `chat_runs.outcome`, `chat_runs.failure_code`, `chat_run_attempts.state`, `chat_run_attempts.recovery_mode`, `chat_messages.role`, `chat_messages.state`, `chat_questions.state`, `chat_tool_calls.state`, `chat_events.kind`, `chat_work_proposals.state`, `chat_source_refs.source_kind`, `chat_source_refs.access_state`, `chat_presence.platform`, `chat_notifications.type`, `chat_notifications.state`, `account_connections.provider`, `account_connections.state`, `account_connections.credential_kind` and `account_connections.credential_format`, with the values in the "Assistant Conversations" section and [conformance.md](../conformance.md) "Controlled Vocabularies".
 - `role_assignments.role_key` (core, non-extension values; see `auth/src/rbac/types.ts` `Role` enum and `overlord.rbac.toml`): `ADMIN`, `MANAGER`, `MEMBER`, `PUBLIC`. `MANAGER` grants everything `MEMBER` does plus `workspace:update` and project management, and may invite/remove/promote other members up to (but not including) `ADMIN`; only `ADMIN` may grant or revoke `ADMIN` itself.
 
@@ -3926,7 +4144,7 @@ Conflict handling can start simple:
 The first implementable migration does not need every table above. A practical MVP slice:
 
 1. Better Auth `user`, `workspaces`, `profiles`, `workspace_users`; the placeholder workspace is seeded, but the first human user/profile/membership is created by the Auth Layer account creation flow.
-2. `projects`, `project_statuses`, `devices`, `execution_targets`, `workspace_user_execution_targets`, `user_execution_target_preferences`, `project_resources`, `project_user_preferences`.
+2. `projects`, `project_statuses`, `devices`, `execution_targets`, `workspace_user_execution_targets`, `user_execution_target_preferences`, `workspace_resources`, `project_resources`, `project_user_preferences`.
 3. `mission_sequences`, `missions`, `objectives`, `agent_sessions`.
 4. `mission_events`, `shared_context_entries`, `objective_attachments`.
 5. `deliveries`, `artifacts`, `changed_files`.

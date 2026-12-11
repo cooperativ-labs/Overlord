@@ -563,6 +563,19 @@ Owns:
   `executionTargetId` declares the acting machine when it is machine-local-eligible, and
   otherwise fails 409 `no_execution_target_registered` rather than declaring the caller or
   silently writing a pathless global source.
+- **Workspace resource identity** (ADR 0133): every project resource reports the
+  workspace-wide `workspaceResourceId` it links to. Resource create and update share an identity
+  only when the body names `workspaceResourceId`; the caller needs `project:update` on the
+  project written and `project:read` (under its token's project list) on at least one project
+  already linked to that identity, and an unknown, foreign-workspace or unreadable identity
+  answers the same 404 `workspace_resource_not_found` before anything is written. A project links
+  one resource per identity (409 `workspace_resource_already_linked`), and identities verified as
+  different provider repositories are never joined (409
+  `workspace_resource_repository_mismatch`). Without `workspaceResourceId` a new resource gets
+  its own identity, except that a `git` source whose URL is the GitHub repository the project is
+  linked to (or that Overlord created for it) records or joins the identity holding that
+  GitHub repository ID. Labels, keys and paths never merge identities. Keys, sources, target
+  resolution and launches are unaffected.
 - **Worktree/branch automation is a user preference**, not a workspace setting:
   `worktreeBranchAutomationEnabled` lives in the acting profile's launch-session defaults, and
   the `…/launch-settings/worktree-branch-automation` routes are aliases for the session-defaults

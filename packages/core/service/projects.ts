@@ -20,6 +20,7 @@ import {
 } from './execution-targets.js';
 import { deriveProjectResourceKey } from './project-resource-key.js';
 import { isTruthyFlag, jsonTextFieldSql, newId, nowIso, slugify } from './util.js';
+import { assignNewProjectResourceIdentity } from './workspace-resources.js';
 
 // REST DTOs generated from contract/api/openapi.yaml (ADR 0006).
 export { deriveProjectResourceKey } from './project-resource-key.js';
@@ -403,6 +404,13 @@ export async function addProjectResource({
       now
     ]
   );
+  // coo:1478: every new project resource gets its own workspace resource
+  // identity; sharing one across projects is always an explicit link.
+  await assignNewProjectResourceIdentity(ctx.db, {
+    workspaceId: ctx.workspace.id,
+    projectResourceId: id,
+    now
+  });
 
   // WS-D 2: write .overlord/project.json through the capability. A co-located
   // backend resolves an in-process provider and writes; a hosted backend resolves

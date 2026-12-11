@@ -32,7 +32,7 @@ import { hostedMcpWidgetResources, readHostedMcpWidget } from './widgets.ts';
 const MCP_PROTOCOL_VERSION = '2025-11-25';
 
 // Kept in this exact shape so scripts/sync-connector-versions.mjs can find and bump it.
-const HOSTED_SERVER_IDENTITY = { serverInfo: { name: 'overlord', version: '0.3.95' } };
+const HOSTED_SERVER_IDENTITY = { serverInfo: { name: 'overlord', version: '0.3.96' } };
 
 // MCP 2025-11-25 Implementation display metadata. Without `icons`, agent apps fall back to a
 // favicon lookup on the server's domain, which can show a stale brand mark.
@@ -182,6 +182,56 @@ function deliverySummaryFlags(args: Record<string, unknown>): Record<string, str
 
 function protocolBody(flags: Record<string, string | boolean>): ProtocolRequestBody {
   return { flags };
+}
+
+/**
+ * An announcement tool as its Protocol call (ADR 0138). The catalog schema is the
+ * mapping: each input is the command's flag in kebab-case, arrays as `--*-json`.
+ * Values travel as the caller sent them so Protocol alone validates them.
+ */
+export function announcementMcpProtocolCall(
+  name: string,
+  args: Record<string, unknown>
+): { subcommand: string; body: ProtocolRequestBody } {
+  const schema = hostedMcpToolDefinitions.find(tool => tool.name === name)!.inputSchema as {
+    properties: Record<string, { type: string }>;
+    required: string[];
+  };
+  const flags: Record<string, string | boolean> = {
+    ...(optionalString(args, 'missionId') || optionalString(args, 'objectiveId')
+      ? missionScopeFlags(args)
+      : {}),
+    '--connection-method': 'mcp'
+  };
+  for (const [key, { type }] of Object.entries(schema.properties)) {
+    if (key === 'missionId' || key === 'objectiveId') continue;
+    const value = args[key];
+    const missing =
+      value === undefined || value === null || (typeof value === 'string' && !value.trim());
+    if (schema.required.includes(key) && missing) {
+      throw new Error(`Missing required argument: ${key}`);
+    }
+    if (value === undefined || value === null) continue;
+    const flag = `--${key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`)}`;
+    if (type === 'boolean') {
+      if (value === true) flags[flag] = true;
+    } else if (type === 'array') {
+      flags[`${flag}-json`] = JSON.stringify(value);
+    } else {
+      flags[flag] = String(value);
+    }
+  }
+  return {
+    subcommand: name.replace(/^overlord_/, '').replaceAll('_', '-'),
+    body: protocolBody(flags)
+  };
+}
+
+function runAnnouncementTool(name: string): ToolHandler {
+  return args => {
+    const { subcommand, body } = announcementMcpProtocolCall(name, args);
+    return runProtocolSubcommand(subcommand, body);
+  };
 }
 
 type RunQueueMcpProtocolCall = {
@@ -813,6 +863,12 @@ const toolHandlers: Record<string, ToolHandler> = {
           : {})
       })
     ),
+  overlord_announcement_list: runAnnouncementTool('overlord_announcement_list'),
+  overlord_announcement_show: runAnnouncementTool('overlord_announcement_show'),
+  overlord_announcement_post: runAnnouncementTool('overlord_announcement_post'),
+  overlord_announcement_update: runAnnouncementTool('overlord_announcement_update'),
+  overlord_announcement_flag_claim: runAnnouncementTool('overlord_announcement_flag_claim'),
+  overlord_announcement_reply: runAnnouncementTool('overlord_announcement_reply'),
   overlord_mission_status: args =>
     runProtocolSubcommand(
       'mission-status',

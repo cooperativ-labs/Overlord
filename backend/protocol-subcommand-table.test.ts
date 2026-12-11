@@ -80,7 +80,13 @@ const EXPECTED_PERMISSIONS = {
   'discover-project': PERMISSIONS.PROJECT_READ,
   statuses: PERMISSIONS.PROJECT_READ,
   'create-project': null,
-  'register-target': null
+  'register-target': null,
+  'announcement-list': PERMISSIONS.MISSION_READ,
+  'announcement-show': PERMISSIONS.MISSION_READ,
+  'announcement-post': PERMISSIONS.EVENT_CREATE,
+  'announcement-update': PERMISSIONS.EVENT_CREATE,
+  'announcement-flag-claim': PERMISSIONS.EVENT_CREATE,
+  'announcement-reply': PERMISSIONS.EVENT_CREATE
 };
 
 // The protocol subcommands named by contract/authorization.md.

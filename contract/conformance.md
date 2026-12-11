@@ -104,6 +104,7 @@ See [`contract/conformance-manifest.schema.yaml`](conformance-manifest.schema.ya
 - `idempotency_keys.status`: `in_progress`, `completed`, `failed`
 - `audit_log.result`: `allowed`, `denied`, `failed`
 - `workspace_invitations.status`: `pending`, `accepted`, `revoked`, `expired`
+- `announcements.state`: `active`, `closed`; `announcement_claims.kind`: `version`, `adr`; `announcement_claims.status`: `active`, `withdrawn`, `fulfilled`, `released`, `retired`; `announcement_claim_retirements.reason`: `stale`, `number_occupied`; `announcement_claim_retirements.convention`: `semver_per_change`, `repository_rule`
 - `chat_runs.state`: `queued`, `running`, `waiting_user`, `completed`, `failed`, `cancelled`; `chat_runs.outcome`: `answered`, `allowance_exhausted`; `chat_runs.failure_code` / `chat_run_attempts.failure_code`: `provider_unavailable`, `rate_limited`, `context_limit`, `unsupported_capability`, `interrupted`, `provider_error`, `source_access_lost`
 - `chat_run_attempts.state`: `leased`, `released`, `succeeded`, `failed`, `fenced`, `cancelled`; `chat_run_attempts.recovery_mode`: `initial`, `checkpoint`, `fresh_generation`
 - `chat_messages.role`: `user`, `assistant`; `chat_messages.state`: `streaming`, `complete`, `interrupted`; `chat_questions.state`: `open`, `answered`, `superseded`, `cancelled`; `chat_work_proposals.state`: `open`, `created`, `cancelled`; `chat_tool_calls.state`: `requested`, `executing`, `completed`, `failed`, `cancelled`

@@ -36,6 +36,11 @@ Every Overlord installation needs these. They cover the fundamental workflow: cr
 | `workspace_user_execution_targets`  | Per-workspace-user access to an execution target.                                           |
 | `user_execution_target_preferences` | Reusable per-profile terminal and agent launch preferences for a stable target fingerprint. |
 | `project_resources`                 | Links a project to a directory on an execution target.                                      |
+| `workspace_resources`               | Workspace-wide identity shared by the project resources of linked projects.                 |
+| `announcements`                     | Agent announcement board posts per workspace resource and target branch.                    |
+| `announcement_claims`               | Version and ADR number reservations held by announcements.                                  |
+| `announcement_replies`              | Append-only threaded replies on announcements.                                              |
+| `announcement_claim_retirements`    | Peer observations, with target-commit evidence, that retired announcement claims.           |
 | `project_user_preferences`          | Per-user project UI/config defaults.                                                        |
 
 ### Missions, Objectives, and Sessions

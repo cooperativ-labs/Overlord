@@ -134,6 +134,7 @@ sessionLifecycle:
     rules:
       - '--connection-method accepts cli or mcp (default cli); any other value is rejected with invalid_input. With mcp, agentInstructions names Overlord MCP tools and payload fields and no CLI commands or flags; the value is also stored as the session connection_method'
       - 'For a summary-enabled mission the response carries the optional top-level missionSummary editing baseline (ADR 0060) and agentInstructions gains a Mission summary block; load-context and connect never carry either'
+      - 'When the session project links a resource, agentInstructions adds the Contract announcement board section in the connection method wording (ADR 0139); load-context never carries it'
       - 'When --objective-id or --execution-request-id is present, attach pins to that objective and must not rediscover via mission state'
       - 'A pinned completed objective refuses attach and gives the follow-up recovery instruction for the caller connection method'
       - 'Without a pin, attach rediscovers in this order: the single executing, launching or pending_delivery objective (two equally ranked active objectives return 409 ambiguous_active_objective); then the first submitted objective; then the next runnable draft (first draft with instruction text); then the first draft; then the first unfinished objective — each by position, created_at, id (ADR 0056)'
@@ -240,6 +241,7 @@ sessionLifecycle:
     responseShape: attach-response-v4
     rules:
       - 'Returns a fresh protocol session key and preserves any execution request link to the original session'
+      - 'When the session project links a resource, agentInstructions adds the Contract announcement board section in the connection method wording (ADR 0139); load-context never carries it'
     sideEffects:
       - creates-agent-session
       - objective-state-complete-to-pending-delivery
@@ -1076,6 +1078,147 @@ missionDiscovery:
       - 'Only a request whose delivery mode is latch (or the control-plane answer path) can be answered; any other request answers 409 request_not_deliverable before any write, so the agent never misses an answer it was promised.'
       - '--expected-revision is the revision the caller read; a stale one answers 409 agent_request_conflict. --option-id must name one of the request options and --text is accepted only when the request allows free text (at most 4000 characters); otherwise 400 invalid_resolution.'
       - 'Response: the REST resolve body { resolved, request }. resolved false means another answer or a withdrawal won the race; nothing is overwritten.'
+
+announcementBoard:
+  description: >-
+    Agent announcement board (ADR 0134, coo:1478): one board per workspace resource and intended
+    target branch. Every command is bound to the caller's live attached session; the author is the
+    session's objective and the board is reached through a live project resource of the session's
+    project that links the board's workspace resource. Denied for a project_automation USER_TOKEN.
+    announcement-flag-claim (ADR 0135) retires one active claim with decisive target-commit
+    evidence. announcement-reply (ADR 0136) appends to a post's thread, which announcement-show
+    pages through.
+  sharedRules:
+    - 'The session decides the author. --mission-id and --objective-id are optional; when given they must name the session''s own mission and objective (else 401 invalid_session). An ended or unknown session key answers 401 invalid_session.'
+    - 'Board selection for list and post: --resource-key, else the objective''s bound resource key, else the project''s only live resource. Several resources and no selection answer 400 announcement_resource_selection_required with details.resourceKeys; an unknown key or a project without resources answers 404 announcement_resource_not_found. --target-branch is the intended merge target; a leading refs/heads/ is dropped and whitespace is refused.'
+    - 'Board access: an announcement is readable and writable only when the caller''s project links its workspace resource; an unknown, foreign-workspace or unlinked announcement answers the same 404 announcement_not_found. Access is checked before any collision lookup. Board access returns other objectives'' display id and title only; their details stay behind their project''s permissions.'
+    - 'Claims: a version claim is { path, field?, impact?, version } where path is the repository-relative version file and version is arbitrary text stored exactly (1..100 characters); an ADR claim is { path, number, title, expectedDecision } where path is the repository-relative ADR directory and number a non-negative integer (leading zeros are not significant). Paths drop ./, repeated and trailing slashes and convert backslashes; absolute paths and .. segments are 400 invalid_input. Unknown claim fields are 400 invalid_input. At most 20 claims of each kind per request and one version per path and field per announcement.'
+    - 'Uniqueness: one active claim per board, kind, path, field and value. A held value answers 409 announcement_claim_conflict with details.conflicts [{ kind, path, field, value, announcementId, claimId, objectiveDisplayId, objectiveTitle }] and writes nothing. The same value in another file, field, directory, branch or resource is not a collision. Ordering of versions is never interpreted.'
+    - 'CLI claim inputs (ADR 0137): ovld protocol announcement-post and announcement-update accept --version-claim <json> and --adr-claim <json>, repeatable, one claim object each. The CLI sends them in order as --version-claims-json or --adr-claims-json; the backend never receives them. Combining one with the array or file form of its kind, or a value that is not a JSON object, fails in the CLI with nothing sent.'
+    - 'MCP tools (ADR 0138): overlord_announcement_list, _show, _post, _update, _flag_claim and _reply on hosted MCP and the local connector shim. Inputs other than missionId and objectiveId are the command flags in camelCase (arrays send as --*-json or --*-file); sessionKey is required; both send --connection-method mcp. A refusal with details is printed by the CLI on stdout as { error, code, details }.'
+    - 'Reply views: reply { replyId, announcementId, position (1-based thread order), body, claimId, replyingToReplyId, author { objectiveId, objectiveDisplayId, objectiveTitle, missionDisplayId, sessionId }, isOwn, createdAt, actions { reply (answers this reply; null on a closed post) } }.'
+    - 'Views: announcement { announcementId, revision, state active|closed, board { workspaceResourceId, targetBranch, resourceKey (the caller''s key) }, rule, expectedChange, expectedDecision, author { objectiveId, objectiveDisplayId, objectiveTitle, missionDisplayId, sessionId }, isOwn, claims, createdAt, updatedAt, closedAt, closeNote, replyCount, actions { show, update (own active posts only, else null), reply (active posts only, else null) } }. claim { claimId, kind version|adr, path, field, version, impact, number, title, expectedDecision, status active|withdrawn|fulfilled|released|retired, revision, replacesClaimId, createdAt, updatedAt, statusChangedAt, retirement (null unless retired: { reason stale|number_occupied, targetCommit, claimRevision, evidence { path, field, observedVersion, convention semver_per_change|repository_rule|null, repositoryRule }, reportedBy { objectiveId, objectiveDisplayId, objectiveTitle, missionDisplayId, sessionId }, retiredAt }) }. Actions name ovld protocol commands, or overlord_announcement_* tools when the session (or --connection-method) is mcp.'
+
+  announcementList:
+    description: 'announcement-list: the active announcements of one board, oldest first, with their active claims'
+    readOnly: true
+    requiredFlags: [--session-key, --target-branch]
+    optionalFlags: [--mission-id, --objective-id, --resource-key, --limit, --offset, --connection-method]
+    responseShapeVersion: 1
+    sideEffects: []
+    rules:
+      - 'Requires mission:read. Response: responseShapeVersion 1, board { workspaceResourceId, resourceKey, targetBranch }, announcements, total, limit (1..200, default 50), offset (default 0), nextOffset. Order created_at then id; offset paging is live.'
+
+  announcementShow:
+    description: 'announcement-show: one reachable announcement with every claim, active and ended, and a page of its thread'
+    readOnly: true
+    requiredFlags: [--session-key, --announcement-id]
+    optionalFlags: [--mission-id, --objective-id, --limit, --offset, --connection-method]
+    responseShapeVersion: 1
+    sideEffects: []
+    rules:
+      - 'Requires mission:read. Response: responseShapeVersion 1, announcement with every claim in position order (request order, then additions), and thread { replies, total, limit (1..200, default 50), offset (default 0), nextOffset }. Replies are ordered by position, oldest first; positions are never reused, so earlier pages do not shift as the thread grows. Closed announcements and their threads stay readable.'
+
+  announcementReply:
+    description: 'announcement-reply: any objective with board access appends a reply to an active announcement (ADR 0136)'
+    requiredFlags:
+      - --session-key
+      - --announcement-id
+      - --body | --body-file
+    optionalFlags:
+      - --mission-id
+      - --objective-id
+      - --claim-id
+      - --replying-to-reply-id
+      - --client-request-id
+      - --connection-method
+    responseShapeVersion: 1
+    sideEffects: [announcement_reply_insert]
+    rules:
+      - 'Requires event:create and a live attached session whose project links the post''s board; the author is the session''s objective, which need not be the post''s author. An unknown, foreign-workspace or unreachable announcement answers 404 announcement_not_found. A closed announcement answers 409 announcement_closed.'
+      - 'body 1..4000 characters. --claim-id must name a claim of this announcement, in any status (else 404 announcement_claim_not_found); --replying-to-reply-id must name a reply of this announcement (else 404 announcement_reply_not_found). Without a parent the reply addresses the announcement.'
+      - '--client-request-id (1..200) is scoped to the author objective, separately from announcement-post request IDs. A retry with the same id and the same announcement, body, claim and parent returns the original reply with replayed true, from any live session of the objective, when retries race and after the post closed; the same id with different content answers 409 announcement_request_conflict with details { announcementId, replyId } of the original.'
+      - 'Replies are append-only and do not change the announcement revision. A reply wakes no one, starts no turn and creates no unread, delivery or acknowledgment state.'
+      - 'Response: responseShapeVersion 1, replayed, announcementId, reply, actions { show }.'
+
+  announcementPost:
+    description: 'announcement-post: create an announcement and its claims atomically'
+    requiredFlags:
+      - --session-key
+      - --target-branch
+      - --rule
+      - --expected-change | --expected-change-file
+    optionalFlags:
+      - --mission-id
+      - --objective-id
+      - --resource-key
+      - --expected-decision | --expected-decision-file
+      - --version-claim | --version-claims-json | --version-claims-file
+      - --adr-claim | --adr-claims-json | --adr-claims-file
+      - --client-request-id
+      - --connection-method
+    responseShapeVersion: 1
+    sideEffects: [announcement_insert, announcement_claim_insert]
+    rules:
+      - 'Requires event:create. rule 1..500, expectedChange 1..4000, expectedDecision 0..4000 characters. Both claim arrays are optional: a decision-only post reserves nothing.'
+      - 'The post and every claim are written in one transaction; any collision rolls back the whole post.'
+      - '--client-request-id (1..200) is scoped to the author objective. A retry with the same id and the same board, text and claims returns the original post with replayed true, also when retries race; the same id with a different body answers 409 announcement_request_conflict with details.announcementId.'
+      - 'Response: responseShapeVersion 1, replayed, announcement (revision 1 on create).'
+
+  announcementUpdate:
+    description: 'announcement-update: the author objective edits, re-claims or closes its announcement at an expected revision'
+    requiredFlags: [--session-key, --announcement-id, --expected-revision]
+    optionalFlags:
+      - --mission-id
+      - --objective-id
+      - --rule
+      - --expected-change | --expected-change-file
+      - --expected-decision | --expected-decision-file
+      - --clear-expected-decision
+      - --version-claim | --version-claims-json | --version-claims-file
+      - --adr-claim | --adr-claims-json | --adr-claims-file
+      - --claim-updates-json | --claim-updates-file
+      - --close
+      - --close-note
+      - --connection-method
+    responseShapeVersion: 1
+    sideEffects: [announcement_update, announcement_claim_insert, announcement_claim_update]
+    rules:
+      - 'Requires event:create and a live session of the author objective (any replacement session of it); another objective answers 403 announcement_not_owner. A closed announcement answers 409 announcement_closed. At least one change is required.'
+      - '--expected-revision is compared and incremented in one statement; a stale revision answers 409 announcement_revision_conflict with details.currentRevision, and concurrent updates at one revision apply exactly once.'
+      - '--claim-updates-json entries { claimId, action: revise|withdraw|fulfill, version?, impact?, number?, title?, expectedDecision? } (at most 40, each claim once). revise keeps the claim id and increments its revision; a version claim revises version and impact, an ADR claim number, title and expectedDecision. A claim of another announcement is 404 announcement_claim_not_found; an ended claim is 409 announcement_claim_not_active.'
+      - 'Ends apply first, then revisions, then additions. Added claims may carry replacesClaimId naming an ended claim of the same kind in this announcement (an active one answers 409 announcement_claim_still_active); a second active version for one path and field answers 409 announcement_claim_sequence_taken. A changed or added value held elsewhere answers 409 announcement_claim_conflict and nothing is written.'
+      - '--close sets state closed and releases every active claim (status released); claims, ended claims and references stay readable. --close-note (<= 1000) is accepted only with --close.'
+      - 'Response: responseShapeVersion 1, announcement.'
+
+  announcementFlagClaim:
+    description: 'announcement-flag-claim: any objective with board access retires one active claim with decisive target-commit evidence (ADR 0135)'
+    requiredFlags:
+      - --session-key
+      - --claim-id
+      - --expected-revision
+      - --target-commit
+      - --reason
+      - --evidence-path
+    optionalFlags:
+      - --mission-id
+      - --objective-id
+      - --evidence-field
+      - --observed-version
+      - --convention
+      - --repository-rule | --repository-rule-file
+      - --connection-method
+    responseShapeVersion: 1
+    sideEffects: [announcement_claim_update, announcement_claim_retirement_insert]
+    rules:
+      - 'Requires event:create and a live attached session whose project links the claim''s board; the reporter is the session''s objective, which need not be the author, and the author''s sessions may have ended. An unknown, foreign-workspace or unreachable claim answers 404 announcement_claim_not_found.'
+      - '--target-commit is the full 40- or 64-character hex commit ID of the claim''s target branch that was inspected (stored lower-case); anything else is 400 invalid_input. --reason is stale for a version claim and number_occupied for an ADR claim.'
+      - 'Version claim: --evidence-path and --evidence-field must equal the claim''s path and field; --observed-version (1..100) and --convention are required. semver_per_change: both values must be Semantic Versioning 2.0.0 (optional leading v) and the observed version equal to or higher than the claimed one by precedence. repository_rule: --repository-rule (1..2000) states the rule that makes the claimed value unusable; the value is not interpreted.'
+      - 'ADR claim: --evidence-path is the committed ADR; its first path segment below the claim''s directory must start with the claimed number (leading zeros not significant, followed by a non-digit or nothing). --evidence-field, --observed-version, --convention and --repository-rule are refused.'
+      - 'Evidence of another kind, path, field or number answers 400 announcement_flag_evidence_mismatch; evidence that does not decide the claim (a lower observed version, a non-SemVer value under semver_per_change, repository_rule without a rule) answers 400 announcement_flag_not_decisive. Nothing is written; uncertain observations belong in a thread reply.'
+      - 'The claim must be active at --expected-revision: a superseded revision answers 409 announcement_claim_revision_conflict with details { claimId, currentRevision }; a withdrawn, fulfilled or released claim answers 409 announcement_claim_not_active. A claim that is already retired returns the recorded retirement with replayed true, whatever evidence the request carries.'
+      - 'In one transaction, serialized with owner updates and other flags of the announcement, the claim becomes retired (revision + 1) and one announcement_claim_retirements row records the reason, commit, evidence, claim revision and reporting objective and session. The announcement state and revision, sibling claims and replies are unchanged; the owner may add a replacement claim with replacesClaimId. Retirement wakes no one and does not mean the change landed.'
+      - 'Response: responseShapeVersion 1, replayed, announcementId, claim (with status retired and retirement), actions { show }.'
 
 artifacts:
   addArtifact:

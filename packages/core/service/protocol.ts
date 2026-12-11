@@ -22,6 +22,7 @@ import {
 } from './agent-session/pure/evidence-path.js';
 import { type AgentRequestOption, createRequest } from './agent-session/requests.js';
 import { emitNotification } from './notifications/notifications.js';
+import { announcementBoardInstructions } from './announcement-instructions.js';
 import { recordChange } from './change-feed.js';
 import { listObjectiveFileChanges } from './changes.js';
 import type { ServiceContext } from './context.js';
@@ -676,6 +677,7 @@ function assembleAgentInstructions({
   projectName,
   agentInstructions,
   projectResourcesSection = null,
+  announcementBoard = null,
   missionSummary = false,
   otherMissionOpenItems = 0,
   attachments = [],
@@ -687,6 +689,7 @@ function assembleAgentInstructions({
   projectName: string;
   agentInstructions: string | null;
   projectResourcesSection?: string | null;
+  announcementBoard?: string | null;
   missionSummary?: boolean;
   otherMissionOpenItems?: number;
   attachments?: AttachmentSummary[];
@@ -731,6 +734,9 @@ function assembleAgentInstructions({
     `## Required Protocol Workflow`,
     protocolWorkflow(style),
     '',
+    announcementBoard ? '## Contract announcement board' : null,
+    announcementBoard,
+    announcementBoard ? '' : null,
     missionSummary ? '## Mission summary' : null,
     missionSummary ? missionSummaryInstructions(style) : null,
     missionSummary ? '' : null,
@@ -964,6 +970,10 @@ async function contextForObjective({
       projectName: project.name,
       agentInstructions,
       projectResourcesSection,
+      // Attach and resume-follow-up only; context reads have no session to post with.
+      announcementBoard: includeMissionSummary
+        ? announcementBoardInstructions({ style, resources: projectResources })
+        : null,
       missionSummary: missionSummary !== null,
       otherMissionOpenItems,
       attachments,
