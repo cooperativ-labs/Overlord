@@ -1,0 +1,36 @@
+# Example: rest-consumer conformance manifest
+# This is the template an external service ships in its OWN repository root to
+# declare conformance as a `rest-consumer`: it integrates ONLY through the
+# published REST surface, vendors the @overlord/contract types it uses, and
+# never touches the Overlord database. The endpoints below are illustrative.
+#
+# Validate with: ovld contract check conformance-manifest.yaml
+
+contractVersion: "184.0.0"
+componentType: rest-consumer
+componentKey: example-webhook-admin
+label: "Example Webhook Admin"
+description: >
+  An external admin tool that lists and creates a workspace's webhook
+  subscriptions over the documented Overlord REST surface.
+
+restConsumer:
+  authMechanisms:
+    - bearer-token
+  # Repo-relative path to the vendored public subset of @overlord/contract that
+  # the consumer type-checks against (the types listed in exportedTypes).
+  vendoredContractPath: src/lib/overlord-contract.ts
+  # Canonical source these types are vendored from, for drift review.
+  upstreamContractRef: packages/contract/src/index.ts
+  endpoints:
+    - method: GET
+      path: /api/webhooks
+      responseType: WebhookSubscriptionDto
+    - method: POST
+      path: /api/webhooks
+      requestBodyType: CreateWebhookSubscriptionBody
+      responseType: CreateWebhookSubscriptionResultDto
+  exportedTypes:
+    - WebhookSubscriptionDto
+    - CreateWebhookSubscriptionBody
+    - CreateWebhookSubscriptionResultDto
