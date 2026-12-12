@@ -1,8 +1,8 @@
 import type {
+  MissionSearchAnchor,
   MissionSearchAppliedFilters,
   MissionSearchDateField,
   MissionSearchMatchKind,
-  MissionSearchAnchor,
   ObjectiveState,
   SearchAppliedFiltersV3,
   SearchEntityCounts,

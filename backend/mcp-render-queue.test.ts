@@ -9,6 +9,7 @@ import {
 } from '../mcp/render-queue.ts';
 import { hostedMcpToolDefinitions } from '../mcp/tool-catalog.ts';
 import { readHostedMcpWidget } from '../mcp/widgets.ts';
+
 import { stubWidgetDist } from './mcp-widget-fixture.ts';
 
 /** The MCP Objective Queue render tool (ADR 0132). */

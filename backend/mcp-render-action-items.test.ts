@@ -10,6 +10,7 @@ import {
 } from '../mcp/render-action-items.ts';
 import { hostedMcpToolDefinitions } from '../mcp/tool-catalog.ts';
 import { readHostedMcpWidget } from '../mcp/widgets.ts';
+
 import { stubWidgetDist } from './mcp-widget-fixture.ts';
 
 /** The MCP Human Action Items render tool and its write companions (ADR 0131). */

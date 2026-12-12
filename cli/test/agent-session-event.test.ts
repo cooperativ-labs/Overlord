@@ -5,10 +5,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import {
-  MAX_AGENT_SESSION_PAYLOAD_BYTES,
-  readBoundedStdin
-} from '../dist/agent-session/event.js';
+import { MAX_AGENT_SESSION_PAYLOAD_BYTES, readBoundedStdin } from '../dist/agent-session/event.js';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 

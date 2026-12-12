@@ -3,10 +3,10 @@ import { vocabulary } from './vocabulary.js';
 
 // REST DTOs generated from contract/api/openapi.yaml (ADR 0006).
 export type {
+  MissionSearchAnchor,
   MissionSearchAppliedFilters,
   MissionSearchDateField,
   MissionSearchMatchKind,
-  MissionSearchAnchor,
   MissionSearchWorkspaceCount
 } from './generated/api.js';
 /** How a mission search interpreted the caller's query. */

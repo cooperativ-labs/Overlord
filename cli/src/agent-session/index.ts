@@ -143,7 +143,9 @@ async function runSidecarCommand({
     model: flag('--model'),
     effort: flag('--effort'),
     approvalPolicy:
-      approval === 'untrusted' || approval === 'on-request' || approval === 'never' ? approval : null,
+      approval === 'untrusted' || approval === 'on-request' || approval === 'never'
+        ? approval
+        : null,
     sandbox:
       sandbox === 'read-only' || sandbox === 'workspace-write' || sandbox === 'danger-full-access'
         ? sandbox
