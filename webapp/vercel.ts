@@ -15,7 +15,7 @@ export default {
   framework: null,
   installCommand: 'cd .. && yarn install',
   buildCommand:
-    'node scripts/write-runtime-config.mjs && cd .. && yarn contract:build:prod && yarn automations:build:prod && yarn webapp:build:prod',
+    'node scripts/write-runtime-config.mjs && cd .. && yarn contract:build:prod && yarn db:build:prod && yarn automations:build:prod && yarn webapp:build:prod',
   outputDirectory: 'dist',
   regions: ['fra1'],
   headers: [
