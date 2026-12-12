@@ -27,8 +27,7 @@ follow:
 
 You do not install Connector Core directly. It is bundled into each agent adapter
 that ships a skill/command bundle (Claude, Codex, Cursor, PI, Antigravity) when you
-run `ovld agent-setup <agent>`. OpenCode is a control-plane connector with no skill
-bundle — see [its README](../adapters/opencode/README.md). See the
+run `ovld agent-setup <agent>`. See the
 [connectors module README](../README.md) for setup instructions.
 
 ## For Developers

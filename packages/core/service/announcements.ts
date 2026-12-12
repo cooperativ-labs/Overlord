@@ -1,3 +1,18 @@
+import {
+  ANNOUNCEMENT_CLAIM_UPDATE_ACTIONS,
+  ANNOUNCEMENT_MAX_CLAIM_UPDATES,
+  ANNOUNCEMENT_MAX_CLAIMS_PER_KIND,
+  ANNOUNCEMENT_PAGE_LIMIT,
+  ANNOUNCEMENT_RETIREMENT_REASONS,
+  ANNOUNCEMENT_TEXT_LIMITS as LIMITS,
+  ANNOUNCEMENT_VERSION_CONVENTIONS,
+  type AnnouncementClaimKind,
+  type AnnouncementClaimStatus,
+  type AnnouncementClaimUpdateAction,
+  type AnnouncementRetirementReason,
+  type AnnouncementState,
+  type AnnouncementVersionConvention
+} from '@overlord/contract';
 import { type DatabaseClient, formatObjectiveDisplayId } from '@overlord/database';
 import { createHash } from 'node:crypto';
 
@@ -9,6 +24,7 @@ import {
 } from './context.js';
 import { isUniqueViolation } from './delivery-finalization.js';
 import { ServiceError } from './errors.js';
+import { compareSemanticVersions } from './semver.js';
 import { hashSessionKey, newId, nowIso, toIsoOrNull } from './util.js';
 import { ensureProjectResourceWorkspaceResource } from './workspace-resources.js';
 
@@ -41,49 +57,14 @@ import { ensureProjectResourceWorkspaceResource } from './workspace-resources.js
  * unread or acknowledgment state.
  */
 
-export const ANNOUNCEMENT_RESPONSE_SHAPE_VERSION = 1;
-export const ANNOUNCEMENT_LIST_DEFAULT_LIMIT = 50;
-export const ANNOUNCEMENT_LIST_MAX_LIMIT = 200;
-export const ANNOUNCEMENT_MAX_CLAIMS_PER_KIND = 20;
-export const ANNOUNCEMENT_MAX_CLAIM_UPDATES = 40;
-export const ANNOUNCEMENT_REPLY_DEFAULT_LIMIT = 50;
-export const ANNOUNCEMENT_REPLY_MAX_LIMIT = 200;
-
-export const ANNOUNCEMENT_STATES = ['active', 'closed'] as const;
-export type AnnouncementState = (typeof ANNOUNCEMENT_STATES)[number];
-
-/**
- * Claim lifecycle. `active` holds the value. The owner ends a claim as
- * `withdrawn` or `fulfilled`; closing the announcement `released` the rest.
- * `retired` is written only by `announcement-flag-claim` (a peer's decisive
- * target-commit observation).
- */
-export const ANNOUNCEMENT_CLAIM_STATUSES = [
-  'active',
-  'withdrawn',
-  'fulfilled',
-  'released',
-  'retired'
-] as const;
-export type AnnouncementClaimStatus = (typeof ANNOUNCEMENT_CLAIM_STATUSES)[number];
-export type AnnouncementClaimKind = 'version' | 'adr';
-
-const LIMITS = {
-  targetBranch: 255,
-  rule: 500,
-  expectedChange: 4000,
-  expectedDecision: 4000,
-  closeNote: 1000,
-  path: 1000,
-  field: 200,
-  version: 100,
-  impact: 40,
-  title: 300,
-  clientRequestId: 200,
-  resourceKey: 200,
-  repositoryRule: 2000,
-  replyBody: 4000
-} as const;
+const ANNOUNCEMENT_RESPONSE_SHAPE_VERSION = 1 as const;
+export type {
+  AnnouncementClaimKind,
+  AnnouncementClaimStatus,
+  AnnouncementRetirementReason,
+  AnnouncementState,
+  AnnouncementVersionConvention
+} from '@overlord/contract';
 
 // ---- views ------------------------------------------------------------------
 
@@ -113,11 +94,6 @@ export type AnnouncementClaimView = {
   /** Set exactly when `status` is `retired`: the peer observation that retired the claim. */
   retirement: AnnouncementClaimRetirementView | null;
 };
-
-export const ANNOUNCEMENT_RETIREMENT_REASONS = ['stale', 'number_occupied'] as const;
-export type AnnouncementRetirementReason = (typeof ANNOUNCEMENT_RETIREMENT_REASONS)[number];
-export const ANNOUNCEMENT_VERSION_CONVENTIONS = ['semver_per_change', 'repository_rule'] as const;
-export type AnnouncementVersionConvention = (typeof ANNOUNCEMENT_VERSION_CONVENTIONS)[number];
 
 export type AnnouncementClaimRetirementView = {
   /** `stale` for a version claim, `number_occupied` for an ADR claim. */
@@ -194,7 +170,7 @@ export type AnnouncementReplyView = {
   actions: { reply: string | null };
 };
 
-export type AnnouncementThreadView = {
+type AnnouncementThreadView = {
   replies: AnnouncementReplyView[];
   total: number;
   limit: number;
@@ -202,7 +178,7 @@ export type AnnouncementThreadView = {
   nextOffset: number | null;
 };
 
-export type AnnouncementClaimConflict = {
+type AnnouncementClaimConflict = {
   kind: AnnouncementClaimKind;
   path: string;
   field: string | null;
@@ -240,7 +216,7 @@ function optionalText(value: unknown, label: string, max: number): string | null
 }
 
 /** The intended merge target, e.g. `main`. A leading `refs/heads/` is dropped. */
-export function normalizeTargetBranch(value: unknown): string {
+function normalizeTargetBranch(value: unknown): string {
   const raw = requiredText(value, 'targetBranch', LIMITS.targetBranch + 'refs/heads/'.length);
   const branch = raw.startsWith('refs/heads/') ? raw.slice('refs/heads/'.length) : raw;
   if (!branch || branch.length > LIMITS.targetBranch || ANY_CONTROL_OR_SPACE.test(branch)) {
@@ -319,7 +295,7 @@ function replacesClaimIdInput(value: unknown, allowReplacement: boolean): string
   return requiredText(value, 'replacesClaimId', 100);
 }
 
-export function parseVersionClaimInput(
+function parseVersionClaimInput(
   value: unknown,
   { allowReplacement = false }: { allowReplacement?: boolean } = {}
 ): ClaimInput {
@@ -334,7 +310,7 @@ export function parseVersionClaimInput(
   };
 }
 
-export function parseAdrClaimInput(
+function parseAdrClaimInput(
   value: unknown,
   { allowReplacement = false }: { allowReplacement?: boolean } = {}
 ): ClaimInput {
@@ -421,8 +397,8 @@ function describeClaim(claim: {
     : `version ${claim.value} in ${claim.path}${claim.field ? ` (${claim.field})` : ''}`;
 }
 
-export type ClaimUpdateInput =
-  | { claimId: string; action: 'withdraw' | 'fulfill' }
+type ClaimUpdateInput =
+  | { claimId: string; action: Exclude<AnnouncementClaimUpdateAction, 'revise'> }
   | {
       claimId: string;
       action: 'revise';
@@ -443,7 +419,7 @@ const CLAIM_UPDATE_KEYS = new Set([
   'expectedDecision'
 ]);
 
-export function parseClaimUpdates(input: unknown): ClaimUpdateInput[] {
+function parseClaimUpdates(input: unknown): ClaimUpdateInput[] {
   if (input === undefined || input === null) return [];
   if (!Array.isArray(input)) throw invalid('claimUpdates must be an array');
   if (input.length > ANNOUNCEMENT_MAX_CLAIM_UPDATES) {
@@ -455,7 +431,11 @@ export function parseClaimUpdates(input: unknown): ClaimUpdateInput[] {
     const claimId = requiredText(record.claimId, 'claim update claimId', 100);
     if (seen.has(claimId)) throw invalid(`Claim ${claimId} appears twice in claimUpdates`);
     seen.add(claimId);
-    const action = record.action;
+    const action = ANNOUNCEMENT_CLAIM_UPDATE_ACTIONS.find(value => value === record.action);
+    if (!action) {
+      const [revise, withdraw, fulfill] = ANNOUNCEMENT_CLAIM_UPDATE_ACTIONS;
+      throw invalid(`claim update action must be ${revise}, ${withdraw} or ${fulfill}`);
+    }
     if (action === 'withdraw' || action === 'fulfill') {
       const extra = ['version', 'impact', 'number', 'title', 'expectedDecision'].filter(
         key => record[key] !== undefined
@@ -464,9 +444,6 @@ export function parseClaimUpdates(input: unknown): ClaimUpdateInput[] {
         throw invalid(`A ${action} claim update takes only claimId and action`);
       }
       return { claimId, action };
-    }
-    if (action !== 'revise') {
-      throw invalid('claim update action must be revise, withdraw or fulfill');
     }
     const revise: ClaimUpdateInput = { claimId, action: 'revise' };
     if (record.version !== undefined) {
@@ -501,7 +478,7 @@ export function parseClaimUpdates(input: unknown): ClaimUpdateInput[] {
 
 // ---- caller and board -------------------------------------------------------
 
-export type AnnouncementCaller = {
+type AnnouncementCaller = {
   sessionId: string;
   objectiveId: string;
   missionId: string;
@@ -527,7 +504,7 @@ function styleFor(connectionMethod: string | null | undefined): AnnouncementInst
  * project. An optional mission or objective reference must name the session's
  * own; the session, never the request, decides who the author is.
  */
-export async function resolveAnnouncementCaller(
+async function resolveAnnouncementCaller(
   ctx: ServiceContext,
   { sessionKey, missionRef, objectiveRef, connectionMethod }: AnnouncementCallerRef
 ): Promise<AnnouncementCaller> {
@@ -1109,8 +1086,8 @@ async function insertClaims(
 
 // ---- operations -------------------------------------------------------------
 
-export type ListAnnouncementsResult = {
-  responseShapeVersion: 1;
+type ListAnnouncementsResult = {
+  responseShapeVersion: typeof ANNOUNCEMENT_RESPONSE_SHAPE_VERSION;
   board: CallerBoard;
   announcements: AnnouncementView[];
   total: number;
@@ -1132,8 +1109,8 @@ export async function listAnnouncements(
   const targetBranch = normalizeTargetBranch(input.targetBranch);
   const resourceKey = optionalText(input.resourceKey, 'resourceKey', LIMITS.resourceKey);
   const limit = Math.min(
-    Math.max(input.limit ?? ANNOUNCEMENT_LIST_DEFAULT_LIMIT, 1),
-    ANNOUNCEMENT_LIST_MAX_LIMIT
+    Math.max(input.limit ?? ANNOUNCEMENT_PAGE_LIMIT.default, ANNOUNCEMENT_PAGE_LIMIT.min),
+    ANNOUNCEMENT_PAGE_LIMIT.max
   );
   const offset = Math.max(input.offset ?? 0, 0);
   return ctx.db.transaction(async tx => {
@@ -1161,7 +1138,7 @@ export async function listAnnouncements(
     const total = Number(totalRow?.total ?? 0);
     const end = offset + rows.length;
     return {
-      responseShapeVersion: 1,
+      responseShapeVersion: ANNOUNCEMENT_RESPONSE_SHAPE_VERSION,
       board,
       announcements: rows.map(row =>
         toView(row, claims.get(row.id) ?? [], { caller, resourceKey: board.resourceKey })
@@ -1182,14 +1159,14 @@ export async function showAnnouncement(
   ctx: ServiceContext,
   input: AnnouncementCallerRef & { announcementId: unknown; limit?: number; offset?: number }
 ): Promise<{
-  responseShapeVersion: 1;
+  responseShapeVersion: typeof ANNOUNCEMENT_RESPONSE_SHAPE_VERSION;
   announcement: AnnouncementView;
   thread: AnnouncementThreadView;
 }> {
   const announcementId = requiredText(input.announcementId, 'announcementId', 100);
   const limit = Math.min(
-    Math.max(input.limit ?? ANNOUNCEMENT_REPLY_DEFAULT_LIMIT, 1),
-    ANNOUNCEMENT_REPLY_MAX_LIMIT
+    Math.max(input.limit ?? ANNOUNCEMENT_PAGE_LIMIT.default, ANNOUNCEMENT_PAGE_LIMIT.min),
+    ANNOUNCEMENT_PAGE_LIMIT.max
   );
   const offset = Math.max(input.offset ?? 0, 0);
   return ctx.db.transaction(async tx => {
@@ -1206,7 +1183,7 @@ export async function showAnnouncement(
     const total = announcement.replyCount;
     const end = offset + rows.length;
     return {
-      responseShapeVersion: 1,
+      responseShapeVersion: ANNOUNCEMENT_RESPONSE_SHAPE_VERSION,
       announcement,
       thread: {
         replies: rows.map(row =>
@@ -1232,8 +1209,8 @@ export type PostAnnouncementInput = AnnouncementCallerRef & {
   clientRequestId?: unknown;
 };
 
-export type PostAnnouncementResult = {
-  responseShapeVersion: 1;
+type PostAnnouncementResult = {
+  responseShapeVersion: typeof ANNOUNCEMENT_RESPONSE_SHAPE_VERSION;
   /** True when a retry with the same clientRequestId returned the original post. */
   replayed: boolean;
   announcement: AnnouncementView;
@@ -1329,7 +1306,7 @@ export async function postAnnouncement(
         });
         if (replayId) {
           return {
-            responseShapeVersion: 1 as const,
+            responseShapeVersion: ANNOUNCEMENT_RESPONSE_SHAPE_VERSION,
             replayed: true,
             announcement: await readView(txCtx, caller, replayId)
           };
@@ -1388,7 +1365,7 @@ export async function postAnnouncement(
       });
       if (conflicts.length > 0) throw claimConflictError(conflicts);
       return {
-        responseShapeVersion: 1 as const,
+        responseShapeVersion: ANNOUNCEMENT_RESPONSE_SHAPE_VERSION,
         replayed: false,
         announcement: await readView(txCtx, caller, announcementId)
       };
@@ -1403,7 +1380,7 @@ export async function postAnnouncement(
       const txCtx = { ...ctx, db: tx };
       const caller = await resolveAnnouncementCaller(txCtx, input);
       return {
-        responseShapeVersion: 1 as const,
+        responseShapeVersion: ANNOUNCEMENT_RESPONSE_SHAPE_VERSION,
         replayed: true,
         announcement: await readView(txCtx, caller, error.announcementId)
       };
@@ -1435,7 +1412,10 @@ export type UpdateAnnouncementInput = AnnouncementCallerRef & {
 export async function updateAnnouncement(
   ctx: ServiceContext,
   input: UpdateAnnouncementInput
-): Promise<{ responseShapeVersion: 1; announcement: AnnouncementView }> {
+): Promise<{
+  responseShapeVersion: typeof ANNOUNCEMENT_RESPONSE_SHAPE_VERSION;
+  announcement: AnnouncementView;
+}> {
   const announcementId = requiredText(input.announcementId, 'announcementId', 100);
   const expectedRevision = input.expectedRevision;
   if (
@@ -1693,7 +1673,7 @@ export async function updateAnnouncement(
     }
 
     return {
-      responseShapeVersion: 1 as const,
+      responseShapeVersion: ANNOUNCEMENT_RESPONSE_SHAPE_VERSION,
       announcement: await readView(txCtx, caller, row.id)
     };
   });
@@ -1701,49 +1681,8 @@ export async function updateAnnouncement(
 
 // ---- peer retirement (announcement-flag-claim, ADR 0135) ----------------------
 
-const SEMVER =
-  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
-
-/**
- * Semantic Versioning 2.0.0 precedence of two version strings (an optional
- * leading `v` is allowed; build metadata is ignored): negative when `a` is
- * lower, zero when equal, positive when higher, and null when either is not a
- * semantic version. Used only to check per-change SemVer retirement evidence;
- * claims themselves stay opaque text.
- */
-export function compareSemanticVersions(a: string, b: string): number | null {
-  const left = SEMVER.exec(a.trim());
-  const right = SEMVER.exec(b.trim());
-  if (!left || !right) return null;
-  for (let index = 1; index <= 3; index += 1) {
-    const x = BigInt(left[index]!);
-    const y = BigInt(right[index]!);
-    if (x !== y) return x < y ? -1 : 1;
-  }
-  const leftPre = left[4];
-  const rightPre = right[4];
-  if (leftPre === undefined || rightPre === undefined) {
-    if (leftPre === rightPre) return 0;
-    // A version without a prerelease has higher precedence.
-    return leftPre === undefined ? 1 : -1;
-  }
-  const xs = leftPre.split('.');
-  const ys = rightPre.split('.');
-  for (let index = 0; index < Math.min(xs.length, ys.length); index += 1) {
-    const x = xs[index]!;
-    const y = ys[index]!;
-    if (x === y) continue;
-    const xNumeric = /^\d+$/.test(x);
-    const yNumeric = /^\d+$/.test(y);
-    if (xNumeric && yNumeric) return BigInt(x) < BigInt(y) ? -1 : 1;
-    if (xNumeric !== yNumeric) return xNumeric ? -1 : 1;
-    return x < y ? -1 : 1;
-  }
-  return xs.length === ys.length ? 0 : xs.length < ys.length ? -1 : 1;
-}
-
 /** A full commit ID (SHA-1 or SHA-256 hex), lower-cased. */
-export function normalizeTargetCommit(value: unknown): string {
+function normalizeTargetCommit(value: unknown): string {
   const text = requiredText(value, 'targetCommit', 64).toLowerCase();
   if (!/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(text)) {
     throw invalid('targetCommit must be the full 40- or 64-character commit ID you observed');
@@ -1780,7 +1719,7 @@ export type FlagAnnouncementClaimInput = AnnouncementCallerRef & {
 };
 
 export type FlagAnnouncementClaimResult = {
-  responseShapeVersion: 1;
+  responseShapeVersion: typeof ANNOUNCEMENT_RESPONSE_SHAPE_VERSION;
   /** True when the claim was already retired: the recorded retirement is returned unchanged. */
   replayed: boolean;
   announcementId: string;
@@ -1974,7 +1913,7 @@ export async function flagAnnouncementClaim(
       const claims = (await loadClaims(tx, [row.id], { activeOnly: false })).get(row.id) ?? [];
       const current = claims.find(candidate => candidate.id === flag.claimId)!;
       return {
-        responseShapeVersion: 1,
+        responseShapeVersion: ANNOUNCEMENT_RESPONSE_SHAPE_VERSION,
         replayed,
         announcementId: row.id,
         claim: toClaimView(current),
@@ -2154,7 +2093,7 @@ export type ReplyToAnnouncementInput = AnnouncementCallerRef & {
 };
 
 export type ReplyToAnnouncementResult = {
-  responseShapeVersion: 1;
+  responseShapeVersion: typeof ANNOUNCEMENT_RESPONSE_SHAPE_VERSION;
   /** True when a retry with the same clientRequestId returned the original reply. */
   replayed: boolean;
   announcementId: string;
@@ -2202,7 +2141,7 @@ export async function replyToAnnouncement(
         replyId
       ]);
       return {
-        responseShapeVersion: 1,
+        responseShapeVersion: ANNOUNCEMENT_RESPONSE_SHAPE_VERSION,
         replayed,
         announcementId: row.id,
         reply: toReplyView(reply!, { caller, active: row.state === 'active' }),

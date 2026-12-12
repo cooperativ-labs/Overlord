@@ -1,5 +1,7 @@
 import type { HumanAgentRequestDto } from '@overlord/contract';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { ApiRequestError } from '../../lib/api.ts';
 
 const READ_ONLY_REASON_TEXT: Record<
@@ -17,26 +19,11 @@ const READ_ONLY_REASON_TEXT: Record<
     'Only the person who launched this session can approve its commands and file changes.'
 };
 
-const DELIVERY_STATE_TEXT: Record<
-  NonNullable<HumanAgentRequestDto['delivery']['state']>,
-  string
-> = {
-  emitted: 'Sending to the agent…',
-  applied: 'Delivered',
-  not_applied: 'The agent could not receive this answer.',
-  unknown: 'Delivery status is unknown. Do not send the answer again.'
-};
-
 export function questionReadOnlyReason(request: HumanAgentRequestDto): string {
   const reason = request.delivery.reason;
   return reason
     ? READ_ONLY_REASON_TEXT[reason]
     : "This session isn't running in Latch — answer in the agent's terminal.";
-}
-
-/** Legacy text for a server that predates `delivery.stage` (contract < 173.6). */
-export function deliveryStateText(state: HumanAgentRequestDto['delivery']['state']): string | null {
-  return state ? DELIVERY_STATE_TEXT[state] : null;
 }
 
 /**
@@ -86,8 +73,7 @@ const PENDING_STAGE_TEXT: Record<string, string> = {
  * answer (open, expired, cancelled) or is another kind. An approval only ever has an outcome on
  * a control-plane session, the only place one can be answered here.
  *
- * Prefers `delivery.stage`; falls back to the legacy closed `state` vocabulary for an older
- * server. An unrecognised stage is shown as pending, never as delivered.
+ * An unrecognised stage is shown as pending, never as delivered.
  */
 export function answerOutcome(request: HumanAgentRequestDto): AnswerOutcome | null {
   if (request.status !== 'resolved') return null;
@@ -95,7 +81,7 @@ export function answerOutcome(request: HumanAgentRequestDto): AnswerOutcome | nu
     return null;
   }
   const delivery = request.delivery;
-  const stage = delivery.stage ?? legacyStage(delivery.state);
+  const stage = delivery.stage;
   if (!stage) return null;
   const detail = delivery.failureMessage?.trim() || null;
   const base = {
@@ -129,21 +115,6 @@ export function answerOutcome(request: HumanAgentRequestDto): AnswerOutcome | nu
         confirmationRequired: false,
         text: PENDING_STAGE_TEXT[stage] ?? 'Answer saved. Sending it to the agent…'
       };
-  }
-}
-
-function legacyStage(state: HumanAgentRequestDto['delivery']['state']): string | null {
-  switch (state) {
-    case 'applied':
-      return 'confirmed';
-    case 'not_applied':
-      return 'failed';
-    case 'unknown':
-      return 'unconfirmed';
-    case 'emitted':
-      return 'recorded';
-    default:
-      return null;
   }
 }
 
@@ -206,14 +177,8 @@ export function classifyAnswerError(error: unknown): AnswerErrorKind {
     case 'delivery_confirmation_required':
       return 'confirmation_required';
     default:
-      // A 409 without a code is an older server's revision conflict.
-      return error.status === 409 && !error.code ? 'lost_race' : 'error';
+      return 'error';
   }
-}
-
-/** @deprecated use {@link classifyAnswerError}; kept for existing callers. */
-export function isQuestionAnswerConflict(error: unknown): boolean {
-  return classifyAnswerError(error) === 'lost_race';
 }
 
 export function answerErrorText(error: unknown): string {
@@ -225,8 +190,6 @@ export function answerErrorText(error: unknown): string {
     case 'confirmation_required':
       return 'The earlier attempt may have reached the agent. Check the session, then confirm to send again.';
     default:
-      return error instanceof Error && error.message
-        ? error.message
-        : 'The answer could not be sent.';
+      return errorMessage(error, 'The answer could not be sent.');
   }
 }

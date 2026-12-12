@@ -1,8 +1,12 @@
-import { resolveGlobalDatabasePath, resolveGlobalDataDir } from '@overlord/database';
+import {
+  parseTomlSafe,
+  renderOverlordToml,
+  resolveGlobalDatabasePath,
+  resolveGlobalDataDir
+} from '@overlord/database';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { parse } from 'smol-toml';
 
 import { parseAgentCatalogFromToml } from './agent-catalog.ts';
 import type { CatalogAgent } from './agent-catalog-defaults.ts';
@@ -92,10 +96,6 @@ const DEFAULT_CONFIG: OverlordConfig = {
   agentCatalog: null
 };
 
-function tomlString(value: string): string {
-  return JSON.stringify(value);
-}
-
 type TomlConfig = {
   instance_name?: string;
   backend_mode?: string;
@@ -114,11 +114,7 @@ type TomlConfig = {
 };
 
 function parseTomlConfig(raw: string): TomlConfig {
-  try {
-    return parse(raw) as TomlConfig;
-  } catch {
-    return {};
-  }
+  return parseTomlSafe<TomlConfig>(raw);
 }
 
 function configFromToml(toml: TomlConfig): OverlordConfig {
@@ -230,49 +226,10 @@ export function writeConfig({
 
   mkdirSync(path.dirname(targetPath), { recursive: true });
   const merged = { ...DEFAULT_CONFIG, ...config };
-  const contents = `# Overlord local instance configuration
-instance_name = ${tomlString(merged.instanceName)}
-backend_mode = ${tomlString(merged.backendMode)}
-${merged.backendUrl ? `backend_url = ${tomlString(merged.backendUrl)}` : `backend_url = ${tomlString(DEFAULT_LOCAL_BACKEND_URL)}`}
-
-# Published CLI backend target.
-# Local mode expects a Desktop/local backend listening on the loopback URL.
-# Cloud mode points at a hosted Overlord backend.
-#
-# backend_mode = "local"
-# backend_url = "http://127.0.0.1:4310"
-# backend_mode = "cloud"
-# backend_url = "https://overlord.example.com"
-
-${merged.databasePath ? `database_path = ${tomlString(merged.databasePath)}` : '# database_path = ""'}
-# Legacy local-backend database location. The published npm CLI does not open
-# SQLite; these keys are consumed only by local backend packages such as Desktop.
-# database_path = "./database/.local/Overlord.sqlite"
-#
-# Legacy backend database URL for backend packages that talk directly to Postgres.
-${merged.databaseUrl ? `database_url = ${tomlString(merged.databaseUrl)}` : '# database_url = "postgres://user:password@host:5432/overlord"'}
-web_host = ${tomlString(merged.webHost)}
-web_port = ${merged.webPort}
-sql_studio_enabled = ${merged.sqlStudioEnabled}
-sql_studio_host = ${tomlString(merged.sqlStudioHost)}
-sql_studio_port = ${merged.sqlStudioPort}
-sql_studio_binary = ${tomlString(merged.sqlStudioBinary)}
-default_agent = ${tomlString(merged.defaultAgent)}
-${merged.defaultModel ? `default_model = ${tomlString(merged.defaultModel)}` : '# default_model = ""'}
-# Terminal launch settings live on user_execution_target_preferences.terminal_profile_json
-# for this user's local target fingerprint. Configure them with ovld setup.
-
-# Optional workspace agent catalog (merged over bundled defaults on first seed / refresh).
-# [agent_catalog.claude]
-# label = "Claude Code"
-# available_by_default = true
-# reasoning_label = "Thinking"
-#
-# [[agent_catalog.claude.models]]
-# id = "claude-sonnet-4-6"
-# display_name = "Sonnet 4.6"
-# reasoning_options = ["low", "medium", "high"]
-`;
+  const contents = renderOverlordToml(
+    { ...merged, backendUrl: merged.backendUrl || DEFAULT_LOCAL_BACKEND_URL },
+    { style: 'documented' }
+  );
 
   writeFileSync(targetPath, contents);
 }

@@ -25,9 +25,6 @@ function writeEncryptedToken({ key, token }: { key: string; token: string }): vo
 }
 
 export function getSessionToken(profileId: string): string | null {
-  // USER_TOKEN is a CLI/headless credential. Remove the legacy desktop slot
-  // without decrypting or exposing it before loading the in-app session token.
-  store.delete(`backendBearerToken:${profileId}`);
   return readEncryptedToken(sessionStorageKey(profileId));
 }
 

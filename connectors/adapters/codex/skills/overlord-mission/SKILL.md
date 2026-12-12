@@ -12,7 +12,7 @@ description: Use for chat-started Overlord work, when the user refers to an Over
 - Permission capture: the installed `PermissionRequest` hook publishes permission activity through `ovld protocol`.
 - Native resume: the follow-up hook reports Codex thread/session IDs from `CODEX_THREAD_ID`, `CODEX_SESSION_ID`, or rollout files under `~/.codex/sessions`.
 - MCP bridge: the installed `overlord` MCP server exposes the hosted-compatible `overlord_*` mission tool catalog backed by `ovld protocol`.
-- Authentication: use shared `ovld auth` credentials, Overlord-launched environment variables, or `Overlord_USER_TOKEN` / `OVLD_USER_TOKEN`.
+- Authentication: use shared `ovld auth` credentials, Overlord-launched environment variables, or `OVERLORD_USER_TOKEN` / `OVLD_USER_TOKEN`.
 - Do not create or rely on a repository-local `AGENTS.md` for Overlord itself.
 
 ### Coordinating from chat

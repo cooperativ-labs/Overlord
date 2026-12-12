@@ -15,6 +15,7 @@ const {
   updateObjective
 } = await import('./repository.ts');
 const { launchObjective } = await import('./execution/launch.ts');
+const { claimRunnerRequest } = await import('./execution/runner.ts');
 const { getAgentCatalog, updateAgentCatalog } = await import('./agent-catalog.ts');
 const { getProjectRunQueues, postRunQueueEntry } = await import('./run-queue.ts');
 
@@ -504,6 +505,12 @@ test('launchObjective stamps an explicit execution target and rejects an ineligi
     )
     .get() as { id: string } | undefined;
   assert.ok(target, 'linking a checkout declares the acting machine as a target');
+
+  const firstPoll = await claimRunnerRequest({
+    projectId: project.id,
+    runner: { runnerInstanceId: 'explicit-launch-runner' }
+  });
+  assert.equal(firstPoll.request, null);
 
   const mission = await createMission({
     projectId: project.id,

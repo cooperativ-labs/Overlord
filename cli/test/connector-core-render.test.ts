@@ -290,7 +290,7 @@ if (command === 'project-missions') {
   assert.deepEqual(flags, expectedProjectFlags);
   console.log(JSON.stringify({ kind: 'project_missions' }));
 } else if (command === 'search') {
-  assert.deepEqual(flags, ['--response-version', '3', '--query', 'payroll', '--limit', '2',
+  assert.deepEqual(flags, ['--query', 'payroll', '--limit', '2',
     '--project-id', 'Overlord', '--workspace-id', 'coo', '--status', 'review']);
   console.log(JSON.stringify({ results: [{ id: 'coo:2' }, { id: 'coo:1' }],
     totalMatchedBeforeLimit: 3 }));

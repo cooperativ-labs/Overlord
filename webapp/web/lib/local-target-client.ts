@@ -4,27 +4,43 @@ import type { LocalTargetServerCapability } from './api.ts';
 import { api } from './api.ts';
 import { getDesktopBridge } from './desktop-chrome.ts';
 import type { CapabilityResult, LocalTargetBridgeCall } from './local-target-types.ts';
+import { queryClient } from './query-client.ts';
+import { keys } from './query-keys.ts';
 
-let cachedServerLocalTarget: LocalTargetServerCapability | null = null;
-let serverLocalTargetPromise: Promise<LocalTargetServerCapability> | null = null;
+const SERVER_META_STALE_MS = 60_000;
 
+const selectLocalTarget = (meta: { capabilities: { localTarget: LocalTargetServerCapability } }) =>
+  meta.capabilities.localTarget;
+
+/** Reads the server's local-target capability from the shared `keys.meta` query. */
 async function resolveServerLocalTarget(): Promise<LocalTargetServerCapability> {
-  if (cachedServerLocalTarget) return cachedServerLocalTarget;
-  if (!serverLocalTargetPromise) {
-    serverLocalTargetPromise = api
-      .meta()
-      .then(meta => {
-        cachedServerLocalTarget = meta.capabilities.localTarget;
-        return cachedServerLocalTarget;
-      })
-      .catch(() => 'unavailable' as const);
+  try {
+    const meta = await queryClient.fetchQuery({
+      queryKey: keys.meta,
+      queryFn: api.meta,
+      staleTime: SERVER_META_STALE_MS,
+      retry: false
+    });
+    return selectLocalTarget(meta);
+  } catch {
+    return 'unavailable';
   }
-  return serverLocalTargetPromise;
+}
+
+/** The server capability, or undefined while loading; idle when the desktop bridge answers. */
+function useServerLocalTarget(): LocalTargetServerCapability | undefined {
+  return useQuery({
+    queryKey: keys.meta,
+    queryFn: api.meta,
+    select: selectLocalTarget,
+    enabled: !hasDesktopLocalTargetBridge(),
+    staleTime: SERVER_META_STALE_MS
+  }).data;
 }
 
 /** True when the desktop shell exposes the unified local-target IPC bridge. */
 export function hasDesktopLocalTargetBridge(): boolean {
-  return typeof getDesktopBridge()?.invokeLocalTarget === 'function';
+  return getDesktopBridge() !== undefined;
 }
 
 /**
@@ -34,8 +50,8 @@ export function hasDesktopLocalTargetBridge(): boolean {
 export async function invokeLocalTarget<T>(
   call: LocalTargetBridgeCall
 ): Promise<CapabilityResult<T>> {
-  const invokeLocalTarget = getDesktopBridge()?.invokeLocalTarget;
-  if (invokeLocalTarget) return (await invokeLocalTarget(call)) as CapabilityResult<T>;
+  const bridge = getDesktopBridge();
+  if (bridge) return (await bridge.invokeLocalTarget(call)) as CapabilityResult<T>;
 
   const serverCapability = await resolveServerLocalTarget();
   if (serverCapability === 'in_process_server') {
@@ -56,28 +72,16 @@ export async function invokeLocalTarget<T>(
 
 /** True when checkout-local capabilities can run (desktop bridge or loopback dev proxy). */
 export function useLocalTargetCapabilityAvailable(): boolean {
-  const meta = useQuery({
-    queryKey: ['meta-local-target-capability'],
-    queryFn: () => api.meta().then(response => response.capabilities.localTarget),
-    enabled: !hasDesktopLocalTargetBridge(),
-    staleTime: 60_000
-  });
-
+  const capability = useServerLocalTarget();
   if (hasDesktopLocalTargetBridge()) return true;
-  return meta.data === 'in_process_server';
+  return capability === 'in_process_server';
 }
 
 /** True when neither the desktop bridge nor the dev server proxy is available. */
 export function useLocalTargetUnavailable(): boolean {
-  const meta = useQuery({
-    queryKey: ['meta-local-target-capability'],
-    queryFn: () => api.meta().then(response => response.capabilities.localTarget),
-    enabled: !hasDesktopLocalTargetBridge(),
-    staleTime: 60_000
-  });
-
+  const capability = useServerLocalTarget();
   if (hasDesktopLocalTargetBridge()) return false;
-  return meta.data === 'unavailable';
+  return capability === 'unavailable';
 }
 
 export async function isLocalTargetCapabilityAvailable(): Promise<boolean> {

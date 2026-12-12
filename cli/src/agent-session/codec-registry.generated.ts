@@ -328,39 +328,6 @@ export const AGENT_SESSION_CODECS: Record<string, CodecSpec> = {
       }
     ]
   },
-  "opencode": {
-    "codecVersion": 1,
-    "adapter": "opencode",
-    "nativeSessionPaths": [
-      "properties.sessionID",
-      "properties.info.sessionID"
-    ],
-    "projectRootPaths": [
-      "properties.cwd",
-      "properties.directory"
-    ],
-    "events": [
-      {
-        "native": "message.part.updated",
-        "kind": "tool.completed",
-        "origin": "agent",
-        "toolPath": "properties.part.tool",
-        "inputPath": "properties.part.state.input",
-        "callIdPath": "properties.part.callID",
-        "outcomePath": "properties.part.state.status"
-      },
-      {
-        "native": "session.idle",
-        "kind": "session.ended",
-        "origin": "system"
-      },
-      {
-        "native": "session.updated",
-        "kind": "session.started",
-        "origin": "system"
-      }
-    ]
-  },
   "pi": {
     "codecVersion": 1,
     "adapter": "pi",
@@ -395,7 +362,7 @@ export const AGENT_SESSION_CODECS: Record<string, CodecSpec> = {
   }
 } as const;
 
-/** Look up a compiled codec by adapter key. `null` for an adapter with no push path yet. */
+/** Look up a compiled codec by adapter key. `null` when the adapter has no compiled event codec. */
 export function findAgentSessionCodec(adapter: string): CodecSpec | null {
   return AGENT_SESSION_CODECS[adapter] ?? null;
 }

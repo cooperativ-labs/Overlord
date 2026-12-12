@@ -36,7 +36,7 @@ const MCP_SERVER_INFO_TARGETS = [
   },
   // Standalone MCP server users add directly to ChatGPT and other MCP clients.
   {
-    path: 'mcp/server.ts',
+    path: 'mcp/dispatch.ts',
     serverName: 'overlord'
   }
 ];

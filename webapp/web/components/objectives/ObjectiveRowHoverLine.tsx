@@ -10,6 +10,8 @@ import {
   useSyncExternalStore
 } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { useProjectResources, useUpdateObjective } from '../../lib/queries.ts';
 import { cn } from '../../lib/utils.ts';
 
@@ -241,8 +243,7 @@ export function ObjectiveRowHoverLine({
               updateObjective.mutate(
                 { id: objective.id, body: { resourceKey } },
                 {
-                  onError: err =>
-                    onError(err instanceof Error ? err.message : 'Failed to change the resource')
+                  onError: err => onError(errorMessage(err, 'Failed to change the resource'))
                 }
               );
             }}

@@ -55,21 +55,6 @@ export interface ExternalAccount {
   avatarUrl?: string | null;
 }
 
-/** A credential still held by a provider's pre-v153 store, adopted verbatim. */
-export interface LegacyCredential {
-  id: string;
-  ciphertext: string;
-  format: 'everhour-user-key-v1' | 'github-user-oauth-v1';
-  keyId: string;
-  account: ExternalAccount;
-  scopes?: string[];
-  accessExpiresAt?: string | null;
-  refreshExpiresAt?: string | null;
-  lastValidatedAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
-
 /** Tokens an OAuth adapter obtained upstream. */
 export interface OAuthGrant {
   accessToken: string;
@@ -119,23 +104,11 @@ export interface ProfileConnectionProvider {
   oauth?: ProfileOAuthAdapter;
   /** An upstream account may be live on at most one profile (enforced by an index for `github`). */
   uniqueExternalAccount?: boolean;
-  /** The pre-v153 store, while it remains a migration source (one release). */
-  legacy?: {
-    find(db: DatabaseClient, profileId: string): Promise<LegacyCredential | null>;
-    isLive(db: DatabaseClient, legacyId: string): Promise<boolean>;
-    /** Soft-delete and scrub the legacy row so a rollback cannot resurrect it. */
-    tombstone(db: DatabaseClient, profileId: string, at: string): Promise<void>;
-  };
 }
 
 /** Thrown by an adapter's upstream validation. */
 export class ProviderCredentialError extends Error {
-  constructor(
-    readonly code: 'rejected' | 'unavailable',
-    /** Upstream status and message, for the legacy alias routes' error text only. */
-    readonly upstreamStatus?: number,
-    readonly upstreamMessage?: string
-  ) {
+  constructor(readonly code: 'rejected' | 'unavailable') {
     super(code);
   }
 }
@@ -199,7 +172,7 @@ export class ProfileConnections {
       const reason =
         adapter.oauth && !adapter.oauth.configured()
           ? 'not_configured'
-          : writeKey(this.ring, adapter.provider) === null
+          : writeKey(this.ring) === null
             ? 'encryption_not_configured'
             : null;
       return {
@@ -217,7 +190,7 @@ export class ProfileConnections {
     return this.providers().find(entry => entry.provider === provider)?.available === true;
   }
 
-  /** The caller's live profile-scoped connections, adopting legacy rows first. */
+  /** The caller's live profile-scoped connections. */
   async list(profileId: string): Promise<AccountConnectionDto[]> {
     const items: AccountConnectionDto[] = [];
     for (const adapter of this.adapters.values()) {
@@ -237,62 +210,8 @@ export class ProfileConnections {
     );
   }
 
-  /**
-   * The caller's live connection for a provider, or null. When the profile has no
-   * row for the provider in any state, a live legacy row is adopted verbatim first
-   * (lazy adoption for one release, for rows an older instance wrote after the
-   * migration ran). A disconnected profile is never resurrected.
-   */
+  /** The caller's live connection for a provider, or null. */
   async find(profileId: string, provider: ProfileProvider): Promise<ConnectionRow | null> {
-    const live = await this.liveRow(profileId, provider);
-    if (live) return live;
-    const adapter = this.adapters.get(provider);
-    if (!adapter?.legacy) return null;
-    const legacy = await adapter.legacy.find(this.db, profileId);
-    if (!legacy) return null;
-    await this.db.transaction(async tx => {
-      const any = await tx.get(
-        'SELECT 1 AS present FROM account_connections WHERE owner_profile_id = ? AND provider = ?',
-        [profileId, provider]
-      );
-      if (any) return;
-      if (
-        adapter.uniqueExternalAccount &&
-        legacy.account.id !== null &&
-        (await tx.get(
-          `SELECT 1 AS present FROM account_connections WHERE provider = ? AND external_account_id = ? AND state <> 'disconnected'`,
-          [provider, legacy.account.id]
-        ))
-      )
-        return;
-      await tx.run(
-        `INSERT INTO account_connections (id, owner_profile_id, organization_id, provider, server_url, state, credential_kind, credential_format, credential_ciphertext, credential_key_id, credential_revision, access_expires_at, refresh_expires_at, external_account_id, external_account_label, external_account_avatar_url, granted_scopes_json, last_validated_at, connected_at, created_at, updated_at, revision) VALUES (?, ?, NULL, ?, ?, 'connected', ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT (id) DO NOTHING`,
-        [
-          legacy.id,
-          profileId,
-          provider,
-          adapter.serverUrl,
-          adapter.credentialKind,
-          legacy.format,
-          legacy.ciphertext,
-          legacy.keyId,
-          legacy.accessExpiresAt ?? null,
-          legacy.refreshExpiresAt ?? null,
-          legacy.account.id,
-          legacy.account.label,
-          legacy.account.avatarUrl ?? null,
-          JSON.stringify(legacy.scopes ?? []),
-          legacy.lastValidatedAt,
-          legacy.createdAt,
-          legacy.createdAt,
-          legacy.updatedAt
-        ]
-      );
-    });
-    return this.liveRow(profileId, provider);
-  }
-
-  private async liveRow(profileId: string, provider: ProfileProvider) {
     return (
       (await this.db.get<ConnectionRow>(
         `SELECT * FROM account_connections WHERE owner_profile_id = ? AND organization_id IS NULL AND provider = ? AND state <> 'disconnected'`,
@@ -314,7 +233,7 @@ export class ProfileConnections {
     const adapter = this.adapters.get(provider);
     if (!adapter || adapter.credentialKind !== 'api_key')
       throw new ChatError('provider_not_available');
-    const key = writeKey(this.ring, provider);
+    const key = writeKey(this.ring);
     if (!key) throw new ChatError('provider_not_ready');
     const existing = await this.find(profileId, provider);
     const now = this.timestamp();
@@ -368,7 +287,7 @@ export class ProfileConnections {
       throw new ChatError('provider_not_available');
     const apiKey = typeof input?.apiKey === 'string' ? input.apiKey.trim() : '';
     if (!apiKey || apiKey.length > MAX_API_KEY_LENGTH) throw new ChatError('invalid_request');
-    if (!writeKey(this.ring, adapter.provider)) throw new ChatError('provider_not_ready');
+    if (!writeKey(this.ring)) throw new ChatError('provider_not_ready');
     let account: ExternalAccount;
     try {
       account = await adapter.validateApiKey(apiKey);
@@ -385,8 +304,8 @@ export class ProfileConnections {
    * connected row. Throws `ConnectionAccessError('unavailable')` when the key it
    * was sealed with is not configured (nothing is erased), and
    * `ConnectionAccessError('reauthorization_required')` when the envelope is
-   * unreadable (it is erased). Re-seals legacy and fallback-key envelopes under
-   * the current key after a successful read.
+   * unreadable (it is erased). Re-seals platform-key envelopes under
+   * the explicit key after a successful read.
    */
   async credential(
     profileId: string,
@@ -395,18 +314,9 @@ export class ProfileConnections {
     const row = await this.find(profileId, provider);
     if (!row || row.state !== 'connected' || !row.credential_ciphertext || !row.credential_key_id)
       return null;
-    if (row.credential_format !== 'connection-v1') {
-      // A verbatim copy is honoured only while its source is: an older instance
-      // may have disconnected it in the legacy store after the copy was made.
-      const legacy = this.adapters.get(provider)?.legacy;
-      if (legacy && !(await legacy.isLive(this.db, row.id!))) {
-        await this.erase(row);
-        return null;
-      }
-    }
     const key = keyById(this.ring, row.credential_key_id);
     if (!key) {
-      if (missingKeyIsConfiguration(this.ring, row.credential_key_id, row.credential_format))
+      if (missingKeyIsConfiguration(this.ring, row.credential_key_id))
         throw new ConnectionAccessError('unavailable');
       await this.requireReauthorization(row, 'credential_unreadable');
       throw new ConnectionAccessError('reauthorization_required');
@@ -423,10 +333,7 @@ export class ProfileConnections {
       throw new ConnectionAccessError('reauthorization_required');
     }
     const current = this.ring.current;
-    if (
-      current &&
-      (row.credential_key_id !== current.id || row.credential_format !== 'connection-v1')
-    ) {
+    if (current && row.credential_key_id !== current.id) {
       await this.reseal(row, credential, current);
       const resealed = await this.row(profileId, row.id!);
       if (resealed?.state === 'connected') return { credential, row: resealed };
@@ -436,32 +343,18 @@ export class ProfileConnections {
 
   /**
    * `DELETE /api/connections/:id` for a profile-scoped row: erase first, then revoke
-   * an OAuth token upstream (best-effort), then tombstone the legacy row.
+   * an OAuth token upstream (best-effort).
    */
   async disconnect(profileId: string, id: string): Promise<AccountConnectionDto> {
     const row = await this.row(profileId, id);
     if (!row || row.state === 'disconnected') throw new ChatError('not_found');
-    await this.disconnectRow(profileId, row.provider as ProfileProvider, row);
-    return connectionDto((await this.row(profileId, id))!);
-  }
-
-  /** Disconnect the caller's connection for a provider, if any (legacy alias routes). */
-  async disconnectProvider(profileId: string, provider: ProfileProvider): Promise<void> {
-    await this.disconnectRow(profileId, provider, await this.find(profileId, provider));
-  }
-
-  private async disconnectRow(
-    profileId: string,
-    provider: ProfileProvider,
-    row: ConnectionRow | null
-  ): Promise<void> {
-    const adapter = this.adapters.get(provider);
-    const credential = row ? this.peek(row) : null;
+    const adapter = this.adapters.get(row.provider as ProfileProvider);
+    const credential = this.peek(row);
     // Erase first, so a failed upstream revocation never leaves a stored secret.
-    if (row) await this.erase(row);
+    await this.erase(row);
     if (credential?.kind === 'oauth' && adapter?.oauth)
       await adapter.oauth.revoke(credential.accessToken).catch(() => undefined);
-    await adapter?.legacy?.tombstone(this.db, profileId, this.timestamp());
+    return connectionDto((await this.row(profileId, id))!);
   }
 
   // ---- OAuth (profile-scoped, confidential client) --------------------------
@@ -485,8 +378,7 @@ export class ProfileConnections {
   /**
    * Begin a sign-in: hashed single-use state bound to the caller's connection (a live
    * one is reused for a reconnect; otherwise a `pending` row is created), and a PKCE
-   * verifier sealed under the provider's write key. `returnUrl` is either a relative
-   * web path or an absolute target a legacy alias already validated.
+   * verifier sealed under the provider's write key. `returnUrl` is a relative web path.
    */
   async beginOAuth(
     profileId: string,
@@ -496,9 +388,8 @@ export class ProfileConnections {
     const adapter = this.adapters.get(provider);
     const oauth = adapter?.oauth;
     if (!adapter || !oauth) throw new ChatError('provider_not_available');
-    const key = writeKey(this.ring, provider);
+    const key = writeKey(this.ring);
     if (!key || !oauth.configured()) throw new ChatError('provider_not_ready');
-    // Adopt a legacy row first, so a reconnect reuses (and replaces) it.
     await this.find(profileId, provider);
     return beginConnectionOAuth(this.db, {
       timestamp: offset => this.timestamp(offset),
@@ -538,7 +429,7 @@ export class ProfileConnections {
         connectionId: null,
         errorCode: null
       };
-    const key = writeKey(this.ring, provider);
+    const key = writeKey(this.ring);
     return completeConnectionOAuth<OAuthGrant>(this.db, query, {
       timestamp: () => this.timestamp(),
       providerFilter: provider,
@@ -628,7 +519,7 @@ export class ProfileConnections {
         read: async () => {
           const found = await this.credential(profileId, provider);
           if (!found || found.credential.kind !== 'oauth') {
-            const live = await this.liveRow(profileId, provider);
+            const live = await this.find(profileId, provider);
             throw new ConnectionAccessError(
               live?.state === 'reauthorization_required' ? 'reauthorization_required' : 'not_found'
             );
@@ -649,7 +540,7 @@ export class ProfileConnections {
     oauth: ProfileOAuthAdapter,
     refreshToken: string
   ): Promise<void> {
-    const key = writeKey(this.ring, provider);
+    const key = writeKey(this.ring);
     await refreshLeased(this.db, row, this.lockOwner, {
       available: () => key !== null && oauth.configured(),
       exchange: () => oauth.refresh(refreshToken),
@@ -708,39 +599,8 @@ export class ProfileConnections {
     provider: ProfileProvider,
     code: string
   ): Promise<void> {
-    const row = await this.liveRow(profileId, provider);
+    const row = await this.find(profileId, provider);
     if (row) await this.requireReauthorization(row, code);
-  }
-
-  /**
-   * Re-seal connected profile-scoped rows still under a legacy format or a
-   * fallback key. Bounded and idempotent; logs counts only.
-   */
-  async resealSweep(limit = 500): Promise<{ resealed: number; remaining: number }> {
-    const current = this.ring.current;
-    if (!current) return { resealed: 0, remaining: await this.legacyKeyedCount() };
-    const rows = await this.db.all<ConnectionRow>(
-      `SELECT * FROM account_connections WHERE organization_id IS NULL AND state = 'connected' AND (credential_format <> 'connection-v1' OR credential_key_id <> ?) ORDER BY created_at, id LIMIT ?`,
-      [current.id, limit]
-    );
-    let resealed = 0;
-    for (const row of rows) {
-      try {
-        if (await this.credential(row.owner_profile_id, row.provider as ProfileProvider))
-          resealed += 1;
-      } catch {
-        // Unavailable or unreadable rows are handled (or kept) by `credential()`.
-      }
-    }
-    return { resealed, remaining: await this.legacyKeyedCount() };
-  }
-
-  private async legacyKeyedCount(): Promise<number> {
-    const row = await this.db.get<{ n: number | string }>(
-      `SELECT COUNT(*) AS n FROM account_connections WHERE organization_id IS NULL AND credential_ciphertext IS NOT NULL AND (credential_format <> 'connection-v1' OR credential_key_id <> ?)`,
-      [this.ring.current?.id ?? '']
-    );
-    return Number(row?.n ?? 0);
   }
 
   private seal(

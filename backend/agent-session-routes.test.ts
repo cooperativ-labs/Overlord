@@ -14,8 +14,7 @@ const client = dbModule.requireDatabaseClient();
 
 const { createAgentRequestHumanRouter } = await import('./agent-request-routes.ts');
 const { createAgentSessionChannelRouter } = await import('./agent-session-channel-routes.ts');
-const { createAgentSessionInputHumanRouter, AGENT_SESSION_CHANNEL_ROUTE_PREFIX } =
-  await import('./agent-session-routes.ts');
+const { AGENT_SESSION_CHANNEL_ROUTE_PREFIX } = await import('./agent-session-routes.ts');
 const { createSessionChannel } = await import('../packages/core/service/agent-session/channels.ts');
 const { createProject } = await import('../packages/core/service/projects.ts');
 const { protocolCreate } = await import('../packages/core/service/protocol.ts');
@@ -49,7 +48,6 @@ before(async () => {
     app => {
       app.use(AGENT_SESSION_CHANNEL_ROUTE_PREFIX, createAgentSessionChannelRouter());
       app.use('/api/agent-requests', createAgentRequestHumanRouter());
-      app.use('/api/agent-session-inputs', createAgentSessionInputHumanRouter());
       // Everything else demands a human. A channel credential must never reach it.
       app.use('/api', (_req, res) => res.status(401).json({ error: 'Authentication required' }));
     },
@@ -140,82 +138,6 @@ describe('human objective scoping', () => {
       body.requests.map(request => request.id),
       [first.id]
     );
-  });
-
-  it('returns input rows and the channel only for the addressed objective', async () => {
-    const { listObjectives } = await import('../packages/core/service/missions.ts');
-    const { enqueueSessionInput } =
-      await import('../packages/core/service/agent-session/inputs.ts');
-    const { attachSession } = await import('../packages/core/service/protocol.ts');
-    const ctx = await createServiceContext({ db: client, source: 'protocol' });
-    const objectives = await listObjectives({ ctx, missionId: fixtureMissionId });
-    const sibling = objectives.find(objective => objective.id !== fixtureObjectiveId);
-    assert.ok(sibling);
-    const firstChannel = await createSessionChannel({
-      ctx,
-      missionId: fixtureMissionId,
-      objectiveId: fixtureObjectiveId,
-      projectId: fixtureProjectId
-    });
-    const siblingChannel = await createSessionChannel({
-      ctx,
-      missionId: fixtureMissionId,
-      objectiveId: sibling.id,
-      projectId: fixtureProjectId
-    });
-    const attached = await attachSession({
-      ctx,
-      missionId: fixtureMissionId,
-      objectiveId: fixtureObjectiveId,
-      sessionChannelId: firstChannel.channel.id
-    });
-    const firstInput = await enqueueSessionInput({
-      ctx,
-      channel: {
-        ...firstChannel.channel,
-        session_id: attached.session.id,
-        state: 'online'
-      },
-      kind: 'instruction',
-      body: 'First objective input'
-    });
-    await client.run(`UPDATE agent_session_inputs SET status = 'emitted' WHERE id = ?`, [
-      firstInput.id
-    ]);
-    await client.run(
-      `INSERT INTO agent_session_inputs (
-         id, workspace_id, project_id, mission_id, objective_id, channel_id, session_id,
-         kind, body, idempotency_key, created_by_workspace_user_id, status,
-         attempt_count, created_at, updated_at, revision
-       ) SELECT ?, workspace_id, project_id, mission_id, ?, ?, session_id,
-                kind, ?, NULL, created_by_workspace_user_id, 'emitted',
-                0, created_at, updated_at, 1
-           FROM agent_session_inputs WHERE id = ?`,
-      [
-        'sibling-input',
-        sibling.id,
-        siblingChannel.channel.id,
-        'Sibling objective input',
-        firstInput.id
-      ]
-    );
-
-    const response = await fetch(
-      `${baseUrl}/api/agent-session-inputs?objectiveId=${encodeURIComponent(
-        fixtureObjectiveDisplayId
-      )}`
-    );
-    const responseText = await response.text();
-    assert.equal(response.status, 200, responseText);
-    const body = JSON.parse(responseText) as {
-      inputs: Array<{ id: string }>;
-      liveChannel: { id: string } | null;
-    };
-    assert.deepEqual(
-      body.inputs.map(input => input.id),
-      [firstInput.id]
-    );
-    assert.equal(body.liveChannel?.id, firstChannel.channel.id);
   });
 });
 
@@ -340,11 +262,11 @@ describe('adapter route operations', () => {
 });
 
 /**
- * Every adapter route that names a request or input by id runs one ownership check. The table
+ * Every adapter route that names a request by id runs one ownership check. The table
  * pins that check for each route: another channel's credential, and a soft-deleted row read by
  * its own channel, both get the 404 an unknown id gets, and the row is left unchanged.
  */
-describe('adapter request and input ownership', () => {
+describe('adapter request ownership', () => {
   const REQUEST_ROUTES = [
     { method: 'GET', suffix: '' },
     { method: 'POST', suffix: '/lease' },
@@ -352,7 +274,6 @@ describe('adapter request and input ownership', () => {
     { method: 'POST', suffix: '/application' },
     { method: 'POST', suffix: '/resolved-elsewhere' }
   ] as const;
-  const INPUT_ROUTES = ['/emitted', '/acknowledged', '/failed'] as const;
 
   async function call(
     method: 'GET' | 'POST',
@@ -388,42 +309,7 @@ describe('adapter request and input ownership', () => {
     );
   }
 
-  async function queuedInput(): Promise<{ inputId: string; token: string }> {
-    const { enqueueSessionInput } =
-      await import('../packages/core/service/agent-session/inputs.ts');
-    const { attachSession } = await import('../packages/core/service/protocol.ts');
-    const ctx = await createServiceContext({ db: client, source: 'protocol' });
-    const prepared = await createSessionChannel({
-      ctx,
-      missionId: fixtureMissionId,
-      projectId: fixtureProjectId,
-      adapterKey: 'claude'
-    });
-    const attached = await attachSession({
-      ctx,
-      missionId: fixtureMissionId,
-      agentIdentifier: 'claude-code',
-      sessionChannelId: prepared.channel.id
-    });
-    const input = await enqueueSessionInput({
-      ctx,
-      channel: { ...prepared.channel, session_id: attached.session.id, state: 'online' },
-      kind: 'instruction',
-      body: 'Ownership check'
-    });
-    return { inputId: input.id, token: prepared.bootstrap.token };
-  }
-
-  async function inputRow(id: string): Promise<unknown> {
-    return await client.get(
-      `SELECT status, revision, attempt_count, last_error_code FROM agent_session_inputs
-         WHERE id = ?`,
-      [id]
-    );
-  }
-
   const REQUEST_NOT_FOUND = { error: 'Request not found', code: 'request_not_found' };
-  const INPUT_NOT_FOUND = { error: 'Session input not found', code: 'input_not_found' };
 
   for (const route of REQUEST_ROUTES) {
     it(`refuses another channel's request: ${route.method} /requests/:id${route.suffix}`, async () => {
@@ -433,17 +319,6 @@ describe('adapter request and input ownership', () => {
       assert.equal(result.status, 404);
       assert.deepEqual(result.body, REQUEST_NOT_FOUND);
       assert.deepEqual(await requestRow(requestId), before);
-    });
-  }
-
-  for (const suffix of INPUT_ROUTES) {
-    it(`refuses another channel's input: POST /inputs/:id${suffix}`, async () => {
-      const { inputId } = await queuedInput();
-      const before = await inputRow(inputId);
-      const result = await call('POST', `/inputs/${inputId}${suffix}`, otherToken);
-      assert.equal(result.status, 404);
-      assert.deepEqual(result.body, INPUT_NOT_FOUND);
-      assert.deepEqual(await inputRow(inputId), before);
     });
   }
 
@@ -463,21 +338,6 @@ describe('adapter request and input ownership', () => {
       assert.equal(result.status, 404, `${route.method} ${route.suffix}`);
       assert.deepEqual(result.body, REQUEST_NOT_FOUND);
       assert.deepEqual(await requestRow(requestId), before);
-    }
-  });
-
-  it('treats a soft-deleted input as absent on every input route', async () => {
-    for (const suffix of INPUT_ROUTES) {
-      const { inputId, token } = await queuedInput();
-      await client.run(`UPDATE agent_session_inputs SET deleted_at = ? WHERE id = ?`, [
-        new Date().toISOString(),
-        inputId
-      ]);
-      const before = await inputRow(inputId);
-      const result = await call('POST', `/inputs/${inputId}${suffix}`, token);
-      assert.equal(result.status, 404, suffix);
-      assert.deepEqual(result.body, INPUT_NOT_FOUND);
-      assert.deepEqual(await inputRow(inputId), before);
     }
   });
 });
@@ -589,74 +449,5 @@ describe('adapter closed-vocabulary boundaries', () => {
       [invalidId]
     );
     assert.equal(invalidRow?.application_state, 'unknown');
-  });
-
-  it('accepts the last delivery outcome and stores null for the first invalid value', async () => {
-    const { createServiceContext } = await import('../packages/core/service/context.ts');
-    const { createSessionChannel } =
-      await import('../packages/core/service/agent-session/channels.ts');
-    const { enqueueSessionInput } =
-      await import('../packages/core/service/agent-session/inputs.ts');
-    const { DELIVERY_OUTCOMES } = await import('../packages/core/service/agent-session/index.ts');
-    const { attachSession } = await import('../packages/core/service/protocol.ts');
-
-    const ctx = await createServiceContext({ db: client, source: 'protocol' });
-    const existing = await client.get<{ mission_id: string; project_id: string }>(
-      `SELECT mission_id, project_id FROM agent_session_channels WHERE id = ?`,
-      [channelId]
-    );
-    assert.ok(existing);
-
-    const lastValid = DELIVERY_OUTCOMES[DELIVERY_OUTCOMES.length - 1];
-    const cases = [
-      { outcome: lastValid, expected: lastValid },
-      { outcome: 'queued', expected: null }
-    ];
-
-    for (const testCase of cases) {
-      const prepared = await createSessionChannel({
-        ctx,
-        missionId: existing.mission_id,
-        projectId: existing.project_id,
-        adapterKey: 'claude'
-      });
-      const attached = await attachSession({
-        ctx,
-        missionId: existing.mission_id,
-        agentIdentifier: 'claude-code',
-        sessionChannelId: prepared.channel.id
-      });
-      await enqueueSessionInput({
-        ctx,
-        channel: { ...prepared.channel, session_id: attached.session.id, state: 'online' },
-        kind: 'instruction',
-        body: `Delivery ${testCase.outcome}`
-      });
-      const claimed = await postAdapter({
-        pathname: '/inputs/claim',
-        body: {},
-        token: prepared.bootstrap.token
-      });
-      assert.equal(claimed.status, 200);
-      const claimedBody = (await claimed.json()) as {
-        input: { id: string; leaseId: string } | null;
-      };
-      assert.ok(claimedBody.input);
-
-      const emitted = await postAdapter({
-        pathname: `/inputs/${claimedBody.input.id}/emitted`,
-        body: {
-          leaseId: claimedBody.input.leaseId,
-          deliveryOutcome: testCase.outcome
-        },
-        token: prepared.bootstrap.token
-      });
-      assert.equal(emitted.status, 200);
-      const row = await client.get<{ delivery_outcome: string | null }>(
-        `SELECT delivery_outcome FROM agent_session_inputs WHERE id = ?`,
-        [claimedBody.input.id]
-      );
-      assert.equal(row?.delivery_outcome, testCase.expected);
-    }
   });
 });

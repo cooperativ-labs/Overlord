@@ -21,7 +21,7 @@ const originalFetch = globalThis.fetch;
 const originalGithubEnv = {
   clientId: process.env.GITHUB_CLIENT_ID,
   clientSecret: process.env.GITHUB_CLIENT_SECRET,
-  encryptionKey: process.env.GITHUB_USER_TOKEN_ENCRYPTION_KEY,
+  encryptionKey: process.env.ACCOUNT_CONNECTIONS_ENCRYPTION_KEY,
   authUrl: process.env.BETTER_AUTH_URL
 };
 
@@ -34,7 +34,7 @@ test.after(() => {
         : key === 'clientSecret'
           ? 'GITHUB_CLIENT_SECRET'
           : key === 'encryptionKey'
-            ? 'GITHUB_USER_TOKEN_ENCRYPTION_KEY'
+            ? 'ACCOUNT_CONNECTIONS_ENCRYPTION_KEY'
             : 'BETTER_AUTH_URL';
     if (value === undefined) delete process.env[envKey];
     else process.env[envKey] = value;
@@ -46,7 +46,7 @@ test.after(() => {
 test('provisions one private repository and one read-only git resource on retry', async () => {
   process.env.GITHUB_CLIENT_ID = 'initialization-client';
   process.env.GITHUB_CLIENT_SECRET = 'initialization-secret';
-  process.env.GITHUB_USER_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 3).toString('base64url');
+  process.env.ACCOUNT_CONNECTIONS_ENCRYPTION_KEY = Buffer.alloc(32, 3).toString('base64url');
   process.env.BETTER_AUTH_URL = 'https://overlord.example';
   const githubProfiles = profileConnections(requireDatabaseClient(), [githubConnectionProvider()]);
   const githubUserOAuth = createGitHubUserOAuth(() => githubProfiles);

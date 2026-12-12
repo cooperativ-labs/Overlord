@@ -21,7 +21,6 @@ Connectors & health                                            [ Run doctor ↻ 
 │ claude    ✓ healthy     1.2.0     follow-up ✓ perm ✓  —                            │
 │ codex     ⚠ stale       1.0.3 →1.2 follow-up ✓ perm ✗  permission hook not exec    │
 │ cursor    ✗ not set up   —        —                  binary not found              │
-│ opencode  ○ available    —        —                  custom adapter (not installed)│
 └──────────────────────────────────────────────────────────────────────────────────┘
    selecting a row → detail + exact repair command
 ┌─ codex · repair ────────────────────────────────────────────────────────────────┐
@@ -45,7 +44,7 @@ backend may offer to run setup, but the canonical path is the CLI).
 
 | Column | Source | Notes |
 | --- | --- | --- |
-| Agent | connector registry | `codex`, `claude`, `cursor`, `pi`, `antigravity`, `opencode`, custom |
+| Agent | connector registry | `codex`, `claude`, `cursor`, `pi`, `antigravity`, custom |
 | Status | `connector_installations` + doctor | `healthy` / `stale` / `not set up` / `available` |
 | Version | installation manifest | shows current → latest when stale |
 | Hooks | manifest | follow-up / permission / stop hook presence + executability |
@@ -57,7 +56,7 @@ backend may offer to run setup, but the canonical path is the CLI).
   agent (so the user sees what setup touches and trusts it won't clobber settings).
 - The exact repair: `CopyCommand: ovld setup <agent>` (idempotent) and
   `ovld doctor`. "Run doctor" re-runs the checks and refreshes the page.
-- For custom/OpenCode agents: shows the command-template/adapter config and the
+- For custom agents: shows the command-template/adapter config and the
   capability flags the connector declares.
 
 ---

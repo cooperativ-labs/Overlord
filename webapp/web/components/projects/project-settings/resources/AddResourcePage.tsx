@@ -21,7 +21,7 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
-import { getDesktopBridge } from '@/lib/desktop-chrome';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   ANY_ELIGIBLE_EXECUTION_TARGET_VALUE,
   executionTargetOptionLabel,
@@ -29,6 +29,7 @@ import {
   executionTargetSelectorDisplayLabel,
   parseExecutionTargetSelectorValue
 } from '@/lib/execution-target-selection';
+import { useDirectoryPicker } from '@/lib/hooks/use-directory-picker.ts';
 import { writeLocalProjectMetadata } from '@/lib/project-metadata';
 import {
   useCreateProjectResource,
@@ -83,11 +84,9 @@ export function AddResourcePage({
   const [accessMode, setAccessMode] = useState<ProjectResourceAccessMode>(
     isFirstResource ? 'read_write' : 'read'
   );
-  const [isBrowsing, setIsBrowsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const bridge = getDesktopBridge();
-  const canBrowseDirectories = typeof bridge?.chooseDirectory === 'function';
+  const directoryPicker = useDirectoryPicker({ onChoose: setDirectoryPath, onError: setError });
 
   useEffect(() => setTargetValue(defaultTargetValue), [defaultTargetValue]);
 
@@ -96,21 +95,6 @@ export function AddResourcePage({
   const effectiveAccessMode: ProjectResourceAccessMode = makePrimary ? 'read_write' : accessMode;
   const trimmedName = name.trim();
   const duplicateName = trimmedName.length > 0 && existingResourceKeys.includes(trimmedName);
-
-  async function handleBrowseDirectory() {
-    const chooseDirectory = bridge?.chooseDirectory;
-    if (!chooseDirectory) return;
-    setError(null);
-    setIsBrowsing(true);
-    try {
-      const chosen = await chooseDirectory();
-      if (chosen) setDirectoryPath(chosen);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to choose directory.');
-    } finally {
-      setIsBrowsing(false);
-    }
-  }
 
   async function handleCreate() {
     if (duplicateName) {
@@ -136,7 +120,7 @@ export function AddResourcePage({
         });
         onCreated(created);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to add resource.');
+        setError(errorMessage(err, 'Failed to add resource.'));
       }
       return;
     }
@@ -166,7 +150,7 @@ export function AddResourcePage({
       }
       onCreated(created);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add resource.');
+      setError(errorMessage(err, 'Failed to add resource.'));
     }
   }
 
@@ -273,14 +257,14 @@ export function AddResourcePage({
                     if (event.key === 'Enter') void handleCreate();
                   }}
                 />
-                {canBrowseDirectories ? (
+                {directoryPicker.canBrowse ? (
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
                     className="h-8 shrink-0 gap-1.5"
-                    disabled={isBrowsing}
-                    onClick={() => void handleBrowseDirectory()}
+                    disabled={directoryPicker.isBrowsing}
+                    onClick={() => void directoryPicker.browse()}
                   >
                     <FolderOpen className="size-3.5" />
                     Browse

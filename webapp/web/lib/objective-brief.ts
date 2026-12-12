@@ -12,27 +12,22 @@ export type ObjectiveSummaryFailureCode = NonNullable<ObjectiveDto['summaryFailu
  * from here — whether a summary replaces the instruction body, which provenance line to
  * show, which of Summarize / Regenerate / Retry / Remove apply, and whether the prose
  * mentions a decision or a caution — so the queue card and the executed row cannot drift.
- *
- * Every field is read defensively: an older backend omits the brief fields entirely, and
- * that must render exactly like an objective with no summary.
  */
 
-/** The brief fields this module reads; all optional so an older server's DTO still fits. */
-export type ObjectiveBriefFields = Partial<
-  Pick<
-    ObjectiveDto,
-    | 'summary'
-    | 'summarySource'
-    | 'summaryStale'
-    | 'summaryStatus'
-    | 'summaryFailureCode'
-    | 'summarySuppressed'
-    | 'summaryEligible'
-    | 'summaryRevision'
-    | 'summaryAuthorWorkspaceUserId'
-    | 'summaryAuthorAgent'
-  >
-> & { instructionText: string };
+/** The brief fields this module reads. */
+export type ObjectiveBriefFields = Pick<
+  ObjectiveDto,
+  | 'summary'
+  | 'summarySource'
+  | 'summaryStale'
+  | 'summaryStatus'
+  | 'summaryFailureCode'
+  | 'summarySuppressed'
+  | 'summaryEligible'
+  | 'summaryRevision'
+  | 'summaryAuthorWorkspaceUserId'
+  | 'summaryAuthorAgent'
+>;
 
 /** Who the viewer's workspace knows; `isOperator` marks the viewer's own membership. */
 export type BriefMember = {
@@ -145,18 +140,18 @@ export function objectiveSummaryView(objective: ObjectiveBriefFields): Objective
   const summary = objective.summary?.trim() ? objective.summary.trim() : null;
   const pending = objective.summaryStatus === 'pending';
   const failed = objective.summaryStatus === 'failed';
-  const eligible = objective.summaryEligible ?? false;
-  const suppressed = objective.summarySuppressed ?? false;
+  const eligible = objective.summaryEligible;
+  const suppressed = objective.summarySuppressed;
   return {
     summary,
     paragraphs: summaryParagraphs(summary),
     pending,
     failed,
-    failureCode: failed ? (objective.summaryFailureCode ?? null) : null,
-    stale: summary !== null && (objective.summaryStale ?? false),
+    failureCode: failed ? objective.summaryFailureCode : null,
+    stale: summary !== null && objective.summaryStale,
     suppressed,
     eligible,
-    revision: objective.summaryRevision ?? 0,
+    revision: objective.summaryRevision,
     canSummarize: summary === null && eligible && !pending && !failed,
     canRegenerate: summary !== null && eligible && !pending,
     canRetry: failed,
@@ -184,7 +179,7 @@ export function summaryProvenanceLabel(
     case 'generated':
       return 'AI summary';
     case 'agent': {
-      const agent = agentDisplayName(objective.summaryAuthorAgent ?? null);
+      const agent = agentDisplayName(objective.summaryAuthorAgent);
       return agent ? `Written by ${agent}` : 'Written by agent';
     }
     case 'user': {
@@ -212,12 +207,6 @@ export function summaryFailureMessage(code: ObjectiveSummaryFailureCode | null):
     default:
       return 'Summary unavailable.';
   }
-}
-
-/** "1,240 characters" — the instruction disclosure label on summary layouts. */
-export function instructionLengthLabel(instructionText: string): string {
-  const count = instructionText.trim().length;
-  return `${count.toLocaleString('en-US')} character${count === 1 ? '' : 's'}`;
 }
 
 /** Word count for the editor's advisory length hint; 120 is a target, not a limit. */

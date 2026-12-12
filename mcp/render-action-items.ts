@@ -9,11 +9,18 @@ import {
 
 import type { ProtocolRequestBody } from '../backend/protocol.ts';
 
-import { isRecord } from './records.ts';
+import {
+  absoluteUrl,
+  integerArg,
+  rendered,
+  type RenderedToolResult,
+  selectionResult,
+  size,
+  stringArg
+} from './render-common.ts';
 import {
   type ProtocolRunner,
   type RenderContext,
-  type RenderedToolResult,
   STRUCTURED_CONTENT_BUDGET
 } from './render-missions.ts';
 
@@ -23,33 +30,6 @@ import {
  * Returns standalone text for a client without widgets plus the compact structured content
  * `ui://overlord/action-items.html` draws.
  */
-
-function stringArg(args: Record<string, unknown>, name: string): string | null {
-  const value = args[name];
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-}
-
-function integerArg(
-  args: Record<string, unknown>,
-  name: string,
-  min: number,
-  max: number
-): number | null {
-  const value = args[name];
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
-    throw new Error(`${name} must be an integer from ${min} to ${max}`);
-  }
-  return value;
-}
-
-function absoluteUrl(base: string | null, route: string): string | null {
-  return base ? `${base.replace(/\/+$/, '')}${route}` : null;
-}
-
-function rendered(text: string, structuredContent: Record<string, unknown>): RenderedToolResult {
-  return { renderedToolResult: true, text, structuredContent };
-}
 
 const FILTER_TEXT = {
   all: 'all',
@@ -120,10 +100,6 @@ export function actionItemsText(view: ActionItemsView, now: Date): string {
   return lines.join('\n');
 }
 
-function size(value: unknown): number {
-  return JSON.stringify(value).length;
-}
-
 /**
  * Pages the view down to the budget (moving nextOffset back), never dropping rows silently.
  * `alongside` measures what travels with the structured content in the same result, the text
@@ -141,23 +117,6 @@ export function fitActionItems(
     fitted.nextOffset = view.offset + items.length;
   }
   return fitted;
-}
-
-/** A `project_selection_required` answer from Protocol, passed through as text. */
-function selectionResult(value: unknown): RenderedToolResult | null {
-  if (!isRecord(value) || value.status !== 'project_selection_required') return null;
-  const projects = Array.isArray(value.projects) ? value.projects.filter(isRecord) : [];
-  const message =
-    typeof value.message === 'string'
-      ? value.message
-      : 'More than one project matches. Ask which one, then retry with workspaceId.';
-  const lines = projects.map(
-    project =>
-      `  - ${String(project.name ?? project.id)} (workspace ${String(
-        project.workspaceName ?? project.workspaceSlug ?? project.workspaceId ?? '?'
-      )})`
-  );
-  return rendered([message, ...lines].join('\n'), value);
 }
 
 export async function renderHumanActionItems(

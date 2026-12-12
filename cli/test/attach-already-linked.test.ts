@@ -34,8 +34,7 @@ test('attach rejected for an already-linked execution request is not treated as 
       postRaw: async () => {
         throw new Error('unexpected postRaw');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalCwd = process.cwd();

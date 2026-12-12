@@ -7,6 +7,7 @@
  * script's scope gate, the codec mapping of `PreInvocation` to a prompt, the per-invocation
  * prompt dedupe, and the exact Antigravity Stop answer.
  */
+import { PROTOCOL_FLAGS } from '@overlord/contract';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import {
@@ -25,16 +26,8 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { writeActiveSession } from '../src/active-objective-sessions.ts';
-import {
-  emitClaimedInput,
-  encodeAntigravityInjectUserMessage,
-  encodeAntigravityStopContinue,
-  resolveInjectPath
-} from '../src/agent-session/inbox.ts';
-import {
-  ANTIGRAVITY_HOOK_MIN_VERSION,
-  antigravityHookVersionWarnings
-} from '../src/antigravity-hooks.ts';
+import { antigravityHookVersionWarnings } from '../src/antigravity-hooks.ts';
+import { harnessVersionGates } from '../src/harness-version.ts';
 import { stopContinueOutput } from '../src/hook-event.ts';
 import { writeCachedSessionKey } from '../src/session-key.ts';
 
@@ -59,8 +52,7 @@ const backend = {
   server: null as Server | null,
   url: '',
   requests: [] as Recorded[],
-  stopStatus: { needed: false, reason: null as string | null },
-  input: null as null | { id: string; leaseId: string; body: string }
+  stopStatus: { needed: false, reason: null as string | null }
 };
 
 async function readBody(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -83,13 +75,6 @@ function respond(pathname: string, body: Record<string, unknown>): unknown {
     }
     return { eventId: 'event-uuid', objectiveId: 'objective-uuid', sessionId: 'session-uuid' };
   }
-  const channel = '/api/agent-session-channels/v1';
-  if (pathname === `${channel}/inputs/claim`) {
-    const input = backend.input;
-    backend.input = null;
-    return { input };
-  }
-  if (pathname.endsWith('/emitted')) return { emitted: true };
   return {};
 }
 
@@ -112,7 +97,6 @@ after(async () => {
 function resetBackend(): void {
   backend.requests = [];
   backend.stopStatus = { needed: false, reason: null };
-  backend.input = null;
 }
 
 function hookEventBodies(): Array<{
@@ -121,7 +105,13 @@ function hookEventBodies(): Array<{
 }> {
   return backend.requests
     .filter(r => r.path === '/api/protocol/hook-event')
-    .map(r => r.body as { flags: Record<string, string>; fileInputs: Record<string, string> });
+    .map(r => {
+      const body = r.body as { flags: Record<string, string>; fileInputs: Record<string, string> };
+      for (const key of [...Object.keys(body.flags), ...Object.keys(body.fileInputs)]) {
+        assert.ok(PROTOCOL_FLAGS['hook-event']?.includes(key), `Hook sent undeclared ${key}`);
+      }
+      return body;
+    });
 }
 
 // ---------------------------------------------------------------- environment
@@ -359,90 +349,6 @@ test('Stop: nothing needed answers {} so the agent stops', async () => {
 
 // ---------------------------------------------------------------- inbox
 
-test('inbox: Antigravity Stop and PreInvocation resolve to their own inject paths', () => {
-  assert.equal(
-    resolveInjectPath({ agent: 'antigravity', payload: { hookEventName: 'Stop' } }),
-    'antigravity-turn-boundary'
-  );
-  // Before agy 1.5.4 the payload names no event; only the Stop hook calls inbox then.
-  assert.equal(
-    resolveInjectPath({ agent: 'antigravity', payload: { conversationId: 'c' } }),
-    'antigravity-turn-boundary'
-  );
-  assert.equal(
-    resolveInjectPath({ agent: 'antigravity', payload: { hookEventName: 'PreInvocation' } }),
-    'antigravity-next-invocation'
-  );
-  assert.equal(
-    resolveInjectPath({ agent: 'antigravity', payload: { hookEventName: 'PostToolUse' } }),
-    'unsupported'
-  );
-});
-
-test('inbox: Antigravity emissions are the exact native bytes and report Delivered', async () => {
-  const calls: Array<{ path: string; body: unknown }> = [];
-  const client = {
-    post: async <T>(pathname: string, body: unknown) => {
-      calls.push({ path: pathname, body });
-      return { ok: true as const, value: { emitted: true } as T };
-    }
-  } as unknown as Parameters<typeof emitClaimedInput>[0]['client'];
-  const input = {
-    id: 'in-1',
-    kind: 'instruction',
-    body: 'Run the tests',
-    leaseId: 'l-1',
-    leaseExpiresAt: null
-  };
-
-  const atStop = await emitClaimedInput({
-    agent: 'antigravity',
-    path: 'antigravity-turn-boundary',
-    input,
-    client
-  });
-  assert.equal(atStop.report, 'Delivered');
-  assert.equal(atStop.stdout, '{"decision":"continue","reason":"Run the tests"}\n');
-  assert.equal(atStop.stdout, encodeAntigravityStopContinue('Run the tests'));
-
-  const beforeModel = await emitClaimedInput({
-    agent: 'antigravity',
-    path: 'antigravity-next-invocation',
-    input,
-    client
-  });
-  assert.equal(beforeModel.report, 'Delivered');
-  assert.equal(beforeModel.stdout, '{"injectSteps":[{"userMessage":"Run the tests"}]}\n');
-  assert.equal(beforeModel.stdout, encodeAntigravityInjectUserMessage('Run the tests'));
-  assert.deepEqual(
-    calls.filter(call => call.path.endsWith('/emitted')).map(call => call.body),
-    [
-      { leaseId: 'l-1', deliveryOutcome: 'delivered' },
-      { leaseId: 'l-1', deliveryOutcome: 'delivered' }
-    ]
-  );
-});
-
-test('Stop with a session channel injects the pending instruction instead of the reminder', async () => {
-  resetBackend();
-  backend.input = { id: 'input-1', leaseId: 'lease-1', body: 'Also update the changelog' };
-  backend.stopStatus = { needed: true, reason: 'not delivered' };
-  const scope = makeScope();
-  seedAttach(scope);
-  const result = await runHook('overlord-stop.sh', stop(scope), {
-    scope,
-    env: hookEnv(scope, {
-      ...launchEnv,
-      OVERLORD_SESSION_CHANNEL_ID: 'chan_agy',
-      OVERLORD_SESSION_CHANNEL_TOKEN: 'osc_agy_token'
-    })
-  });
-  assert.equal(result.stdout, '{"decision":"continue","reason":"Also update the changelog"}\n');
-  assert.equal(hookEventBodies().length, 0, 'the reminder is not requested');
-});
-
-// ---------------------------------------------------------------- dialect and setup
-
 test('stopContinueOutput: Antigravity continues on "continue", Claude and Codex on "block"', () => {
   assert.deepEqual(stopContinueOutput('antigravity', 'r'), { decision: 'continue', reason: 'r' });
   assert.deepEqual(stopContinueOutput('claude', 'r'), { decision: 'block', reason: 'r' });
@@ -450,7 +356,7 @@ test('stopContinueOutput: Antigravity continues on "continue", Claude and Codex 
 });
 
 test('agy version floor: warn below 1.5.4, stay quiet at or above it or when unknown', () => {
-  assert.equal(ANTIGRAVITY_HOOK_MIN_VERSION, '1.5.4');
+  assert.equal(harnessVersionGates('antigravity').minimum, '1.5.4');
   assert.equal(antigravityHookVersionWarnings('1.0.4').length, 1);
   assert.match(antigravityHookVersionWarnings('1.5.3')[0] ?? '', /agy update/);
   assert.deepEqual(antigravityHookVersionWarnings('1.5.4'), []);

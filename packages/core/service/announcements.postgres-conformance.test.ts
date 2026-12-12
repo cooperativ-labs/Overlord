@@ -12,7 +12,6 @@ import { describe, it } from 'node:test';
 
 import {
   type AnnouncementView,
-  compareSemanticVersions,
   flagAnnouncementClaim,
   listAnnouncements,
   normalizeRepositoryPath,
@@ -263,22 +262,6 @@ async function reattach(ctx: ServiceContext, agent: Agent): Promise<Agent> {
   });
   return { ...agent, sessionKey: attached.sessionKey };
 }
-
-describe('semantic version precedence for per-change SemVer evidence', () => {
-  it('orders core versions, prereleases and leading v, and refuses other schemes', () => {
-    assert.equal(compareSemanticVersions('12.2.0', '12.3.0'), -1);
-    assert.equal(compareSemanticVersions('12.3.0', '12.3.0'), 0);
-    assert.equal(compareSemanticVersions('v12.10.0', '12.9.0'), 1);
-    assert.equal(compareSemanticVersions('1.0.0-alpha', '1.0.0'), -1);
-    assert.equal(compareSemanticVersions('1.0.0-alpha.1', '1.0.0-alpha.beta'), -1);
-    assert.equal(compareSemanticVersions('1.0.0-beta.11', '1.0.0-beta.2'), 1);
-    assert.equal(compareSemanticVersions('1.0.0-rc.1', '1.0.0-rc.1.1'), -1);
-    assert.equal(compareSemanticVersions('1.0.0+build.1', '1.0.0+build.2'), 0);
-    assert.equal(compareSemanticVersions('2026-12-10', '2026-12-10'), null);
-    assert.equal(compareSemanticVersions('12.2', '12.2.0'), null);
-    assert.equal(compareSemanticVersions('01.2.3', '1.2.3'), null);
-  });
-});
 
 describe('repository path normalization', () => {
   it('treats ./, repeated, trailing and backslash separators as one sequence', () => {

@@ -4,41 +4,23 @@ import { fileURLToPath } from 'node:url';
 
 import { type BetterSqlite3Database, loadBetterSqlite3 } from './better-sqlite3-loader.js';
 import { SCHEMA_CONTRACT_VERSION } from './constants.js';
-import {
-  finalizeExtEverhourMissionLinksSqlite,
-  isExtEverhourPersistenceMigration
-} from './ext-everhour-migration-runtime.js';
 import { resolveGlobalDatabasePath } from './local-paths.js';
 import {
   MIGRATION_FILE_PATTERN,
   migrationChecksum,
   migrationComponent
 } from './migration-files.js';
+import { finalizeMigrationSqlite } from './migration-finalizers.js';
 import {
   knownMigrationVersions,
   pruneObsoleteMigrationLedgerSqlite,
   resolveAppliedMigrationSqlite
 } from './migration-ledger.js';
 import {
-  finalizeMissionItemsSqlite,
-  isMissionItemsMigration
-} from './mission-items-migration-runtime.js';
-import {
-  finalizeNextStatusTypeSqlite,
-  isNextStatusTypeMigration
-} from './next-status-type-migration-runtime.js';
-import {
-  finalizeObjectivesDisplayKeySqlite,
-  isObjectivesDisplayKeyMigration
-} from './objective-display-key-migration-runtime.js';
-import {
-  finalizeProjectResourcesResourceKeySqlite,
-  isProjectResourcesResourceKeyMigration
-} from './project-resources-resource-key-migration-runtime.js';
-import {
-  finalizeProjectStatusesSqlite,
-  isProjectStatusesMigration
-} from './project-statuses-migration-runtime.js';
+  applyLegacyCredentialRetirementSqlite,
+  RETIRE_LEGACY_CREDENTIALS_VERSION,
+  retireLegacyCredentialsSqlite
+} from './retire-legacy-credentials.js';
 
 export type OverlordDatabase = BetterSqlite3Database;
 
@@ -77,7 +59,8 @@ export function listSqliteMigrationFiles(): string[] {
 
 function applyMigration(
   db: OverlordDatabase,
-  migration: ReturnType<typeof loadMigrationSql>
+  migration: ReturnType<typeof loadMigrationSql>,
+  inRetirementTransaction = false
 ): void {
   const applied = resolveAppliedMigrationSqlite({ db, migration });
 
@@ -91,25 +74,11 @@ function applyMigration(
     return;
   }
 
-  executeMigrationSql(db, migration.sql);
-  if (isExtEverhourPersistenceMigration(migration)) {
-    finalizeExtEverhourMissionLinksSqlite(db);
-  }
-  if (isProjectResourcesResourceKeyMigration(migration)) {
-    finalizeProjectResourcesResourceKeySqlite(db);
-  }
-  if (isObjectivesDisplayKeyMigration(migration)) {
-    finalizeObjectivesDisplayKeySqlite(db);
-  }
-  if (isProjectStatusesMigration(migration)) {
-    finalizeProjectStatusesSqlite(db);
-  }
-  if (isNextStatusTypeMigration(migration)) {
-    finalizeNextStatusTypeSqlite(db);
-  }
-  if (isMissionItemsMigration(migration)) {
-    finalizeMissionItemsSqlite(db);
-  }
+  if (migration.version === RETIRE_LEGACY_CREDENTIALS_VERSION && !inRetirementTransaction)
+    return applyLegacyCredentialRetirementSqlite(db, () => applyMigration(db, migration, true));
+  if (inRetirementTransaction) retireLegacyCredentialsSqlite(db, migration.sql);
+  else executeMigrationSql(db, migration.sql);
+  finalizeMigrationSqlite(db, migration);
   db.prepare(
     `INSERT INTO schema_migrations (version, adapter, component, contract_version, checksum, applied_at)
      VALUES (?, 'sqlite', ?, ?, ?, ?)`

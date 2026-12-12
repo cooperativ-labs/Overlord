@@ -48,7 +48,7 @@ Read `packages/overlord-cli/bin/_cli/protocol.mjs`. Extract:
 - The flags each handler function reads via `parseFlags()`
 - Any flag aliases or defaults
 
-If the task changes human launch commands, also read `packages/overlord-cli/bin/_cli/launcher.mjs` and `lib/overlord/launch-commands.ts` so you can compare `ovld launch` / `ovld restart` help, aliases, and emitted copy commands against Desktop and product copy.
+If the task changes human launch commands, also read `packages/overlord-cli/bin/_cli/launcher.mjs` and `lib/overlord/launch-commands.ts` so you can compare `ovld launch` help and emitted copy commands against Desktop and product copy.
 
 #### 3. MCP Tools
 Read all applicable MCP sources:

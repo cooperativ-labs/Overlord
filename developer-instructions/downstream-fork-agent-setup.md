@@ -422,7 +422,7 @@ export OVERLORD_STORAGE_DIR="<app-data-root>/storage"
 exec "<bundled-cli>/bin/ovld.mjs" "$@"
 ```
 
-Node 20 is already a CLI prerequisite. Accept system Node for v1 unless product
+Node 24 is already a CLI prerequisite. Accept system Node for v1 unless product
 requirements demand a zero-dependency CLI. A future v2 can investigate Node SEA.
 
 Acceptance:

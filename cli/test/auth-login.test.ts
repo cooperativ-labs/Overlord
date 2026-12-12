@@ -12,15 +12,10 @@ import {
 } from '../src/auth-credentials.ts';
 import {
   createFullUserTokenFromSession,
-  formatUserTokenLoginCommand,
   normalizeEmail,
   signInWithEmailPassword,
   validateEmail
 } from '../src/auth-login.ts';
-
-test('formatUserTokenLoginCommand builds the non-interactive login command', () => {
-  assert.equal(formatUserTokenLoginCommand('out_abc123'), 'ovld auth login --token out_abc123');
-});
 
 test('normalizeEmail lowercases and trims', () => {
   assert.equal(normalizeEmail('  Jake.Smith@Example.com  '), 'jake.smith@example.com');

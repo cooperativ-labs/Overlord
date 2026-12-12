@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
-import { getDesktopBridge } from '@/lib/desktop-chrome';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   ANY_ELIGIBLE_EXECUTION_TARGET_VALUE,
   executionTargetOptionLabel,
@@ -20,6 +20,7 @@ import {
   executionTargetSelectorDisplayLabel,
   parseExecutionTargetSelectorValue
 } from '@/lib/execution-target-selection';
+import { useDirectoryPicker } from '@/lib/hooks/use-directory-picker.ts';
 import { writeLocalProjectMetadata } from '@/lib/project-metadata';
 import { useCreateProjectResource } from '@/lib/queries';
 import { cn } from '@/lib/utils';
@@ -74,10 +75,8 @@ export function AddSourceForm({
   const [directoryPath, setDirectoryPath] = useState('');
   const [repoUrl, setRepoUrl] = useState('');
   const [targetValue, setTargetValue] = useState(() => firstAvailableTargetValue());
-  const [isBrowsing, setIsBrowsing] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const bridge = getDesktopBridge();
-  const canBrowseDirectories = typeof bridge?.chooseDirectory === 'function';
+  const directoryPicker = useDirectoryPicker({ onChoose: setDirectoryPath, onError: setError });
 
   useEffect(() => {
     setTargetValue(firstAvailableTargetValue());
@@ -87,21 +86,6 @@ export function AddSourceForm({
   const selectedTargetInUse = sourceKind === 'local_checkout' && isLocalTargetInUse(targetValue);
   const gitAlreadyExists = sourceKind === 'git' && hasGitSource;
   const addDisabled = createResource.isPending || selectedTargetInUse || gitAlreadyExists;
-
-  async function handleBrowseDirectory() {
-    const chooseDirectory = bridge?.chooseDirectory;
-    if (!chooseDirectory) return;
-    setError(null);
-    setIsBrowsing(true);
-    try {
-      const chosen = await chooseDirectory();
-      if (chosen) setDirectoryPath(chosen);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to choose directory.');
-    } finally {
-      setIsBrowsing(false);
-    }
-  }
 
   async function handleAddSource() {
     if (sourceKind === 'git') {
@@ -125,7 +109,7 @@ export function AddSourceForm({
         setRepoUrl('');
         onAdded();
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to add source.');
+        setError(errorMessage(err, 'Failed to add source.'));
       }
       return;
     }
@@ -155,7 +139,7 @@ export function AddSourceForm({
       setDirectoryPath('');
       onAdded();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add source.');
+      setError(errorMessage(err, 'Failed to add source.'));
     }
   }
 
@@ -248,14 +232,14 @@ export function AddSourceForm({
                   if (event.key === 'Enter') void handleAddSource();
                 }}
               />
-              {canBrowseDirectories ? (
+              {directoryPicker.canBrowse ? (
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
                   className="h-8 shrink-0 gap-1.5"
-                  disabled={isBrowsing}
-                  onClick={() => void handleBrowseDirectory()}
+                  disabled={directoryPicker.isBrowsing}
+                  onClick={() => void directoryPicker.browse()}
                 >
                   <FolderOpen className="size-3.5" />
                   Browse

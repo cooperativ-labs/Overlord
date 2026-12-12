@@ -1,53 +1,30 @@
 import type { BackendClient } from './backend-client.js';
 
-/**
- * Launch settings (terminal profile, per-agent pre-command/flags, worktree
- * automation) are **workspace-scoped** on the backend.
- *
- * `GET /api/launch-settings` without a workspace only works for the legacy
- * loopback-trusted local operator: any USER_TOKEN- or session-authenticated
- * caller establishes an authorization *set* rather than an ambient workspace, so
- * the unscoped route answers `400 workspaceId is required`. Every `ovld` call
- * against a cloud backend authenticates with a USER_TOKEN, which made the CLI's
- * terminal profile, execution-target preference, and worktree-automation reads
- * fail — silently, because each call site swallowed the error and fell back to
- * "no terminal launcher" / "automation off". That is why `ovld runner start` and
- * the persistent runner service ignored Settings → Terminal & IDE and launched
- * agents inline instead of in a new window/tab.
- *
- * These helpers always address the workspace-scoped route. The workspace is the
- * caller's when known (the claimed request's, or the mission's), otherwise the
- * caller's active workspace resolved once per process.
- */
-export function launchSettingsPath(workspaceId: string | null | undefined, suffix = ''): string {
-  const id = workspaceId?.trim();
-  return id
-    ? `/api/workspaces/${encodeURIComponent(id)}/launch-settings${suffix}`
-    : `/api/launch-settings${suffix}`;
+export function launchSettingsPath(workspaceId: string, suffix = ''): string {
+  return `/api/workspaces/${encodeURIComponent(workspaceId)}/launch-settings${suffix}`;
 }
 
 type WorkspaceSummary = { id?: unknown; isActive?: unknown };
 
 /**
  * Resolved once per process: repeated launch/claim cycles must not re-list
- * workspaces on every poll. `null` marks a resolution that failed, so the caller
- * falls back to the unscoped route rather than retrying in a tight loop.
+ * workspaces on every poll. Cache successful lookups so a transient failure
+ * can recover on the next launch.
  */
 // A long-lived runner can be repointed at another backend by its service
 // environment.  Cache per client/backend, rather than globally, so an active
 // workspace learned from one account can never leak into requests for another.
-let cachedWorkspaceIds = new WeakMap<BackendClient, string | null>();
+let cachedWorkspaceIds = new WeakMap<BackendClient, string>();
 
 /** Reset the memoized workspace (tests only). */
 export function resetLaunchSettingsWorkspaceCache(): void {
-  cachedWorkspaceIds = new WeakMap<BackendClient, string | null>();
+  cachedWorkspaceIds = new WeakMap<BackendClient, string>();
 }
 
 /**
  * The workspace a launch-settings call should address: the caller-supplied one
  * when known, otherwise the acting user's active workspace (falling back to a
- * sole membership). Never throws — an unresolvable workspace yields `null` and
- * the unscoped route is used, preserving loopback/self-hosted behavior.
+ * sole membership). An unresolvable workspace yields `null`.
  */
 export async function resolveLaunchSettingsWorkspaceId({
   backend,
@@ -75,8 +52,19 @@ export async function resolveLaunchSettingsWorkspaceId({
   } catch {
     resolved = null;
   }
-  cachedWorkspaceIds.set(backend, resolved);
+  if (resolved) cachedWorkspaceIds.set(backend, resolved);
   return resolved;
+}
+
+export async function requireLaunchSettingsWorkspaceId(options: {
+  backend: BackendClient;
+  workspaceId?: string | null;
+}): Promise<string> {
+  const workspaceId = await resolveLaunchSettingsWorkspaceId(options);
+  if (!workspaceId) {
+    throw new Error('Unable to resolve a workspace for launch settings. Specify a workspace.');
+  }
+  return workspaceId;
 }
 
 /**
@@ -91,7 +79,7 @@ export async function fetchLaunchSettings<T>({
   backend: BackendClient;
   workspaceId?: string | null;
 }): Promise<T> {
-  const resolved = await resolveLaunchSettingsWorkspaceId({ backend, workspaceId });
+  const resolved = await requireLaunchSettingsWorkspaceId({ backend, workspaceId });
   return backend.get<T>(launchSettingsPath(resolved));
 }
 

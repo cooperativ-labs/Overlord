@@ -1,3 +1,5 @@
+import { semverAtLeast } from '@overlord/core/service/semver';
+import type { TerminalLaunchPlacement } from '@overlord/core/service/terminal-profile-types';
 import { hostname } from 'node:os';
 import path from 'node:path';
 
@@ -10,6 +12,7 @@ import {
   runInteractiveAuthLogin
 } from './auth-login.js';
 import { resolveAuthStatus } from './auth-status.js';
+import { configureBackend } from './backend-config.js';
 import {
   type ClaudeStatusLineSetup,
   configureClaudeStatusLine,
@@ -23,12 +26,6 @@ import {
   inspectCodexStatusLine
 } from './codex-status-line.js';
 import {
-  DEFAULT_LOCAL_BACKEND_URL,
-  loadConfig,
-  resolveConfigWritePath,
-  writeConfig
-} from './config.js';
-import {
   listAvailableConnectors,
   resolveHome,
   setupAllConnectors,
@@ -36,17 +33,14 @@ import {
   type SetupResult
 } from './connectors.js';
 import { CliError } from './errors.js';
-import { isHttpUrl } from './management.js';
 import { printJson, printLine, printStepTitle } from './output.js';
 import { promptLine as promptLineShared } from './prompt.js';
 import type { CliRuntime } from './runtime.js';
 import { openCliRuntime } from './runtime.js';
-import { compareSemver } from './semver.js';
-import { parseTerminalLaunchChord, type TerminalLaunchPlacement } from './terminal-launch-chord.js';
+import { parseTerminalLaunchChord } from './terminal-launch-chord.js';
 import { shellQuote } from './terminal-launcher.js';
 import {
   fetchTerminalProfile,
-  readLegacyTerminalProfileFromToml,
   saveTerminalProfile,
   type TerminalProfile
 } from './terminal-profile.js';
@@ -76,8 +70,7 @@ function printHumanResult(result: SetupResult): void {
           : file.action === 'removed' || file.action === 'would-remove'
             ? '-'
             : '=';
-    const shownPath = file.root ? path.join(file.root, file.path) : file.path;
-    printLine(`  ${marker} ${shownPath}${file.executable ? ' (executable)' : ''}`);
+    printLine(`  ${marker} ${file.path}${file.executable ? ' (executable)' : ''}`);
   }
   for (const warning of result.warnings) {
     printLine(`  warn: ${warning}`);
@@ -113,55 +106,24 @@ async function configureBackendForSetup(): Promise<{
   url: string;
   path: string;
 }> {
-  const targetPath = resolveConfigWritePath();
-  const current = loadConfig(targetPath);
-
-  printStepTitle('Step 1: Choose the backend the CLI should use.');
-  const type = (
-    await promptLine({ message: 'Backend type (local/cloud)', defaultValue: current.backendMode })
-  ).toLowerCase();
-
-  if (type === 'cloud') {
-    const cloudUrl = await promptLine({
-      message: 'Cloud backend URL',
-      defaultValue: current.backendMode === 'cloud' ? (current.backendUrl ?? undefined) : undefined
-    });
-    if (!cloudUrl) throw new CliError({ message: 'Cloud backend URL is required.' });
-    if (!isHttpUrl(cloudUrl)) {
-      throw new CliError({ message: 'Cloud backend must be an http:// or https:// URL.' });
+  const result = await configureBackend({
+    interactive: true,
+    presentation: {
+      intro: () => printStepTitle('Step 1: Choose the backend the CLI should use.'),
+      nonInteractiveMessage: NON_INTERACTIVE_MESSAGE,
+      beforeLocalUrl: async () => {
+        const hasDesktop = await promptYesNo(
+          'Have you installed the Overlord Desktop app on this machine?',
+          true
+        );
+        if (!hasDesktop) {
+          printLine(`Download Overlord Desktop: ${DESKTOP_DOWNLOAD_URL}`);
+        }
+      },
+      onConfigured: ({ mode, url }) => printLine(`Configured ${mode} backend at ${url}.`)
     }
-    writeConfig({
-      targetPath,
-      config: { ...current, backendMode: 'cloud', backendUrl: cloudUrl }
-    });
-    printLine(`Configured cloud backend at ${cloudUrl}.`);
-    return { mode: 'cloud', url: cloudUrl, path: targetPath };
-  }
-
-  if (type !== 'local') {
-    throw new CliError({ message: 'Backend type must be `local` or `cloud`.' });
-  }
-
-  const hasDesktop = await promptYesNo(
-    'Have you installed the Overlord Desktop app on this machine?',
-    true
-  );
-  if (!hasDesktop) {
-    printLine(`Download Overlord Desktop: ${DESKTOP_DOWNLOAD_URL}`);
-  }
-  const localUrl = await promptLine({
-    message: 'Local backend URL',
-    defaultValue: current.backendUrl ?? DEFAULT_LOCAL_BACKEND_URL
   });
-  if (!isHttpUrl(localUrl)) {
-    throw new CliError({ message: 'Local backend must be an http:// or https:// URL.' });
-  }
-  writeConfig({
-    targetPath,
-    config: { ...current, backendMode: 'local', backendUrl: localUrl }
-  });
-  printLine(`Configured local backend at ${localUrl}.`);
-  return { mode: 'local', url: localUrl, path: targetPath };
+  return { mode: result.mode, url: result.url, path: result.configPath };
 }
 
 async function configureAuthForSetup({
@@ -393,18 +355,9 @@ async function resolveCurrentTerminalProfile({
   runtime: CliRuntime;
 }): Promise<TerminalProfile> {
   try {
-    const stored = await fetchTerminalProfile({ backend: runtime.backend });
-    if (stored.launcher) return stored;
-    const legacy = readLegacyTerminalProfileFromToml();
-    return legacy ?? stored;
+    return await fetchTerminalProfile({ backend: runtime.backend });
   } catch {
-    return (
-      readLegacyTerminalProfileFromToml() ?? {
-        launcher: 'Terminal',
-        placement: 'window',
-        chord: null
-      }
-    );
+    return { launcher: 'Terminal', placement: 'window', chord: null };
   }
 }
 
@@ -562,41 +515,35 @@ async function runFullSetupCommand({ json }: { json: boolean }): Promise<void> {
   });
   const agents = await configureAgentsForSetup();
   const runtime = openCliRuntime();
-  try {
-    const executionTarget = await configureExecutionTargetForSetup({ runtime });
-    // Terminal settings are stored per execution target (contract v39), so there is
-    // nothing to store them against until this machine has been declared.
-    const terminal = executionTarget.registered
-      ? await configureTerminalForSetup({ runtime })
-      : null;
-    if (!terminal) {
-      printLine('');
-      printLine(
-        'Skipping the terminal step: launch settings are stored per execution target, ' +
-          'so register this machine first with `ovld add-et --name "<name>"`.'
-      );
-    }
+  const executionTarget = await configureExecutionTargetForSetup({ runtime });
+  // Terminal settings are stored per execution target (contract v39), so there is
+  // nothing to store them against until this machine has been declared.
+  const terminal = executionTarget.registered ? await configureTerminalForSetup({ runtime }) : null;
+  if (!terminal) {
+    printLine('');
+    printLine(
+      'Skipping the terminal step: launch settings are stored per execution target, ' +
+        'so register this machine first with `ovld add-et --name "<name>"`.'
+    );
+  }
 
-    if (json) {
-      printJson({
-        ok: true,
-        backend,
-        auth: {
-          authMethod: auth.authMethod,
-          credentialType: auth.credentialType,
-          backendUrl: auth.backendUrl,
-          credentialsPath: auth.credentialsPath
-        },
-        agents: agents.map(result => result.agentKey),
-        executionTarget,
-        terminal
-      });
-    } else {
-      printLine('');
-      printLine(`Setup complete. Wrote ${backend.path}.`);
-    }
-  } finally {
-    runtime.close();
+  if (json) {
+    printJson({
+      ok: true,
+      backend,
+      auth: {
+        authMethod: auth.authMethod,
+        credentialType: auth.credentialType,
+        backendUrl: auth.backendUrl,
+        credentialsPath: auth.credentialsPath
+      },
+      agents: agents.map(result => result.agentKey),
+      executionTarget,
+      terminal
+    });
+  } else {
+    printLine('');
+    printLine(`Setup complete. Wrote ${backend.path}.`);
   }
 }
 
@@ -698,7 +645,7 @@ export async function runAgentSetupCommand({
         !dryRun &&
         Boolean(process.stdin.isTTY) &&
         codexVersion !== null &&
-        compareSemver(codexVersion, CODEX_STATUS_LINE_MIN_VERSION) >= 0 &&
+        semverAtLeast(codexVersion, CODEX_STATUS_LINE_MIN_VERSION) &&
         inspection?.state === 'none' &&
         inspection.feature !== false &&
         (await promptYesNo(

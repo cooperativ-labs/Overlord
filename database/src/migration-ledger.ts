@@ -49,31 +49,13 @@ export async function resolveAppliedMigrationPostgres({
   migration
 }: {
   client: DatabaseClient;
-  migration: { version: string; component: string; checksum: string };
+  migration: { version: string; component: string };
 }): Promise<{ checksum: string } | undefined> {
-  const applied = await client.get<{ checksum: string }>(
+  return client.get<{ checksum: string }>(
     `SELECT checksum FROM schema_migrations
       WHERE adapter = 'postgres' AND component = ? AND version = ?`,
     [migration.component, migration.version]
   );
-  if (applied) return applied;
-
-  if (!migration.component.startsWith('ext:')) return undefined;
-
-  const legacy = await client.get<{ checksum: string }>(
-    `SELECT checksum FROM schema_migrations
-      WHERE adapter = 'postgres' AND component = 'core' AND version = ?`,
-    [migration.version]
-  );
-  if (!legacy || legacy.checksum !== migration.checksum) return undefined;
-
-  await client.run(
-    `UPDATE schema_migrations
-        SET component = ?
-      WHERE adapter = 'postgres' AND component = 'core' AND version = ?`,
-    [migration.component, migration.version]
-  );
-  return legacy;
 }
 
 export function resolveAppliedMigrationSqlite({
@@ -81,30 +63,12 @@ export function resolveAppliedMigrationSqlite({
   migration
 }: {
   db: BetterSqlite3Database;
-  migration: { version: string; component: string; checksum: string };
+  migration: { version: string; component: string };
 }): { checksum: string } | undefined {
-  const applied = db
+  return db
     .prepare(
       `SELECT checksum FROM schema_migrations
        WHERE adapter = 'sqlite' AND component = ? AND version = ?`
     )
     .get(migration.component, migration.version) as { checksum: string } | undefined;
-  if (applied) return applied;
-
-  if (!migration.component.startsWith('ext:')) return undefined;
-
-  const legacy = db
-    .prepare(
-      `SELECT checksum FROM schema_migrations
-       WHERE adapter = 'sqlite' AND component = 'core' AND version = ?`
-    )
-    .get(migration.version) as { checksum: string } | undefined;
-  if (!legacy || legacy.checksum !== migration.checksum) return undefined;
-
-  db.prepare(
-    `UPDATE schema_migrations
-        SET component = ?
-      WHERE adapter = 'sqlite' AND component = 'core' AND version = ?`
-  ).run(migration.component, migration.version);
-  return legacy;
 }

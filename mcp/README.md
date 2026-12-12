@@ -8,8 +8,9 @@ agents such as ChatGPT, Claude, and other MCP clients.
 The first hosted implementation is mounted by the backend when
 `OVERLORD_MCP_ENABLED=true`:
 
-- `GET /mcp` returns server/tool metadata for authenticated callers.
-- `POST /mcp` accepts JSON-RPC MCP requests.
+- `GET /mcp` returns HTTP 405 with `Allow: POST`.
+- `POST /mcp` accepts one JSON-RPC MCP message per request. Use `initialize`,
+  `tools/list` and `resources/list` to discover server capabilities.
 - `GET /.well-known/oauth-protected-resource`
 - `GET /.well-known/oauth-protected-resource/mcp`
 - `GET /.well-known/oauth-authorization-server`
@@ -34,7 +35,7 @@ connection. Claude web chats use a hosted MCP connection.
 ## Authentication
 
 MCP requests must authenticate through the backend Auth Layer before tools are
-listed or invoked. Unauthenticated `/mcp` calls return a `WWW-Authenticate:
+listed or invoked. Unauthenticated `POST /mcp` calls return a `WWW-Authenticate:
 Bearer` challenge that points clients at the protected-resource metadata.
 
 OAuth-aware clients can use dynamic client registration followed by an
@@ -49,7 +50,7 @@ contract version `0`.
 When a client supplies an OAuth `resource` parameter, Overlord binds it to the
 canonical hosted `/mcp` URL at approval and token exchange. A mismatch returns
 `invalid_target`, while missing, denied, expired, revoked, or malformed access
-credentials receive an OAuth-compatible `401` challenge at `/mcp`.
+credentials receive an OAuth-compatible `401` challenge on `POST /mcp`.
 
 When the SPA is deployed separately from the backend, the hosted web build can
 serve same-domain OAuth discovery metadata and proxy `/mcp` plus OAuth token
@@ -74,10 +75,21 @@ The current tool catalog is mission-first:
 - `overlord_create_project`
 - `overlord_list_project_statuses` — read one project's board columns (names and order are per project; the status type is not)
 - `overlord_search_missions`
-- `overlord_list_agent_catalog` — reads the effective authorized workspace agent and model catalog; pass `workspaceId` or `projectId` to select scope. Project automation tokens are denied.
+- `overlord_list_agent_catalog` — reads the effective agent and model catalog with `objective:read` or `launch:read`. Pass `projectId` to select the project's workspace, or `workspaceId` to select it directly. Project scope requires `project:read`. Project automation tokens are denied.
 - `overlord_create_mission` — requires `projectId`, unless `unassignedToProject: true` deliberately creates an account-owned inbox item; optional `agent` / `model` / `reasoningEffort` assign the initial objective's launch selection in the same call
 - `overlord_create_inbox_item`
 - `overlord_load_mission_context` — returns objective assignment fields for the agent, model, thinking level, and resource
+- `overlord_update_mission_due_date` — set, change or clear (`clearDueDate: true`) a mission due date; requires `mission:update`, and clearing keeps any linked schedule
+- `overlord_mission_status` — read every objective with its blockers, responsible actors, available actions and decision routes; reuse the `cursor` to wait for changes
+- `overlord_mission_run` — preview, start, inspect or resume an ordered run of objectives with review stops
+- `overlord_render_mission_cards`, `overlord_render_project_missions`, `overlord_render_human_action_items`, `overlord_render_queue` — read-only render tools that draw widgets and return the same data as text (described below)
+- `overlord_list_items` — triage the open risks, human actions and suggested objectives of one project or mission, without an attached session
+- `overlord_mission_items` — read all open items of the attached session’s mission with full text and detail, paged
+- `overlord_project_items` — discover open items on other missions in the attached session’s project, ranked against the files the objective changed
+- `overlord_close_items` — close verified open items in the attached session’s project as done or dismissed, with a reason, without delivering
+- `overlord_resolve_items` — close open items as the person, without an attached session; needs `mission:update` per item
+- `overlord_restore_items` — undo a resolution by reopening done or dismissed items
+- `overlord_answer_request` — answer an open agent question or choice as the person
 - `overlord_changes` — read one objective's synchronized changed-file evidence (`ObjectiveFileChangesDto`, server scope, capped at 200)
 - `overlord_delivery_receipt` — read your own accepted deliver/record-work receipt by `operationId` or `deliveryId` (for example after a lost response)
 - `overlord_report_draft` — read your session's provisional report draft and what deliver would seal from it
@@ -154,20 +166,21 @@ self-contained file per widget on the `@modelcontextprotocol/ext-apps` `App` bri
 Overlord tokens and status presentation shared with the web app through
 [`packages/presentation`](../packages/presentation). [`widgets.ts`](widgets.ts) serves the built
 file from `OVERLORD_MCP_UI_DIST`, `packages/mcp-ui/dist` or `backend/mcp-ui` (staged by
-`build:server`), and falls back to an inline page when no build is present. Mission cards and the
-project mission view have their own widgets; project selection and file changes still use the generic
-`structured-result` widget.
+`build:server`). Without a build, `resources/read` fails with a "widgets are not built" error, and
+`build:server` itself fails unless `NODE_ENV=development`. Mission cards and the project mission view
+have their own widgets; project selection and file changes still use the generic `structured-result`
+widget.
 
 `initialize` reads `capabilities.extensions["io.modelcontextprotocol/ui"]` and answers an
 `Mcp-Session-Id` header ([`client-sessions.ts`](client-sessions.ts)). For a session without the
-extension, `tools/list` omits `_meta.ui` and `openai/outputTemplate` and `resources/list` is empty;
+extension, `tools/list` omits `_meta.ui` and `resources/list` is empty;
 tool handlers receive the same `McpRequestContext` so render tools can omit UI metadata. A request
 without a held session keeps the metadata and is never refused.
 
-To try a widget in the ext-apps `basic-host`, build the package and run
-`yarn workspace @overlord/mcp-ui preview:server` (an unauthenticated preview server on
-`127.0.0.1:3901/mcp` with a placeholder widget that exercises theme, host context and every bridge
-call), then point `basic-host` at it with `SERVERS='["http://127.0.0.1:3901/mcp"]'`.
+To try a widget in the ext-apps `basic-host`, run
+`yarn workspace @overlord/mcp-ui preview:server`. It builds the widgets, including the dev-only
+placeholder that the production build leaves out (it exercises theme, host context and every bridge
+call), and starts an unauthenticated preview server on `127.0.0.1:3901/mcp`. Then point `basic-host` at it with `SERVERS='["http://127.0.0.1:3901/mcp"]'`.
 
 Tool definitions (names, descriptions, schemas, annotations) live once in
 `packages/contract/src/mcp-tools.ts`. [`tool-catalog.ts`](tool-catalog.ts) adds

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { fetchApi } from '@/lib/api-transport';
+import { errorMessage } from '@/lib/error-message.ts';
 
 import { OAuthCompletionPanel, type OAuthDecision } from './OAuthCompletionPanel';
 
@@ -81,7 +82,7 @@ export function OAuthApprovePage() {
         }
       })
       .catch(err => {
-        if (alive) setError(err instanceof Error ? err.message : 'Could not load OAuth request.');
+        if (alive) setError(errorMessage(err, 'Could not load OAuth request.'));
       });
     return () => {
       alive = false;
@@ -124,7 +125,7 @@ export function OAuthApprovePage() {
       setCompletion({ decision, redirectTo: result.redirectTo });
       setBusyDecision(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not finish OAuth request.');
+      setError(errorMessage(err, 'Could not finish OAuth request.'));
       setBusyDecision(null);
     }
   }

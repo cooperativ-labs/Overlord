@@ -6,7 +6,6 @@ import {
   evidenceForObjective,
   formatObjectiveElapsed,
   groupEvidenceByRun,
-  hasUnassignedEvidence,
   objectiveHasHistory,
   objectiveRunLabel,
   partitionMissionEvidence,
@@ -100,7 +99,6 @@ test('groups deliveries and sessions under their objective, newest first', () =>
     ['d-other']
   );
   assert.equal(second.terminalSessions.length, 0);
-  assert.equal(hasUnassignedEvidence(partition), false);
 });
 
 test('routes evidence with no live objective to the unassigned bucket', () => {
@@ -118,7 +116,6 @@ test('routes evidence with no live objective to the unassigned bucket', () => {
     ]
   });
 
-  assert.equal(hasUnassignedEvidence(partition), true);
   assert.deepEqual(
     partition.unassigned.deliveries.map(item => item.id),
     ['orphan']
@@ -127,14 +124,6 @@ test('routes evidence with no live objective to the unassigned bucket', () => {
     partition.unassignedFileChanges.map(item => item.id),
     ['orphan-new', 'orphan-old']
   );
-});
-
-test('an orphaned file change alone counts as unassigned evidence', () => {
-  const partition = partitionMissionEvidence({
-    objectives: [{ id: 'obj-1' }],
-    fileChanges: [fileChange({ id: 'orphan', objectiveId: 'deleted-objective' })]
-  });
-  assert.equal(hasUnassignedEvidence(partition), true);
 });
 
 test('reports an empty record for an objective that produced nothing', () => {

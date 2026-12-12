@@ -6,8 +6,10 @@ import {
   type MenuItemConstructorOptions,
   session
 } from 'electron';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+
+import { loadEnvDefaults } from '../../database/src/local-env-file.ts';
 
 import { globalConfigPath, renderOverlordToml } from './backend-config.js';
 import {
@@ -66,7 +68,6 @@ let relaunchAfterQuit = false;
 const pendingOAuthCallbackUrls: string[] = [];
 const pendingMissionRoutes: string[] = [];
 
-process.env.OVERLORD_DESKTOP_VERSION = app.getVersion();
 registerOAuthProtocol();
 
 if (!app.requestSingleInstanceLock()) {
@@ -362,8 +363,7 @@ function startupFailureMessage(active: ReturnType<typeof resolveActiveBackend>):
 
 function loadDesktopEnvDefaults(): void {
   const envDir = app.isPackaged ? process.resourcesPath : path.resolve(app.getAppPath(), '..');
-  const fileName = app.isPackaged ? '.env.prod' : '.env.local';
-  loadEnvFile(path.join(envDir, fileName));
+  loadEnvDefaults(envDir, app.isPackaged ? 'production' : 'development');
 }
 
 function ensurePackagedConfig(): void {
@@ -397,45 +397,6 @@ function ensurePackagedConfig(): void {
       defaultAgent: 'claude'
     })
   );
-}
-
-function loadEnvFile(filePath: string): void {
-  if (!existsSync(filePath)) return;
-  for (const line of readFileSync(filePath, 'utf8').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const value = parseEnvValue(trimmed.slice(eq + 1));
-    if (!process.env[key]?.trim()) process.env[key] = value;
-  }
-}
-
-function parseEnvValue(rawValue: string): string {
-  let value = rawValue.trim();
-  let quote: '"' | "'" | null = null;
-
-  for (let i = 0; i < value.length; i += 1) {
-    const char = value[i];
-    if ((char === '"' || char === "'") && (i === 0 || value[i - 1] !== '\\')) {
-      quote = quote === char ? null : (quote ?? char);
-      continue;
-    }
-    if (char === '#' && !quote && (i === 0 || /\s/.test(value[i - 1]))) {
-      value = value.slice(0, i).trim();
-      break;
-    }
-  }
-
-  if (
-    (value.startsWith('"') && value.endsWith('"')) ||
-    (value.startsWith("'") && value.endsWith("'"))
-  ) {
-    value = value.slice(1, -1);
-  }
-
-  return value;
 }
 
 function parsePort(value: string | undefined, fallback: number, name: string): number {

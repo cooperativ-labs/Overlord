@@ -14,7 +14,7 @@ import {
   targetMetadata,
   UnavailableProvider
 } from './registry.ts';
-import { fail, isFailure, isOk, ok } from './result.ts';
+import { fail, ok } from './result.ts';
 import { RunnerQueueProvider } from './runner-queue-provider.ts';
 import type { TargetMetadata } from './types.ts';
 
@@ -25,16 +25,16 @@ const META: TargetMetadata = {
 };
 
 describe('result constructors', () => {
-  it('ok() carries value and target; isOk narrows', () => {
+  it('ok() carries value and target', () => {
     const r = ok(META, { written: true });
-    assert.ok(isOk(r));
+    assert.ok(r.ok);
     assert.equal(r.value.written, true);
     assert.deepEqual(r.target, META);
   });
 
-  it('fail() carries code/message/details; isFailure narrows', () => {
+  it('fail() carries code/message/details', () => {
     const r = fail(META, 'GIT_COMMAND_FAILED', 'boom', { exit: 1 });
-    assert.ok(isFailure(r));
+    assert.ok(!r.ok);
     assert.equal(r.code, 'GIT_COMMAND_FAILED');
     assert.equal(r.message, 'boom');
     assert.deepEqual(r.details, { exit: 1 });
@@ -76,7 +76,7 @@ describe('LocalTargetProviderRegistry', () => {
     const provider = registry.resolveOrUnavailable(cloudTarget);
     assert.ok(provider instanceof UnavailableProvider);
     const r = await provider.listBranches({ resourceId: 'r1', repoPath: '/repo' });
-    assert.ok(isFailure(r));
+    assert.ok(!r.ok);
     assert.equal(r.code, 'LOCAL_TARGET_REQUIRED');
     assert.equal(r.target.executionTargetId, 't2');
     assert.equal(r.target.transport, 'fake');
@@ -131,7 +131,7 @@ describe('InProcessProvider repository reads', () => {
     const provider = new InProcessProvider(META);
     const result = await provider.readRepositoryTree({ resourceId: 'r1', repoPath });
 
-    assert.ok(isOk(result));
+    assert.ok(result.ok);
     assert.equal(result.value.rootPath, repoPath);
     assert.equal(result.value.branch, 'main');
     assert.equal(
@@ -145,7 +145,7 @@ describe('InProcessProvider repository reads', () => {
     const provider = new InProcessProvider(META);
     const result = await provider.listBranches({ resourceId: 'r1', repoPath });
 
-    assert.ok(isOk(result));
+    assert.ok(result.ok);
     assert.deepEqual(result.value.local.sort(), ['feature/demo', 'main']);
     assert.equal(result.value.current, 'main');
   });
@@ -195,7 +195,7 @@ describe('createDefaultLocalTargetRegistry', () => {
     });
     const provider = registry.resolveOrUnavailable(remoteLocal);
     const result = await provider.doctor();
-    assert.ok(isFailure(result));
+    assert.ok(!result.ok);
     assert.equal(result.code, 'LOCAL_TARGET_UNREACHABLE');
   });
 
@@ -205,7 +205,7 @@ describe('createDefaultLocalTargetRegistry', () => {
     });
     const provider = registry.resolveOrUnavailable(offlineLocal);
     const result = await provider.listBranches({ resourceId: 'r1', repoPath: '/repo' });
-    assert.ok(isFailure(result));
+    assert.ok(!result.ok);
     assert.equal(result.code, 'LOCAL_TARGET_UNREACHABLE');
   });
 });
@@ -231,7 +231,7 @@ describe('UnavailableProvider', () => {
       provider.doctor()
     ]) {
       const r = await call;
-      assert.ok(isFailure(r));
+      assert.ok(!r.ok);
       assert.equal(r.code, 'LOCAL_TARGET_UNREACHABLE');
       assert.equal(r.message, 'offline');
     }
@@ -242,7 +242,7 @@ describe('FakeLocalTargetProvider', () => {
   it('returns canned successes and records calls', async () => {
     const fake = new FakeLocalTargetProvider();
     const r = await fake.observeResource({ resourceId: 'r1', path: '/repo' });
-    assert.ok(isOk(r));
+    assert.ok(r.ok);
     assert.equal(r.value.state, 'available');
     assert.equal(r.target.transport, 'fake');
     assert.deepEqual(fake.calls, [
@@ -263,12 +263,12 @@ describe('FakeLocalTargetProvider', () => {
       }
     });
     const r = await fake.observeResource({ resourceId: 'r1', path: '/gone' });
-    assert.ok(isFailure(r));
+    assert.ok(!r.ok);
     assert.equal(r.code, 'RESOURCE_MISSING');
     assert.equal(r.message, 'no checkout at /gone');
     // Unoverridden capabilities still use the default success.
     const branches = await fake.listBranches({ resourceId: 'r1', repoPath: '/repo' });
-    assert.ok(isOk(branches));
+    assert.ok(branches.ok);
     assert.deepEqual(branches.value, { local: ['main'], remote: [], current: 'main' });
   });
 });

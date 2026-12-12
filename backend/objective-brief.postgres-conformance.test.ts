@@ -293,7 +293,11 @@ for (const adapter of conformanceAdapters()) {
           ).hashObjectiveInstruction(LONG)!
         };
 
-        await t.service.removeObjectiveSummary({ ctx: t.humanCtx, objectiveId: objective.id });
+        await t.service.setObjectiveSummary({
+          ctx: t.humanCtx,
+          objectiveId: objective.id,
+          summary: null
+        });
         let row = await brief(t.db, objective.id);
         assert.equal(row.summary_suppressed, true);
         assert.equal(row.summary_status, null);
@@ -437,7 +441,11 @@ for (const adapter of conformanceAdapters()) {
 
         // A removed summary stays absent through a run, reopen and catch-up.
         const removed = await t.addAgent(LONG_2);
-        await t.service.removeObjectiveSummary({ ctx: t.humanCtx, objectiveId: removed.id });
+        await t.service.setObjectiveSummary({
+          ctx: t.humanCtx,
+          objectiveId: removed.id,
+          summary: null
+        });
         await runToCompletion(removed.id);
         await t.repo.updateObjective(removed.id, { state: 'draft' });
         assert.equal(

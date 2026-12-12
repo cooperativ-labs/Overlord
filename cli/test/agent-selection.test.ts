@@ -41,8 +41,7 @@ test('runner fails an execution request that has no agent instead of defaulting'
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   await assert.rejects(
@@ -73,8 +72,7 @@ test('runner claim includes the local device fingerprint for hosted backends', a
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   await silenceLog(() => runManagementCommand({ runtime, command: 'runner', rest: ['once'] }));
@@ -110,8 +108,7 @@ test('attach reuses the agent already stored on the objective', async () => {
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   await silenceLog(() => runManagementCommand({ runtime, command: 'attach', rest: ['local:1'] }));
@@ -139,8 +136,7 @@ test('attach honors an explicit agent over the stored one', async () => {
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   await silenceLog(() =>

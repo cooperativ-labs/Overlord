@@ -5,31 +5,21 @@ import { fileURLToPath } from 'node:url';
 import type { DatabaseClient } from './client.js';
 import { SCHEMA_CONTRACT_VERSION } from './constants.js';
 import {
-  finalizeExtEverhourMissionLinksPostgres,
-  isExtEverhourPersistenceMigration
-} from './ext-everhour-migration-runtime.js';
-import {
   MIGRATION_FILE_PATTERN,
   migrationChecksum,
   migrationComponent
 } from './migration-files.js';
+import { finalizeMigrationPostgres } from './migration-finalizers.js';
 import {
   knownMigrationVersions,
   pruneObsoleteMigrationLedgerPostgres,
   resolveAppliedMigrationPostgres
 } from './migration-ledger.js';
 import {
-  finalizeMissionItemsPostgres,
-  isMissionItemsMigration
-} from './mission-items-migration-runtime.js';
-import {
-  finalizeObjectivesDisplayKeyPostgres,
-  isObjectivesDisplayKeyMigration
-} from './objective-display-key-migration-runtime.js';
-import {
-  finalizeProjectStatusesPostgres,
-  isProjectStatusesMigration
-} from './project-statuses-migration-runtime.js';
+  rethrowCredentialRetirementError,
+  RETIRE_LEGACY_CREDENTIALS_VERSION,
+  retireLegacyCredentialsPostgres
+} from './retire-legacy-credentials.js';
 
 /**
  * The PostgreSQL migrations ship inside this package (`@overlord/database`)
@@ -129,18 +119,7 @@ export async function migratePostgres(
 
     if (!(await schemaMigrationsExists(client))) {
       await client.exec(migration.sql);
-      if (isExtEverhourPersistenceMigration(migration)) {
-        await finalizeExtEverhourMissionLinksPostgres(client);
-      }
-      if (isObjectivesDisplayKeyMigration(migration)) {
-        await finalizeObjectivesDisplayKeyPostgres(client);
-      }
-      if (isProjectStatusesMigration(migration)) {
-        await finalizeProjectStatusesPostgres(client);
-      }
-      if (isMissionItemsMigration(migration)) {
-        await finalizeMissionItemsPostgres(client);
-      }
+      await finalizeMigrationPostgres(client, migration);
       if (!(await schemaMigrationsExists(client))) {
         pending.push(migration);
         continue;
@@ -163,19 +142,30 @@ export async function migratePostgres(
       continue;
     }
 
+    if (migration.version === RETIRE_LEGACY_CREDENTIALS_VERSION) {
+      await client
+        .transaction(async tx => {
+          await tx.exec('LOCK TABLE schema_migrations IN SHARE ROW EXCLUSIVE MODE');
+          const concurrent = await resolveAppliedMigrationPostgres({ client: tx, migration });
+          if (concurrent) {
+            if (concurrent.checksum !== migration.checksum)
+              throw new Error(`Migration ${migration.version} checksum mismatch.`);
+            return;
+          }
+          await tx.exec(`LOCK TABLE account_connections, account_connection_authorizations,
+          ext_everhour_user_connections, ext_github_user_connections, ext_github_user_oauth_states,
+          ext_everhour_workspace_connections, ext_everhour_connection_attribution
+          IN SHARE ROW EXCLUSIVE MODE`);
+          await retireLegacyCredentialsPostgres(tx);
+          await tx.exec(migration.sql);
+          await recordMigration(tx, migration);
+        })
+        .catch(rethrowCredentialRetirementError);
+      continue;
+    }
+
     await client.exec(migration.sql);
-    if (isExtEverhourPersistenceMigration(migration)) {
-      await finalizeExtEverhourMissionLinksPostgres(client);
-    }
-    if (isObjectivesDisplayKeyMigration(migration)) {
-      await finalizeObjectivesDisplayKeyPostgres(client);
-    }
-    if (isProjectStatusesMigration(migration)) {
-      await finalizeProjectStatusesPostgres(client);
-    }
-    if (isMissionItemsMigration(migration)) {
-      await finalizeMissionItemsPostgres(client);
-    }
+    await finalizeMigrationPostgres(client, migration);
     await recordMigration(client, migration);
   }
 }

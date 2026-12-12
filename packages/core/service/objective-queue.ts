@@ -22,9 +22,6 @@ export function isQueuedObjectiveState(state: string): boolean {
   return (QUEUED_OBJECTIVE_STATES as readonly string[]).includes(state);
 }
 
-/** Canonical selector order: `position`, then `created_at`, then `id`. */
-export const OBJECTIVE_QUEUE_ORDER_SQL = 'position ASC, created_at ASC, id ASC';
-
 export type QueueOrderRow = {
   id: string;
   position: number;

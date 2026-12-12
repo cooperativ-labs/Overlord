@@ -13,6 +13,7 @@ import {
 } from '@overlord/contract/mcp-render';
 
 import type { WidgetError } from '../bridge/result.ts';
+import { isRecord } from '../is-record.ts';
 
 /**
  * Pure logic of `ui://overlord/objective-queue.html` (board 4, ADR 0132): the three menus a
@@ -163,10 +164,6 @@ export function removeArgs(entry: QueueEntry): Record<string, unknown> {
 /** The in-place confirmation of Remove: the objective is kept and goes to the end of its mission. */
 export function removeConfirmText(entry: QueueEntry): string {
   return `Remove from the queue? ${entry.objective.displayId} stays in ${entry.mission.displayId}, moved to the end of the mission.`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

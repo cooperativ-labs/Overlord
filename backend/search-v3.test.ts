@@ -10,12 +10,8 @@ const { db } = await bootstrapIntegrationTestDb({
   sqlitePath: path.join(tempDir, 'webapp.sqlite')
 });
 
-const {
-  createMission,
-  createProject,
-  searchMissionsAcrossWorkspacesV2,
-  searchMissionsAcrossWorkspacesV3
-} = await import('./repository.ts');
+const { createMission, createProject, searchMissions, searchMissionsAcrossWorkspacesV3 } =
+  await import('./repository.ts');
 const { runProtocolSubcommand } = await import('./protocol.ts');
 
 test('GET /api/search/v3 repository surface returns grouped objective matches', async () => {
@@ -34,11 +30,6 @@ test('GET /api/search/v3 repository surface returns grouped objective matches', 
   assert.equal(hit.matches[0]?.entityType, 'objective');
   assert.equal(hit.matches[0]?.id, mission.objectives[0]?.id);
   assert.equal(v3.truncatedCandidates, false);
-
-  const v2 = await searchMissionsAcrossWorkspacesV2({ query: 'routeneedle' });
-  assert.equal(v2.version, 2);
-  assert.ok(v2.results.some(result => result.id === mission.id));
-  assert.equal('matches' in v2.results[0]!, false);
 });
 
 test('protocol search --response-version 3 returns SearchResponseV3', async () => {
@@ -91,7 +82,7 @@ test('v3 repository rejects event entityTypes', async () => {
   );
 });
 
-test('v1/v2 repository search still ignores delivery-only documents', async () => {
+test('v1 repository search still ignores delivery-only documents', async () => {
   const project = await createProject({ name: 'V3 Delivery Exclusion' });
   const mission = await createMission({
     projectId: project.id,
@@ -108,32 +99,30 @@ test('v1/v2 repository search still ignores delivery-only documents', async () =
     deliveredAt: now
   });
 
-  const v2 = await searchMissionsAcrossWorkspacesV2({ query: 'deliveryneedle' });
+  const v1 = await searchMissions({ query: 'deliveryneedle' });
   assert.equal(
-    v2.results.some(result => result.id === mission.id),
+    v1.some(result => result.id === mission.id),
     false
   );
   const v3 = await searchMissionsAcrossWorkspacesV3({ query: 'deliveryneedle' });
   assert.ok(v3.results.some(result => result.id === mission.id));
 });
 
-test('protocol search rejects an invalid --date-field with the REST 400 on every version', async () => {
-  for (const version of ['2', '3']) {
-    await assert.rejects(
-      runProtocolSubcommand('search', {
-        flags: { '--query': 'anything', '--date-field': 'startedAt', '--response-version': version }
-      }),
-      (error: unknown) => {
-        const { status, message } = error as { status?: number; message?: string };
-        assert.equal(status, 400, `version ${version}`);
-        assert.equal(message, 'dateField must be createdAt, updatedAt, or dueDatetime');
-        return true;
-      }
-    );
-  }
+test('protocol search rejects an invalid --date-field with the REST 400', async () => {
+  await assert.rejects(
+    runProtocolSubcommand('search', {
+      flags: { '--query': 'anything', '--date-field': 'startedAt' }
+    }),
+    (error: unknown) => {
+      const { status, message } = error as { status?: number; message?: string };
+      assert.equal(status, 400);
+      assert.equal(message, 'dateField must be createdAt, updatedAt, or dueDatetime');
+      return true;
+    }
+  );
 });
 
-test('protocol search keeps resolving human project references on v2/v3', async () => {
+test('protocol search keeps resolving human project references', async () => {
   const project = await createProject({ name: 'V3 Named Ref Board' });
   const mission = await createMission({
     projectId: project.id,
@@ -141,23 +130,17 @@ test('protocol search keeps resolving human project references on v2/v3', async 
     firstObjective: 'Find namedrefneedle by project name'
   });
 
-  for (const version of ['2', '3']) {
-    const result = (await runProtocolSubcommand('search', {
-      flags: {
-        '--query': 'namedrefneedle',
-        '--project-id': 'V3 Named Ref Board',
-        '--response-version': version
-      }
-    })) as { results: Array<{ id: string }>; appliedFilters: { projectIds: string[] } };
-    assert.ok(
-      result.results.some(hit => hit.id === mission.id),
-      `version ${version}`
-    );
-    assert.deepEqual(result.appliedFilters.projectIds, [project.id]);
-  }
+  const result = (await runProtocolSubcommand('search', {
+    flags: {
+      '--query': 'namedrefneedle',
+      '--project-id': 'V3 Named Ref Board'
+    }
+  })) as { results: Array<{ id: string }>; appliedFilters: { projectIds: string[] } };
+  assert.ok(result.results.some(hit => hit.id === mission.id));
+  assert.deepEqual(result.appliedFilters.projectIds, [project.id]);
 });
 
-test('protocol search defaults to v3 and rejects the retired v1 response and alias', async () => {
+test('protocol search defaults to v3 and rejects other response versions and the retired alias', async () => {
   const project = await createProject({ name: 'Default Version Board' });
   await createMission({
     projectId: project.id,
@@ -169,7 +152,7 @@ test('protocol search defaults to v3 and rejects the retired v1 response and ali
   })) as { version: number };
   assert.equal(result.version, 3);
 
-  for (const version of ['1', '4']) {
+  for (const version of ['1', '2', '4']) {
     await assert.rejects(
       runProtocolSubcommand('search', {
         flags: { '--query': 'defaultversionneedle', '--response-version': version }

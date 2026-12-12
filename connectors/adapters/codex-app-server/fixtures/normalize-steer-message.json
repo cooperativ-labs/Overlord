@@ -1,7 +1,7 @@
 {
   "fixtureVersion": 1,
   "kind": "normalized-event",
-  "description": "The steering input Overlord sent with turn/steer while a command approval was pending (live 0.170.0). It arrives as a userMessage item inside the same turn, which is how an injected instruction becomes observable as received.",
+  "description": "Steering text arrives as a userMessage item inside a running turn (recorded on Codex 0.170.0).",
   "codec": "codec/codex-app-server.codec.yaml",
   "nativeEventName": "item/completed:userMessage",
   "occurredAt": "2026-01-01T00:00:00.000Z",

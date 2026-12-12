@@ -1,10 +1,10 @@
-import { spawnSync } from 'node:child_process';
+import { semverAtLeast } from '@overlord/core/service/semver';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 
-import { compareSemver, parseSemver } from './semver.js';
+import { readHarnessVersion } from './harness-version.js';
 
 /**
  * Codex hook trust for the Overlord plugin.
@@ -165,9 +165,7 @@ function readHookStates(configFile: string): Map<string, HookState> {
 
 /** `codex-cli 0.170.0` → `0.170.0`; null when Codex is missing or prints something else. */
 export function detectCodexVersion(binary = 'codex'): string | null {
-  const result = spawnSync(binary, ['--version'], { encoding: 'utf8', timeout: 10_000 });
-  if (result.error || result.status !== 0) return null;
-  return parseSemver(`${result.stdout ?? ''}`);
+  return readHarnessVersion(binary);
 }
 
 /**
@@ -195,7 +193,7 @@ export function inspectCodexHookTrust({
     hooks: [],
     problems: []
   };
-  if (!codexVersion || compareSemver(codexVersion, CODEX_HOOK_TRUST_MIN_VERSION) < 0) {
+  if (!codexVersion || !semverAtLeast(codexVersion, CODEX_HOOK_TRUST_MIN_VERSION)) {
     return skipped;
   }
   const manifestRelativePath = '.codex-plugin/hooks.json';

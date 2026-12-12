@@ -21,7 +21,7 @@
 title: 'Overlord Harness Capabilities Descriptor'
 description: >
   Machine-readable declaration of what one agent harness connector can really do on the
-  agent-session interaction surfaces (push, call, inject), graded by the four capability
+  agent-session interaction surfaces (observe and answer), graded by the four capability
   states and proven by executable fixtures.
 
 type: object
@@ -61,19 +61,10 @@ properties:
     pattern: '^codec/[a-z0-9_-]+\.codec\.yaml$'
     description: >
       Adapter-relative path to the connector-owned event codec declaration, compiled into
-      cli/src/agent-session/codec-registry.generated.ts. Present once the adapter has a push
-      path; absent while a connector is declaration-only. The spec is a DECLARATION of where
+      cli/src/agent-session/codec-registry.generated.ts. Used by the CLI for local change capture
+      or control-plane event normalization. The spec is a DECLARATION of where
       native values live, never executable code, so what a codec can emit is bounded by the
       core interpreter rather than by the codec author's discipline.
-
-  decisionCodecSpec:
-    type: string
-    pattern: '^codec/[a-z0-9_-]+\.decision-codec\.yaml$'
-    description: >
-      Adapter-relative path to the connector-owned request/decision codec declaration,
-      compiled into cli/src/agent-session/decision-codec-registry.generated.ts. The declaration
-      names native request paths and exact literal allow/deny/defer response bodies; the shared
-      pure interpreter owns validation, payload reduction, and emission.
 
   harness:
     type: object
@@ -272,9 +263,6 @@ properties:
         - decide.universal
         - answer.structuredQuestion
         - answer.persistentAllow
-        - inject.midTurn
-        - inject.turnBoundary
-        - inject.nextTurn
         - terminal.concurrentAnswer
         - terminal.statusSurface
     additionalProperties:

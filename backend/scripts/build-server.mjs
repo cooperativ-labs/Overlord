@@ -29,6 +29,20 @@ const cloudBuild =
 
 const externals = ['better-sqlite3'];
 
+// A bundle without the MCP Apps widgets cannot answer `resources/read`, so only a
+// development build (`NODE_ENV=development`) may go on without them.
+const mcpUiDist = path.join(repoRoot, 'packages', 'mcp-ui', 'dist');
+const hasMcpUiBuild = existsSync(path.join(mcpUiDist, 'manifest.json'));
+if (!hasMcpUiBuild) {
+  const message =
+    'packages/mcp-ui/dist is missing. Run `yarn mcp-ui:build` before building the server.';
+  if (process.env.NODE_ENV !== 'development') {
+    console.error(message);
+    process.exit(1);
+  }
+  console.warn(`${message} Hosted MCP widgets will not load.`);
+}
+
 // CommonJS output: native `require` for the CJS dependency graph (dotenv,
 // express), and esbuild shims `import.meta.url` against
 // the output file's location so the bundled @overlord/database resolves its
@@ -66,20 +80,13 @@ cpSync(path.join(repoRoot, 'database', 'postgres', 'migrations'), postgresMigrat
   recursive: true
 });
 
-// Stage the built MCP Apps widgets (`yarn workspace @overlord/mcp-ui build`) one
-// directory up from the bundle, where mcp/widgets.ts looks for them once bundled
-// (`<bundle dir>/../mcp-ui`). Without them the hosted MCP server serves its inline
-// fallback page, so a missing build is a warning, not a failure.
-const mcpUiDist = path.join(repoRoot, 'packages', 'mcp-ui', 'dist');
+// Stage the built MCP Apps widgets one directory up from the bundle, where
+// mcp/widgets.ts looks for them once bundled (`<bundle dir>/../mcp-ui`).
 const mcpUiDest = path.join(backendRoot, 'mcp-ui');
 rmSync(mcpUiDest, { recursive: true, force: true });
-if (existsSync(path.join(mcpUiDist, 'manifest.json'))) {
+if (hasMcpUiBuild) {
   cpSync(mcpUiDist, mcpUiDest, { recursive: true });
   console.log('Staged packages/mcp-ui/dist as backend/mcp-ui');
-} else {
-  console.warn(
-    'packages/mcp-ui/dist is missing; hosted MCP widgets will use the inline fallback. Run `yarn workspace @overlord/mcp-ui build` first.'
-  );
 }
 
 if (cloudBuild) {

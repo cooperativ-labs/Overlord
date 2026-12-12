@@ -34,6 +34,10 @@ import {
 
 type WorkspaceChoice = { id: string; name: string; slug: string };
 
+// Objective readers already see assignment catalogs in the queue. Admit the same
+// scope here so hosted MCP can read the catalog even when the project queue is empty.
+const AGENT_CATALOG_PERMISSIONS = [PERMISSIONS.LAUNCH_READ, PERMISSIONS.OBJECTIVE_READ] as const;
+
 type ParentlessWorkspaceResolution =
   | { kind: 'selection'; result: unknown }
   | { kind: 'workspace'; workspace: WorkspaceChoice };
@@ -178,7 +182,7 @@ export const projectSubcommands: SubcommandTable = {
         await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ });
         await requireWorkspacePermission({
           workspaceId: ctx.workspace.id,
-          permission: PERMISSIONS.LAUNCH_READ
+          permission: AGENT_CATALOG_PERMISSIONS
         });
         return readEffectiveAgentCatalog(ctx.db, ctx.workspace.id);
       }
@@ -189,7 +193,7 @@ export const projectSubcommands: SubcommandTable = {
       if (resolved.kind === 'selection') return resolved.result;
       await requireWorkspacePermission({
         workspaceId: resolved.workspace.id,
-        permission: PERMISSIONS.LAUNCH_READ
+        permission: AGENT_CATALOG_PERMISSIONS
       });
       return readEffectiveAgentCatalog(ctx.db, resolved.workspace.id);
     }

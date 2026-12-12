@@ -16,7 +16,7 @@ export type StagedFile = {
 export type QuickTaskWindowApi = {
   close: () => Promise<void>;
   setHeight: (height: number) => Promise<void>;
-  setBounds?: (args: { height: number; barOffsetTop: number }) => Promise<void>;
+  setBounds: (args: { height: number; barOffsetTop: number }) => Promise<void>;
   onShown: (callback: () => void) => () => void;
   getHotkey: () => Promise<{ accelerator: string; defaultAccelerator: string }>;
   setHotkey: (accelerator: string) => Promise<{ ok: boolean; accelerator: string; error?: string }>;

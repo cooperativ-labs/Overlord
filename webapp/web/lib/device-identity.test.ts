@@ -4,8 +4,8 @@ import { describe, it } from 'node:test';
 /**
  * Contract v38: the `x-overlord-device-*` headers are a machine-local lookup
  * hint. A browser profile is not a machine, so an ordinary browser tab resolves
- * no identity and no longer invents a `localStorage` pseudo-fingerprint. Only
- * the desktop shell bridge, which can report a real machine identity, does.
+ * no identity. Only the desktop shell bridge, which can report a real machine
+ * identity, does.
  */
 
 type StoredRecord = Record<string, string>;
@@ -41,17 +41,13 @@ async function loadFreshModule(): Promise<typeof import('./device-identity.ts')>
 }
 
 describe('client device identity headers', () => {
-  it('resolves no identity in an ordinary browser and clears the legacy fingerprint', async () => {
-    const store: StoredRecord = { 'overlord.deviceFingerprint': 'legacy-pseudo-fingerprint' };
+  it('resolves no identity in an ordinary browser', async () => {
+    const store: StoredRecord = {};
     installBrowserGlobals({ store });
     const mod = await loadFreshModule();
 
     assert.equal(await mod.resolveClientDeviceIdentity(), null);
-    assert.equal(
-      store['overlord.deviceFingerprint'],
-      undefined,
-      'the legacy browser pseudo-fingerprint is cleared rather than reused'
-    );
+    assert.deepEqual(store, {}, 'a browser invents no pseudo-fingerprint');
     // With no identity there is nothing to send, on any backend.
     assert.deepEqual(await mod.remoteBackendDeviceHeaders(), {});
   });

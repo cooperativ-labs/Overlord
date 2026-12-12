@@ -31,6 +31,7 @@ const GIT_ENV = {
   GIT_COMMITTER_NAME: 'Test',
   GIT_COMMITTER_EMAIL: 'test@example.com'
 };
+const TEST_RUNNER = { runnerInstanceId: 'test-runner' };
 
 function gitRepo(prefix: string, files: Record<string, string>): string {
   const dir = createIsolatedCheckout(prefix);
@@ -60,6 +61,8 @@ async function setup() {
     resourceKey: 'mobile',
     isPrimary: false
   });
+  const firstClaim = await claimNextExecutionRequest({ ctx, runner: TEST_RUNNER });
+  assert.equal(firstClaim, null);
   return {
     db,
     ctx,
@@ -95,7 +98,7 @@ async function runOneRead(ctx: ServiceContext): Promise<{ workingDirectory: stri
   for (let attempt = 0; attempt < 400; attempt += 1) {
     const claimed = await claimNextExecutionRequest({
       ctx,
-      runner: { runnerInstanceId: 'test-runner' }
+      runner: TEST_RUNNER
     });
     if (claimed) {
       const mutation = parseLocalTargetMutation(claimed.metadata);

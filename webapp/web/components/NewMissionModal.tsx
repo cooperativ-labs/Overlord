@@ -25,6 +25,7 @@ import {
 import { FileDropZone } from '@/components/ui/file-drop-zone.tsx';
 import { api } from '@/lib/api.ts';
 import { buildDueDatetime } from '@/lib/due-datetime.ts';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   executionTargetAvailability,
   objectiveResourceConnection
@@ -281,7 +282,7 @@ export function NewMissionModal({
           // The capture exists; clear the draft so dismissing cannot save it twice.
           setInstruction('');
           clearPendingAttachments();
-          const reason = error instanceof Error ? error.message : 'Upload failed.';
+          const reason = errorMessage(error, 'Upload failed.');
           throw new Error(
             `Saved to Inbox, but a file failed to upload (${reason}). Open the task to attach it again.`
           );
@@ -350,7 +351,7 @@ export function NewMissionModal({
 
       onClose();
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Failed to create mission.');
+      setSubmitError(errorMessage(error, 'Failed to create mission.'));
     } finally {
       setPendingAction(null);
     }

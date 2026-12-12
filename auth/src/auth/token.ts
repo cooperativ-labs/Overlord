@@ -1,9 +1,8 @@
+import type { DatabaseClient } from '@overlord/database';
 import { createHash, randomBytes } from 'node:crypto';
 
 import { makeActor } from '../rbac/authorizer.js';
 import type { Actor, Role } from '../rbac/types.js';
-
-import { type AuthDomainDatabase, execute, queryAll, queryOne } from './database.js';
 
 /**
  * Recognizable prefix for Overlord user tokens (`out_…`), making them
@@ -53,11 +52,10 @@ export function generateUserTokenSecret(): { secret: string; prefix: string; has
  * request-auth path and the token DTO mapper so both read the same rows.
  */
 export async function listActiveTokenScopeGrants(
-  db: AuthDomainDatabase,
+  db: DatabaseClient,
   tokenId: string
 ): Promise<string[]> {
-  const rows = await queryAll<{ permission: string }>(
-    db,
+  const rows = await db.all<{ permission: string }>(
     `SELECT permission FROM user_token_scopes
      WHERE token_id = ? AND deleted_at IS NULL
      ORDER BY permission ASC`,
@@ -74,12 +72,11 @@ export async function listActiveTokenScopeGrants(
  * is resolved separately at request time.
  */
 export async function resolveUserTokenProfileId(
-  db: AuthDomainDatabase,
+  db: DatabaseClient,
   rawToken: string
 ): Promise<string | null> {
   const tokenHash = hashUserTokenSecret(rawToken);
-  const row = await queryOne<{ profile_id: string }>(
-    db,
+  const row = await db.get<{ profile_id: string }>(
     `SELECT profile_id FROM user_tokens
      WHERE token_hash = ?
        AND status = 'active'
@@ -109,13 +106,13 @@ export interface VerifiedToken {
  * Returns token row data on success, null if invalid/expired/revoked.
  */
 export async function verifyUserToken(
-  db: AuthDomainDatabase,
+  db: DatabaseClient,
   rawToken: string
 ): Promise<VerifiedToken | null> {
   const tokenHash = hashUserTokenSecret(rawToken);
   const now = isoNow();
 
-  const row = await queryOne<{
+  const row = await db.get<{
     id: string;
     workspace_id: string | null;
     profile_id: string;
@@ -125,7 +122,6 @@ export async function verifyUserToken(
     status: string;
     expires_at: Date | string | null;
   }>(
-    db,
     `SELECT id, workspace_id, profile_id, workspace_user_id, organization_id,
             all_workspaces, status, expires_at
      FROM user_tokens
@@ -142,8 +138,7 @@ export async function verifyUserToken(
   const expiresAt = normalizeTimestamp(row.expires_at);
   if (expiresAt !== null && expiresAt <= now) return null;
 
-  await execute(
-    db,
+  await db.run(
     `UPDATE user_tokens
      SET last_used_at = ?, updated_at = ?, revision = revision + 1
      WHERE id = ?`,
@@ -168,7 +163,7 @@ export async function verifyUserToken(
  * the token is invalid or the owner is not an active member of that workspace.
  */
 export async function getActorForToken(
-  db: AuthDomainDatabase,
+  db: DatabaseClient,
   rawToken: string,
   workspaceId: string
 ): Promise<Actor | null> {
@@ -181,8 +176,7 @@ export async function getActorForToken(
   // metadata only and must never re-enter this decision.
   if (!verified.organizationId) return null;
 
-  const membership = await queryOne<{ id: string }>(
-    db,
+  const membership = await db.get<{ id: string }>(
     `SELECT wu.id
        FROM workspace_users wu
        JOIN workspaces w ON w.id = wu.workspace_id AND w.deleted_at IS NULL
@@ -209,8 +203,7 @@ export async function getActorForToken(
   );
   if (!membership) return null;
 
-  const roleRows = await queryAll<{ role_key: string }>(
-    db,
+  const roleRows = await db.all<{ role_key: string }>(
     `SELECT role_key
      FROM role_assignments
      WHERE workspace_user_id = ?

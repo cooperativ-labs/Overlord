@@ -71,8 +71,7 @@ Everhour tables:
 
 | Table | Purpose |
 | --- | --- |
-| `ext_everhour_user_connections` | Pre-v153 personal API key; read-only migration source since contract v153 |
-| `ext_everhour_workspace_connections` | Deprecated workspace key; migration source only |
+| `ext_everhour_workspace_connections` | Historical workspace metadata |
 | `ext_everhour_project_links` | Overlord project ↔ Everhour project |
 | `ext_everhour_mission_links` | Overlord mission ↔ Everhour task |
 
@@ -113,8 +112,7 @@ The personal API key is set, read and erased only through `/api/connections`
 - Since contract v153 the personal API key is owned by the shared
   account-connections module (`backend/connections/profile.ts`, provider
   `everhour`, profile scope). The extension registers a provider adapter
-  (`backend/ext/everhour/connection-provider.ts`: upstream validation, legacy
-  adoption, legacy tombstone) and reads the key only through
+  (`backend/ext/everhour/connection-provider.ts`: upstream validation) and reads the key only through
   `ProfileConnections.credential`. It holds no encryption key. New clients use
   `GET /api/connections?scope=all`, `POST /api/connections/api-keys`, and
   `DELETE /api/connections/:id`. The `/ext/everhour` connection routes are

@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { loadConfig } from '../cli/src/config.ts';
 import { isExplicitRuntimeEnv, resolveLayeredEnv } from '../cli/src/env.ts';
-import { handleMcpPost, mcpServerInfo, onHostedMcpTaskSettled } from '../mcp/server.ts';
+import { handleMcpPost, onHostedMcpTaskSettled } from '../mcp/server.ts';
 import { Conversations } from '../packages/core/service/chat/conversations.ts';
 import { ChatRuns } from '../packages/core/service/chat/runs.ts';
 import type { LocalTargetBridgeCall } from '../packages/core/service/local-target/desktop-bridge.ts';
@@ -32,7 +32,6 @@ import {
   createProfileConnectionCallbackHandler
 } from './connections/routes.ts';
 import { endMissionLatchSession } from './execution/end-latch-session.ts';
-import { getExecutionTargetMigrationDiagnostics } from './execution/execution-target-migration.ts';
 import {
   forgetMissionLatchSession,
   readMissionTerminalHistory
@@ -116,10 +115,7 @@ import { createAgentSessionChannelRouter } from './agent-session-channel-routes.
 import {
   AGENT_REQUEST_HUMAN_ROUTE_PREFIX,
   AGENT_SESSION_CHANNEL_ROUTE_PREFIX,
-  AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX,
-  agentSessionRoutesOwnJsonBody,
-  createAgentSessionInputHumanRouter,
-  prepareMissionSessionChannel
+  agentSessionRoutesOwnJsonBody
 } from './agent-session-routes.ts';
 import { auth, getAllowedBrowserOrigins, requireAuthenticatedSession } from './auth.ts';
 import { ChangeFeedRetentionWorker } from './change-feed-retention-worker.ts';
@@ -198,7 +194,6 @@ import {
   postProjectResourceWrite
 } from './project-resource-writes.ts';
 import { runProtocolSubcommand } from './protocol.ts';
-import { pushNotificationDispatcher } from './push-notification-dispatcher.ts';
 import {
   getNotificationPreferences,
   registerDevicePushToken,
@@ -215,7 +210,6 @@ import {
 import { listObjectiveReportDraftsForOperator } from './report-drafts.ts';
 import {
   ApiError,
-  clearDefaultProjectPreference,
   clearMissionSchedule,
   createArtifact,
   createInboxItem,
@@ -279,7 +273,6 @@ import {
   requestObjectiveSummary,
   revokeUserToken,
   searchMissions,
-  searchMissionsAcrossWorkspacesV2,
   searchMissionsAcrossWorkspacesV3,
   setDefaultProjectPreference,
   updateArtifact,
@@ -582,7 +575,6 @@ const mutationPollLoops: readonly PollLoop<unknown>[] = [
   deliveryComposeWorker,
   objectiveBriefComposeWorker,
   liveActivityDispatcher,
-  pushNotificationDispatcher,
   notificationDispatcher
 ];
 function pollAfterMutation(): void {
@@ -630,8 +622,8 @@ app.post(
 if (mcpEnabled) {
   // A task-augmented tool call finishes after its `/mcp` response; nudge the poll loops then too.
   onHostedMcpTaskSettled(pollAfterMutation);
-  app.get('/mcp', requireAuthenticatedSession, projectAutomationRouteGuard, (req, res) => {
-    res.json(mcpServerInfo(req));
+  app.get('/mcp', (_req, res) => {
+    res.set('Allow', 'POST').status(405).end();
   });
   app.post(
     '/mcp',
@@ -747,14 +739,6 @@ app.get(
 app.get(
   '/api/authorized-workspaces',
   handle(() => getAuthorizedWorkspaceDiscovery())
-);
-
-app.get(
-  '/api/diagnostics/execution-target-migration',
-  handle(req => {
-    const workspaceId = queryString(req, 'workspaceId', { first: false }) ?? '';
-    return getExecutionTargetMigrationDiagnostics(workspaceId);
-  })
 );
 
 // ---- Onboarding -----------------------------------------------------------
@@ -983,11 +967,7 @@ app.delete(
     { mutates: true }
   )
 );
-// Workspace-scoped agent catalog. Unlike the legacy `/api/agent-catalog`
-// routes (active-workspace only), these target the `:id` workspace and
-// authorize `launch:read`/`launch:configure` against that workspace's own
-// membership inside the service, so the settings modal can manage any
-// accessible workspace's model catalog without switching to it (coo:324).
+// Authorize catalog access against the workspace named in the path.
 app.get(
   '/api/workspaces/:id/agent-catalog',
   handle(req => getAgentCatalog(req.params.id))
@@ -1030,13 +1010,6 @@ app.get(
 app.put(
   '/api/profile/default-project',
   handle(req => setDefaultProjectPreference(String(req.body?.projectId ?? '')), {
-    mutates: true,
-    requires: PERMISSIONS.PROFILE_SELF_UPDATE
-  })
-);
-app.delete(
-  '/api/profile/default-project',
-  handle(() => clearDefaultProjectPreference(), {
     mutates: true,
     requires: PERMISSIONS.PROFILE_SELF_UPDATE
   })
@@ -1263,14 +1236,12 @@ const streamRealtime = asyncRoute(async (req, res) => {
     queryCursor(req, 'after') ?? parseSeqCursor(req.headers['last-event-id']) ?? undefined;
   realtime.addClient(res, {
     afterSeq,
-    signalReplayCompletion:
-      req.route.path === '/realtime' && queryString(req, 'replayComplete') === '1',
+    signalReplayCompletion: queryString(req, 'replayComplete') === '1',
     workspaceIds,
     projectIds: getActiveTokenProjectIds()
   });
 });
 
-app.get('/api/stream', streamRealtime);
 app.get('/realtime', requireAuthenticatedSession, projectAutomationRouteGuard, streamRealtime);
 app.get(
   '/sync/baseline',
@@ -1852,12 +1823,6 @@ app.get(
   })
 );
 app.get(
-  '/api/missions/search/v2',
-  handle(req =>
-    searchMissionsAcrossWorkspacesV2(parseMissionSearchOptions(req.query, { version: 2 }))
-  )
-);
-app.get(
   '/api/search/v3',
   handle(req =>
     searchMissionsAcrossWorkspacesV3(parseMissionSearchOptions(req.query, { version: 3 }))
@@ -1912,12 +1877,6 @@ app.patch(
   '/api/missions/:id/objectives/reorder',
   handle(req => reorderObjectives(req.params.id, req.body), { mutates: true })
 );
-// Historical session-channel mint. Launch no longer creates Agent Session Exchange
-// credentials; the route stays mounted so older CLIs receive 410 instead of minting.
-app.post(
-  '/api/missions/:id/session-channel',
-  handle(req => prepareMissionSessionChannel(req.params.id, req.body ?? {}), { mutates: true })
-);
 app.get(
   '/api/missions/:id/terminal-sessions/history',
   handle(req => readMissionTerminalHistory(req.params.id, req.query))
@@ -1931,7 +1890,6 @@ app.post(
   handle(req => endMissionLatchSession(req.params.id, req.body ?? {}), { mutates: true })
 );
 app.use(AGENT_REQUEST_HUMAN_ROUTE_PREFIX, createAgentRequestHumanRouter());
-app.use(AGENT_SESSION_INPUT_HUMAN_ROUTE_PREFIX, createAgentSessionInputHumanRouter());
 app.get(
   '/api/missions/:id/events',
   handle(req => listMissionEvents(req.params.id))
@@ -2138,83 +2096,8 @@ app.delete(
   })
 );
 
-// ---- Agent catalog and launch configuration -------------------------------
+// ---- Workspace launch settings -------------------------------------------
 
-app.get(
-  '/api/agent-catalog',
-  handle(req => getAgentCatalog(queryString(req, 'workspaceId', { first: false }) ?? undefined))
-);
-app.post(
-  '/api/agent-catalog/refresh',
-  handle(
-    req => refreshAgentCatalog(queryString(req, 'workspaceId', { first: false }) ?? undefined),
-    { mutates: true }
-  )
-);
-app.put(
-  '/api/agent-catalog',
-  handle(
-    req =>
-      updateAgentCatalog(req.body, queryString(req, 'workspaceId', { first: false }) ?? undefined),
-    { mutates: true }
-  )
-);
-app.get(
-  '/api/launch-settings',
-  handle(req => getLaunchSettings(queryString(req, 'workspaceId', { first: false }) ?? undefined))
-);
-app.patch(
-  '/api/launch-settings/agents/:agentKey',
-  handle(
-    req =>
-      updateAgentLaunchConfig(
-        req.params.agentKey,
-        req.body,
-        queryString(req, 'workspaceId', { first: false }) ?? undefined
-      ),
-    { mutates: true }
-  )
-);
-app.patch(
-  '/api/launch-settings/terminal-profile',
-  handle(
-    req =>
-      updateTerminalProfile(
-        req.body,
-        queryString(req, 'workspaceId', { first: false }) ?? undefined
-      ),
-    { mutates: true }
-  )
-);
-app.patch(
-  '/api/launch-settings/session-defaults',
-  handle(
-    req =>
-      updateLaunchSessionDefaults(
-        req.body,
-        queryString(req, 'workspaceId', { first: false }) ?? undefined
-      ),
-    { mutates: true }
-  )
-);
-app.patch(
-  '/api/launch-settings/worktree-branch-automation',
-  handle(
-    req =>
-      updateWorktreeBranchAutomation(
-        req.body,
-        queryString(req, 'workspaceId', { first: false }) ?? undefined
-      ),
-    { mutates: true }
-  )
-);
-// Workspace-scoped launch settings. Unlike the legacy `/api/launch-settings`
-// routes (active-workspace only), these target the `:id` workspace and authorize
-// `launch:read`/`launch:configure` against that workspace's own membership inside
-// the service, so a mission running in a secondary workspace reads and writes its
-// agent launch config (pre-command + flags) in that workspace — matching where
-// `launchObjective` resolves it (coo:331 Phase 0). Omitting the id keeps the
-// legacy active-workspace behavior above.
 app.get(
   '/api/workspaces/:id/launch-settings',
   handle(req => getLaunchSettings(req.params.id))
@@ -2310,8 +2193,6 @@ app.post(
               devicePlatform:
                 typeof req.body?.devicePlatform === 'string' ? req.body.devicePlatform : null
             },
-            // Additive runner-instance identity (contract v40). Absent for older
-            // runners, which claim exactly as before and register no instance.
             runner: runnerRegistrationFromBody(req.body),
             onListenArmed
           })
@@ -2495,7 +2376,7 @@ export async function start(): Promise<void> {
   // Knowledgebase readiness (contract v156): the server and key source, never the key itself.
   if (chatCloud()) {
     const connections = connectionsModule().config;
-    const keySource = writeKeySource(connections.keyRing, 'knowledgebase');
+    const keySource = writeKeySource(connections.keyRing);
     const keySourceLabel =
       keySource === 'explicit'
         ? 'ACCOUNT_CONNECTIONS_ENCRYPTION_KEY'
@@ -2513,18 +2394,6 @@ export async function start(): Promise<void> {
         `[connections] Knowledgebase ${new URL(connections.knowledgebase.mcpUrl).origin} (${connections.knowledgebase.source}); credentials sealed with ${keySourceLabel}`
       );
   }
-
-  // Re-seal personal-integration credentials still under a legacy format or fallback key
-  // (contract v153). Best-effort and bounded; it logs counts only.
-  void connectionsModule()
-    .profiles.resealSweep()
-    .then(({ resealed, remaining }) => {
-      if (resealed > 0 || remaining > 0)
-        console.log(
-          `[connections] re-sealed ${resealed} profile credential(s); ${remaining} remain under a legacy format or fallback key`
-        );
-    })
-    .catch(() => console.error('[connections] credential re-seal sweep failed'));
 
   const server = app.listen(bindPort, bindHost, () => {
     const databaseLabel =

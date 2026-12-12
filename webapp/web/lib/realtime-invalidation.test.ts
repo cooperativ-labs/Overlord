@@ -170,13 +170,6 @@ test('routes agent-session changes to the mission panel action-card queries', ()
       changedFields: ['status']
     }),
     change({
-      entityType: 'agent_session_input',
-      entityId: 'input-1',
-      changedFields: ['status']
-    }),
-    // A channel transition releases open requests, so it must invalidate both queries — a card
-    // that keeps its buttons after the session is lost is the failure this routing prevents.
-    change({
       entityType: 'agent_session_channel',
       entityId: 'channel-1',
       changedFields: ['state']
@@ -186,8 +179,7 @@ test('routes agent-session changes to the mission panel action-card queries', ()
   assert.equal(mode, 'targeted');
   assert.deepEqual(calls, [
     ['mission', 'mission-1', 'agent-requests'],
-    ['mission', 'mission-1', 'summary'],
-    ['mission', 'mission-1', 'agent-session-inputs']
+    ['mission', 'mission-1', 'summary']
   ]);
 });
 

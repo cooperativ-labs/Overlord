@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * Drag-to-resize width for a right-anchored sheet, persisted per user in
- * localStorage. Mirrors the MissionDrawer resize behaviour so both side panels
+ * localStorage. Shared by the run queue sheet and MissionDrawer so both side panels
  * feel the same.
  *
  * Below the `sm` breakpoint the sheet is full width, so the stored width is
@@ -13,12 +13,15 @@ export function useResizableSheetWidth({
   storageKey,
   defaultWidth,
   minWidth,
-  maxWidth
+  maxWidth,
+  alwaysResizable = false
 }: {
   storageKey: string;
   defaultWidth: number;
   minWidth: number;
   maxWidth: number;
+  /** Skip the `sm` breakpoint gate: the panel is never full-bleed (MissionDrawer). */
+  alwaysResizable?: boolean;
 }) {
   const [width, setWidth] = useState(defaultWidth);
   /* Resizing only applies once the sheet stops being full-bleed at `sm`. */
@@ -33,12 +36,13 @@ export function useResizableSheetWidth({
   }, [storageKey, minWidth, maxWidth]);
 
   useEffect(() => {
+    if (alwaysResizable) return;
     const query = window.matchMedia('(min-width: 40rem)');
     const sync = () => setIsResizable(query.matches);
     sync();
     query.addEventListener('change', sync);
     return () => query.removeEventListener('change', sync);
-  }, []);
+  }, [alwaysResizable]);
 
   const onResizePointerDown = useCallback(
     (event: React.PointerEvent) => {
@@ -76,8 +80,8 @@ export function useResizableSheetWidth({
 
   return {
     /* `null` means "let the responsive classes decide" (full-width mobile sheet). */
-    width: isResizable ? width : null,
-    isResizable,
+    width: alwaysResizable || isResizable ? width : null,
+    isResizable: alwaysResizable || isResizable,
     onResizePointerDown
   };
 }

@@ -29,7 +29,10 @@ const { getObjectivePrompt } = await import('./execution/launch.ts');
 const { listActivityFeed } = await import('./activity-feed.ts');
 const { ApiError } = await import('./errors.ts');
 const { ServiceError } = await import('../packages/core/service/errors.ts');
-const { updateObjectiveProtocolBody } = await import('../mcp/server.ts');
+const { bindMcpProtocol } = await import('@overlord/contract/mcp-tools');
+const { hostedMcpProtocolBindings } = await import('../mcp/tool-catalog.ts');
+const updateObjectiveProtocolBody = (args: Record<string, unknown>) =>
+  bindMcpProtocol(hostedMcpProtocolBindings.get('overlord_update_objective')!, args).body;
 const { overlordMcpToolDefinitions } = await import('@overlord/contract/mcp-tools');
 
 const LONG =
@@ -665,7 +668,7 @@ test('update-objective stores a swapped summary with a warning', async () => {
   assert.match(edited.summary ?? '', /longer explanation/);
 });
 
-test('retired flag and field names are refused with their replacement', async () => {
+test('unknown flags are named and retired objective item keys identify their replacements', async () => {
   const project = await createProject({ name: `Retired names ${Date.now()}` });
   await assert.rejects(
     runProtocolSubcommand('create', {
@@ -673,7 +676,7 @@ test('retired flag and field names are refused with their replacement', async ()
     }),
     (error: unknown) =>
       isCode(400, 'invalid_input')(error) &&
-      /--objective is now --objective-instructions/.test((error as Error).message)
+      /Unknown protocol flag.*--objective/.test((error as Error).message)
   );
   await assert.rejects(
     runProtocolSubcommand('create', {
@@ -683,7 +686,7 @@ test('retired flag and field names are refused with their replacement', async ()
         '--objective-description': AGENT_SUMMARY
       }
     }),
-    (error: unknown) => /--objective-description is now --objective-summary/.test(String(error))
+    (error: unknown) => /Unknown protocol flag.*--objective-description/.test(String(error))
   );
   await assert.rejects(
     protocolMission([{ objective: LONG, description: AGENT_SUMMARY }]),
@@ -698,6 +701,6 @@ test('retired flag and field names are refused with their replacement', async ()
     runProtocolSubcommand('update-objective', {
       flags: { '--objective-id': created.objectives[0]!.id, '--description': AGENT_SUMMARY }
     }),
-    (error: unknown) => /--description is now --summary/.test(String(error))
+    (error: unknown) => /Unknown protocol flag.*--description/.test(String(error))
   );
 });

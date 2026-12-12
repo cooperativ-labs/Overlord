@@ -1,4 +1,4 @@
-import type { AgentRequestListResponse, HumanAgentRequestDto } from '@overlord/contract';
+import type { AgentRequestPagedListResponse, HumanAgentRequestDto } from '@overlord/contract';
 
 import { isPendingBlockingRequest } from './objective-blocking-requests.ts';
 
@@ -10,8 +10,8 @@ import { isPendingBlockingRequest } from './objective-blocking-requests.ts';
  * no longer be displaced by newer closed ones the way it can in the legacy newest-200 read.
  *
  * Completeness is explicit. A collection is authoritative only when the last read succeeded and
- * reached a page with `page.complete`; a read that stopped early (page bound, cursor loop, or a
- * server without the paged extension) is `partial`. Callers must never treat absence from a
+ * reached a page with `page.complete`. A read that stopped early at the page bound or a cursor
+ * loop is `partial`. Callers must never treat absence from a
  * partial or failed collection as "no open request": pruning dismissals, acknowledging, or
  * clearing a blocked tint all require `authoritative`.
  */
@@ -30,7 +30,9 @@ export type OpenAgentRequestCollection = {
   pages: number;
 };
 
-export type FetchOpenRequestPage = (cursor: string | null) => Promise<AgentRequestListResponse>;
+export type FetchOpenRequestPage = (
+  cursor: string | null
+) => Promise<AgentRequestPagedListResponse>;
 
 function compareRequests(a: HumanAgentRequestDto, b: HumanAgentRequestDto): number {
   if (a.createdAt !== b.createdAt) return a.createdAt < b.createdAt ? -1 : 1;
@@ -58,8 +60,6 @@ export async function fetchCompleteOpenAgentRequests(
       if (request.status === 'open') byId.set(request.id, request);
     }
     const page = response.page;
-    // A server without the paged extension answers the legacy shape: never claim completeness.
-    if (!page) break;
     if (page.complete || page.nextCursor === null) {
       complete = page.complete && page.nextCursor === null;
       break;

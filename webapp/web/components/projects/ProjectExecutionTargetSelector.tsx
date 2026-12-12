@@ -6,6 +6,7 @@ import { useProjectRepositoryContext } from '@/components/projects/ProjectReposi
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   ANY_ELIGIBLE_EXECUTION_TARGET_VALUE,
   executionTargetOptionLabel,
@@ -118,11 +119,7 @@ export function ProjectExecutionTargetSelector({
       { executionTargetId: parseExecutionTargetSelectorValue(value) },
       {
         onError: mutationError => {
-          setError(
-            mutationError instanceof Error
-              ? mutationError.message
-              : 'Failed to update execution target.'
-          );
+          setError(errorMessage(mutationError, 'Failed to update execution target.'));
         }
       }
     );

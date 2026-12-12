@@ -205,7 +205,7 @@ test('createBackendClient sends local device identity headers', async () => {
 
   try {
     const backend = createBackendClient();
-    await backend.get('/api/launch-settings');
+    await backend.get('/api/workspaces/local-workspace/launch-settings');
 
     const identity = clientDeviceIdentity();
     assert.equal(capturedHeaders?.get('x-overlord-device-fingerprint'), identity.deviceFingerprint);

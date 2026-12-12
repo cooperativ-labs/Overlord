@@ -1,6 +1,2 @@
-import { type ClassValue, clsx } from 'clsx';
-import { twMerge } from 'tailwind-merge';
-
-export function cn(...inputs: ClassValue[]) {
-  return twMerge(clsx(inputs));
-}
+// Kept at `@/lib/utils` because shadcn components import it from here.
+export { cn } from '@overlord/presentation/cn';

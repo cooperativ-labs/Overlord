@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { errorMessage } from '@/lib/error-message.ts';
 import { ANY_ELIGIBLE_EXECUTION_TARGET_VALUE } from '@/lib/execution-target-selection';
 import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
 import { writeLocalProjectMetadata } from '@/lib/project-metadata';
@@ -105,7 +106,7 @@ export function ResourceDetailPage({
     try {
       await updateResource.mutateAsync({ resourceId: resource.id, body: { resourceKey: nextKey } });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rename resource.');
+      setError(errorMessage(err, 'Failed to rename resource.'));
     }
   };
 
@@ -116,7 +117,7 @@ export function ResourceDetailPage({
     try {
       await updateResource.mutateAsync({ resourceId: resource.id, body: { accessMode } });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update resource permission.');
+      setError(errorMessage(err, 'Failed to update resource permission.'));
     }
   };
 
@@ -137,7 +138,7 @@ export function ResourceDetailPage({
         });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update primary resource.');
+      setError(errorMessage(err, 'Failed to update primary resource.'));
     }
   };
 
@@ -148,7 +149,7 @@ export function ResourceDetailPage({
       setDeleteOpen(false);
       onDeleted();
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Failed to remove resource.');
+      setDeleteError(errorMessage(err, 'Failed to remove resource.'));
     }
   };
 

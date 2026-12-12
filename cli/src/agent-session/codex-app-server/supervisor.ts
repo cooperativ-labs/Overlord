@@ -12,7 +12,6 @@ import {
   trackNotification
 } from './events.js';
 import { importSessionHistory } from './history.js';
-import { type ClaimedInput, injectClaimedInput, interruptActiveTurn } from './inject.js';
 import {
   buildInitializeParams,
   buildThreadStartParams,
@@ -29,8 +28,7 @@ import type { MessageTransport } from './transport.js';
  *
  * It is a JSON-RPC client of a private app server. Every Codex notification is projected and
  * normalized through the connector-owned codec and posted to the session channel; approvals and
- * questions become channel requests (`decisions.ts`); claimed inbox inputs become `turn/steer` or
- * `turn/start` (`inject.ts`); and Overlord can stop a running turn (`turn/interrupt`).
+ * questions become channel requests (`decisions.ts`), and Overlord can stop a running turn.
  *
  * It holds no credential of its own and decides nothing about scope: the entry point
  * (`./index.ts`) runs the scope gate and hands in a channel client. That split is also what lets
@@ -115,8 +113,8 @@ export type SupervisorOptions = {
   sleep?: (ms: number) => Promise<void>;
   /** 0 disables the periodic heartbeat (one is still sent after binding). */
   heartbeatIntervalMs?: number;
-  /** 0 disables the inbox timer; inputs are still drained at turn start and completion. */
-  injectIntervalMs?: number;
+  /** 0 disables periodic conversation capture; heartbeat and turn completion still check. */
+  conversationCaptureIntervalMs?: number;
   /** How long to wait after `initialize` for the remote-control status (default 500 ms). */
   remoteControlWaitMs?: number;
   stopSignal?: AbortSignal;
@@ -160,7 +158,6 @@ export type SupervisorResult = {
   posted: number;
   duplicates: number;
   reconnects: number;
-  injected: number;
   interrupted: boolean;
   /** Child threads (subagents and forks) attributed to this session. */
   childThreads: number;
@@ -183,7 +180,6 @@ export async function runCodexAppServerSupervisor(
     posted: 0,
     duplicates: 0,
     reconnects: 0,
-    injected: 0,
     interrupted: false,
     childThreads: 0,
     historyItems: 0
@@ -280,24 +276,6 @@ export async function runCodexAppServerSupervisor(
 
     // Events post in arrival order; one slow post must not reorder the feed.
     let pushChain: Promise<void> = Promise.resolve();
-    let draining = false;
-    const drain = (): void => {
-      if (draining || !tracker.threadId) return;
-      draining = true;
-      void drainInputs({
-        rpc,
-        client: options.client,
-        tracker,
-        onChannelEnded: () => finish({ kind: 'channel-ended' })
-      })
-        .then(count => {
-          result.injected += count;
-        })
-        .finally(() => {
-          draining = false;
-        });
-    };
-
     const readThread = async (threadId: string): Promise<unknown> =>
       (
         await rpc.request<{ thread?: unknown }>('thread/read', {
@@ -431,7 +409,6 @@ export async function runCodexAppServerSupervisor(
       if (isRoot && method === 'turn/started') {
         reportThreadReady(options.rolloutReadyDelayMs ?? ROLLOUT_READY_DELAY_MS);
       }
-      if (isRoot && (method === 'turn/started' || method === 'turn/completed')) drain();
       if (isRoot && method === 'turn/completed') void captureConversation();
       if (
         method === 'thread/closed' &&
@@ -539,7 +516,7 @@ export async function runCodexAppServerSupervisor(
             });
             if (typeof started?.turn?.id === 'string') tracker.activeTurnId = started.turn.id;
           } catch {
-            // The thread is bound; a person can continue it from the terminal or the inbox.
+            // The thread is bound; a person can continue it from the terminal.
           }
         }
       }
@@ -568,7 +545,7 @@ export async function runCodexAppServerSupervisor(
         });
         if (typeof started?.turn?.id === 'string') tracker.activeTurnId = started.turn.id;
       } catch {
-        // The thread exists; the prompt can still be sent from the terminal or the inbox.
+        // The thread exists; the prompt can still be sent from the terminal.
       }
     }
 
@@ -612,13 +589,12 @@ export async function runCodexAppServerSupervisor(
         }, heartbeatMs)
       );
     }
-    const injectMs = options.injectIntervalMs ?? 1000;
-    if (injectMs > 0) {
+    const captureMs = options.conversationCaptureIntervalMs ?? 1000;
+    if (options.conversationCapture && captureMs > 0) {
       timers.push(
         setInterval(() => {
-          drain();
           void captureConversation();
-        }, injectMs)
+        }, captureMs)
       );
     }
     if (reconciling) {
@@ -629,7 +605,6 @@ export async function runCodexAppServerSupervisor(
         )
       );
     }
-    drain();
 
     const ending = await ended;
     for (const timer of timers) clearInterval(timer);
@@ -683,31 +658,22 @@ function recordDiffs(router: DecisionRouter, params: unknown): void {
   );
 }
 
-async function drainInputs({
+/** Stop the running turn. Resolves `false` when no turn is running. */
+export async function interruptActiveTurn({
   rpc,
-  client,
-  tracker,
-  onChannelEnded
+  tracker
 }: {
   rpc: JsonRpcPeer;
-  client: ChannelClient;
   tracker: ReturnType<typeof createThreadTracker>;
-  onChannelEnded: () => void;
-}): Promise<number> {
-  let delivered = 0;
-  for (let index = 0; index < 3; index += 1) {
-    const claimed = await client.post<{ input: ClaimedInput | null }>(
-      '/inputs/claim',
-      {},
-      { timeoutMs: 3000 }
-    );
-    if (!claimed.ok) {
-      if (claimed.reason === 'unauthorized') onChannelEnded();
-      return delivered;
-    }
-    if (!claimed.value.input) return delivered;
-    const outcome = await injectClaimedInput({ rpc, client, tracker, input: claimed.value.input });
-    if (outcome.outcome === 'delivered') delivered += 1;
+}): Promise<boolean> {
+  if (!tracker.threadId || !tracker.activeTurnId) return false;
+  try {
+    await rpc.request('turn/interrupt', {
+      threadId: tracker.threadId,
+      turnId: tracker.activeTurnId
+    });
+    return true;
+  } catch {
+    return false;
   }
-  return delivered;
 }

@@ -3,7 +3,8 @@
 Status: implemented (largely shipped; per-adapter capability coverage is partial —
 see `connectors/HARNESS-MATRIX.md` for current, generated, fixture-backed
 status). This document is a historical build order and worked examples below
-may be aspirational; do not treat it as current-state documentation. Implements
+may be aspirational. The OpenCode prototype described below was retired before
+launch integration ([ADR 0148](../../contract/decisions/0148-retire-unlaunched-opencode-harness.md)). Implements
 the design in
 [connector-hook-standard.md](./connector-hook-standard.md) (the harness-agnostic
 core) against the harness facts in

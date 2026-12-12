@@ -23,6 +23,7 @@ import {
   rememberConnectionReturn
 } from '@/lib/connections.ts';
 import { getDesktopBridge } from '@/lib/desktop-chrome.ts';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   invalidateAfterConnectionChange,
   useAccountConnections,
@@ -409,9 +410,7 @@ export function ConnectedAccounts({
       ) : connections.isError ? (
         <div className="flex flex-wrap items-center gap-2">
           <p role="alert" className="text-sm text-destructive">
-            {connections.error instanceof Error
-              ? connections.error.message
-              : 'Connected accounts could not be loaded.'}
+            {errorMessage(connections.error, 'Connected accounts could not be loaded.')}
           </p>
           <Button
             type="button"

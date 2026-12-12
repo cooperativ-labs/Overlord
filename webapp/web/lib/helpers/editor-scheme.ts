@@ -22,18 +22,11 @@ const EDITOR_SCHEME_MAP: Record<EditorSchemeValue, string> = {
   jetbrains: 'idea://open?file='
 };
 
-const LEGACY_EDITOR_SCHEME_MAP: Record<string, string> = {
-  idea: EDITOR_SCHEME_MAP.jetbrains,
-  intellij: EDITOR_SCHEME_MAP.jetbrains,
-  phpstorm: EDITOR_SCHEME_MAP.jetbrains,
-  webstorm: EDITOR_SCHEME_MAP.jetbrains
-};
-
 function isEditorSchemeValue(value: string): value is EditorSchemeValue {
   return value in EDITOR_SCHEME_MAP;
 }
 
-/** Resolve a saved editor preference (a short key or a legacy product name) to its URI scheme prefix. */
+/** Resolve a saved editor preference (a short key or a custom URI prefix) to its URI scheme prefix. */
 export function normalizeEditorScheme(value?: string | null): string {
   const trimmed = value?.trim();
   if (!trimmed) {
@@ -45,10 +38,6 @@ export function normalizeEditorScheme(value?: string | null): string {
     return EDITOR_SCHEME_MAP[normalized];
   }
 
-  if (normalized in LEGACY_EDITOR_SCHEME_MAP) {
-    return LEGACY_EDITOR_SCHEME_MAP[normalized];
-  }
-
   return trimmed;
 }
 
@@ -57,7 +46,6 @@ export function getEditorSchemeLabel(value: string | null | undefined): string {
   if (!normalized) return 'VS Code';
   const match = EDITOR_SCHEME_OPTIONS.find(option => option.value === normalized);
   if (match) return match.label;
-  if (normalized in LEGACY_EDITOR_SCHEME_MAP) return 'JetBrains IDEs';
   return value?.trim() ?? 'VS Code';
 }
 

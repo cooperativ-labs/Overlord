@@ -1,20 +1,27 @@
 {
   "fixtureVersion": 1,
   "kind": "script-io",
-  "description": "Mandatory negative test: Codex's channel-scoped decision hook in an unrelated unbound session. The shared bash gate must exit before it spawns the CLI, writes a log, or makes a request.",
-  "script": "connectors/core/scripts/agent-session-hook.sh",
+  "description": "Mandatory negative test: the Codex PostToolUse callback sees a shell command in an unrelated session with no Overlord binding. It must produce no output, no write and no CLI invocation.",
+  "script": "connectors/core/scripts/capture-change-hook.sh",
+  "adapterKey": "codex",
   "stdin": {
-    "hook_event_name": "PermissionRequest",
     "session_id": "01J0000000000000000000",
+    "hook_event_name": "PostToolUse",
     "cwd": "/private/unrelated-project",
     "tool_name": "shell",
-    "tool_input": { "command": ["bash", "-lc", "rm -rf ./build"] }
+    "tool_input": {
+      "command": [
+        "bash",
+        "-lc",
+        "rm -rf ./build"
+      ]
+    }
   },
   "env": {
     "MISSION_ID": null,
-    "SESSION_KEY": null,
-    "OVERLORD_SESSION_CHANNEL_ID": null,
-    "OVERLORD_SESSION_CHANNEL_TOKEN": null
+    "OVERLORD_MISSION_ID": null,
+    "OVERLORD_OBJECTIVE_ID": null,
+    "SESSION_KEY": null
   },
   "expect": {
     "exitCode": 0,

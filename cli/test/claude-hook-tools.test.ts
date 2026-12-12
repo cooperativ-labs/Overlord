@@ -28,7 +28,6 @@ import test, { after, before } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
 import { writeActiveSession } from '../src/active-objective-sessions.ts';
-import { CLAUDE_HEADLESS_STOP_WAIT_MS } from '../src/agent-session/inbox.ts';
 import { readUnsyncedChangeEvidence } from '../src/change-ledger.ts';
 import { renderConnectorMcpShim } from '../src/connector-core-render.ts';
 import { writeNativeSessionIndex } from '../src/hook-binding.ts';
@@ -42,8 +41,6 @@ const fixturesDir = path.join(repoRoot, 'connectors', 'adapters', 'claude', 'fix
 const MISSION_ID = 'coo:900';
 const OBJECTIVE_ID = 'coo:900.abcd';
 const SESSION_KEY = 'sess_hook_tools';
-const CHANNEL_ID = 'chan_hook_tools';
-const CHANNEL_TOKEN = 'osc_hook_tools_token';
 
 type Payload = Record<string, unknown>;
 
@@ -59,9 +56,7 @@ const backend = {
   server: null as Server | null,
   url: '',
   requests: [] as Recorded[],
-  stopStatus: { needed: false, reason: null as string | null },
-  decision: 'allow' as 'allow' | 'deny' | 'ask',
-  input: null as null | { id: string; leaseId: string; body: string }
+  stopStatus: { needed: false, reason: null as string | null }
 };
 
 async function readBody(request: IncomingMessage): Promise<Record<string, unknown>> {
@@ -84,17 +79,6 @@ function respond(pathname: string, body: Record<string, unknown>): unknown {
     }
     return { eventId: 'event-uuid', objectiveId: 'objective-uuid', sessionId: 'session-uuid' };
   }
-  const channel = '/api/agent-session-channels/v1';
-  if (pathname === `${channel}/requests`) return { requestId: 'req-1', status: 'open' };
-  if (pathname === `${channel}/requests/req-1/lease`) {
-    return { leaseId: 'lease-1', status: 'resolved', resolution: { decision: backend.decision } };
-  }
-  if (pathname === `${channel}/inputs/claim`) {
-    const input = backend.input;
-    backend.input = null;
-    return { input };
-  }
-  if (pathname.endsWith('/emitted')) return { emitted: true };
   return {};
 }
 
@@ -117,8 +101,6 @@ after(async () => {
 function resetBackend(): void {
   backend.requests = [];
   backend.stopStatus = { needed: false, reason: null };
-  backend.decision = 'allow';
-  backend.input = null;
 }
 
 /** Recorded protocol bodies without the per-process device headers (they are not in the body). */
@@ -190,11 +172,6 @@ function baseEnv(scope: Scope, extra: Record<string, string> = {}): NodeJS.Proce
 }
 
 const launchEnv = { MISSION_ID, OVERLORD_OBJECTIVE_ID: OBJECTIVE_ID };
-const channelEnv = {
-  OVERLORD_SESSION_CHANNEL_ID: CHANNEL_ID,
-  OVERLORD_SESSION_CHANNEL_TOKEN: CHANNEL_TOKEN
-};
-
 // ---------------------------------------------------------------- CLI and MCP drivers
 
 async function runCli(
@@ -224,15 +201,7 @@ type McpSession = {
   close: () => Promise<void>;
 };
 
-function openMcp({
-  env,
-  hooks = true,
-  framing = 'ndjson'
-}: {
-  env: NodeJS.ProcessEnv;
-  hooks?: boolean;
-  framing?: 'ndjson' | 'content-length';
-}): McpSession {
+function openMcp({ env, hooks = true }: { env: NodeJS.ProcessEnv; hooks?: boolean }): McpSession {
   const child: ChildProcessWithoutNullStreams = spawn(
     process.execPath,
     [shimPath, ...(hooks ? ['--hooks'] : [])],
@@ -242,27 +211,11 @@ function openMcp({
   let buffered = Buffer.alloc(0);
   child.stdout.on('data', (data: Buffer) => {
     buffered = Buffer.concat([buffered, data]);
-    const messages: string[] = [];
-    if (framing === 'ndjson') {
-      let newline = buffered.indexOf(0x0a);
-      while (newline !== -1) {
-        messages.push(buffered.subarray(0, newline).toString('utf8'));
-        buffered = buffered.subarray(newline + 1);
-        newline = buffered.indexOf(0x0a);
-      }
-    } else {
-      // Content-Length counts bytes, so frame on the raw buffer.
-      while (true) {
-        const headerEnd = buffered.indexOf('\r\n\r\n');
-        if (headerEnd === -1) break;
-        const header = buffered.subarray(0, headerEnd).toString('utf8');
-        const length = Number(/Content-Length:\s*(\d+)/i.exec(header)?.[1]);
-        if (buffered.length < headerEnd + 4 + length) break;
-        messages.push(buffered.subarray(headerEnd + 4, headerEnd + 4 + length).toString('utf8'));
-        buffered = buffered.subarray(headerEnd + 4 + length);
-      }
-    }
-    for (const line of messages) {
+    let newline = buffered.indexOf(0x0a);
+    while (newline !== -1) {
+      const line = buffered.subarray(0, newline).toString('utf8');
+      buffered = buffered.subarray(newline + 1);
+      newline = buffered.indexOf(0x0a);
       if (!line.trim()) continue;
       const message = JSON.parse(line) as Record<string, unknown>;
       pending.get(message.id as number)?.(message);
@@ -275,11 +228,7 @@ function openMcp({
         const id = nextId++;
         pending.set(id, resolve);
         const json = JSON.stringify({ jsonrpc: '2.0', id, method, params });
-        child.stdin.write(
-          framing === 'ndjson'
-            ? `${json}\n`
-            : `Content-Length: ${Buffer.byteLength(json)}\r\n\r\n${json}`
-        );
+        child.stdin.write(`${json}\n`);
       }),
     close: async () => {
       child.stdin.end();
@@ -293,7 +242,7 @@ function openMcp({
  * What Claude Code passes as `arguments`: only the templated hook `input`. `${path}` strings
  * substitute as-is, objects arrive JSON-encoded, booleans as "true"/"false", missing paths as "".
  */
-function templated(payload: Payload, fields: string[], literals: Payload = {}): Payload {
+function templated(payload: Payload, fields: string[]): Payload {
   const args: Payload = {};
   for (const field of fields) {
     const value = payload[field];
@@ -304,7 +253,7 @@ function templated(payload: Payload, fields: string[], literals: Payload = {}): 
           ? JSON.stringify(value)
           : String(value);
   }
-  return { ...args, ...literals };
+  return args;
 }
 
 async function callHookTool(env: NodeJS.ProcessEnv, name: string, args: Payload): Promise<unknown> {
@@ -341,15 +290,6 @@ const STOP_FIELDS = [
   'stop_hook_active',
   'background_tasks'
 ];
-const PERMISSION_FIELDS = [
-  'hook_event_name',
-  'session_id',
-  'cwd',
-  'permission_mode',
-  'tool_name',
-  'tool_input'
-];
-
 function withCwd(payload: Payload, cwd: string): Payload {
   return { ...payload, cwd };
 }
@@ -373,7 +313,7 @@ test('hooks mode lists no tools over NDJSON; the model-facing mode keeps Content
     await hooks.close();
   }
 
-  const model = openMcp({ env: baseEnv(scope), hooks: false, framing: 'content-length' });
+  const model = openMcp({ env: baseEnv(scope), hooks: false });
   try {
     await model.request('initialize', { protocolVersion: '2025-06-18' });
     const listed = await model.request('tools/list');
@@ -407,12 +347,6 @@ test('an unbound session answers {} from every hook tool and spawns nothing', as
         { hook_event_name: 'Stop', session_id: 's', cwd: '/repo', stop_hook_active: false },
         STOP_FIELDS
       )
-    ],
-    [
-      'overlord_hook_permission_request',
-      templated(fixturePayload('permission-request.json'), PERMISSION_FIELDS, {
-        hookTimeoutSeconds: 30
-      })
     ]
   ];
   for (const [name, args] of cases) {
@@ -425,10 +359,9 @@ test('an unbound session answers {} from every hook tool and spawns nothing', as
 test('a hook tool ignores a payload for another event', async () => {
   resetBackend();
   const scope = makeScope();
-  const env = baseEnv(scope, { ...launchEnv, ...channelEnv });
+  const env = baseEnv(scope, launchEnv);
   const prompt = templated(fixturePayload('normalize-user-prompt-submit.json'), PROMPT_FIELDS);
   assert.deepEqual(await callHookTool(env, 'overlord_hook_stop', prompt), {});
-  assert.deepEqual(await callHookTool(env, 'overlord_hook_permission_request', prompt), {});
   assert.equal(existsSync(scope.spawnMarker), false);
 });
 
@@ -598,7 +531,6 @@ test('Stop delivery reminder: block with reason only when needed, once, never on
     stop_hook_active: active
   });
 
-  // Nothing to inject: {}.
   resetBackend();
   const quiet = makeScope();
   seedAttach(quiet);
@@ -677,78 +609,6 @@ test('Stop delivery reminder: block with reason only when needed, once, never on
     {}
   );
   assert.equal(backend.requests.length, 0);
-});
-
-test('Stop inject: a pending channel instruction becomes the exact Claude Stop block (MCP = CLI)', async () => {
-  const stop = (cwd: string): Payload => ({
-    hook_event_name: 'Stop',
-    session_id: 'session-inject',
-    cwd,
-    stop_hook_active: false
-  });
-  const input = { id: 'input-1', leaseId: 'lease-in', body: 'Also update the changelog' };
-
-  resetBackend();
-  backend.input = { ...input };
-  const mcpScope = makeScope();
-  const mcpAnswer = await callHookTool(
-    baseEnv(mcpScope, channelEnv),
-    'overlord_hook_stop',
-    templated(stop(mcpScope.workspace), STOP_FIELDS)
-  );
-
-  resetBackend();
-  backend.input = { ...input };
-  const cliScope = makeScope();
-  const cli = await runCli(['agent-session', 'inbox', '--agent', 'claude', '--payload-file', '-'], {
-    stdin: JSON.stringify(stop(cliScope.workspace)),
-    env: baseEnv(cliScope, channelEnv),
-    cwd: cliScope.workspace
-  });
-  assert.equal(cli.code, 0, cli.stderr);
-  assert.equal(cli.stdout, '{"decision":"block","reason":"Also update the changelog"}\n');
-  assert.deepEqual(mcpAnswer, JSON.parse(cli.stdout));
-});
-
-// ---------------------------------------------------------------- PermissionRequest
-
-test('PermissionRequest: allow, deny and ask map to the Claude decision shape (MCP = CLI)', async () => {
-  const fixture = fixturePayload('permission-request.json');
-  const expected = JSON.parse(readFileSync(path.join(fixturesDir, 'decision-codec.json'), 'utf8'))
-    .expect.responses as Record<'allow' | 'deny' | 'ask', string | null>;
-
-  for (const decision of ['allow', 'deny', 'ask'] as const) {
-    resetBackend();
-    backend.decision = decision;
-    const mcpScope = makeScope();
-    const mcpAnswer = await callHookTool(
-      baseEnv(mcpScope, channelEnv),
-      'overlord_hook_permission_request',
-      templated(withCwd(fixture, mcpScope.workspace), PERMISSION_FIELDS, { hookTimeoutSeconds: 30 })
-    );
-    const created = backend.requests.find(r => r.path.endsWith('/requests'));
-    assert.ok(created, `${decision}: the request reached the channel`);
-
-    resetBackend();
-    backend.decision = decision;
-    const cliScope = makeScope();
-    const cli = await runCli(
-      ['agent-session', 'request', '--agent', 'claude', '--payload-file', '-'],
-      {
-        stdin: JSON.stringify({ ...withCwd(fixture, cliScope.workspace), hookTimeoutSeconds: 30 }),
-        env: baseEnv(cliScope, channelEnv),
-        cwd: cliScope.workspace
-      }
-    );
-    assert.equal(cli.code, 0, cli.stderr);
-
-    assert.equal(
-      cli.stdout || null,
-      expected[decision],
-      `${decision}: CLI matches the codec fixture`
-    );
-    assert.deepEqual(mcpAnswer, cli.stdout ? JSON.parse(cli.stdout) : {}, `${decision}: MCP = CLI`);
-  }
 });
 
 // ---------------------------------------------------------------- n938: subagents, nesting, wait
@@ -870,10 +730,9 @@ test('nested session: the inherited launch binding is ignored; its own index ent
 
   resetBackend();
   backend.stopStatus = { needed: true, reason: 'deliver' };
-  backend.input = { id: 'input-1', leaseId: 'lease-in', body: 'meant for the parent' };
   const scope = makeScope();
   seedAttach(scope);
-  const env = baseEnv(scope, { ...launchEnv, ...channelEnv, ...nested });
+  const env = baseEnv(scope, { ...launchEnv, ...nested });
   assert.deepEqual(
     await callHookTool(env, 'overlord_hook_stop', templated(stop(scope.workspace), STOP_FIELDS)),
     {}
@@ -888,7 +747,6 @@ test('nested session: the inherited launch binding is ignored; its own index ent
   );
   assert.equal(existsSync(scope.spawnMarker), false, 'nothing spawned for the nested session');
   assert.equal(backend.requests.length, 0);
-  assert.notEqual(backend.input, null, "the parent's instruction stays unclaimed");
 
   // The nested agent attached itself (its own id, its own objective): the index binds it, and the
   // CLI never sees the outer launch mission.
@@ -910,64 +768,7 @@ test('nested session: the inherited launch binding is ignored; its own index ent
   assert.equal(body?.flags['--mission-id'], 'coo:901');
 });
 
-test('Stop inbox: a headless final Stop polls for a late instruction; interactive does not wait', async () => {
-  const stop = (cwd: string): Payload => ({
-    hook_event_name: 'Stop',
-    session_id: 'session-wait',
-    cwd,
-    stop_hook_active: false,
-    background_tasks: []
-  });
-  const late = { id: 'input-late', leaseId: 'lease-late', body: 'One more thing' };
-
-  // Headless: the instruction arrives ~2.5 s after the Stop and is still delivered.
-  resetBackend();
-  const headless = makeScope();
-  const timer = setTimeout(() => (backend.input = { ...late }), 2_500);
-  const started = Date.now();
-  const answer = await callHookTool(
-    baseEnv(headless, { ...channelEnv, CLAUDE_CODE_ENTRYPOINT: 'sdk-cli' }),
-    'overlord_hook_stop',
-    templated(stop(headless.workspace), STOP_FIELDS)
-  );
-  clearTimeout(timer);
-  assert.deepEqual(answer, { decision: 'block', reason: late.body });
-  assert.ok(Date.now() - started >= 2_000, 'it waited for the late instruction');
-
-  // Interactive: one claim, answered at once; the late instruction stays queued.
-  resetBackend();
-  const interactive = makeScope();
-  const lateTimer = setTimeout(() => (backend.input = { ...late }), 2_500);
-  const begun = Date.now();
-  const quick = await callHookTool(
-    baseEnv(interactive, { ...channelEnv, CLAUDE_CODE_ENTRYPOINT: 'cli' }),
-    'overlord_hook_stop',
-    templated(stop(interactive.workspace), STOP_FIELDS)
-  );
-  clearTimeout(lateTimer);
-  assert.deepEqual(quick, {});
-  assert.ok(Date.now() - begun < 2_500, 'interactive Stop does not wait');
-  assert.equal(
-    backend.requests.filter(r => r.path.endsWith('/inputs/claim')).length,
-    1,
-    'one claim'
-  );
-});
-
-test('Stop timing: the hooks server budget and the plugin timeout cover the CLI wait', () => {
-  const shim = renderConnectorMcpShim({ adapterKey: 'claude' });
-  const constant = (name: string): number => {
-    const match = new RegExp(`const ${name} = ([0-9_]+);`).exec(shim);
-    assert.ok(match, `${name} is declared in the hooks server`);
-    return Number(match[1]?.replaceAll('_', ''));
-  };
-  const wait = constant('HOOK_HEADLESS_STOP_WAIT_MS');
-  assert.equal(wait, CLAUDE_HEADLESS_STOP_WAIT_MS, 'the server sizes its budget to the CLI wait');
-  const inboxBudget = constant('HOOK_STOP_INBOX_BUDGET_MS');
-  const reminderBudget = constant('HOOK_STOP_STEP_BUDGET_MS');
-  // Claim, emitted and acknowledged are each bounded at 5 s by the channel client.
-  assert.ok(inboxBudget > 15_000, 'the inbox step outlasts the CLI after the wait');
-
+test('Stop templates the background tasks used by the delivery reminder', () => {
   const hooks = JSON.parse(
     readFileSync(
       path.join(repoRoot, 'connectors', 'adapters', 'claude', 'hooks', 'hooks.json'),
@@ -977,8 +778,4 @@ test('Stop timing: the hooks server budget and the plugin timeout cover the CLI 
   const stopHook = hooks.hooks.Stop?.[0]?.hooks[0];
   assert.ok(stopHook);
   assert.equal(stopHook.input.background_tasks, '${background_tasks}');
-  assert.ok(
-    stopHook.timeout * 1_000 >= wait + inboxBudget + reminderBudget + 10_000,
-    `Stop timeout ${stopHook.timeout}s leaves at least 10 s of margin`
-  );
 });

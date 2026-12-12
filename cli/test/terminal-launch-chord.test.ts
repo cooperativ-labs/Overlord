@@ -3,7 +3,6 @@ import test from 'node:test';
 
 import {
   appleScriptKeystrokeClause,
-  formatTerminalLaunchChord,
   normalizeTerminalLaunchPlacement,
   parseTerminalLaunchChord
 } from '../src/terminal-launch-chord.ts';
@@ -13,7 +12,6 @@ test('parseTerminalLaunchChord accepts common modifier aliases', () => {
   assert.ok(parsed);
   assert.deepEqual(parsed.modifiers, ['command', 'shift']);
   assert.equal(parsed.key, 'd');
-  assert.equal(formatTerminalLaunchChord(parsed), 'cmd+shift+d');
 });
 
 test('parseTerminalLaunchChord rejects empty and malformed input', () => {

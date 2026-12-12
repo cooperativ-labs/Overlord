@@ -153,7 +153,7 @@ When `missions.status_id` references `project_statuses`, `missions.status_type` 
 
 The extension-owned `ext_everhour_connection_attribution` table preserves the
 distinct non-null `(connection_id, actor_workspace_user_id)` evidence needed
-for legacy Everhour workspace-key adoption when feed rows are pruned. Its pair
+for the one-time Everhour workspace-key migration when feed rows are pruned. Its pair
 is the primary key and both values are text, with no cascading foreign key:
 missing membership must fail closed. Adoption checks the union of this evidence
 and remaining feed rows. A pruning process must first preserve any additional
@@ -580,6 +580,11 @@ Absence of scope rows means "no token-level restriction" (`scope = full`). `miss
 | `revision`                     | integer      | yes      |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `position`                     | integer      | no       | 1-based sidebar/board ordering, unique within the workspace among active rows. Nullable only because SQLite's `ALTER TABLE ADD COLUMN` cannot backfill a per-row unique value without a table rebuild (matching this repo's precedent, e.g. `missions.schedule_id`); every non-deleted project has a value in practice, assigned at creation (`MAX(position)+1`). `reorderProjects` may compact the final sequence densely, but must move changed rows out of range first so the unique index is never violated mid-transaction. |
 
+The optional `settings_json["overlord.attachInstructions"]` key stores the project's
+shared agent guidance as trimmed multiline text. Clearing the setting removes the key.
+Legacy projects without the key have no project guidance. The project update operation
+merges this member with the project's other settings.
+
 Indexes:
 
 - Unique `(workspace_id, slug)` among active rows (`deleted_at IS NULL`). Soft-deleted projects release their slug for reuse.
@@ -723,9 +728,8 @@ Indexes:
 A `local` execution target is **reachable** when at least one non-deleted
 registration is `healthy` or `degraded` with a heartbeat inside the reachability
 TTL. `devices.last_seen_at` is last observed machine traffic and has no
-scheduling effect; it is consulted for reachability only for a target that has
-never had a runner registration, so a pre-upgrade install stays selectable until
-its upgraded runner publishes its first heartbeat. Claim competition is
+scheduling effect. A target stays unreachable until its first runner heartbeat.
+Claim competition is
 target-level: any healthy runner registered to the selected target may claim its
 work, and a runner instance is never individually addressable.
 
@@ -2065,18 +2069,18 @@ prose must cover. Not indexed in `search_documents`.
 | `status`               | text         | yes      | Closed: `pending`, `composed`, `fallback`. Historical vocabulary kept for older consumers; new writes are always `composed`, and the cutover migration turned every `pending` row into `composed`. A database fence drops any write of `pending`. |
 | `headline`             | text         | yes      | One sentence; empty until an agent publishes (an empty state row is not authored text).                 |
 | `summary_markdown`     | text         | yes      | Two to five sentences of Markdown; empty until an agent publishes.                                      |
-| `source_delivery_id`   | Id           | no       | Delivery whose agent published the current prose; historical rows may name a compose source. Soft reference. |
+| `source_delivery_id`   | Id           | no       | Delivery whose agent published the current prose. Soft reference. |
 | `generated_by`         | text         | yes      | Closed: `deterministic`, `gemini`, `agent`. New writes and new empty state rows are always `agent`; existing model and deterministic rows keep their real provenance. With `agent`, `model` holds the delivering session's agent model id. |
 | `generated_at`         | TimestampUTC | no       | When the current prose was written; null in an empty state row.                                         |
 | `model`                | text         | no       |                                                                                                         |
 | `created_at`           | TimestampUTC | yes      |                                                                                                         |
 | `updated_at`           | TimestampUTC | yes      |                                                                                                         |
-| `content_revision`     | integer      | yes      | Default `0`. Increments only when the headline and summary are published; the optimistic-concurrency token for agent narrative writes. |
+| `content_revision`     | integer      | yes      | Default `0`. Increments when the headline and summary change; the optimistic-concurrency token for agent narrative writes. |
 | `narrative_delivery_id` | Id          | no       | The delivery whose author wrote the current headline and summary. Soft reference.                      |
 | `narrative_objective_id` | Id         | no       | That delivery's objective, for the provenance line. Soft reference.                                    |
 | `evidence_revision`    | integer      | yes      | Default `0`. Monotonic narrative basis (ADR 0076); see "Narrative basis" below.                        |
-| `published_evidence_revision` | integer | no     | The `evidence_revision` the current prose was published against; null for no prose or for legacy prose without a provable basis. |
-| `narrative_published_at` | TimestampUTC | no     | When the current prose was published through the agent publication boundary; null for legacy prose.   |
+| `published_evidence_revision` | integer | no     | The `evidence_revision` the current prose was published against; null for no prose. |
+| `narrative_published_at` | TimestampUTC | no     | When the current prose was published through the agent publication boundary; null for no prose.   |
 | `narrative_changed_at` | TimestampUTC | no       | Last narrative text or basis change (the `narrativeWatermark`), server-issued and strictly later than the previous value at millisecond precision. Display ordering only; revisions decide races. |
 
 Indexes:
@@ -2112,25 +2116,22 @@ evidence revision, `narrative_published_at = narrative_changed_at = generated_at
 Every write appends an `entity_changes` row with `entity_type = 'mission_summary'`,
 `entity_id = mission_id`, and `mission_id` set.
 
-**Derived freshness.** Reads expose `narrative.state`: `absent` (no prose), `legacy` (prose with a
-null `published_evidence_revision`), `current` (equal to `evidence_revision` and its source
-delivery live) or `outdated`. These are narrative descriptors, not objective statuses.
+**Derived freshness.** Reads expose `narrative.state`: `absent` (no prose), `current`
+(the published basis equals `evidence_revision` and the source delivery is live), or `outdated`.
+These are narrative descriptors, separate from objective statuses.
 
-**Agent-only write fence.** Migration `20261118140000_agent_only_mission_narrative` installs, in
-both editions, triggers that silently drop (SQLite `RAISE(IGNORE)`, Postgres `BEFORE` trigger
-returning null): an insert or update of a `mission_summaries` row to `status = 'pending'`; a
-non-empty insert, or a `headline`/`summary_markdown`/`content_revision` change, with
-`generated_by` other than `agent`; an insert of a queued or running
-`overlord.mission.summary.compose.v1` worker job; and any update of a cancelled one. An agent prose
-write that does not set a new `narrative_published_at` (an older replica's inline write) has its
-`published_evidence_revision` cleared, so it reads as `legacy`. A write the fence drops does not
-fail the statement, so an older replica's delivery still commits during a rollout.
+**Agent-only write fence.** Both editions drop writes of `pending`. Nonempty prose requires
+`generated_by = 'agent'`, a publication timestamp and a published evidence revision. Changes
+to the text or content revision require a new agent publication timestamp. SQLite uses
+`RAISE(IGNORE)` and Postgres uses a `BEFORE` trigger returning null. The enclosing transaction
+can still accept the agent's delivery.
 
-**Cutover.** The same migration cancels queued and running `overlord.mission.summary.compose.v1`
-jobs (`status = 'cancelled'`, audit rows kept), converts `pending` rows to `composed`, sets
-`completed_generation = requested_generation`, and sets `narrative_changed_at` to the prose time
-of rows that have prose. Existing prose, provenance, source reports and items are unchanged and
-read as `legacy`; no coverage is fabricated.
+**Cutover.** Migration `20261211210000_retire_unbased_mission_narrative` (ADR 0155) clears
+pre-publication headline and summary text and their publication references, generation time and
+model. It increments the content and row revisions, advances the narrative watermark, and
+records the change on the feed. It preserves the evidence basis, accepted deliveries and their
+reports, mission items, and publication opportunities. A second application finds no prose to
+clear. A valid agent may publish against the new content revision.
 
 ### `delivery_summary_publications`
 
@@ -2339,7 +2340,7 @@ These jobs do not appear in execution-request lists or the change feed.
 | `launched_session_id`               | Id           | no       | FK to `agent_sessions` when known.                                                                                                                                                                                                                                                                                                                                                                     |
 | `resolved_resource_id`              | Id           | no       | FK to `project_resources`.                                                                                                                                                                                                                                                                                                                                                                             |
 | `resolved_working_directory`        | Path         | no       | No repository contents. Never set for a `virtual` target.                                                                                                                                                                                                                                                                                                                                              |
-| `launch_snapshot_id`                | Id           | no       | FK to `execution_request_snapshots`; set for virtual targets when the immutable `VirtualExecutionQueueItemV1` payload is built in the same transaction the request is queued. Null for local targets.                                                                                                                                                                                                  |
+| `launch_snapshot_id`                | Id           | no       | FK to `execution_request_snapshots`; set for virtual targets when the immutable virtual queue payload is built in the same transaction the request is queued. Null for local targets.                                                                                                                                                                                                  |
 | `failure_code`                      | text         | no       | Typed virtual-target failure code (open vocabulary, e.g. `source_incompatible`); `last_error` remains the human-safe summary.                                                                                                                                                                                                                                                                          |
 | `failure_phase`                     | text         | no       | Phase the typed failure occurred in (e.g. `claim`, `source`, `environment`, `launch`).                                                                                                                                                                                                                                                                                                                 |
 | `claimed_by_gateway_instance_id`    | text         | no       | Gateway instance holding the current claim, for virtual claims; nullable for local claims.                                                                                                                                                                                                                                                                                                             |
@@ -2383,7 +2384,7 @@ Claiming must happen in one transaction:
 3. Update status to `claimed`, set `claimed_by_execution_target_id`, optional `claimed_by_device_id`, optional `claimed_by_runner_registration_id`, `claimed_at`, and `claim_expires_at`.
 4. Append `mission_events` and `entity_changes`.
 
-A **virtual** target claim is target-authenticated, not device-authenticated:
+A **virtual** target claim (no REST surface serves one; ADR 0145) is target-authenticated, not device-authenticated:
 `claimed_by_execution_target_id` is the universal claimant identity,
 `claimed_by_device_id` stays null, and `claimed_by_gateway_instance_id` records
 the claiming gateway instance. The claim returns the immutable
@@ -2426,9 +2427,8 @@ only. Protocol delivery (`deliverSession` / `recordWork`) enqueues one job in th
 transaction as the delivery insert; the backend composition worker claims, retries with
 lock expiry, and updates only `deliveries.payload_json.deliveryReport.presentation`.
 Delivery success never waits on the worker or Gemini. The former core type
-`overlord.mission.summary.compose.v1` is retired (ADR 0076): nothing enqueues or claims it, the
-cutover migration cancelled remaining jobs while keeping their rows, and the agent-only fence
-(see `mission_summaries`) drops any new one. Core type
+`overlord.mission.summary.compose.v1` is retired (ADR 0076): nothing enqueues or claims it, and
+the cutover migration cancelled remaining jobs while keeping their rows. Core type
 `overlord.objective.brief.compose.v1` (ADR 0058) carries `{ "objectiveId": "<id>" }` only; it is
 enqueued in the transaction of each write that leaves `objectives.title_status` or
 `objectives.summary_status` pending, reused while queued (automatic requests push `run_after`
@@ -2466,9 +2466,9 @@ Indexes:
 ## Virtual Execution Targets
 
 The following tables support **provider-neutral virtual execution targets** — a
-selectable target realized by an external gateway (the first is Racecar) that
-claims an Overlord execution request over the documented `/api/virtual-targets/v1/*`
-REST surface and never touches this database. They are **core** tables (not
+selectable target realized by an external gateway. The REST surface and DTOs
+for such a gateway were retired (ADR 0145): no route claims a virtual request,
+and these tables stay in the schema with no served writer. They are **core** tables (not
 `ext_` extension tables) because they drive queue status, audit, authorization,
 and UI. The decisive rule is separation of **desired launch state** (Overlord's
 immutable snapshot) from **observed realization state** (gateway reports): paths
@@ -2569,7 +2569,7 @@ device records, credentials and file contents never travel in this operation.
 
 ### `execution_request_snapshots`
 
-Immutable `VirtualExecutionQueueItemV1` payload for one queued request. Created
+Immutable virtual queue payload for one queued request. Created
 in the **same transaction** as the queued request; never updated. Retrying only
 increments `execution_requests.attempt_count` and reuses this row.
 
@@ -2579,7 +2579,7 @@ increments `execution_requests.attempt_count` and reuses this row.
 | `workspace_id`         | Id           | yes      | FK to `workspaces`.                                                                                                    |
 | `execution_request_id` | Id           | yes      | FK to `execution_requests`; unique.                                                                                    |
 | `schema_version`       | text         | yes      | Queue payload schema version (e.g. `v1`).                                                                              |
-| `payload_json`         | Json         | yes      | Canonical `VirtualExecutionQueueItemV1`. Contains only opaque handles and grant references — no paths, no raw secrets. |
+| `payload_json`         | Json         | yes      | Canonical virtual queue payload. Contains only opaque handles and grant references — no paths, no raw secrets. |
 | `payload_digest`       | text         | yes      | SHA-256 over canonical `payload_json`; verified at `launched`.                                                         |
 | `created_at`           | TimestampUTC | yes      |                                                                                                                        |
 
@@ -2830,25 +2830,14 @@ Indexes:
 
 ## Agent Session Exchange
 
-The Agent Session Exchange is the durable state behind session observation, answerable
-requests, and inbound instructions. Four core tables were **declared by contract 45 and
-migrated by contract 47** with the channel bootstrap
-(`20260801120000_agent_session_exchange.sql` in both dialects). They were recorded here before
-they existed so no component would invent a parallel shape, and so
-`hook_events`/`permission_requests` were retired against a named replacement rather than
-simply abandoned.
-
-They are core rather than `ext_` tables because they drive authorization, audit, presence, and
-UI gating.
-`agent_request_dismissals` (contract 173.4.0, ADR 0063) is a fifth, per-member table that stores
-only a notification preference.
+The Agent Session Exchange persists session observation and answerable requests in core tables.
+`agent_request_dismissals` stores a per-member notification preference (ADR 0063).
 
 | Table                    | Role                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `agent_session_channels` | One active root channel per Overlord agent session. Carries resource-derived authorization ids, a nullable `session_id` that becomes unique at protocol attach, launch/target/runner provenance, `agent_identifier`/`adapter_key`/`adapter_version`, the harness-alias `native_session_id`, the effective runtime `capabilities_json` snapshot, `state` (`preparing`, `online`, `degraded`, `ended`, `lost`), heartbeat/end diagnostics, and the normal timestamps, soft delete, and `revision`. |
 | `agent_session_events`   | Append-only normalized session events, idempotent by producer id, with a monotonic per-channel sequence. Stores reduced, redacted content only.                                                                                                                                                                                                                                                                                                                                                  |
 | `agent_requests`         | Answerable requests — permissions, blocking questions, structured choices — with their decision window, waiter lease, resolution attribution, and revision CAS. A permission is one kind of request, not its own table.                                                                                                                                                                                                                                                                          |
-| `agent_session_inputs`   | Durable queue of user-authored instructions with enqueue/lease/emit/acknowledge/fail states. An emitted input is never automatically retried. Additive `delivery_outcome` (`delivered`, `queued_turn_boundary`, `queued_next_turn`, `unsupported`) records what the adapter honestly reported at emit time so the UI can say "Queued (turn boundary)" for Cursor `followup_message` rather than inventing Delivered.                                                                             |
 | `agent_request_dismissals` | Per-member dismissal of a request's notification (ADR 0063): primary key `(agent_request_id, workspace_user_id)`, both cascading, with `dismissed_revision` and `dismissed_at`. A view preference only — it never changes the request, its delivery or who may answer it — and it applies only while the request still has `dismissed_revision`. A change appends an `agent_request` entity change with `changedFields: ["dismissal"]`. |
 
 Rules that are contract, not implementation detail:
@@ -2870,7 +2859,7 @@ Rules that are contract, not implementation detail:
   for the current attempt while the state is `emitted`, and does not change `revision`. Starting
   a redelivery increments `revision`.
 - **The scoped channel credential is stored hash-only**, scoped to exactly one channel. It may
-  create events/requests, await resolutions, claim and acknowledge inputs, and heartbeat. It may
+  create events/requests, await resolutions, and heartbeat. It may
   not read other mission data, resolve a human decision, or perform normal mission mutations.
 - **`native_session_id` is a correlation alias**, also copied to
   `agent_sessions.external_session_id`. It is never an authorization key, and the working
@@ -2882,7 +2871,7 @@ Rules that are contract, not implementation detail:
 - **No derived capability tier is persisted.** A connector's static tier is derived from
   fixtures at build time; a session's effective capabilities live in `capabilities_json` on its
   channel.
-- **Every channel/request/input mutation appends `entity_changes` in the same transaction**, and
+- **Every channel/request mutation appends `entity_changes` in the same transaction**, and
   notable events additionally project a bounded `mission_events` row.
 - `online` means a lease is being renewed, not that the model is generating; `lost` means the
   lease expired without a clean end and revokes the channel credential.
@@ -2890,10 +2879,11 @@ Rules that are contract, not implementation detail:
   unique only once protocol attach binds it; binding backfills the session id onto every
   pre-attach event and request in the same transaction. Events are idempotent by
   `(channel_id, adapter_key, producer_event_id)`, because delivery is at least once by design.
-- **Ending or losing a channel is one transition, not three.** It revokes the credential,
-  releases every open request to the terminal, and expires every queued input together — so a
-  card can never stay answerable after its session is gone. An input that has reached `emitted`
-  is never re-leased or retried, however long its lease lapsed.
+- **Ending or losing a channel revokes the credential and releases every open request** in
+  the same transaction so a card cannot stay answerable after its session is gone.
+- **Retirement (ADR 0146).** Migration `20261211170000_drop_agent_session_inputs` drops
+  the retired session-input queue in both editions. Historical change-feed rows may still exist
+  until ordinary retention prunes them.
 
 ## Realtime, REST, And Sync
 
@@ -3129,8 +3119,11 @@ Indexes:
 
 - Unique `(profile_id, type, transport)`.
 
-Delivery is driven by durable `worker_jobs.type = 'overlord.push_notification.dispatch.v1'`.
-Jobs carry only ids (profile, mission, objective, category) and a dedupe key; the
+Delivery is driven by the durable `notifications` rows below: each one is fanned out by a
+`worker_jobs.type = 'overlord.notification.dispatch.v1'` job. The former
+`overlord.push_notification.dispatch.v1` job type is retired (ADR 0157): nothing enqueues or
+claims it, and the cutover migration cancelled any queued or running row while keeping it as
+audit history. Jobs carry only ids; the
 dispatcher recomputes the bounded alert presentation at delivery time and never stores
 or transmits objective instructions, prompts, summaries, or event payloads. Invalid-token
 APNs responses (`410 Unregistered`, `400 BadDeviceToken`) delete the matching registration.
@@ -3272,7 +3265,7 @@ NULL); `CHECK ((provider = 'knowledgebase') = (organization_id IS NOT NULL))`.
 | `provider`                   | text         | yes      | Closed: `knowledgebase`, `everhour`, `github`.                                                          |
 | `server_url`                 | text         | yes      | `https://` only; the configured MCP resource URL, `https://api.everhour.com`, or `https://github.com`.  |
 | `credential_kind`            | text         | yes      | Closed: `oauth`, `api_key`. Default `oauth`.                                                            |
-| `credential_format`          | text         | yes      | Closed: `connection-v1`, `everhour-user-key-v1`, `github-user-oauth-v1`. Default `connection-v1`. |
+| `credential_format`          | text         | yes      | Closed: `connection-v1`. Default `connection-v1`. |
 | `external_account_id`        | text         | no       | Upstream account identifier (Everhour user id, GitHub user id).                                         |
 | `external_account_label`     | text         | no       | Upstream display name or login.                                                                         |
 | `external_account_avatar_url`| text         | no       | Upstream avatar URL.                                                                                    |
@@ -3283,7 +3276,7 @@ NULL); `CHECK ((provider = 'knowledgebase') = (organization_id IS NOT NULL))`.
 | `tool_policy_version`        | integer      | yes      | Reviewed read-allowlist version the connection was checked against.                                     |
 | `assistant_write_scope`      | text         | yes      | Closed: `per_request` (default; writes only under a run's `knowledgebase_write_json` grant), `all_workspaces` (the assistant may write any authorized workspace of this Knowledgebase connection). Re-read on every write. |
 | `credential_ciphertext`      | text         | no       | AES-256-GCM envelope; AAD and plaintext per `credential_format`. Required when `connected`; null when `disconnected`. |
-| `credential_key_id`          | text         | no       | Key-ring id (current key id, reserved `everhour-env` / `github-user-env`, or a reserved `platform-<fingerprint>` id for the key derived from `BETTER_AUTH_SECRET`); null exactly when the ciphertext is null. |
+| `credential_key_id`          | text         | no       | Key-ring id (current explicit key or the reserved `platform-<fingerprint>` id for the key derived from `BETTER_AUTH_SECRET`); null exactly when the ciphertext is null. |
 | `credential_revision`        | integer      | yes      | Increments on every stored rotation.                                                                    |
 | `access_expires_at`          | TimestampUTC | no       |                                                                                                         |
 | `refresh_expires_at`         | TimestampUTC | no       |                                                                                                         |
@@ -3298,7 +3291,13 @@ NULL); `CHECK ((provider = 'knowledgebase') = (organization_id IS NOT NULL))`.
 
 Indexes: unique `(owner_profile_id, organization_id, provider, server_url) WHERE state <> 'disconnected'`; unique `(owner_profile_id, provider, server_url) WHERE state <> 'disconnected' AND organization_id IS NULL` (NULLs are distinct in the first index); unique `(provider, external_account_id) WHERE provider = 'github' AND state <> 'disconnected' AND external_account_id IS NOT NULL`; `(refresh_lock_until) WHERE refresh_lock_owner IS NOT NULL`.
 
-Envelopes are in the AES-256-GCM `v1` format. Credential formats: `connection-v1` binds `overlord:account-connection:v1:<owner>:<organization or ->:<provider>:<id>` over `{accessToken, refreshToken}` (OAuth) or `{apiKey}` (API key) and is the only format written. `everhour-user-key-v1` is an envelope adopted verbatim from `ext_everhour_user_connections` (AAD `overlord:everhour-user-key:v1:<owner>:api-key`, plaintext the key). `github-user-oauth-v1` holds `{"access": <envelope>, "refresh": <envelope or null>}` adopted verbatim from `ext_github_user_connections` by migration `20261005130000_account_connections_github_adoption` (AAD `overlord:github-user-oauth:v1:<owner>:access|refresh`, plaintext each token). Legacy-format rows are re-sealed to `connection-v1` under the current key on first successful use and by a startup sweep.
+The AES-256-GCM `v1` envelope uses the binding
+`overlord:account-connection:v1:<owner>:<organization or ->:<provider>:<id>`
+over `{accessToken, refreshToken}` for OAuth or `{apiKey}` for an API key.
+Migration `20261211200000_retire_legacy_credentials` authenticates and re-seals
+remaining personal credentials, then removes their legacy stores and the
+plaintext Everhour workspace-key column in the same transaction. The schema
+rejects retired format and key identifiers. See ADR 0152.
 
 ### `account_connection_authorizations`
 
@@ -3550,14 +3549,14 @@ Indexes:
 Mission search should support:
 
 - Exact lookup by `display_id`.
-- Ranked text search over title, display ID, objective text, and mission-event summaries. Delivery text is indexed and returnable on the v3 grouped surface; v1/v2 preserve their existing mission/objective/event corpus.
-- V2 filters for stable project UUIDs, resource-key names, status types, and an
-  explicit date field (`createdAt` or `updatedAt`) with inclusive `from` and
+- Ranked text search over title, display ID, objective text, and mission-event summaries. Delivery text is indexed and returnable on the v3 grouped surface. V1 searches the mission, objective, and event corpus.
+- V3 filters for stable project UUIDs, resource-key names, status types, and an
+  explicit date field (`createdAt`, `updatedAt`, or `dueDatetime`) with inclusive `from` and
   exclusive `to`. `updatedAt` is the default field only when either range bound
   is supplied; there is no implicit date eligibility window.
 - A bounded result limit suitable for protocol `search`.
 
-V2 search fans out only inside one selected organization over the request's
+V3 search fans out only inside one selected organization over the request's
 pre-resolved `authorizedWorkspaces`. It performs per-workspace RBAC, derives
 `resourceKeys` through an `EXISTS` join to live objectives, and joins workspaces
 and projects for labels rather than denormalizing mutable names or multi-valued
@@ -3631,8 +3630,20 @@ Migration rules:
 
 - Core migration versions should be zero-padded or timestamped strings with a total lexical order.
 - Extension migrations use `component = 'ext:<extension-name>'` and must not write to core tables except through documented extension points.
+- The runner looks up an applied migration by adapter, component and version,
+  and checks its recorded checksum. Extension migrations are recorded directly
+  under their filename-derived component. The runner does not reassign rows
+  from the core ledger.
 - Extension-owned tables must use a reserved prefix such as `ext_<extension_name>_`.
 - Migrations are forward-only by default. Recovery should use backup/restore or a new corrective migration.
+
+Both adapters dispatch runtime finalizers through the same registry after the
+associated SQL succeeds and before inserting the ledger row. Migration
+`20260819090000` relies on its runtime step to create project statuses and
+rewire dependent records on both adapters. SQLite also relies on the runtime
+step for `20260819100000` to establish the `next` status type. The mission
+items backfill remains part of `20261115120000`.
+See [ADR 0154](../decisions/0154-retire-legacy-migration-helpers.md).
 
 ## Controlled Vocabularies
 
@@ -3663,7 +3674,7 @@ Closed values:
 Open extension values:
 
 - `workspaces.kind`, `profiles.kind`, `execution_targets.type`, `project_resources.type`, `storage_buckets.storage_backend`, `artifacts.type`, `mission_events.source`, `entity_changes.entity_type`, `entity_changes.source`, `outbox_messages.topic`, `worker_jobs.type` (including core-documented `overlord.delivery.compose.v1`, `overlord.mission.summary.compose.v1` and `overlord.objective.brief.compose.v1`), RBAC permission names, connector identifiers, and `webhook_subscriptions.event_types_json` values (the webhook event catalog).
-- `execution_targets.type` documents `local` and `virtual` as core values. A `virtual` target is realized by an external gateway over the Virtual Target Queue Surface.
+- `execution_targets.type` documents `local` and `virtual` as core values. No surface realizes a `virtual` target (ADR 0145).
 - Virtual execution target open vocabularies: `execution_target_registrations.gateway_key` (namespaced adapter key, e.g. `racecar` — **not** an `execution_targets.type`), `execution_target_registrations.health` (`healthy`, `degraded`, `unreachable`, `unknown`), `project_resource_sources.source_kind` (`git`, `local_checkout`, `source_bundle`, …), `execution_request_observations.kind` (`progress`, `launch`, `failure`, `lifecycle_resource`, …), `execution_request_grants.kind` (`launch`, `attachment`, `download`, `credential_reference`, …), `execution_requests.failure_code` (typed, e.g. `source_incompatible`), `execution_requests.failure_phase` (`claim`, `source`, `environment`, `launch`, …), and `mission_target_resources.kind` (`car`, `environment`, `run`, …).
 - Extension values must be namespaced unless they are accepted into core documentation.
 - `execution_requests.status` remains the **closed** vocabulary above and is **not** extended by virtual targets: preparation and realization are recorded as append-only `execution_request_observations`, not as new statuses.
@@ -3728,54 +3739,20 @@ core workspace/project/mission columns. Its migrations use
 `schema_migrations.component = 'ext:everhour'` and all tables use the
 `ext_everhour_` prefix.
 
-### `ext_everhour_user_connections`
-
-One active Everhour personal API-key connection per profile. The key
-authenticates a person at Everhour, so this record is account-wide — the same
-shape as `ext_github_user_connections`. Plaintext keys must never enter this
-table, DTOs, logs, browser/mobile storage, realtime, entity changes, or error
-text. Ciphertext is AES-256-GCM under the server-held
-`EVERHOUR_API_KEY_ENCRYPTION_KEY`, falling back to
-`GITHUB_USER_TOKEN_ENCRYPTION_KEY` when the dedicated variable is unset.
-
-**Since v153 this table is a read-only migration source.** Migration
-`20261005120000_account_connections_profile_scope` copies every live row verbatim into
-`account_connections` (same id, `provider = 'everhour'`, `credential_format =
-'everhour-user-key-v1'`, `credential_key_id = 'everhour-env'`) unless the profile already
-has an Everhour connection in any state, and overwrites the ciphertext of soft-deleted rows
-with `revoked:v1`. No key is needed at migration time and no plaintext is in flight. On
-SQLite the migration rebuilds `account_connections`, preserving rows, foreign keys and
-`chat_source_refs` links. New connects never write here. A
-disconnect through the connections module tombstones the matching live row
-(`deleted_at`, `api_key_ciphertext = 'revoked:v1'`) so that a rollback cannot
-resurrect it.
-
-| Column                                                                    | Type     | Required | Notes                                                              |
-| ------------------------------------------------------------------------- | -------- | -------- | ------------------------------------------------------------------ |
-| `id`, `profile_id`                                                        | Id       | yes      | Extension row and owning profile FK (`ON DELETE CASCADE`).         |
-| `api_key_ciphertext`                                                      | text     | yes      | Versioned AES-256-GCM envelope; never projected.                   |
-| `account_id`, `account_name`                                              | text     | no       | Upstream Everhour user identifier and display name, when known.    |
-| `created_at`, `updated_at`, `last_validated_at`, `deleted_at`, `revision` | standard | yes/no   | Standard lifecycle, validation, and optimistic-concurrency fields. |
-
-Index: unique active `(profile_id)`.
+The current migration chain creates mission links in
+`ext_everhour_mission_links` and does not create `missions.everhour_task_id`.
+The runtime backfill from that historical column has been retired.
 
 ### `ext_everhour_workspace_connections`
 
-Deprecated workspace-scoped Everhour connection retained only as a migration
-source. New writes go to `ext_everhour_user_connections`. A workspace row is
-adopted onto a profile only when `entity_changes` attribution uniquely
-identifies that profile as the connector; otherwise it stays readable until
-the connector reconnects personally. An adopted key is stored through the
-connections module, and the adopted workspace row's `api_key_secret` is overwritten
-with `revoked:v1` when it is soft-deleted. The v153 migration scrubs rows that were
-already soft-deleted. Services must never return
-`api_key_secret` to clients or include it in change-feed fields.
+Historical workspace connection metadata. Migration
+`20261211200000_retire_legacy_credentials` removed the secret column.
+Active Everhour credentials live in profile-scoped `account_connections`.
 
 | Column           | Type         | Required | Notes                                                  |
 | ---------------- | ------------ | -------- | ------------------------------------------------------ |
 | `id`             | Id           | yes      | Stable extension row ID.                               |
 | `workspace_id`   | Id           | yes      | FK to `workspaces`.                                    |
-| `api_key_secret` | text         | yes      | Raw Everhour API key required for outbound API calls.  |
 | `account_id`     | text         | no       | Upstream Everhour user/account identifier, when known. |
 | `account_name`   | text         | no       | Display name for connection state.                     |
 | `created_at`     | TimestampUTC | yes      |                                                        |
@@ -3841,10 +3818,9 @@ GitHub repository integration is extension-owned. The `github` extension stores
 the GitHub App installation identifier and non-secret display metadata, plus a
 separate profile-scoped repository-creation OAuth connection. GitHub App
 installation access tokens are minted from `GITHUB_APP_PRIVATE_KEY` on demand.
-User OAuth access and optional refresh credentials are encrypted with
-AES-256-GCM under the server-held `GITHUB_USER_TOKEN_ENCRYPTION_KEY`; plaintext
-credentials must never enter these tables, DTOs, logs, browser/mobile storage,
-realtime, entity changes, or error text. Its migrations use
+Repository OAuth access and refresh credentials are encrypted in
+`account_connections` and excluded from DTOs, logs, browser/mobile storage,
+realtime, entity changes, and error text. Its migrations use
 `schema_migrations.component = 'ext:github'` and all tables use the
 `ext_github_` prefix.
 
@@ -3894,63 +3870,11 @@ Idempotency record for a mission pull request created through the GitHub App.
 
 Index: unique active `(workspace_id, mission_id)`.
 
-### `ext_github_user_connections`
-
-One active repository-creation OAuth connection per profile. This account-wide
-connection shares Better Auth GitHub sign-in's OAuth App client registration,
-but its grant, token, encrypted persistence, and revocation lifecycle are
-independent of the login session and `ext_github_installations`.
-
-**Since v153 this table is a read-only migration source.** Migration
-`20261005130000_account_connections_github_adoption` copies every live row verbatim into
-`account_connections` (same id, `provider = 'github'`, `credential_format =
-'github-user-oauth-v1'`, `credential_ciphertext = {"access": …, "refresh": …}`,
-`credential_key_id = 'github-user-env'`, account id/login/avatar, scopes, and expiries),
-unless the profile already has a GitHub row in any state or the GitHub account is live on
-another profile. It overwrites the access ciphertext of soft-deleted rows with
-`revoked:v1` and clears their refresh ciphertext. New connects never write here. A
-disconnect through the connections module tombstones the matching live row
-(`deleted_at`, `access_token_ciphertext = 'revoked:v1'`, refresh ciphertext and expiries
-cleared).
-
-| Column                                                                    | Type     | Required | Notes                                                                            |
-| ------------------------------------------------------------------------- | -------- | -------- | -------------------------------------------------------------------------------- |
-| `id`, `profile_id`                                                        | Id       | yes      | Extension row and owning profile FK.                                             |
-| `github_user_id`, `github_login`                                          | text     | yes      | Stable GitHub identity and non-secret login.                                     |
-| `avatar_url`                                                              | text     | no       | Non-secret HTTPS display URL.                                                    |
-| `scopes_json`                                                             | JSON     | yes      | Granted OAuth scopes; never a credential.                                        |
-| `access_token_ciphertext`                                                 | text     | yes      | Versioned AES-256-GCM envelope; never projected.                                 |
-| `refresh_token_ciphertext`                                                | text     | no       | Versioned AES-256-GCM envelope when GitHub issues an expiring-token refresh key. |
-| `access_token_expires_at`, `refresh_token_expires_at`                     | datetime | no       | Provider expiry metadata.                                                        |
-| `created_at`, `updated_at`, `last_validated_at`, `deleted_at`, `revision` | standard | yes/no   | Standard lifecycle, validation, and optimistic-concurrency fields.               |
-
-Indexes: unique active `(profile_id)` and unique active `(github_user_id)`.
-
-### `ext_github_user_oauth_states`
-
-Retired from new writes in v153: GitHub sign-in state now lives in
-`account_connection_authorizations`. Rows left here are never read and expire.
-
-Durable OAuth initiation state so a callback may land on any service instance.
-The raw state is returned only in the provider authorization URL; persistence
-contains only its SHA-256 hash.
-
-| Column                                               | Type     | Required | Notes                                                      |
-| ---------------------------------------------------- | -------- | -------- | ---------------------------------------------------------- |
-| `id`, `profile_id`                                   | Id       | yes      | State row and initiating profile FK.                       |
-| `state_hash`                                         | text     | yes      | SHA-256 hash of the opaque 256-bit state.                  |
-| `return_url`                                         | text     | no       | Prevalidated first-party web origin or Overlord deep link. |
-| `expires_at`, `consumed_at`                          | datetime | yes/no   | Ten-minute expiry and single-use consumption marker.       |
-| `created_at`, `updated_at`, `deleted_at`, `revision` | standard | yes/no   | Standard lifecycle and optimistic-concurrency fields.      |
-
-Index: unique active `(state_hash)`.
-
 ### `ext_github_project_initializations`
 
 Idempotency and retry record for composite project initialization. It owns only
 non-secret request, ownership, state, and repository metadata; OAuth credentials
-remain exclusively in `account_connections` (provider `github`, v153; previously
-`ext_github_user_connections`).
+remain exclusively in `account_connections` (provider `github`).
 
 | Column                                                         | Type     | Required | Notes                                                                 |
 | -------------------------------------------------------------- | -------- | -------- | --------------------------------------------------------------------- |
@@ -4073,7 +3997,7 @@ Data rules of individual routes:
   rows were visible. An expired cursor returns 409 with `snapshot_required` and a safe cursor.
 - `getSyncBaseline` checks the same authorization gate and returns a safe cursor without state;
   it is captured before a full authorized refresh and replay.
-- `getRealtime` (compatibility alias `getStream`) is a Server-Sent Events stream backed by
+- `getRealtime` is a Server-Sent Events stream backed by
   `entity_changes`; compact change DTOs carry `changedFields` parsed from
   `entity_changes.changed_fields_json` and `workspaceId`. Connection admission requires at
   least one readable membership; navigation state is not transport scope.

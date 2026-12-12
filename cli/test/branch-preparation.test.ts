@@ -35,8 +35,7 @@ function runtimeWithProjects(
       post: async () => null as never,
       patch: async () => null as never,
       delete: async () => null as never
-    },
-    close: () => {}
+    }
   };
 }
 
@@ -104,8 +103,7 @@ function runtimeForMission(mission: Record<string, unknown>): CliRuntime {
       post: async () => null as never,
       patch: async () => null as never,
       delete: async () => null as never
-    },
-    close: () => {}
+    }
   };
 }
 
@@ -135,8 +133,7 @@ test('prepareMissionBranch creates a worktree when the mission resolves to workt
       }),
       options: {
         missionId: 'coo:7',
-        workingDirectory: repo,
-        automationEnabled: false
+        workingDirectory: repo
       }
     });
     assert.ok(result.branchAutomation, 'expected a branch automation payload');
@@ -166,8 +163,7 @@ test('prepareMissionBranch reuses a dirty same-mission worktree', async () => {
       runtime: runtimeForMission(mission),
       options: {
         missionId: 'coo:15',
-        workingDirectory: repo,
-        automationEnabled: false
+        workingDirectory: repo
       }
     });
     assert.ok(first.branchAutomation, 'expected initial branch automation payload');
@@ -185,8 +181,7 @@ test('prepareMissionBranch reuses a dirty same-mission worktree', async () => {
       }),
       options: {
         missionId: 'coo:15',
-        workingDirectory: repo,
-        automationEnabled: false
+        workingDirectory: repo
       }
     });
 
@@ -225,8 +220,7 @@ test('prepareMissionBranch isolates a concurrent objective into its own worktree
       options: {
         missionId: 'coo:21',
         workingDirectory: repo,
-        objectiveId: 'obj-a',
-        automationEnabled: false
+        objectiveId: 'obj-a'
       }
     });
     assert.ok(first.branchAutomation);
@@ -254,8 +248,7 @@ test('prepareMissionBranch isolates a concurrent objective into its own worktree
       options: {
         missionId: 'coo:21',
         workingDirectory: repo,
-        objectiveId: 'obj-b',
-        automationEnabled: false
+        objectiveId: 'obj-b'
       }
     });
 
@@ -286,8 +279,7 @@ test('prepareMissionBranch isolates a concurrent objective into its own worktree
       options: {
         missionId: 'coo:21',
         workingDirectory: repo,
-        objectiveId: 'obj-b',
-        automationEnabled: false
+        objectiveId: 'obj-b'
       }
     });
     assert.equal(relaunch.workingDirectory, second.workingDirectory);
@@ -319,8 +311,7 @@ test('prepareMissionBranch shares one checkout for concurrent objectives without
     options: {
       missionId: 'coo:22',
       workingDirectory: repo,
-      objectiveId: 'obj-b',
-      automationEnabled: false
+      objectiveId: 'obj-b'
     }
   });
 
@@ -351,8 +342,7 @@ test('prepareMissionBranch keeps one worktree for a sibling on a different resou
         missionId: 'coo:23',
         workingDirectory: repo,
         objectiveId: 'obj-b',
-        resourceKey: 'primary',
-        automationEnabled: false
+        resourceKey: 'primary'
       }
     });
 
@@ -382,8 +372,7 @@ test('prepareMissionBranch falls back to the primary checkout branch as base', a
       }),
       options: {
         missionId: 'coo:12',
-        workingDirectory: repo,
-        automationEnabled: false
+        workingDirectory: repo
       }
     });
 
@@ -417,8 +406,7 @@ test('prepareMissionBranch ignores a linked worktree checkout when resolving the
       }),
       options: {
         missionId: 'coo:13',
-        workingDirectory: linked,
-        automationEnabled: false
+        workingDirectory: linked
       }
     });
 
@@ -449,8 +437,7 @@ test('prepareMissionBranch checks the branch out in the primary repo for branch-
     }),
     options: {
       missionId: 'coo:3',
-      workingDirectory: repo,
-      automationEnabled: false
+      workingDirectory: repo
     }
   });
   assert.ok(result.branchAutomation, 'expected a branch automation payload');
@@ -480,7 +467,7 @@ test('prepareMissionBranch reuses the primary checkout when the worktree is gone
     };
     const first = await prepareMissionBranch({
       runtime: runtimeForMission(mission),
-      options: { missionId: 'coo:21', workingDirectory: repo, automationEnabled: false }
+      options: { missionId: 'coo:21', workingDirectory: repo }
     });
     const branchName = first.branchAutomation!.branchName;
     // The user removed the worktree and checked the branch out in the main repo.
@@ -492,7 +479,7 @@ test('prepareMissionBranch reuses the primary checkout when the worktree is gone
         ...mission,
         branch: { ...mission.branch, name: branchName, status: 'created' }
       }),
-      options: { missionId: 'coo:21', workingDirectory: repo, automationEnabled: false }
+      options: { missionId: 'coo:21', workingDirectory: repo }
     });
     assert.equal(second.branchAutomation?.branchName, branchName);
     assert.equal(canonicalPath(second.workingDirectory), canonicalPath(repo));
@@ -522,7 +509,7 @@ test('prepareMissionBranch follows a linked worktree in branch-only mode', async
         worktreePreference: 'branch'
       }
     }),
-    options: { missionId: 'coo:22', workingDirectory: repo, automationEnabled: false }
+    options: { missionId: 'coo:22', workingDirectory: repo }
   });
   assert.equal(result.branchAutomation?.branchName, 'pinned');
   assert.equal(canonicalPath(result.workingDirectory), canonicalPath(worktreePath));
@@ -542,8 +529,7 @@ test('prepareMissionBranch prepares nothing when the mission runs off its base b
     }),
     options: {
       missionId: 'coo:1',
-      workingDirectory: repo,
-      automationEnabled: false
+      workingDirectory: repo
     }
   });
   assert.equal(result.branchAutomation, null);
@@ -560,7 +546,6 @@ test('prepareMissionBranch never touches git on a dry run', async () => {
     options: {
       missionId: 'coo:9',
       workingDirectory: repo,
-      automationEnabled: true,
       dryRun: true
     }
   });

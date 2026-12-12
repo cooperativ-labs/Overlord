@@ -27,8 +27,7 @@ function capturingRuntime(): { runtime: CliRuntime; posted: PostedBody[] } {
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
   return { runtime, posted };
 }
@@ -118,12 +117,14 @@ test('OVERLORD_OBJECTIVE_ID fills --objective-id beyond attach', async () => {
     process.env.OVERLORD_OBJECTIVE_ID = 'coo:756.k7xm';
     const { runtime, posted } = capturingRuntime();
 
-    for (const subcommand of ['update', 'deliver', 'load-context', 'connect', 'add-artifact']) {
-      await runProtocolCommand({
-        runtime,
-        subcommand,
-        args: ['--session-key', 'sess_test', '--summary', 'x', '--type', 'note', '--label', 'x']
-      });
+    for (const [subcommand, args] of [
+      ['update', ['--session-key', 'sess_test', '--summary', 'x']],
+      ['deliver', ['--session-key', 'sess_test', '--summary', 'x']],
+      ['load-context', []],
+      ['connect', []],
+      ['add-artifact', ['--session-key', 'sess_test', '--type', 'note', '--label', 'x']]
+    ] as Array<[string, string[]]>) {
+      await runProtocolCommand({ runtime, subcommand, args });
     }
 
     for (const [index, body] of posted.entries()) {
@@ -281,7 +282,7 @@ test('ovld protocol changes accepts an objective display id in place of the miss
   });
 });
 
-test('management request and input reads preserve objective scope in REST queries', async () => {
+test('management request reads preserve objective scope in REST queries', async () => {
   await withIsolatedEnv(async () => {
     const paths: string[] = [];
     const { runtime: baseRuntime } = capturingRuntime();
@@ -291,7 +292,7 @@ test('management request and input reads preserve objective scope in REST querie
         ...baseRuntime.backend,
         get: async (requestPath: string) => {
           paths.push(requestPath);
-          return requestPath.startsWith('/api/agent-requests') ? { requests: [] } : { inputs: [] };
+          return { requests: [] };
         }
       }
     } satisfies CliRuntime;
@@ -303,18 +304,10 @@ test('management request and input reads preserve objective scope in REST querie
         command: 'requests',
         rest: ['--objective-id', 'coo:756.k7xm']
       });
-      await runManagementCommand({
-        runtime,
-        command: 'inputs',
-        rest: ['list', '--objective-id', 'coo:756.k7xm']
-      });
     } finally {
       console.log = originalLog;
     }
 
-    assert.deepEqual(paths, [
-      '/api/agent-requests?missionId=coo%3A756&objectiveId=coo%3A756.k7xm',
-      '/api/agent-session-inputs?missionId=coo%3A756&objectiveId=coo%3A756.k7xm'
-    ]);
+    assert.deepEqual(paths, ['/api/agent-requests?missionId=coo%3A756&objectiveId=coo%3A756.k7xm']);
   });
 });

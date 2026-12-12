@@ -20,11 +20,6 @@ import type { AgentSessionChannelRow } from './channels.js';
  * layer does not trust that: it applies a second allowlist and bounds every string it stores.
  * A native payload is untrusted model/harness input, and "the adapter already sanitized it" is
  * a claim about code running outside this trust boundary.
- *
- * Phase 0B lands the durable append. The pure normalization (`envelope.ts`, `redact.ts`,
- * `describe/*`) and the Claude/OpenCode producers land in Phase 1; until then this is a correct
- * store with no producers, which is the right order — an event path that persists before it is
- * bounded is the failure mode this design exists to avoid.
  */
 
 export const MAX_EVENT_SUMMARY_LENGTH = 2000;

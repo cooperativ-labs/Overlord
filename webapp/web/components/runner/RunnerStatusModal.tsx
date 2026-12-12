@@ -1,9 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Loader2, Power, RefreshCw, RotateCw, Square, Trash2 } from 'lucide-react';
+import { Loader2, Power, RefreshCw, RotateCw, Square, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CopyableCode } from '@/components/ui/copyable-code';
 import {
   Dialog,
   DialogContent,
@@ -13,8 +14,8 @@ import {
 } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { getDesktopBridge } from '@/lib/desktop-chrome';
+import { errorMessage } from '@/lib/error-message.ts';
 import { relativeTime } from '@/lib/format-date';
-import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
 import { keys, useRunnerStatus } from '@/lib/queries';
 import {
   executionRequestStatusLabel,
@@ -51,24 +52,7 @@ const RUNNER_TIME_OPTIONS = {
 } as const;
 
 function CommandRow({ command }: { command: string }) {
-  const { copied, copy } = useCopyToClipboard();
-  return (
-    <div className="flex items-center gap-2">
-      <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1.5 font-mono text-xs">
-        {command}
-      </code>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-8 shrink-0"
-        onClick={() => void copy(command)}
-      >
-        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-        {copied ? 'Copied' : 'Copy'}
-      </Button>
-    </div>
-  );
+  return <CopyableCode value={command} />;
 }
 
 /**
@@ -99,7 +83,7 @@ function ServiceControls() {
         result.ok ? (result.status ?? null) : null
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to read runner service status.');
+      setError(errorMessage(err, 'Failed to read runner service status.'));
     } finally {
       setBusy(null);
     }
@@ -158,7 +142,7 @@ function ServiceControls() {
       if (!result.ok) setError(result.error ?? `Failed to ${action} the runner service.`);
       await refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Failed to ${action} the runner service.`);
+      setError(errorMessage(err, `Failed to ${action} the runner service.`));
     } finally {
       setBusy(null);
     }

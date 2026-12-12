@@ -13,6 +13,7 @@ import { listenForTest, type TestServer } from './http/test-app-fixture.ts';
 
 process.env.BETTER_AUTH_SECRET = 'test-better-auth-secret-32-chars-min';
 process.env.BETTER_AUTH_URL = 'http://127.0.0.1:4327';
+process.env.OVERLORD_MCP_ENABLED = 'true';
 
 const { createIntegrationTestDb } = await import('./test-helpers.ts');
 const { tempDir } = await createIntegrationTestDb('overlord-api-boundary-');
@@ -32,6 +33,30 @@ before(async () => {
 });
 
 describe('REST boundary', () => {
+  it('refuses the optional MCP event stream with 405 and Allow: POST', async () => {
+    const response = await fetch(`${baseUrl}/mcp`, {
+      headers: { accept: 'text/event-stream' }
+    });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get('allow'), 'POST');
+    assert.equal(await response.text(), '');
+  });
+
+  it('rejects MCP batches before dispatching any message', async () => {
+    const response = await fetch(`${baseUrl}/mcp`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
+      body: JSON.stringify([{ jsonrpc: '2.0', id: 1, method: 'initialize' }])
+    });
+    assert.equal(response.status, 400);
+    assert.equal(response.headers.get('mcp-session-id'), null);
+    assert.deepEqual(await response.json(), {
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32600, message: 'Invalid JSON-RPC request' }
+    });
+  });
+
   it('installs request validation before the handler of every described route', () => {
     const routes = registeredRoutes(
       (app as unknown as { _router: { stack: never[] } })._router.stack
@@ -96,11 +121,6 @@ describe('REST boundary', () => {
     const requests = await post('/api/agent-requests/r1/resolve', 40 * 1024, `Bearer ${secret}`);
     assert.equal(requests.status, 413);
     assert.deepEqual(await requests.json(), tooLarge);
-
-    // Human session-input router: 64 KiB.
-    const inputs = await post('/api/agent-session-inputs', 70 * 1024, `Bearer ${secret}`);
-    assert.equal(inputs.status, 413);
-    assert.deepEqual(await inputs.json(), tooLarge);
   });
 
   it('keeps a handler’s own answer and answers 400 where the handler would fail', async () => {

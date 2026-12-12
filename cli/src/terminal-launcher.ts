@@ -1,9 +1,7 @@
+import type { TerminalLaunchPlacement } from '@overlord/core/service/terminal-profile-types';
+
 import { claudeCodeTmpDir, projectTmpDir } from './project-tmp.js';
-import {
-  appleScriptKeystrokeClause,
-  parseTerminalLaunchChord,
-  type TerminalLaunchPlacement
-} from './terminal-launch-chord.js';
+import { appleScriptKeystrokeClause, parseTerminalLaunchChord } from './terminal-launch-chord.js';
 
 /** Resolved process invocation describing exactly how the agent is spawned. */
 export type LaunchExecution = {

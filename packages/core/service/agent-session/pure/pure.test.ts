@@ -225,14 +225,6 @@ test('envelope: exact evidence paths are validated without presentation rewritin
   );
 });
 
-/**
- * The waist test: one codec spec, two harness shapes, the same envelope.
- *
- * These two payloads are the actual native shapes — a Claude `PostToolUse` hook body and an
- * OpenCode control-plane tool part. If both produce the same normalized event, the abstraction
- * is in the right place. If they did not, the module would be a Claude adapter with extra
- * indirection.
- */
 const CLAUDE_CODEC: CodecSpec = {
   codecVersion: 1,
   adapter: 'claude',
@@ -253,69 +245,6 @@ const CLAUDE_CODEC: CodecSpec = {
     { native: 'UserPromptSubmit', kind: 'prompt.submitted', origin: 'user', promptPath: 'prompt' }
   ]
 };
-
-const OPENCODE_CODEC: CodecSpec = {
-  codecVersion: 1,
-  adapter: 'opencode',
-  nativeSessionPaths: ['properties.sessionID'],
-  projectRootPaths: ['properties.cwd'],
-  events: [
-    {
-      native: 'message.part.updated',
-      kind: 'tool.completed',
-      origin: 'agent',
-      toolPath: 'properties.part.tool',
-      inputPath: 'properties.part.state.input',
-      callIdPath: 'properties.part.callID',
-      outcomePath: 'properties.part.state.status',
-      filePathPaths: ['file_path'],
-      fileEditKind: 'file.edited'
-    }
-  ]
-};
-
-test('codec: the same normalized event comes out of a callback and a control plane', () => {
-  const claude = normalizeNativeEvent({
-    codec: CLAUDE_CODEC,
-    payload: {
-      hook_event_name: 'PostToolUse',
-      session_id: 'sess-claude',
-      cwd: '/repo',
-      tool_name: 'Bash',
-      tool_use_id: 'call-1',
-      tool_input: { command: 'yarn test' }
-    },
-    occurredAt: '2026-08-01T00:00:00.000Z'
-  });
-  const opencode = normalizeNativeEvent({
-    codec: OPENCODE_CODEC,
-    payload: {
-      properties: {
-        sessionID: 'sess-opencode',
-        cwd: '/repo',
-        part: {
-          tool: 'bash',
-          callID: 'call-1',
-          state: { status: 'completed', input: { command: 'yarn test' } }
-        }
-      }
-    },
-    nativeEventName: 'message.part.updated',
-    occurredAt: '2026-08-01T00:00:00.000Z'
-  });
-
-  assert.ok(claude && opencode);
-  assert.equal(claude.kind, 'tool.completed');
-  assert.equal(opencode.kind, 'tool.completed');
-  assert.equal(claude.summary, opencode.summary);
-  assert.equal(claude.payload.tool, 'shell');
-  assert.equal(opencode.payload.tool, 'shell');
-  assert.equal(claude.payload.detail, 'yarn test');
-  assert.equal(opencode.payload.detail, 'yarn test');
-  assert.equal(opencode.payload.outcome, 'ok');
-  // Different sessions, so different ids — the events are the same *shape*, not the same event.
-  assert.notEqual(claude.eventId, opencode.eventId);
-});
 
 /**
  * The plural event-name form, which exists for Cursor: it names the event `hook_event_name` on

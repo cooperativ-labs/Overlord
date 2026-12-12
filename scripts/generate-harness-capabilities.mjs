@@ -36,7 +36,7 @@ const adaptersDir = path.join(repoRoot, 'connectors', 'adapters');
 const extensionPointsPath = path.join(repoRoot, 'contract', 'extension-points.yaml');
 const descriptorSchemaPath = path.join(repoRoot, 'contract', 'harness-capabilities.schema.yaml');
 const componentsPath = path.join(repoRoot, 'contract', 'components.yaml');
-const TIER_NAMES = ['Unsupported', 'Observational', 'Answerable', 'Conversational'];
+const TIER_NAMES = ['Unsupported', 'Observational', 'Answerable'];
 const DO_NOT_EDIT =
   '<!-- GENERATED FILE — DO NOT EDIT. Source: harness-capabilities.yaml. Regenerate with `yarn connectors:capabilities`. -->';
 
@@ -249,6 +249,13 @@ function validateDescriptor({ adapter, descriptor, errors }) {
       );
       continue;
     }
+    if (
+      node.status === 'supported' &&
+      descriptor.integrationShape !== 'controlPlane' &&
+      (id.startsWith('decide.') || id.startsWith('answer.'))
+    ) {
+      errors.push(at(`capabilities.${id}`) + ': requires a control-plane integration');
+    }
     if (node.status === 'supported' && node.evidenceRef) {
       errors.push(
         at(`capabilities.${id}`) +
@@ -336,21 +343,9 @@ function runAdapterFixtures({ adapter, descriptor, errors }) {
       result.observed?.adapter !== adapter ||
       result.observed?.version !== resume.verifiedVersion
     ) {
-      errors.push(adapter + ': resume support requires a matching close-and-resume fixture and version');
-    }
-  }
-  if (descriptor.integrationShape !== 'controlPlane') {
-    for (const [id, node] of Object.entries(descriptor.capabilities ?? {})) {
-      if (!id.startsWith('decide.') || node.status !== 'supported') continue;
-      const provesDecision = (node.fixtures ?? []).some(
-        ref => results[ref]?.kind === 'decision-codec'
+      errors.push(
+        adapter + ': resume support requires a matching close-and-resume fixture and version'
       );
-      if (!provesDecision) {
-        errors.push(
-          `${adapter}: ${id} is supported but has no passing decision-codec fixture; ` +
-            'a native-payload shape fixture does not prove exact response bytes'
-        );
-      }
     }
   }
   return results;
@@ -363,6 +358,8 @@ function runAdapterFixtures({ adapter, descriptor, errors }) {
 // UI renders controls that do nothing.
 
 function deriveTier({ descriptor }) {
+  if (descriptor.integrationShape !== 'controlPlane') return 0;
+
   const capabilities = descriptor.capabilities ?? {};
   const supported = id => capabilities[id]?.status === 'supported';
   const anySupported = prefix => CAPABILITY_IDS.some(id => id.startsWith(prefix) && supported(id));
@@ -370,16 +367,10 @@ function deriveTier({ descriptor }) {
   const bound = descriptor.binding?.status === 'supported';
   if (!bound || !anySupported('observe.')) return 0;
 
-  // Shape C is a peer on the harness's own event bus: there is no held callback, so a decision
-  // hold is not a prerequisite for answering.
-  const canHold =
-    descriptor.integrationShape === 'controlPlane' ||
-    descriptor.decisionHold?.status === 'supported';
   const canDecide = anySupported('decide.') || supported('answer.structuredQuestion');
-  if (!canHold || !canDecide) return 1;
+  if (!canDecide) return 1;
 
-  if (!anySupported('inject.')) return 2;
-  return 3;
+  return 2;
 }
 
 // ── Rendering ─────────────────────────────────────────────────────────────────
@@ -516,7 +507,10 @@ function renderAdapterPage({ adapter, descriptor, tier, digest, fixtureResults }
 
   const resume = descriptor.savedChatResume;
   lines.push('## Saved freeform chat resume', '');
-  lines.push('**Status** ' + renderStatusCell(resume) + ' · **Evidence** ' + resume.evidenceRef, '');
+  lines.push(
+    '**Status** ' + renderStatusCell(resume) + ' · **Evidence** ' + resume.evidenceRef,
+    ''
+  );
   if (resume.native) lines.push(`**Native command** \`${resume.native}\``, '');
   if (resume.verifiedVersion) lines.push(`**Verified version** \`${resume.verifiedVersion}\``, '');
   const resumeEvidence = renderEvidence(resume);
@@ -605,7 +599,8 @@ function renderMatrix({ adapters }) {
   lines.push(
     "Generated from each adapter's fixture-backed `harness-capabilities.yaml` descriptor.",
     'The descriptor is the single authored capability source; the tier and every table cell are',
-    'derived.',
+    'derived. Tiers above 0 describe control-plane session interaction. Callback and extension',
+    'adapters can still support mission hooks, file capture, and terminal status.',
     '',
     'Legend: ✅ supported (fixture-proven) · ⛔ unsupported (harness cannot) · 🚧 not-implemented',
     '(buildable, unbuilt) · ❓ unverified (find out first).',
@@ -638,7 +633,12 @@ function renderMatrix({ adapters }) {
         .join(' | ')} |`
     );
   }
-  lines.push('| Saved chat resume | ' + adapters.map(a => renderStatusCell(a.descriptor.savedChatResume)).join(' | ') + ' |', '');
+  lines.push(
+    '| Saved chat resume | ' +
+      adapters.map(a => renderStatusCell(a.descriptor.savedChatResume)).join(' | ') +
+      ' |',
+    ''
+  );
 
   const hazardRows = adapters.flatMap(({ adapter, descriptor }) =>
     (descriptor.hazards ?? []).map(hazard => ({ adapter, hazard }))
@@ -863,58 +863,6 @@ export function validateCodec({ adapter, codec, errors, integrationShape }) {
   }
 }
 
-const DECISION_RULE_KEYS = new Set([
-  'native',
-  'tool',
-  'toolPath',
-  'inputPath',
-  'inputWrapKey',
-  'requestIdPaths',
-  'callIdPaths',
-  'timeoutPaths'
-]);
-
-function validateDecisionCodec({ adapter, codec, errors }) {
-  const at = field => `${adapter} decision codec ${field}`;
-  if (codec?.codecVersion !== 1) errors.push(`${at('codecVersion')}: must be 1`);
-  if (codec?.adapter !== adapter) errors.push(`${at('adapter')}: must equal ${adapter}`);
-  if (!Array.isArray(codec?.eventNamePaths) || codec.eventNamePaths.length === 0) {
-    errors.push(`${at('eventNamePaths')}: at least one path is required`);
-  }
-  if (!Array.isArray(codec?.requests) || codec.requests.length === 0) {
-    errors.push(`${at('requests')}: at least one request rule is required`);
-  } else {
-    const seen = new Set();
-    for (const rule of codec.requests) {
-      for (const key of Object.keys(rule)) {
-        if (!DECISION_RULE_KEYS.has(key))
-          errors.push(`${at(`requests.${rule.native}`)}: unknown key "${key}"`);
-      }
-      if (typeof rule.native !== 'string' || rule.native === '')
-        errors.push(`${at('requests')}: native is required`);
-      if (seen.has(rule.native))
-        errors.push(`${at('requests')}: duplicate rule for ${rule.native}`);
-      seen.add(rule.native);
-      if (
-        rule.tool &&
-        !['shell', 'read', 'write', 'edit', 'fetch', 'search', 'mcp', 'task', 'generic'].includes(
-          rule.tool
-        )
-      ) {
-        errors.push(`${at(`requests.${rule.native}.tool`)}: outside normalized tool vocabulary`);
-      }
-    }
-  }
-  for (const decision of ['allow', 'deny', 'ask']) {
-    const response = codec?.responses?.[decision];
-    const valid =
-      response &&
-      typeof response === 'object' &&
-      Object.hasOwn(response, 'body') !== Object.hasOwn(response, 'defer');
-    if (!valid) errors.push(`${at(`responses.${decision}`)}: require exactly one of body or defer`);
-  }
-}
-
 function renderCodecRegistry({ codecs }) {
   const body = Object.fromEntries(codecs.map(entry => [entry.adapter, entry.codec]));
   return `/* GENERATED FILE — DO NOT EDIT.
@@ -935,16 +883,11 @@ import type { CodecSpec } from '@overlord/core/service/agent-session/pure/codec'
 
 export const AGENT_SESSION_CODECS: Record<string, CodecSpec> = ${JSON.stringify(body, null, 2)} as const;
 
-/** Look up a compiled codec by adapter key. \`null\` for an adapter with no push path yet. */
+/** Look up a compiled codec by adapter key. \`null\` when the adapter has no compiled event codec. */
 export function findAgentSessionCodec(adapter: string): CodecSpec | null {
   return AGENT_SESSION_CODECS[adapter] ?? null;
 }
 `;
-}
-
-function renderDecisionCodecRegistry({ codecs }) {
-  const body = Object.fromEntries(codecs.map(entry => [entry.adapter, entry.codec]));
-  return `/* GENERATED FILE — DO NOT EDIT.\n * Source: connectors/adapters/<agent>/codec/<agent>.decision-codec.yaml\n * Regenerate with \`yarn connectors:capabilities\`.\n */\n\nimport type { DecisionCodecSpec } from '@overlord/core/service/agent-session/pure/decision';\n\nexport const AGENT_SESSION_DECISION_CODECS: Record<string, DecisionCodecSpec> = ${JSON.stringify(body, null, 2)} as const;\n\nexport function findAgentSessionDecisionCodec(adapter: string): DecisionCodecSpec | null {\n  return AGENT_SESSION_DECISION_CODECS[adapter] ?? null;\n}\n`;
 }
 
 function renderCatalog({ adapters }) {
@@ -1056,7 +999,7 @@ export type HarnessDescriptor = {
   adapter: string;
   codec: string;
   integrationShape: HarnessIntegrationShape;
-  capabilityTier: 0 | 1 | 2 | 3;
+  capabilityTier: 0 | 1 | 2;
   descriptorDigest: string;
   descriptorSchemaVersion: number;
   harness: {
@@ -1236,7 +1179,6 @@ function main() {
 
   const adapters = [];
   const codecs = [];
-  const decisionCodecs = [];
   for (const adapter of listAdapters()) {
     const descriptorPath = path.join(adaptersDir, adapter, 'harness-capabilities.yaml');
     if (!existsSync(descriptorPath)) {
@@ -1259,16 +1201,6 @@ function main() {
         const codec = parseYaml(readFileSync(codecPath, 'utf8'));
         validateCodec({ adapter, codec, errors, integrationShape: descriptor?.integrationShape });
         codecs.push({ adapter, codec });
-      }
-    }
-    if (descriptor?.decisionCodecSpec) {
-      const codecPath = path.join(adaptersDir, adapter, descriptor.decisionCodecSpec);
-      if (!existsSync(codecPath)) {
-        errors.push(`${adapter}: decisionCodecSpec not found: ${descriptor.decisionCodecSpec}`);
-      } else {
-        const codec = parseYaml(readFileSync(codecPath, 'utf8'));
-        validateDecisionCodec({ adapter, codec, errors });
-        decisionCodecs.push({ adapter, codec });
       }
     }
     adapters.push({
@@ -1327,16 +1259,6 @@ function main() {
   outputs.push({
     filePath: path.join(repoRoot, 'connectors', 'HARNESS-MATRIX.md'),
     contents: renderMatrix({ adapters })
-  });
-  outputs.push({
-    filePath: path.join(
-      repoRoot,
-      'cli',
-      'src',
-      'agent-session',
-      'decision-codec-registry.generated.ts'
-    ),
-    contents: renderDecisionCodecRegistry({ codecs: decisionCodecs })
   });
   outputs.push({
     filePath: path.join(repoRoot, 'cli', 'src', 'agent-session', 'catalog.generated.ts'),

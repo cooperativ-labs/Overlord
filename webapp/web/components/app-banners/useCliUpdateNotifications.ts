@@ -21,7 +21,7 @@ export function useCliUpdateNotifications() {
 
   useEffect(() => {
     const bridge = getDesktopBridge();
-    if (!bridge?.cliUpdates) return;
+    if (!bridge) return;
 
     let cancelled = false;
 
@@ -47,7 +47,7 @@ export function useCliUpdateNotifications() {
             loadingText: 'Updating…',
             successText: 'Updated',
             onClick: () => {
-              void bridge.cliUpdates!.update();
+              void bridge.cliUpdates.update();
             }
           }
         });

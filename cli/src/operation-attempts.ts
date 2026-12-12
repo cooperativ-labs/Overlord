@@ -1,19 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync
-} from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.js';
 import { CliError } from './errors.js';
+import { writeOwnerOnlyFileAtomically } from './local-file-storage.js';
 
 /**
  * Client retry identity for finalizations (coo:1297.hk2v R4, contract ADR 0075).
@@ -105,15 +96,22 @@ export function attemptRequestDigest({
   kind,
   flags,
   fileInputs,
-  positional
+  positional,
+  legacyFilePaths = false
 }: {
   kind: AttemptKind;
   flags: Record<string, string | true>;
   fileInputs: Record<string, string>;
   positional: string[];
+  legacyFilePaths?: boolean;
 }): string {
   const semanticFlags = Object.fromEntries(
-    Object.entries(flags).filter(([flag]) => !DIGEST_EXCLUDED_FLAGS.has(flag))
+    Object.entries(flags)
+      .filter(([flag]) => !DIGEST_EXCLUDED_FLAGS.has(flag))
+      .map(([flag, value]) => [
+        flag,
+        !legacyFilePaths && Object.hasOwn(fileInputs, flag) ? true : value
+      ])
   );
   return `v1:${sha256(JSON.stringify(canonical({ kind, flags: semanticFlags, fileInputs, positional })))}`;
 }
@@ -147,12 +145,6 @@ function recordPath(operationId: string): string {
   return path.join(attemptsDirectory(), `${sha256(operationId).slice(0, 32)}.json`);
 }
 
-function ensureDirectory(): void {
-  const dir = attemptsDirectory();
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  chmodSync(dir, 0o700);
-}
-
 export function readAttempt(operationId: string): AttemptRecord | null {
   try {
     const parsed = JSON.parse(readFileSync(recordPath(operationId), 'utf8')) as AttemptRecord;
@@ -164,12 +156,10 @@ export function readAttempt(operationId: string): AttemptRecord | null {
 
 /** Atomic, owner-only write. Throws when the attempt store is unavailable. */
 export function writeAttempt(record: AttemptRecord): void {
-  ensureDirectory();
-  const target = recordPath(record.operationId);
-  const temp = `${target}.${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(record, null, 2)}\n`, { mode: 0o600 });
-  chmodSync(temp, 0o600);
-  renameSync(temp, target);
+  writeOwnerOnlyFileAtomically(
+    recordPath(record.operationId),
+    `${JSON.stringify(record, null, 2)}\n`
+  );
 }
 
 function removeAttempt(operationId: string): void {
@@ -276,7 +266,10 @@ export function prepareOperationAttempt({
   delete flags['--retry-operation'];
   delete flags['--new-operation'];
 
-  const requestDigest = attemptRequestDigest({ kind, flags, fileInputs, positional });
+  const request = { kind, flags, fileInputs, positional };
+  const requestDigest = attemptRequestDigest(request);
+  // Existing attempts may still include the file names in their saved digest.
+  const legacyDigest = attemptRequestDigest({ ...request, legacyFilePaths: true });
   const scopeDigest = attemptScopeDigest({ backendUrl, kind, flags });
   const now = new Date().toISOString();
   const pending = (operationId: string): AttemptRecord => ({
@@ -316,7 +309,10 @@ export function prepareOperationAttempt({
           `If you retained the id yourself, pass --operation-id ${retry} with the original request.`
       });
     }
-    if (record.requestDigest !== requestDigest || record.scopeDigest !== scopeDigest) {
+    if (
+      ![requestDigest, legacyDigest].includes(record.requestDigest) ||
+      record.scopeDigest !== scopeDigest
+    ) {
       throw new CliError({
         message:
           `Attempt ${retry} was made with a different request or target. Re-send the original ` +
@@ -335,7 +331,7 @@ export function prepareOperationAttempt({
     const match = listAttempts().find(
       record =>
         record.kind === kind &&
-        record.requestDigest === requestDigest &&
+        [requestDigest, legacyDigest].includes(record.requestDigest) &&
         record.scopeDigest === scopeDigest
     );
     if (match?.status === 'pending') {
@@ -424,5 +420,3 @@ export function settleFailedAttempt(attempt: PreparedAttempt, error: unknown): v
       `(or add --retry-operation ${attempt.operationId}) to retry it safely; do not start a new operation.`
   );
 }
-
-export const OPERATION_ATTEMPT_FLAGS = OPERATION_FLAGS;

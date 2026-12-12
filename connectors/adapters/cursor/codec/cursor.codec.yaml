@@ -1,18 +1,6 @@
 # Cursor Agent CLI — agent-session event codec.
 #
-# Cursor already had a *decision* codec (`cursor.decision-codec.yaml`) and no event codec, which
-# is the whole reason every `observe.*` capability read `not-implemented`: the adapter could hold
-# and answer a permission request, but nothing it saw ever reached the activity feed.
-#
-# Field names here are not guessed. Each one is already load-bearing somewhere in the shipped
-# adapter, which is the only evidence standard that survives not being able to run the harness:
-#
-#   `hook_event_name` / `event`  — both declared in cursor.decision-codec.yaml
-#   `cwd`                        — same
-#   `tool_name`, `tool_input`    — same (preToolUse); the codec must normalize a postToolUse
-#                                  edit to `file.edited` before `capture-change` records its path
-#   `prompt` (then `message`)    — read by hooks/overlord-user-prompt-submit.sh
-#   `conversation_id`            — read by the same hook, and persisted as the native session alias
+# The prompt codec serves follow-up capture and the post-tool codec supplies edit evidence.
 #
 # `sessionStart` is deliberately absent. Cursor has the event, but no shipped code in this repo
 # has ever read one of its payloads, so its `source`-equivalent field name is unknown. Declaring
@@ -49,9 +37,7 @@ events:
     origin: user
     promptPath: prompt
 
-  # Fires before the call runs. This rule is observational only — the decision path for the same
-  # event lives in cursor.decision-codec.yaml and is reached through a different action script,
-  # so nothing here can allow, deny, or delay a tool call.
+  # The mutation-window fixture records the native pre-tool shape.
   - native: preToolUse
     kind: tool.called
     origin: agent

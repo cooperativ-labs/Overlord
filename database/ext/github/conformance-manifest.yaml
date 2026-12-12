@@ -1,8 +1,8 @@
-contractVersion: "182.0.0"
+contractVersion: "184.1.1"
 componentType: extension
 componentKey: github
 label: 'GitHub Database Extension'
-description: 'GitHub App persistence and retryable project initialization records; the pre-v153 user OAuth connection and state tables remain read-only migration sources for account_connections.'
+description: 'GitHub App persistence and retryable project initialization records. Personal repository OAuth uses the shared account-connections store.'
 extension:
   tablePrefix: ext_github_
   migrationComponent: ext:github

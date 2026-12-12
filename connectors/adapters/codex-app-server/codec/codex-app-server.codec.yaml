@@ -39,8 +39,7 @@ projectRootPaths:
   - item.cwd
 
 events:
-  # A user message item. Steering input (`turn/steer`) also lands here, which is how an injected
-  # instruction becomes observable as received.
+  # A completed user message item.
   - native: item/completed:userMessage
     kind: prompt.submitted
     origin: user

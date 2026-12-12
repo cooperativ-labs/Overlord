@@ -7,6 +7,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, FolderPlus, ListPlus, RotateCcw, X } from 'lucide-react';
 import { type ReactNode, useEffect, useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { api } from '../lib/api.ts';
 import {
   missionItemOutcomeLabel,
@@ -181,7 +183,7 @@ export function useDeferredWorkActions(
     try {
       await task();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Something went wrong.');
+      setError(errorMessage(cause, 'Something went wrong.'));
     } finally {
       setPending(null);
     }

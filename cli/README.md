@@ -206,7 +206,7 @@ export OVERLORD_BACKEND_URL="https://overlord.example.com"
 export OVERLORD_USER_TOKEN="out_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
 
 # 4. Agent connector — write the local agent connector config (non-interactive).
-ovld agent-setup claude            # one of: claude | codex | cursor | pi | antigravity | opencode | all
+ovld agent-setup claude            # one of: claude | codex | cursor | pi | antigravity | all
 ```
 
 Then verify the backend is reachable and authenticated:
@@ -248,6 +248,10 @@ Notes for headless use:
   directory, so that checkout's Codex config, hooks and MCP servers load; the entry
   is removed when the session ends. Security model and troubleshooting:
   `connectors/adapters/codex-app-server/README.md`.
+- `ovld models catalog --project-id <id|slug|name>` prints the project's workspace
+  catalog as JSON, including enabled models, reasoning options, and defaults for
+  objective assignment. Use `--workspace-id` to select a workspace directly or
+  resolve an ambiguous project name.
 - `ovld models codex [--provider <id>] [--json]` lists the models and reasoning
   efforts the Codex installation on this machine supports, asked live through a
   short-lived `codex app-server` (read only; it starts no thread). `--sync` also
@@ -330,7 +334,6 @@ Requirements and behavior specs are colocated in this module's
 colocation convention):
 
 - [01 — Command Reference](https://github.com/cooperativ-labs/Overlord/blob/main/cli/docs/01-command-reference.md): exhaustive tables of `ovld` commands, subcommands, and flags.
-- [02 — CLI-First Product Surface](https://github.com/cooperativ-labs/Overlord/blob/main/cli/docs/02-cli-first-product-surface.md): management commands, configuration, project linking, output contracts.
 - [03 — Agent Protocol](https://github.com/cooperativ-labs/Overlord/blob/main/cli/docs/03-agent-protocol.md): `ovld protocol` lifecycle, context assembly, updates, delivery, attachments.
 - [04 — Runner and Launch Execution](https://github.com/cooperativ-labs/Overlord/blob/main/cli/docs/04-runner-and-launch-execution.md): execution requests, local runner, launch command generation, auto-advance.
 - [06 — Core Domain and Lifecycle](https://github.com/cooperativ-labs/Overlord/blob/main/cli/docs/06-core-domain-and-lifecycle.md): projects, missions, objectives, sessions, events, statuses, state transitions.

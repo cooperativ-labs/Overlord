@@ -22,7 +22,7 @@ Each type has a different procedure below.
 
 1. Read `contract/architecture.md` — CLI and Runner Layer sections — and `contract/protocol.md` — Protocol Layer section.
 2. Read the relevant spec doc in `cli/docs/`:
-   - Management commands → [`02-cli-first-product-surface.md`](docs/02-cli-first-product-surface.md)
+   - Management commands → [`01-command-reference.md`](docs/01-command-reference.md)
    - Protocol commands → [`03-agent-protocol.md`](docs/03-agent-protocol.md)
    - Runner → [`04-runner-and-launch-execution.md`](docs/04-runner-and-launch-execution.md)
 3. Check if the change modifies a **stable interface** (command name or required flag). If yes, update the contract first — see [contract/AGENTS.md](../contract/AGENTS.md).
@@ -39,7 +39,7 @@ Management commands are top-level `ovld <noun> <verb>` operations (e.g. `ovld pr
 2. **Add the command definition** in `cli/<area>/` (create the subdirectory if needed). Follow the existing colocated pattern: `cli/<area>/cmd.ts` + `cli/<area>/cmd.test.ts`.
 3. **Reach persistence only through the service layer** in ACID transactions — never write to database tables directly from CLI handlers.
 4. **Apply auth**: call `can(actor, action, resource)` via the Auth Layer before mutating any resource. Do not skip the permission check even for local/dev flows.
-5. **Output conventions**: follow the human-readable output format documented in [`02-cli-first-product-surface.md`](docs/02-cli-first-product-surface.md). Commands should support `--json` for machine-readable output.
+5. **Output conventions**: follow the human-readable output conventions in the CLI Layer section of [`contract/architecture.md`](../contract/architecture.md). Commands should support `--json` for machine-readable output.
 6. **Update the contract** in `contract/protocol-commands.yaml` only if the new command is surfaced as a protocol operation. Pure management commands live in `contract/architecture.md` CLI Layer section — add a line there if the command represents a new stable interface.
 7. **Write tests** colocated with the implementation (`cli/<area>/cmd.test.ts`).
 

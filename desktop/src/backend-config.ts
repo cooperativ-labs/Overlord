@@ -2,16 +2,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { resolveGlobalDataDir } from '../../database/src/local-paths.ts';
+import {
+  type OverlordTomlValues,
+  parseTomlSafe,
+  renderOverlordToml
+} from '../../database/src/local-toml.ts';
 
 import type { ActiveBackend, BackendProfile } from './backend-profiles.js';
 
 /** The CLI's global `overlord.toml`, inside the shared per-user data directory. */
 export function globalConfigPath(): string {
   return path.join(resolveGlobalDataDir(), 'overlord.toml');
-}
-
-function tomlString(value: string): string {
-  return JSON.stringify(value);
 }
 
 export function syncOverlordTomlForProfile({
@@ -51,105 +52,38 @@ export function syncOverlordTomlForProfile({
   writeFileSync(targetPath, renderOverlordToml(next));
 }
 
-export type OverlordTomlValues = {
-  instanceName: string;
-  backendMode: 'local' | 'cloud';
-  backendUrl: string;
-  webHost: string;
-  webPort: number;
-  sqlStudioEnabled: boolean;
-  sqlStudioHost: string;
-  sqlStudioPort: number;
-  sqlStudioBinary: string;
-  defaultAgent: string;
-};
-
-/** The one renderer for the desktop-written `overlord.toml`. */
-export function renderOverlordToml(values: OverlordTomlValues): string {
-  return `# Overlord instance configuration
-instance_name = ${tomlString(values.instanceName)}
-backend_mode = ${tomlString(values.backendMode)}
-backend_url = ${tomlString(values.backendUrl)}
-web_host = ${tomlString(values.webHost)}
-web_port = ${values.webPort}
-sql_studio_enabled = ${values.sqlStudioEnabled ? 'true' : 'false'}
-sql_studio_host = ${tomlString(values.sqlStudioHost)}
-sql_studio_port = ${values.sqlStudioPort}
-sql_studio_binary = ${tomlString(values.sqlStudioBinary)}
-default_agent = ${tomlString(values.defaultAgent)}
-`;
-}
+export { type OverlordTomlValues, renderOverlordToml };
 
 type ExistingConfig = {
-  instanceName?: string;
-  webHost?: string;
-  webPort?: number;
-  sqlStudioEnabled?: boolean;
-  sqlStudioHost?: string;
-  sqlStudioPort?: number;
-  sqlStudioBinary?: string;
-  defaultAgent?: string;
+  instance_name?: string;
+  web_host?: string;
+  web_port?: number;
+  sql_studio_enabled?: boolean;
+  sql_studio_host?: string;
+  sql_studio_port?: number;
+  sql_studio_binary?: string;
+  default_agent?: string;
 };
 
-function readExistingConfig(filePath: string): ExistingConfig {
-  const text = readFileSyncSafe(filePath);
-  const config: ExistingConfig = {};
-  for (const line of text.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const rawValue = trimmed.slice(eq + 1).trim();
-    const value = parseTomlString(rawValue);
-    switch (key) {
-      case 'instance_name':
-        config.instanceName = value;
-        break;
-      case 'web_host':
-        config.webHost = value;
-        break;
-      case 'web_port':
-        config.webPort = Number(value);
-        break;
-      case 'sql_studio_enabled':
-        config.sqlStudioEnabled = value === 'true';
-        break;
-      case 'sql_studio_host':
-        config.sqlStudioHost = value;
-        break;
-      case 'sql_studio_port':
-        config.sqlStudioPort = Number(value);
-        break;
-      case 'sql_studio_binary':
-        config.sqlStudioBinary = value;
-        break;
-      case 'default_agent':
-        config.defaultAgent = value;
-        break;
-      default:
-        break;
-    }
-  }
-  return config;
-}
-
-function readFileSyncSafe(filePath: string): string {
+function readExistingConfig(filePath: string): Partial<OverlordTomlValues> {
+  let text = '';
   try {
-    return readFileSync(filePath, 'utf8');
+    text = readFileSync(filePath, 'utf8');
   } catch {
-    return '';
+    return {};
   }
-}
-
-function parseTomlString(rawValue: string): string {
-  if (
-    (rawValue.startsWith('"') && rawValue.endsWith('"')) ||
-    (rawValue.startsWith("'") && rawValue.endsWith("'"))
-  ) {
-    return rawValue.slice(1, -1);
-  }
-  return rawValue;
+  const toml = parseTomlSafe<ExistingConfig>(text);
+  return {
+    instanceName: toml.instance_name,
+    webHost: toml.web_host,
+    webPort: typeof toml.web_port === 'number' ? toml.web_port : undefined,
+    sqlStudioEnabled:
+      typeof toml.sql_studio_enabled === 'boolean' ? toml.sql_studio_enabled : undefined,
+    sqlStudioHost: toml.sql_studio_host,
+    sqlStudioPort: typeof toml.sql_studio_port === 'number' ? toml.sql_studio_port : undefined,
+    sqlStudioBinary: toml.sql_studio_binary,
+    defaultAgent: toml.default_agent
+  };
 }
 
 export function activeBackendForRenderer(active: ActiveBackend): {

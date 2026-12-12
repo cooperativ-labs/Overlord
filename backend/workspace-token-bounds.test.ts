@@ -234,6 +234,56 @@ describe('workspace management under a token', () => {
   });
 });
 
+describe('agent catalog under a token', () => {
+  it('serves the project workspace catalog through hosted MCP with lifecycle scopes', async () => {
+    const { dispatchMcpRequest } = await import('../mcp/server.ts');
+    const { runProtocolSubcommand } = await import('./protocol.ts');
+    const { getAgentCatalog } = await import('./agent-catalog.ts');
+    const flags = { '--project-id': fixture.project.id };
+    const catalogSettings = () =>
+      client.get('SELECT settings_json FROM workspaces WHERE id = ?', [workspaceB.workspaceId]);
+    const beforeRead = await catalogSettings();
+    const expected = await asToken(
+      { snapshot: [workspaceA, workspaceB], scopes: ['project:read', 'launch:read'] },
+      () => runProtocolSubcommand('agent-catalog', { flags })
+    );
+    assert.ok((expected as { agents: unknown[] }).agents.length > 0);
+
+    await asToken(
+      { snapshot: [workspaceA, workspaceB], scopes: [...MISSION_LIFECYCLE_GRANTS] },
+      async () => {
+        const response = await dispatchMcpRequest({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'tools/call',
+          params: {
+            name: 'overlord_list_agent_catalog',
+            arguments: { projectId: fixture.project.id }
+          }
+        });
+        assert.deepEqual(
+          (response as { result?: { structuredContent?: unknown } })?.result?.structuredContent,
+          expected
+        );
+        assert.deepEqual(
+          await runProtocolSubcommand('agent-catalog', {
+            flags: { '--workspace-id': workspaceB.workspaceId }
+          }),
+          expected
+        );
+        await rejectsWith(getAgentCatalog(workspaceB.workspaceId), 403);
+      }
+    );
+    assert.deepEqual(await catalogSettings(), beforeRead);
+    await asToken({ snapshot: [workspaceA], scopes: [...MISSION_LIFECYCLE_GRANTS] }, () =>
+      rejectsWith(runProtocolSubcommand('agent-catalog', { flags }), 404)
+    );
+    await asToken({ snapshot: [workspaceB], scopes: ['project:read'] }, () =>
+      rejectsWith(runProtocolSubcommand('agent-catalog', { flags }), 403)
+    );
+  });
+});
+
 after(async () => {
   await client.close();
 });

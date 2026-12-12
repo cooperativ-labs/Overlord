@@ -19,13 +19,6 @@ import {
 } from './channels.js';
 import { appendSessionEvent } from './events.js';
 import {
-  cancelSessionInput,
-  enqueueSessionInput,
-  getInput,
-  leaseNextInput,
-  markInputEmitted
-} from './inputs.js';
-import {
   acquireWaiterLease,
   createRequest,
   markRequestResolvedElsewhere,
@@ -492,97 +485,20 @@ describe('answerable requests', () => {
       ctx,
       missionId,
       projectId,
-      adapterKey: 'opencode'
+      adapterKey: 'codex-app-server'
     });
     const request = await createRequest({
       ctx,
       channel,
       kind: 'permission',
-      nativeRequestId: 'opencode-permission-1',
-      summary: 'OpenCode permission request'
+      nativeRequestId: 'codex-permission-1',
+      summary: 'Codex permission request'
     });
     const first = await markRequestResolvedElsewhere({ ctx, requestId: request.id });
     const replay = await markRequestResolvedElsewhere({ ctx, requestId: request.id });
     assert.equal(first.changed, true);
     assert.equal(first.request.released_reason, 'resolved_elsewhere');
     assert.equal(replay.changed, false);
-    await db.close();
-  });
-});
-
-describe('inbound session inputs', () => {
-  it('never re-leases an emitted input, however long its lease lapsed', async () => {
-    const { ctx, db, missionId, projectId } = await seedMission();
-    const { channel } = await createSessionChannel({ ctx, missionId, projectId });
-    const attached = await attachSession({
-      ctx,
-      missionId,
-      agentIdentifier: 'claude-code',
-      sessionChannelId: channel.id
-    });
-    const bound = await db.get<{ session_id: string }>(
-      `SELECT session_id FROM agent_session_channels WHERE id = ?`,
-      [channel.id]
-    );
-    assert.equal(bound?.session_id, attached.session.id);
-
-    const liveChannel = { ...channel, session_id: attached.session.id, state: 'online' as const };
-    const input = await enqueueSessionInput({
-      ctx,
-      channel: liveChannel,
-      kind: 'instruction',
-      body: 'Also update the changelog'
-    });
-
-    const leased = await leaseNextInput({ ctx, channelId: channel.id, leaseSeconds: 1 });
-    assert.equal(leased?.input.id, input.id);
-    assert.equal(
-      (
-        await markInputEmitted({
-          ctx,
-          inputId: input.id,
-          leaseId: leased!.leaseId,
-          deliveryOutcome: 'queued_turn_boundary'
-        })
-      ).emitted,
-      true
-    );
-    const afterEmit = await getInput({ ctx, inputId: input.id });
-    assert.equal(afterEmit.delivery_outcome, 'queued_turn_boundary');
-    assert.equal(afterEmit.status, 'emitted');
-
-    // The lease is long gone, but an emitted instruction is never handed out again: a duplicate
-    // model instruction is worse than an honest unknown.
-    const again = await leaseNextInput({ ctx, channelId: channel.id });
-    assert.equal(again, null);
-
-    // And it can no longer be cancelled, because it has already reached the agent.
-    assert.equal((await cancelSessionInput({ ctx, inputId: input.id })).cancelled, false);
-
-    await db.close();
-  });
-
-  it('rejects input for an ended channel instead of silently queueing it', async () => {
-    const { ctx, db, missionId, projectId } = await seedMission();
-    const { channel } = await createSessionChannel({ ctx, missionId, projectId });
-    const attached = await attachSession({
-      ctx,
-      missionId,
-      agentIdentifier: 'claude-code',
-      sessionChannelId: channel.id
-    });
-
-    await assert.rejects(
-      () =>
-        enqueueSessionInput({
-          ctx,
-          channel: { ...channel, session_id: attached.session.id, state: 'ended' },
-          kind: 'instruction',
-          body: 'too late'
-        }),
-      /has ended/i
-    );
-
     await db.close();
   });
 });

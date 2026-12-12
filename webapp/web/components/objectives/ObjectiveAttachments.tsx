@@ -11,6 +11,8 @@ import {
   useState
 } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { api } from '../../lib/api.ts';
 import {
   invalidateInboxItemAttachments,
@@ -115,7 +117,7 @@ function useAttachmentUploadState({
         try {
           await upload.mutateAsync(file);
         } catch (err) {
-          setError(err instanceof Error ? err.message : `Failed to upload "${file.name}".`);
+          setError(errorMessage(err, `Failed to upload "${file.name}".`));
           break;
         }
       }
@@ -144,8 +146,7 @@ function useAttachmentUploadState({
       setError(null);
       setRemovingId(id);
       remove.mutate(id, {
-        onError: err =>
-          setError(err instanceof Error ? err.message : 'Failed to remove attachment.'),
+        onError: err => setError(errorMessage(err, 'Failed to remove attachment.')),
         onSettled: () => setRemovingId(null)
       });
     },

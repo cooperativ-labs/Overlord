@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '@overlord/auth';
+import { PROJECT_MISSION_SECTION_ORDER } from '@overlord/contract/mcp-render';
 
 import { listObjectiveFileChanges } from '../../packages/core/service/changes.ts';
 import {
@@ -45,14 +46,7 @@ import {
 } from '../repository.ts';
 
 import { readProtocolAddress, resolveSessionId } from './addressing.ts';
-import {
-  type ArtifactInput,
-  parseDeliveryPayloadEnvelope,
-  rejectRemovedProtocolFlags,
-  rejectRemovedProtocolPayloadFields,
-  RETIRED_RECORD_WORK_FIELDS,
-  RETIRED_RECORD_WORK_FLAGS
-} from './delivery-payload.ts';
+import { type ArtifactInput, parseDeliveryPayloadEnvelope } from './delivery-payload.ts';
 import {
   boolFlag,
   connectionMethodFlag,
@@ -146,8 +140,6 @@ export const missionSubcommands: SubcommandTable = {
     handler: async (ctx, body) => {
       const objectives = objectiveInputs(body);
       const projectId = readProtocolAddress(body).projectRef;
-      // `--inbox` was the retired compatibility alias (ADR 0054).
-      rejectRemovedProtocolFlags(body, ['--inbox']);
       const unassignedToProject = boolFlag(body, '--unassigned-to-project');
       if (unassignedToProject) {
         if (getActiveTokenProjectIds() !== null) throw new ApiError(404, 'Not found');
@@ -343,7 +335,8 @@ export const missionSubcommands: SubcommandTable = {
       await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ });
       await requireProjectPermission({ projectId, permission: PERMISSIONS.OBJECTIVE_READ });
       const section = strFlag(body, '--section');
-      if (section !== undefined && !['review', 'execute', 'next'].includes(section)) {
+      const sectionKey = PROJECT_MISSION_SECTION_ORDER.find(key => key === section);
+      if (section !== undefined && sectionKey === undefined) {
         throw new ApiError(400, '--section must be review, execute or next');
       }
       if (section === undefined && hasFlag(body, '--offset')) {
@@ -360,7 +353,7 @@ export const missionSubcommands: SubcommandTable = {
         projectId,
         { requests },
         {
-          ...(section !== undefined ? { section: section as 'review' | 'execute' | 'next' } : {}),
+          ...(sectionKey !== undefined ? { section: sectionKey } : {}),
           ...(offset !== undefined ? { offset } : {}),
           ...(limit !== undefined ? { limit } : {})
         }
@@ -574,13 +567,7 @@ export const missionSubcommands: SubcommandTable = {
     permission: PERMISSIONS.MISSION_CREATE,
     projectAutomation: 'denied',
     handler: async (ctx, body) => {
-      rejectRemovedProtocolFlags(body, RETIRED_RECORD_WORK_FLAGS);
       const envelope = parseDeliveryPayloadEnvelope(body);
-      rejectRemovedProtocolPayloadFields(
-        envelope.payloadJson,
-        'record-work',
-        RETIRED_RECORD_WORK_FIELDS
-      );
       // record-work is often driven from a single streamed JSON envelope, so
       // `objective` and `title` may arrive either as flags or as fields inside
       // `--payload-json`/`--payload-file`. Pull them out of the leftover payload

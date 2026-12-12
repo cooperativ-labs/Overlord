@@ -64,9 +64,7 @@ authentication errors and budget exhaustion. There is no skip-to-green path.
 Keep `onFailure` unset for current Claude hooks. `UserPromptSubmit` records
 activity, `PostToolUse` observes an action that already ran, and `Stop` offers
 guidance. Blocking on capture outages would impede prompts without enforcing
-attach-before-edit. Scripts also deliberately suppress transport failures, so
-a manifest field alone would not turn them into policy gates. The dormant
-permission hook must continue to defer to Claude on failure under the contract.
+attach-before-edit. The hooks report mission activity and capture files. Claude handles its native approvals.
 
 Claude Code 2.1.295 added `onFailure: "block"` for command/HTTP hooks; it has no
 effect on `Stop` or background command hooks. A future attach-before-edit gate

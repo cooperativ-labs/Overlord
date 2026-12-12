@@ -4,7 +4,7 @@
 #
 # Validate with: ovld contract check conformance-manifest.yaml
 
-contractVersion: "182.38.0"
+contractVersion: "184.1.6"
 componentType: connector
 componentKey: claude
 label: "Claude Code Connector"
@@ -16,11 +16,11 @@ connector:
   # Projected from connectors/adapters/claude/harness-capabilities.yaml by `yarn connectors:capabilities`.
   # The harness descriptor and its executable fixtures are the only capability source.
   integrationShape: callback
-  capabilityTier: 1
+  capabilityTier: 0
   harnessCapabilities:
     path: connectors/adapters/claude/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "9dec64e621957264f471e31371a5e55e30af5a8e92437e1e200707ccc1433ff3"
+    digest: "c855211739f35f7c4d03467412904b8c3186e681b01acdb168e571366c6dc755"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.claude"
   managedFiles:

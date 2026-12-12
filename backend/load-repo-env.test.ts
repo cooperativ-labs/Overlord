@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, it } from 'node:test';
 
-import { loadRepoEnv, loadRepoEnvForProfile } from './load-repo-env.ts';
+import { loadRepoEnvForProfile } from './load-repo-env.ts';
 
 const ENV_KEYS = [
   'OPENROUTER_API_KEY',
@@ -46,32 +46,33 @@ afterEach(() => {
   }
 });
 
-function makeEnvFile(contents: string): string {
+function makeRepoWithEnvFile(contents: string): string {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'ovld-load-env-'));
   tempDirs.push(dir);
-  const file = path.join(dir, '.env');
-  writeFileSync(file, contents);
-  return file;
+  writeFileSync(path.join(dir, '.env.local'), contents);
+  return dir;
 }
 
-describe('loadRepoEnv', () => {
-  it('loads values from .env when the process env is unset', () => {
+describe('loadRepoEnvForProfile', () => {
+  it('loads values from the env file when the process env is unset', () => {
     withCleanEnv(() => {
-      const envPath = makeEnvFile('OPENROUTER_API_KEY=from-dotenv\nOVERLORD_WEB_PORT=4310\n');
+      const repoRoot = makeRepoWithEnvFile(
+        'OPENROUTER_API_KEY=from-dotenv\nOVERLORD_WEB_PORT=4310\n'
+      );
 
-      loadRepoEnv(envPath);
+      loadRepoEnvForProfile(repoRoot, 'development');
 
       assert.equal(process.env.OPENROUTER_API_KEY, 'from-dotenv');
       assert.equal(process.env.OVERLORD_WEB_PORT, '4310');
     });
   });
 
-  it('replaces blank exported values with .env values', () => {
+  it('replaces blank exported values with env file values', () => {
     withCleanEnv(() => {
       process.env.OPENROUTER_API_KEY = '   ';
-      const envPath = makeEnvFile('OPENROUTER_API_KEY=from-dotenv\n');
+      const repoRoot = makeRepoWithEnvFile('OPENROUTER_API_KEY=from-dotenv\n');
 
-      loadRepoEnv(envPath);
+      loadRepoEnvForProfile(repoRoot, 'development');
 
       assert.equal(process.env.OPENROUTER_API_KEY, 'from-dotenv');
     });
@@ -80,9 +81,9 @@ describe('loadRepoEnv', () => {
   it('preserves non-blank process env overrides', () => {
     withCleanEnv(() => {
       process.env.OPENROUTER_API_KEY = 'from-process';
-      const envPath = makeEnvFile('OPENROUTER_API_KEY=from-dotenv\n');
+      const repoRoot = makeRepoWithEnvFile('OPENROUTER_API_KEY=from-dotenv\n');
 
-      loadRepoEnv(envPath);
+      loadRepoEnvForProfile(repoRoot, 'development');
 
       assert.equal(process.env.OPENROUTER_API_KEY, 'from-process');
     });

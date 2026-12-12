@@ -2,6 +2,7 @@ import { Loader2, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { DueDatePickerButton } from '@/components/scheduling/DueDatePickerButton.tsx';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useCreateInboxItem } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils';
 
@@ -48,7 +49,7 @@ export function InboxQuickAdd({
       setText('');
       inputRef.current?.focus();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Failed to add task.');
+      setError(errorMessage(cause, 'Failed to add task.'));
     }
   }
 

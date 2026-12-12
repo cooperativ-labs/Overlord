@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { errorMessage } from '@/lib/error-message.ts';
+import { initialsFor } from '@/lib/initials.ts';
 import { useUpdateOrganization, useUploadOrganizationLogo } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
@@ -16,16 +18,6 @@ type GeneralPageProps = {
   isOrgAdmin: boolean;
   partialAdmin: boolean;
 };
-
-function initialsFor(name: string): string {
-  const initials = name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(part => part.charAt(0).toUpperCase())
-    .join('');
-  return initials || 'OL';
-}
 
 export function GeneralPage({ open, organization, isOrgAdmin, partialAdmin }: GeneralPageProps) {
   const updateOrganization = useUpdateOrganization();
@@ -59,7 +51,7 @@ export function GeneralPage({ open, organization, isOrgAdmin, partialAdmin }: Ge
       setNameSaveState('success');
     } catch (error) {
       setNameSaveState('error');
-      setNameError(error instanceof Error ? error.message : 'Failed to update name.');
+      setNameError(errorMessage(error, 'Failed to update name.'));
     }
   }
 
@@ -69,7 +61,7 @@ export function GeneralPage({ open, organization, isOrgAdmin, partialAdmin }: Ge
     try {
       await uploadLogo.mutateAsync({ organizationId: organization.id, file });
     } catch (error) {
-      setLogoError(error instanceof Error ? error.message : 'Failed to upload image.');
+      setLogoError(errorMessage(error, 'Failed to upload image.'));
     }
   }
 

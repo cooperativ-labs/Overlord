@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "182.38.0";
+export const contractVersion = "184.1.6";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "7.22.0";
+export const apiVersion = "13.0.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -79,7 +79,7 @@ export interface ProtocolAttachDirective {
 export const protocolAttachDirectiveSchema: z.ZodType<ProtocolAttachDirective> = z.strictObject({ "id": z.string(), "type": z.enum(["user_follow_up", "decision", "discussion_summary"]), "phase": z.union([z.string(), z.null()]), "summary": z.string(), "createdAt": z.string(), "objectiveId": z.string() });
 
 /**
- * Execution context for attach and resume-follow-up (ADR 0069). agentInstructions is first. No history, previousObjectives or futureObjectives. Mission, current objective, resources, artifacts, attachments, session and summary baseline retain their existing protocol meanings. load-context retains full history and objective inspection. The transport envelope remains JsonValue because the operation dispatches many distinct protocol subcommands.
+ * Execution context for attach and resume-follow-up (ADR 0069). agentInstructions is first and includes the current project's configured attach instructions when present. No history, previousObjectives or futureObjectives. Mission, current objective, resources, artifacts, attachments, session and summary baseline retain their existing protocol meanings. load-context retains full history and objective inspection. The transport envelope remains JsonValue because the operation dispatches many distinct protocol subcommands.
  */
 export interface ProtocolAttachResponse {
   agentInstructions: string;
@@ -266,8 +266,12 @@ export interface ProjectDto {
   position: number;
   preLaunchCommands: string[];
   launchEnvVars: { [key: string]: string };
+  /**
+   * The project's shared attach instructions, or null when unset.
+   */
+  attachInstructions?: string | null;
 }
-export const projectDtoSchema: z.ZodType<ProjectDto> = z.object({ "id": z.string(), "workspaceId": z.string(), "slug": z.string(), "name": z.string(), "description": z.string().nullable(), "color": z.string().nullable(), "defaultBranch": z.string().nullable(), "status": projectLifecycleSchema, "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": z.int().min(1), "missionCount": z.int().min(0), "position": z.int().min(0), "preLaunchCommands": z.array(z.string()), "launchEnvVars": z.record(z.string(), z.string()) });
+export const projectDtoSchema: z.ZodType<ProjectDto> = z.object({ "id": z.string(), "workspaceId": z.string(), "slug": z.string(), "name": z.string(), "description": z.string().nullable(), "color": z.string().nullable(), "defaultBranch": z.string().nullable(), "status": projectLifecycleSchema, "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": z.int().min(1), "missionCount": z.int().min(0), "position": z.int().min(0), "preLaunchCommands": z.array(z.string()), "launchEnvVars": z.record(z.string(), z.string()), "attachInstructions": z.exactOptional(z.string().max(4000).nullable()) });
 
 export interface ProjectStatusDto {
   id: string;
@@ -778,9 +782,9 @@ export interface ReportDraftDto {
   /**
    * Withdrawn entries, kept as audit data.
    */
-  withdrawn?: ReportDraftEntryDto[];
+  withdrawn: ReportDraftEntryDto[];
 }
-export const reportDraftDtoSchema: z.ZodType<ReportDraftDto> = z.object({ "id": z.string(), "missionId": z.string(), "objectiveId": z.string(), "sessionId": z.string(), "state": z.enum(["open", "sealed", "abandoned"]), "revision": z.int().min(1), "batchCount": z.int().min(0).max(1000), "entryCount": z.int().min(0).max(1000), "activeCounts": reportDraftCountsSchema, "withdrawnCount": z.int().min(0), "sealedAt": dateTimeSchema.nullable(), "sealedDeliveryId": z.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "entries": z.array(reportDraftEntryDtoSchema), "withdrawn": z.exactOptional(z.array(reportDraftEntryDtoSchema)) });
+export const reportDraftDtoSchema: z.ZodType<ReportDraftDto> = z.object({ "id": z.string(), "missionId": z.string(), "objectiveId": z.string(), "sessionId": z.string(), "state": z.enum(["open", "sealed", "abandoned"]), "revision": z.int().min(1), "batchCount": z.int().min(0).max(1000), "entryCount": z.int().min(0).max(1000), "activeCounts": reportDraftCountsSchema, "withdrawnCount": z.int().min(0), "sealedAt": dateTimeSchema.nullable(), "sealedDeliveryId": z.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "entries": z.array(reportDraftEntryDtoSchema), "withdrawn": z.array(reportDraftEntryDtoSchema) });
 
 export interface ObjectiveReportDraftList {
   objectiveId: string;
@@ -919,8 +923,12 @@ export interface UpdateProjectBody {
    * Replaces the stored map; entries with a blank name are dropped.
    */
   launchEnvVars?: { [key: string]: string };
+  /**
+   * Replaces the project's shared instructions for attach and follow-up resume. Leading and trailing whitespace is trimmed. Blank or null clears it. Text must be well-formed Unicode without null characters and at most 4,000 UTF-16 code units.
+   */
+  attachInstructions?: string | null;
 }
-export const updateProjectBodySchema: z.ZodType<UpdateProjectBody> = z.object({ "name": z.exactOptional(z.string()), "description": z.exactOptional(z.string().nullable()), "status": z.exactOptional(projectLifecycleSchema), "color": z.exactOptional(z.string().nullable()), "defaultBranch": z.exactOptional(z.string().nullable()), "preLaunchCommands": z.exactOptional(z.array(z.string())), "launchEnvVars": z.exactOptional(z.record(z.string(), z.string())) });
+export const updateProjectBodySchema: z.ZodType<UpdateProjectBody> = z.object({ "name": z.exactOptional(z.string()), "description": z.exactOptional(z.string().nullable()), "status": z.exactOptional(projectLifecycleSchema), "color": z.exactOptional(z.string().nullable()), "defaultBranch": z.exactOptional(z.string().nullable()), "preLaunchCommands": z.exactOptional(z.array(z.string())), "launchEnvVars": z.exactOptional(z.record(z.string(), z.string())), "attachInstructions": z.exactOptional(z.string().max(4000).nullable()) });
 
 export interface RepositoryEntryDto {
   path: string;
@@ -1852,7 +1860,7 @@ export interface MissionSearchWorkspaceCount {
 }
 export const missionSearchWorkspaceCountSchema: z.ZodType<MissionSearchWorkspaceCount> = z.object({ "workspaceId": z.string(), "matched": z.int().min(0), "returned": z.int().min(0) });
 
-export interface MissionSearchResultV2 {
+export interface MissionSearchAnchor {
   id: string;
   displayId: string;
   title: string;
@@ -1876,17 +1884,8 @@ export interface MissionSearchResultV2 {
   matchedTerms: string[];
   matchedIn: MissionSearchMatchKind[];
 }
-const missionSearchResultV2Shape = { "id": z.string(), "displayId": z.string(), "title": z.string(), "statusType": z.string(), "statusId": z.string(), "priority": z.string().nullable(), "projectId": z.string(), "projectName": z.string(), "workspaceId": z.string(), "workspaceName": z.string(), "workspaceSlug": z.string(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "dueDatetime": dateTimeSchema.nullable(), "objectiveCount": z.int().min(0), "relevance": z.number(), "snippet": z.string().nullable(), "matchedTerms": z.array(z.string()), "matchedIn": z.array(missionSearchMatchKindSchema) };
-export const missionSearchResultV2Schema: z.ZodType<MissionSearchResultV2> = z.object(missionSearchResultV2Shape);
-
-export interface SearchMissionsResponseV2 {
-  version: 2;
-  results: MissionSearchResultV2[];
-  appliedFilters: MissionSearchAppliedFilters;
-  totalMatchedBeforeLimit: number;
-  workspaceCounts: MissionSearchWorkspaceCount[];
-}
-export const searchMissionsResponseV2Schema: z.ZodType<SearchMissionsResponseV2> = z.object({ "version": z.literal(2), "results": z.array(missionSearchResultV2Schema), "appliedFilters": missionSearchAppliedFiltersSchema, "totalMatchedBeforeLimit": z.int().min(0), "workspaceCounts": z.array(missionSearchWorkspaceCountSchema) });
+const missionSearchAnchorShape = { "id": z.string(), "displayId": z.string(), "title": z.string(), "statusType": z.string(), "statusId": z.string(), "priority": z.string().nullable(), "projectId": z.string(), "projectName": z.string(), "workspaceId": z.string(), "workspaceName": z.string(), "workspaceSlug": z.string(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "dueDatetime": dateTimeSchema.nullable(), "objectiveCount": z.int().min(0), "relevance": z.number(), "snippet": z.string().nullable(), "matchedTerms": z.array(z.string()), "matchedIn": z.array(missionSearchMatchKindSchema) };
+export const missionSearchAnchorSchema: z.ZodType<MissionSearchAnchor> = z.object(missionSearchAnchorShape);
 
 export interface MissionSearchV1Response {
   missions: MissionDto[];
@@ -1914,7 +1913,7 @@ export interface SearchMatch {
 }
 export const searchMatchSchema: z.ZodType<SearchMatch> = z.object({ "entityType": z.enum(["objective", "delivery"]), "id": z.string(), "displayId": z.string().nullable(), "title": z.string(), "objectiveId": z.string().nullable(), "objectiveState": objectiveStateSchema.nullable(), "relevance": z.number(), "snippet": z.string().nullable(), "matchedTerms": z.array(z.string()), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
 
-export type SearchResultV3 = MissionSearchResultV2 & {
+export type SearchResultV3 = MissionSearchAnchor & {
   /**
    * True when nothing on the mission record itself matched; it only anchors child matches.
    */
@@ -1929,7 +1928,7 @@ export type SearchResultV3 = MissionSearchResultV2 & {
     event: number;
   };
 };
-export const searchResultV3Schema: z.ZodType<SearchResultV3> = z.object({ ...missionSearchResultV2Shape, "anchorOnly": z.boolean(), "matches": z.array(searchMatchSchema).max(10), "matchCounts": z.object({ "objective": z.int().min(0), "delivery": z.int().min(0), "event": z.int().min(0) }) });
+export const searchResultV3Schema: z.ZodType<SearchResultV3> = z.object({ ...missionSearchAnchorShape, "anchorOnly": z.boolean(), "matches": z.array(searchMatchSchema).max(10), "matchCounts": z.object({ "objective": z.int().min(0), "delivery": z.int().min(0), "event": z.int().min(0) }) });
 
 export type SearchAppliedFiltersV3 = MissionSearchAppliedFilters & {
   entityTypes: Array<"mission" | "objective" | "delivery">;
@@ -2451,10 +2450,10 @@ export interface MissionSummaryEvidenceDto {
 export const missionSummaryEvidenceDtoSchema: z.ZodType<MissionSummaryEvidenceDto> = z.object({ "actions": z.array(missionSummaryActionDtoSchema).max(100), "sources": z.array(missionSummarySourceDtoSchema).max(100), "totals": z.object({ "actions": z.int().min(0), "sources": z.int().min(0), "currentRunDeliveries": z.int().min(0) }), "truncated": z.object({ "actions": z.boolean(), "sources": z.boolean() }) });
 
 /**
- * Server-derived freshness of the agent-authored mission headline and summary (ADR 0076). Not an objective status. `absent`: no prose. `current`: agent prose published through the delivery publication boundary against the present evidence basis. `outdated`: a later accepted delivery, follow-up or reopen changed the basis since. `legacy`: retained prose (model, deterministic or earlier agent text) with no verifiable basis. Items, actions and questions do not move the basis and stay independently visible. No automatic writer exists; prose that is absent or outdated stays so until an agent publishes.
+ * Server-derived freshness of the agent-authored mission headline and summary (ADR 0076). Not an objective status. `absent`: no prose. `current`: agent prose published through the delivery publication boundary against the present evidence basis. `outdated`: a later accepted delivery, follow-up, reopen or source deletion changed the basis since. Items, actions and questions do not move the basis and stay independently visible. No automatic writer exists; prose that is absent or outdated stays so until an agent publishes.
  */
 export interface MissionNarrativeDto {
-  state: "absent" | "current" | "outdated" | "legacy";
+  state: "absent" | "current" | "outdated";
   evidenceRevision: number;
   publishedEvidenceRevision: number | null;
   /**
@@ -2463,7 +2462,7 @@ export interface MissionNarrativeDto {
   deliveryId: string | null;
   objectiveId: string | null;
   /**
-   * When the current prose was published through this boundary; null for legacy or absent prose.
+   * When the current prose was published through this boundary; null for absent prose.
    */
   publishedAt: DateTime | null;
   /**
@@ -2475,7 +2474,7 @@ export interface MissionNarrativeDto {
    */
   outstandingDeliveryId: string | null;
 }
-export const missionNarrativeDtoSchema: z.ZodType<MissionNarrativeDto> = z.object({ "state": z.enum(["absent", "current", "outdated", "legacy"]), "evidenceRevision": z.int().min(0), "publishedEvidenceRevision": z.int().min(0).nullable(), "deliveryId": z.string().nullable(), "objectiveId": z.string().nullable(), "publishedAt": dateTimeSchema.nullable(), "changedAt": dateTimeSchema.nullable(), "outstandingDeliveryId": z.string().nullable() });
+export const missionNarrativeDtoSchema: z.ZodType<MissionNarrativeDto> = z.object({ "state": z.enum(["absent", "current", "outdated"]), "evidenceRevision": z.int().min(0), "publishedEvidenceRevision": z.int().min(0).nullable(), "deliveryId": z.string().nullable(), "objectiveId": z.string().nullable(), "publishedAt": dateTimeSchema.nullable(), "changedAt": dateTimeSchema.nullable(), "outstandingDeliveryId": z.string().nullable() });
 
 export type MissionSummaryResponse = {
   eligible: false;
@@ -3836,22 +3835,6 @@ export interface AuthorizedWorkspaceDiscoveryDto {
 }
 export const authorizedWorkspaceDiscoveryDtoSchema: z.ZodType<AuthorizedWorkspaceDiscoveryDto> = z.object({ "organizationId": z.string().nullable(), "organizations": z.array(organizationDtoSchema), "workspaces": z.array(authorizedWorkspaceDtoSchema), "selectionRequired": z.boolean() });
 
-export interface StaleBackendHostExecutionTargetDto {
-  executionTargetId: string;
-  label: string;
-  deviceLabel: string | null;
-  deviceFingerprint: string;
-}
-export const staleBackendHostExecutionTargetDtoSchema: z.ZodType<StaleBackendHostExecutionTargetDto> = z.object({ "executionTargetId": z.string(), "label": z.string(), "deviceLabel": z.string().nullable(), "deviceFingerprint": z.string() });
-
-export interface ExecutionTargetMigrationDiagnosticsDto {
-  hostedBackend: boolean;
-  backendHostFingerprint: string;
-  staleBackendHostTargets: StaleBackendHostExecutionTargetDto[];
-  staleQueuedExecutionRequestCount: number;
-}
-export const executionTargetMigrationDiagnosticsDtoSchema: z.ZodType<ExecutionTargetMigrationDiagnosticsDto> = z.object({ "hostedBackend": z.boolean(), "backendHostFingerprint": z.string(), "staleBackendHostTargets": z.array(staleBackendHostExecutionTargetDtoSchema), "staleQueuedExecutionRequestCount": z.int().min(0) });
-
 /**
  * The `{ message }` error body of the sign-in handoff exchanges, and Better Auth's `{ message, code }` passed through by `/api/auth/desktop/github`. Not an `ErrorEnvelope`.
  */
@@ -4502,35 +4485,11 @@ export interface OAuthApproveResultDto {
 }
 export const oAuthApproveResultDtoSchema: z.ZodType<OAuthApproveResultDto> = z.object({ "redirectTo": z.string() });
 
-export interface McpServerInfoDto {
-  name: "overlord";
-  /**
-   * The MCP protocol revision, currently `2025-11-25`.
-   */
-  protocolVersion: string;
-  /**
-   * `<request protocol>://<Host>/mcp`.
-   */
-  endpoint: string;
-  capabilities: {
-    /**
-     * Tool definitions as `tools/list` returns them (generated tool catalog).
-     */
-    tools: JsonValue[];
-    /**
-     * Widget resources as `resources/list` returns them.
-     */
-    resources: JsonValue[];
-  };
-  instructions: string;
-}
-export const mcpServerInfoDtoSchema: z.ZodType<McpServerInfoDto> = z.object({ "name": z.literal("overlord"), "protocolVersion": z.string(), "endpoint": z.string(), "capabilities": z.object({ "tools": z.array(jsonValueSchema), "resources": z.array(jsonValueSchema) }), "instructions": z.string() });
-
 export type JsonRpcId = string | number | null;
 export const jsonRpcIdSchema: z.ZodType<JsonRpcId> = z.union([z.string(), z.number(), z.null()]);
 
 /**
- * A JSON-RPC 2.0 request or notification. A non-object item is answered `-32600`.
+ * One JSON-RPC 2.0 request or notification.
  */
 export interface JsonRpcRequest {
   jsonrpc: "2.0";
@@ -5873,9 +5832,9 @@ export interface AgentRequestDeliveryDto {
   state: ("emitted" | "applied" | "not_applied" | "unknown") | null;
   observedAt: DateTime | null;
   /**
-   * What became of the recorded answer (ADR 0065); null when the request holds no answer to deliver. `recorded`: saved, nothing sent yet. `queued`: waiting for the execution target's runner. `dispatched`: the runner has it and has not reported. `confirmed`: Latch accepted it as a user turn. `unconfirmed`: it was sent and no receipt came back, so it may have arrived. `failed`: it did not reach the agent. Open vocabulary; sent on every human read, optional only so older clients and fixtures stay valid.
+   * What became of the recorded answer (ADR 0065); null when the request holds no answer to deliver. `recorded`: saved, nothing sent yet. `queued`: waiting for the execution target's runner. `dispatched`: the runner has it and has not reported. `confirmed`: Latch accepted it as a user turn. `unconfirmed`: it was sent and no receipt came back, so it may have arrived. `failed`: it did not reach the agent. Open vocabulary; sent on every human read.
    */
-  stage?: string | null;
+  stage: string | null;
   /**
    * The delivery attempt `stage` describes, from 1; null when `stage` is null.
    */
@@ -5901,7 +5860,7 @@ export interface AgentRequestDeliveryDto {
    */
   sessionState?: string | null;
 }
-export const agentRequestDeliveryDtoSchema: z.ZodType<AgentRequestDeliveryDto> = z.object({ "mode": z.enum(["latch", "control_plane", "read_only"]), "reason": z.enum(["no_latch_session", "latch_session_exited", "target_offline", "request_closed", "channel_ended", "not_session_owner"]).nullable(), "state": z.enum(["emitted", "applied", "not_applied", "unknown"]).nullable(), "observedAt": dateTimeSchema.nullable(), "stage": z.exactOptional(z.string().nullable()), "attempt": z.exactOptional(z.int().min(1).nullable()), "failureCode": z.exactOptional(z.string().nullable()), "failureMessage": z.exactOptional(z.string().max(300).nullable()), "canRedeliver": z.exactOptional(z.boolean()), "confirmationRequired": z.exactOptional(z.boolean()), "sessionState": z.exactOptional(z.string().nullable()) });
+export const agentRequestDeliveryDtoSchema: z.ZodType<AgentRequestDeliveryDto> = z.object({ "mode": z.enum(["latch", "control_plane", "read_only"]), "reason": z.enum(["no_latch_session", "latch_session_exited", "target_offline", "request_closed", "channel_ended", "not_session_owner"]).nullable(), "state": z.enum(["emitted", "applied", "not_applied", "unknown"]).nullable(), "observedAt": dateTimeSchema.nullable(), "stage": z.string().nullable(), "attempt": z.exactOptional(z.int().min(1).nullable()), "failureCode": z.exactOptional(z.string().nullable()), "failureMessage": z.exactOptional(z.string().max(300).nullable()), "canRedeliver": z.exactOptional(z.boolean()), "confirmationRequired": z.exactOptional(z.boolean()), "sessionState": z.exactOptional(z.string().nullable()) });
 
 /**
  * A request with its delivery mode, as the human routes return it.
@@ -5918,6 +5877,11 @@ export type HumanAgentRequestDto = AgentRequestDto & {
   dismissedAt?: DateTime | null;
 };
 export const humanAgentRequestDtoSchema: z.ZodType<HumanAgentRequestDto> = z.object({ ...agentRequestDtoShape, "delivery": agentRequestDeliveryDtoSchema, "dismissed": z.exactOptional(z.boolean()), "dismissedAt": z.exactOptional(dateTimeSchema.nullable()) });
+
+export interface AgentRequestUnpagedListResponse {
+  requests: HumanAgentRequestDto[];
+}
+export const agentRequestUnpagedListResponseSchema: z.ZodType<AgentRequestUnpagedListResponse> = z.strictObject({ "requests": z.array(humanAgentRequestDtoSchema) });
 
 export interface AgentRequestPageDto {
   /**
@@ -5936,14 +5900,17 @@ export interface AgentRequestPageDto {
 }
 export const agentRequestPageDtoSchema: z.ZodType<AgentRequestPageDto> = z.object({ "complete": z.boolean(), "nextCursor": z.string().nullable(), "limit": z.int().min(1).max(200), "status": z.enum(["open"]).nullable() });
 
-export interface AgentRequestListResponse {
+export interface AgentRequestPagedListResponse {
   requests: HumanAgentRequestDto[];
   /**
-   * Present only on a paged read (`status`, `limit` or `cursor` supplied).
+   * Always present when status, limit or cursor selects paging.
    */
-  page?: AgentRequestPageDto;
+  page: AgentRequestPageDto;
 }
-export const agentRequestListResponseSchema: z.ZodType<AgentRequestListResponse> = z.object({ "requests": z.array(humanAgentRequestDtoSchema), "page": z.exactOptional(agentRequestPageDtoSchema) });
+export const agentRequestPagedListResponseSchema: z.ZodType<AgentRequestPagedListResponse> = z.object({ "requests": z.array(humanAgentRequestDtoSchema), "page": agentRequestPageDtoSchema });
+
+export type AgentRequestListResponse = AgentRequestUnpagedListResponse | AgentRequestPagedListResponse;
+export const agentRequestListResponseSchema: z.ZodType<AgentRequestListResponse> = z.union([agentRequestUnpagedListResponseSchema, agentRequestPagedListResponseSchema]);
 
 export interface AgentRequestLeaseBody {
   /**
@@ -5991,40 +5958,6 @@ export interface AgentRequestResolvedElsewhereDto {
   releasedReason: string | null;
 }
 export const agentRequestResolvedElsewhereDtoSchema: z.ZodType<AgentRequestResolvedElsewhereDto> = z.object({ "changed": z.boolean(), "status": agentRequestStatusSchema, "releasedReason": z.string().nullable() });
-
-export type AgentSessionInputKind = "instruction" | "retry" | "continue";
-export const agentSessionInputKindSchema: z.ZodType<AgentSessionInputKind> = z.enum(["instruction", "retry", "continue"]);
-
-export type AgentSessionInputStatus = "queued" | "leased" | "emitted" | "acknowledged" | "failed" | "expired" | "cancelled";
-export const agentSessionInputStatusSchema: z.ZodType<AgentSessionInputStatus> = z.enum(["queued", "leased", "emitted", "acknowledged", "failed", "expired", "cancelled"]);
-
-export interface ClaimedAgentSessionInputDto {
-  input: {
-    id: string;
-    kind: AgentSessionInputKind;
-    body: string;
-    leaseId: string;
-    leaseExpiresAt: DateTime;
-  } | null;
-}
-export const claimedAgentSessionInputDtoSchema: z.ZodType<ClaimedAgentSessionInputDto> = z.object({ "input": z.object({ "id": z.string(), "kind": agentSessionInputKindSchema, "body": z.string(), "leaseId": z.string(), "leaseExpiresAt": dateTimeSchema }).nullable() });
-
-export interface MarkAgentSessionInputEmittedBody {
-  leaseId: string;
-  /**
-   * `delivered`, `queued_turn_boundary`, `queued_next_turn` or `unsupported`. Any other string is accepted and stored as null.
-   */
-  deliveryOutcome?: string;
-}
-export const markAgentSessionInputEmittedBodySchema: z.ZodType<MarkAgentSessionInputEmittedBody> = z.object({ "leaseId": z.string(), "deliveryOutcome": z.exactOptional(z.string()) });
-
-export interface MarkAgentSessionInputFailedBody {
-  /**
-   * Defaults to `adapter_error`.
-   */
-  errorCode?: string;
-}
-export const markAgentSessionInputFailedBodySchema: z.ZodType<MarkAgentSessionInputFailedBody> = z.object({ "errorCode": z.exactOptional(z.string()) });
 
 export interface EndAgentSessionChannelBody {
   /**
@@ -6099,57 +6032,6 @@ export interface ResolveAgentRequestResultDto {
   request: HumanAgentRequestDto;
 }
 export const resolveAgentRequestResultDtoSchema: z.ZodType<ResolveAgentRequestResultDto> = z.object({ "resolved": z.boolean(), "request": humanAgentRequestDtoSchema });
-
-export interface AgentSessionInputDto {
-  id: string;
-  channelId: string;
-  missionId: string | null;
-  objectiveId: string | null;
-  sessionId: string | null;
-  kind: AgentSessionInputKind;
-  body: string;
-  status: AgentSessionInputStatus;
-  deliveryOutcome: ("delivered" | "queued_turn_boundary" | "queued_next_turn" | "unsupported") | null;
-  /**
-   * Display label, for example `Delivered`, `Queued (turn boundary)`, `Sent to harness`.
-   */
-  deliveryLabel: string;
-  attemptCount: number;
-  lastErrorCode: string | null;
-  emittedAt: DateTime | null;
-  acknowledgedAt: DateTime | null;
-  createdAt: DateTime;
-  revision: number;
-}
-export const agentSessionInputDtoSchema: z.ZodType<AgentSessionInputDto> = z.object({ "id": z.string(), "channelId": z.string(), "missionId": z.string().nullable(), "objectiveId": z.string().nullable(), "sessionId": z.string().nullable(), "kind": agentSessionInputKindSchema, "body": z.string(), "status": agentSessionInputStatusSchema, "deliveryOutcome": z.enum(["delivered", "queued_turn_boundary", "queued_next_turn", "unsupported"]).nullable(), "deliveryLabel": z.string(), "attemptCount": z.int().min(0), "lastErrorCode": z.string().nullable(), "emittedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "revision": z.int().min(1) });
-
-export interface AgentSessionChannelSnapshotDto {
-  id: string;
-  state: AgentSessionChannelState;
-  agentIdentifier: string | null;
-  adapterKey: string | null;
-  capabilities: JsonValue;
-  lastHeartbeatAt: DateTime | null;
-  endedAt: DateTime | null;
-  endReason: string | null;
-}
-export const agentSessionChannelSnapshotDtoSchema: z.ZodType<AgentSessionChannelSnapshotDto> = z.object({ "id": z.string(), "state": agentSessionChannelStateSchema, "agentIdentifier": z.string().nullable(), "adapterKey": z.string().nullable(), "capabilities": jsonValueSchema, "lastHeartbeatAt": dateTimeSchema.nullable(), "endedAt": dateTimeSchema.nullable(), "endReason": z.string().nullable() });
-
-/**
- * `liveChannelId` and `liveChannel` are absent (not null) when the caller has no active workspace membership, which answers `{ inputs: [] }`.
- */
-export interface AgentSessionInputListResponse {
-  /**
-   * The latest channel's id while it is `preparing`, `online` or `degraded`; null otherwise.
-   */
-  liveChannelId?: string | null;
-  /**
-   * The mission's (or objective's) most recent channel, live or not; null when it never had one.
-   */
-  liveChannel?: AgentSessionChannelSnapshotDto | null;
-  inputs: AgentSessionInputDto[];
-}
-export const agentSessionInputListResponseSchema: z.ZodType<AgentSessionInputListResponse> = z.object({ "liveChannelId": z.exactOptional(z.string().nullable()), "liveChannel": z.exactOptional(agentSessionChannelSnapshotDtoSchema.nullable()), "inputs": z.array(agentSessionInputDtoSchema) });
 
 export interface ChatThreadDto {
   id: string;
@@ -6980,9 +6862,6 @@ export interface GitHubRepoSummaryDto {
 }
 export const gitHubRepoSummaryDtoSchema: z.ZodType<GitHubRepoSummaryDto> = z.object({ "id": z.string(), "fullName": z.string(), "defaultBranch": z.string(), "private": z.boolean() });
 
-export type GitHubRepoSummaryList = GitHubRepoSummaryDto[];
-export const gitHubRepoSummaryListSchema: z.ZodType<GitHubRepoSummaryList> = z.array(gitHubRepoSummaryDtoSchema).max(100);
-
 export interface ProjectGitHubLinkDto {
   projectId: string;
   repo: GitHubRepoSummaryDto | null;
@@ -7133,11 +7012,8 @@ export interface PostMcpHeaderParams {
 }
 export const postMcpHeaderParamsSchema: z.ZodType<PostMcpHeaderParams> = z.object({ "mcp-session-id": z.exactOptional(z.string().max(128)) });
 
-export type PostMcpRequestBody = JsonRpcRequest | JsonRpcRequest[];
-export const postMcpRequestBodySchema: z.ZodType<PostMcpRequestBody> = z.union([jsonRpcRequestSchema, z.array(jsonRpcRequestSchema)]);
-
-export type PostMcpResponse200 = JsonRpcResponse | JsonRpcResponse[];
-export const postMcpResponse200Schema: z.ZodType<PostMcpResponse200> = z.union([jsonRpcResponseSchema, z.array(jsonRpcResponseSchema)]);
+export type PostMcpResponse400 = JsonRpcResponse | ErrorEnvelope;
+export const postMcpResponse400Schema: z.ZodType<PostMcpResponse400> = z.union([jsonRpcResponseSchema, errorEnvelopeSchema]);
 
 export interface GetAgentSessionChannelsV1RequestsByIdPathParams {
   /**
@@ -7178,45 +7054,6 @@ export interface PostAgentSessionChannelsV1RequestsByIdResolvedElsewherePathPara
   id: string;
 }
 export const postAgentSessionChannelsV1RequestsByIdResolvedElsewherePathParamsSchema: z.ZodType<PostAgentSessionChannelsV1RequestsByIdResolvedElsewherePathParams> = z.object({ "id": z.string() });
-
-export interface PostAgentSessionChannelsV1InputsByIdEmittedPathParams {
-  /**
-   * Session input UUID. An input of another channel, or an unknown one, answers 404 `input_not_found`.
-   */
-  id: string;
-}
-export const postAgentSessionChannelsV1InputsByIdEmittedPathParamsSchema: z.ZodType<PostAgentSessionChannelsV1InputsByIdEmittedPathParams> = z.object({ "id": z.string() });
-
-export interface PostAgentSessionChannelsV1InputsByIdEmittedResponse200 {
-  emitted: boolean;
-}
-export const postAgentSessionChannelsV1InputsByIdEmittedResponse200Schema: z.ZodType<PostAgentSessionChannelsV1InputsByIdEmittedResponse200> = z.object({ "emitted": z.boolean() });
-
-export interface PostAgentSessionChannelsV1InputsByIdAcknowledgedPathParams {
-  /**
-   * Session input UUID. An input of another channel, or an unknown one, answers 404 `input_not_found`.
-   */
-  id: string;
-}
-export const postAgentSessionChannelsV1InputsByIdAcknowledgedPathParamsSchema: z.ZodType<PostAgentSessionChannelsV1InputsByIdAcknowledgedPathParams> = z.object({ "id": z.string() });
-
-export interface PostAgentSessionChannelsV1InputsByIdAcknowledgedResponse200 {
-  acknowledged: boolean;
-}
-export const postAgentSessionChannelsV1InputsByIdAcknowledgedResponse200Schema: z.ZodType<PostAgentSessionChannelsV1InputsByIdAcknowledgedResponse200> = z.object({ "acknowledged": z.boolean() });
-
-export interface PostAgentSessionChannelsV1InputsByIdFailedPathParams {
-  /**
-   * Session input UUID. An input of another channel, or an unknown one, answers 404 `input_not_found`.
-   */
-  id: string;
-}
-export const postAgentSessionChannelsV1InputsByIdFailedPathParamsSchema: z.ZodType<PostAgentSessionChannelsV1InputsByIdFailedPathParams> = z.object({ "id": z.string() });
-
-export interface PostAgentSessionChannelsV1InputsByIdFailedResponse200 {
-  failed: boolean;
-}
-export const postAgentSessionChannelsV1InputsByIdFailedResponse200Schema: z.ZodType<PostAgentSessionChannelsV1InputsByIdFailedResponse200> = z.object({ "failed": z.boolean() });
 
 export interface GetConnectionsKnowledgebaseCallbackQueryParams {
   /**
@@ -7399,14 +7236,6 @@ export interface PatchConnectionsByIdPathParams {
   id: string;
 }
 export const patchConnectionsByIdPathParamsSchema: z.ZodType<PatchConnectionsByIdPathParams> = z.object({ "id": z.string() });
-
-export interface GetDiagnosticsExecutionTargetMigrationQueryParams {
-  /**
-   * Workspace UUID, trimmed; blank or absent answers 400.
-   */
-  workspaceId: string;
-}
-export const getDiagnosticsExecutionTargetMigrationQueryParamsSchema: z.ZodType<GetDiagnosticsExecutionTargetMigrationQueryParams> = z.object({ "workspaceId": z.string() });
 
 export interface PatchOrganizationsByIdPathParams {
   /**
@@ -7774,22 +7603,6 @@ export interface GetStorageByBucketKeyByStorageKeyPathParams {
   storageKey: string;
 }
 export const getStorageByBucketKeyByStorageKeyPathParamsSchema: z.ZodType<GetStorageByBucketKeyByStorageKeyPathParams> = z.object({ "bucketKey": z.string(), "storageKey": z.string() });
-
-export interface GetStreamQueryParams {
-  /**
-   * Resume cursor (an `entity_changes.seq`). A non-negative number (floored); anything else is ignored and `Last-Event-ID` is tried.
-   */
-  after?: string;
-}
-export const getStreamQueryParamsSchema: z.ZodType<GetStreamQueryParams> = z.object({ "after": z.exactOptional(z.string()) });
-
-export interface GetStreamHeaderParams {
-  /**
-   * The EventSource resume header, read like `after` when `after` is absent or invalid.
-   */
-  "last-event-id"?: string;
-}
-export const getStreamHeaderParamsSchema: z.ZodType<GetStreamHeaderParams> = z.object({ "last-event-id": z.exactOptional(z.string()) });
 
 export interface GetRealtimeQueryParams {
   /**
@@ -8472,18 +8285,6 @@ export interface GetExtGithubCallbackResponse200 {
 }
 export const getExtGithubCallbackResponse200Schema: z.ZodType<GetExtGithubCallbackResponse200> = z.object({ "connected": z.literal(true) });
 
-export interface GetExtGithubReposQueryParams {
-  /**
-   * The workspace. Missing or blank answers 400 `workspaceId query parameter is required`.
-   */
-  workspaceId: string;
-  /**
-   * Case-insensitive substring of `owner/name`.
-   */
-  q?: string;
-}
-export const getExtGithubReposQueryParamsSchema: z.ZodType<GetExtGithubReposQueryParams> = z.object({ "workspaceId": z.string(), "q": z.exactOptional(z.string()) });
-
 export interface GetExtGithubProjectsByProjectIdLinkPathParams {
   /**
    * Project UUID (404 for an unknown, deleted or foreign project).
@@ -8580,50 +8381,6 @@ export interface GetMissionsSearchQueryParams {
   limit?: string;
 }
 export const getMissionsSearchQueryParamsSchema: z.ZodType<GetMissionsSearchQueryParams> = z.object({ "q": z.exactOptional(z.string()), "projectId": z.exactOptional(z.string()), "statusTypes": z.exactOptional(z.string()), "limit": z.exactOptional(z.string()) });
-
-export interface GetMissionsSearchV2QueryParams {
-  /**
-   * Query text; a display id short-circuits; empty or stop-word-only uses `fallback` mode.
-   */
-  q?: string;
-  /**
-   * Comma-separated project UUIDs (non-UUID values answer 400). `projectId` is read as an alias when `projectIds` is absent.
-   */
-  projectIds?: string;
-  /**
-   * Alias of `projectIds`.
-   */
-  projectId?: string;
-  /**
-   * Comma-separated status types; values are not validated (an unknown type matches nothing).
-   */
-  statusTypes?: string;
-  /**
-   * Comma-separated resource keys; missions with an objective on one of them. `resourceKey` (single) is read when absent.
-   */
-  resourceKeys?: string;
-  /**
-   * Alias for a single resource key.
-   */
-  resourceKey?: string;
-  /**
-   * Column for `from`/`to`; defaults to `updatedAt` when a bound is given. An empty value answers 400. A `dueDatetime` range excludes missions without a due date.
-   */
-  dateField?: MissionSearchDateField;
-  /**
-   * Inclusive ISO-8601 bound with a timezone (`…Z` or `±hh:mm`); must precede `to`.
-   */
-  from?: string;
-  /**
-   * Exclusive ISO-8601 bound with a timezone.
-   */
-  to?: string;
-  /**
-   * Integer result cap, default 25. Not bounded above; negative values give no results. Across workspaces it is split `floor(limit / workspaces)` per workspace with the remainder to the lowest workspace ids.
-   */
-  limit?: string;
-}
-export const getMissionsSearchV2QueryParamsSchema: z.ZodType<GetMissionsSearchV2QueryParams> = z.object({ "q": z.exactOptional(z.string()), "projectIds": z.exactOptional(z.string()), "projectId": z.exactOptional(z.string()), "statusTypes": z.exactOptional(z.string()), "resourceKeys": z.exactOptional(z.string()), "resourceKey": z.exactOptional(z.string()), "dateField": z.exactOptional(missionSearchDateFieldSchema), "from": z.exactOptional(z.string()), "to": z.exactOptional(z.string()), "limit": z.exactOptional(z.string()) });
 
 export interface GetSearchV3QueryParams {
   /**
@@ -8737,14 +8494,6 @@ export interface PatchMissionsByIdObjectivesReorderPathParams {
 }
 export const patchMissionsByIdObjectivesReorderPathParamsSchema: z.ZodType<PatchMissionsByIdObjectivesReorderPathParams> = z.object({ "id": z.string() });
 
-export interface PostMissionsByIdSessionChannelPathParams {
-  /**
-   * Mission reference; not read (the route always answers 410).
-   */
-  id: string;
-}
-export const postMissionsByIdSessionChannelPathParamsSchema: z.ZodType<PostMissionsByIdSessionChannelPathParams> = z.object({ "id": z.string() });
-
 export interface GetMissionsByIdTerminalSessionsHistoryPathParams {
   id: string;
 }
@@ -8848,18 +8597,6 @@ export interface DeleteAgentRequestsByIdDismissalPathParams {
   id: string;
 }
 export const deleteAgentRequestsByIdDismissalPathParamsSchema: z.ZodType<DeleteAgentRequestsByIdDismissalPathParams> = z.object({ "id": z.string() });
-
-export interface GetAgentSessionInputsQueryParams {
-  /**
-   * Mission UUID or display id; required unless `objectiveId` is a display id.
-   */
-  missionId?: string;
-  /**
-   * Objective UUID (with `missionId`) or full display id.
-   */
-  objectiveId?: string;
-}
-export const getAgentSessionInputsQueryParamsSchema: z.ZodType<GetAgentSessionInputsQueryParams> = z.object({ "missionId": z.exactOptional(z.string()), "objectiveId": z.exactOptional(z.string()) });
 
 export interface GetMissionsByIdEventsPathParams {
   /**
@@ -9161,118 +8898,6 @@ export interface DeleteInboxByIdAttachmentsByAttachmentIdPathParams {
   attachmentId: string;
 }
 export const deleteInboxByIdAttachmentsByAttachmentIdPathParamsSchema: z.ZodType<DeleteInboxByIdAttachmentsByAttachmentIdPathParams> = z.object({ "id": z.string(), "attachmentId": z.string() });
-
-export interface GetAgentCatalogQueryParams {
-  /**
-   * Target workspace UUID (404 `Workspace not found or no active membership` for a workspace the caller is not an active member of). Authenticated requests carry no ambient workspace, so without it the route answers 400 `workspaceId is required`; it is required in practice.
-   */
-  workspaceId?: string;
-}
-export const getAgentCatalogQueryParamsSchema: z.ZodType<GetAgentCatalogQueryParams> = z.object({ "workspaceId": z.exactOptional(z.string()) });
-
-export interface PutAgentCatalogQueryParams {
-  /**
-   * Target workspace UUID (404 `Workspace not found or no active membership` for a workspace the caller is not an active member of). Authenticated requests carry no ambient workspace, so without it the route answers 400 `workspaceId is required`; it is required in practice.
-   */
-  workspaceId?: string;
-}
-export const putAgentCatalogQueryParamsSchema: z.ZodType<PutAgentCatalogQueryParams> = z.object({ "workspaceId": z.exactOptional(z.string()) });
-
-export interface PostAgentCatalogRefreshQueryParams {
-  /**
-   * Target workspace UUID (404 `Workspace not found or no active membership` for a workspace the caller is not an active member of). Authenticated requests carry no ambient workspace, so without it the route answers 400 `workspaceId is required`; it is required in practice.
-   */
-  workspaceId?: string;
-}
-export const postAgentCatalogRefreshQueryParamsSchema: z.ZodType<PostAgentCatalogRefreshQueryParams> = z.object({ "workspaceId": z.exactOptional(z.string()) });
-
-export interface GetLaunchSettingsQueryParams {
-  /**
-   * Workspace UUID the operation is authorized and stored through (404 `Workspace not found or no active membership` for a workspace the caller is not an active member of). Authenticated requests carry no ambient workspace, so without it the route answers 400 `workspaceId is required`; it is required in practice.
-   */
-  workspaceId?: string;
-}
-export const getLaunchSettingsQueryParamsSchema: z.ZodType<GetLaunchSettingsQueryParams> = z.object({ "workspaceId": z.exactOptional(z.string()) });
-
-export interface GetLaunchSettingsHeaderParams {
-  /**
-   * The calling machine's fingerprint, which selects the execution target the settings belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves to no target.
-   */
-  "x-overlord-device-fingerprint"?: string;
-}
-export const getLaunchSettingsHeaderParamsSchema: z.ZodType<GetLaunchSettingsHeaderParams> = z.object({ "x-overlord-device-fingerprint": z.exactOptional(z.string()) });
-
-export interface PatchLaunchSettingsAgentsByAgentKeyPathParams {
-  /**
-   * Agent key (`claude`, `codex`, …), trimmed; blank answers 400. Not checked against the catalog.
-   */
-  agentKey: string;
-}
-export const patchLaunchSettingsAgentsByAgentKeyPathParamsSchema: z.ZodType<PatchLaunchSettingsAgentsByAgentKeyPathParams> = z.object({ "agentKey": z.string() });
-
-export interface PatchLaunchSettingsAgentsByAgentKeyQueryParams {
-  /**
-   * Workspace UUID the operation is authorized and stored through (404 `Workspace not found or no active membership` for a workspace the caller is not an active member of). Authenticated requests carry no ambient workspace, so without it the route answers 400 `workspaceId is required`; it is required in practice.
-   */
-  workspaceId?: string;
-}
-export const patchLaunchSettingsAgentsByAgentKeyQueryParamsSchema: z.ZodType<PatchLaunchSettingsAgentsByAgentKeyQueryParams> = z.object({ "workspaceId": z.exactOptional(z.string()) });
-
-export interface PatchLaunchSettingsAgentsByAgentKeyHeaderParams {
-  /**
-   * The calling machine's fingerprint, which selects the execution target the settings belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves to no target.
-   */
-  "x-overlord-device-fingerprint"?: string;
-}
-export const patchLaunchSettingsAgentsByAgentKeyHeaderParamsSchema: z.ZodType<PatchLaunchSettingsAgentsByAgentKeyHeaderParams> = z.object({ "x-overlord-device-fingerprint": z.exactOptional(z.string()) });
-
-export interface PatchLaunchSettingsTerminalProfileQueryParams {
-  /**
-   * Workspace UUID the operation is authorized and stored through (404 `Workspace not found or no active membership` for a workspace the caller is not an active member of). Authenticated requests carry no ambient workspace, so without it the route answers 400 `workspaceId is required`; it is required in practice.
-   */
-  workspaceId?: string;
-}
-export const patchLaunchSettingsTerminalProfileQueryParamsSchema: z.ZodType<PatchLaunchSettingsTerminalProfileQueryParams> = z.object({ "workspaceId": z.exactOptional(z.string()) });
-
-export interface PatchLaunchSettingsTerminalProfileHeaderParams {
-  /**
-   * The calling machine's fingerprint, which selects the execution target the settings belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves to no target.
-   */
-  "x-overlord-device-fingerprint"?: string;
-}
-export const patchLaunchSettingsTerminalProfileHeaderParamsSchema: z.ZodType<PatchLaunchSettingsTerminalProfileHeaderParams> = z.object({ "x-overlord-device-fingerprint": z.exactOptional(z.string()) });
-
-export interface PatchLaunchSettingsSessionDefaultsQueryParams {
-  /**
-   * Workspace UUID the operation is authorized and stored through (404 `Workspace not found or no active membership` for a workspace the caller is not an active member of). Authenticated requests carry no ambient workspace, so without it the route answers 400 `workspaceId is required`; it is required in practice.
-   */
-  workspaceId?: string;
-}
-export const patchLaunchSettingsSessionDefaultsQueryParamsSchema: z.ZodType<PatchLaunchSettingsSessionDefaultsQueryParams> = z.object({ "workspaceId": z.exactOptional(z.string()) });
-
-export interface PatchLaunchSettingsSessionDefaultsHeaderParams {
-  /**
-   * The calling machine's fingerprint, which selects the execution target the settings belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves to no target.
-   */
-  "x-overlord-device-fingerprint"?: string;
-}
-export const patchLaunchSettingsSessionDefaultsHeaderParamsSchema: z.ZodType<PatchLaunchSettingsSessionDefaultsHeaderParams> = z.object({ "x-overlord-device-fingerprint": z.exactOptional(z.string()) });
-
-export interface PatchLaunchSettingsWorktreeBranchAutomationQueryParams {
-  /**
-   * Workspace UUID the operation is authorized and stored through (404 `Workspace not found or no active membership` for a workspace the caller is not an active member of). Authenticated requests carry no ambient workspace, so without it the route answers 400 `workspaceId is required`; it is required in practice.
-   */
-  workspaceId?: string;
-}
-export const patchLaunchSettingsWorktreeBranchAutomationQueryParamsSchema: z.ZodType<PatchLaunchSettingsWorktreeBranchAutomationQueryParams> = z.object({ "workspaceId": z.exactOptional(z.string()) });
-
-export interface PatchLaunchSettingsWorktreeBranchAutomationHeaderParams {
-  /**
-   * The calling machine's fingerprint, which selects the execution target the settings belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves to no target.
-   */
-  "x-overlord-device-fingerprint"?: string;
-}
-export const patchLaunchSettingsWorktreeBranchAutomationHeaderParamsSchema: z.ZodType<PatchLaunchSettingsWorktreeBranchAutomationHeaderParams> = z.object({ "x-overlord-device-fingerprint": z.exactOptional(z.string()) });
 
 export interface GetWorkspacesByIdLaunchSettingsPathParams {
   /**
@@ -9852,7 +9477,7 @@ export const apiOperations = {
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthApproveResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
-   * GET /mcp: MCP server description
+   * GET /mcp: Refuse the optional MCP event stream
    */
   getMcp: {
     operationId: "getMcp",
@@ -9860,15 +9485,15 @@ export const apiOperations = {
     path: "/mcp",
     tags: ["mcp"],
     deprecated: false,
-    permission: "authenticated",
+    permission: "public",
     permissionCandidates: [],
     edition: "both",
     consumers: ["external"],
     extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
+    security: [],
     parameters: { path: null, query: null, header: null },
     requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: mcpServerInfoDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: ["WWW-Authenticate"], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+    responses: { "405": { headers: ["Allow"], content: {} } }
   },
   /**
    * POST /mcp: MCP JSON-RPC transport
@@ -9886,8 +9511,8 @@ export const apiOperations = {
     extension: null,
     security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
     parameters: { path: null, query: null, header: postMcpHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: postMcpRequestBodySchema } } },
-    responses: { "200": { headers: ["Mcp-Session-Id"], content: { "application/json": { kind: "json", schema: postMcpResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: ["WWW-Authenticate"], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: jsonRpcRequestSchema } } },
+    responses: { "200": { headers: ["Mcp-Session-Id"], content: { "application/json": { kind: "json", schema: jsonRpcResponseSchema } } }, "400": { headers: [], content: { "application/json": { kind: "json", schema: postMcpResponse400Schema } } }, "401": { headers: ["WWW-Authenticate"], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
    * GET /api/agent-session-channels/v1/self: Read the calling channel
@@ -10059,82 +9684,6 @@ export const apiOperations = {
     parameters: { path: postAgentSessionChannelsV1RequestsByIdResolvedElsewherePathParamsSchema, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestResolvedElsewhereDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/inputs/claim: Lease the channel's next queued input
-   */
-  postAgentSessionChannelsV1InputsClaim: {
-    operationId: "postAgentSessionChannelsV1InputsClaim",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/inputs/claim",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{"channelCredential":[]}],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: claimedAgentSessionInputDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/inputs/{id}/emitted: Mark a leased input emitted
-   */
-  postAgentSessionChannelsV1InputsByIdEmitted: {
-    operationId: "postAgentSessionChannelsV1InputsByIdEmitted",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/inputs/{id}/emitted",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{"channelCredential":[]}],
-    parameters: { path: postAgentSessionChannelsV1InputsByIdEmittedPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: markAgentSessionInputEmittedBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: postAgentSessionChannelsV1InputsByIdEmittedResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/inputs/{id}/acknowledged: Mark an emitted input acknowledged
-   */
-  postAgentSessionChannelsV1InputsByIdAcknowledged: {
-    operationId: "postAgentSessionChannelsV1InputsByIdAcknowledged",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/inputs/{id}/acknowledged",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{"channelCredential":[]}],
-    parameters: { path: postAgentSessionChannelsV1InputsByIdAcknowledgedPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: postAgentSessionChannelsV1InputsByIdAcknowledgedResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/inputs/{id}/failed: Mark a queued or leased input failed
-   */
-  postAgentSessionChannelsV1InputsByIdFailed: {
-    operationId: "postAgentSessionChannelsV1InputsByIdFailed",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/inputs/{id}/failed",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{"channelCredential":[]}],
-    parameters: { path: postAgentSessionChannelsV1InputsByIdFailedPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: markAgentSessionInputFailedBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: postAgentSessionChannelsV1InputsByIdFailedResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
    * POST /api/agent-session-channels/v1/end: End the channel
@@ -10629,25 +10178,6 @@ export const apiOperations = {
     parameters: { path: null, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: authorizedWorkspaceDiscoveryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/diagnostics/execution-target-migration: Execution targets stamped with the backend host
-   */
-  getDiagnosticsExecutionTargetMigration: {
-    operationId: "getDiagnosticsExecutionTargetMigration",
-    method: "GET",
-    path: "/api/diagnostics/execution-target-migration",
-    tags: ["meta"],
-    deprecated: false,
-    permission: "workspace:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: getDiagnosticsExecutionTargetMigrationQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: executionTargetMigrationDiagnosticsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
    * POST /api/onboarding: Create the caller's first organization and workspace
@@ -11258,25 +10788,6 @@ export const apiOperations = {
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: defaultProjectPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
-   * DELETE /api/profile/default-project: Clear the caller's default project
-   */
-  deleteProfileDefaultProject: {
-    operationId: "deleteProfileDefaultProject",
-    method: "DELETE",
-    path: "/api/profile/default-project",
-    tags: ["profile"],
-    deprecated: false,
-    permission: "profile:self:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: defaultProjectPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
    * GET /api/user-tokens: List the caller's personal tokens
    */
   getUserTokens: {
@@ -11560,25 +11071,6 @@ export const apiOperations = {
     parameters: { path: getStorageByBucketKeyByStorageKeyPathParamsSchema, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: ["Cache-Control", "Content-Disposition", "X-Content-Type-Options"], content: { "*/*": { kind: "binary", schema: binaryDownloadSchema } } }, "302": { headers: ["Location"], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/stream: Realtime change stream (compatibility alias of /realtime)
-   */
-  getStream: {
-    operationId: "getStream",
-    method: "GET",
-    path: "/api/stream",
-    tags: ["realtime"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: getStreamQueryParamsSchema, header: getStreamHeaderParamsSchema },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "text/event-stream": { kind: "event-stream", event: realtimeStreamEventSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
    * GET /realtime: Realtime change stream (Server-Sent Events)
@@ -13101,25 +12593,6 @@ export const apiOperations = {
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getExtGithubCallbackResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
   },
   /**
-   * GET /ext/github/repos: List repositories the workspace's GitHub App can access
-   */
-  getExtGithubRepos: {
-    operationId: "getExtGithubRepos",
-    method: "GET",
-    path: "/ext/github/repos",
-    tags: ["github"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: "github",
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: getExtGithubReposQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubRepoSummaryListSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
    * GET /ext/github/projects/{projectId}/link: Read a project's GitHub repository link
    */
   getExtGithubProjectsByProjectIdLink: {
@@ -13348,25 +12821,6 @@ export const apiOperations = {
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSearchV1ResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
-   * GET /api/missions/search/v2: Mission search, version 2
-   */
-  getMissionsSearchV2: {
-    operationId: "getMissionsSearchV2",
-    method: "GET",
-    path: "/api/missions/search/v2",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: getMissionsSearchV2QueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: searchMissionsResponseV2Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
    * GET /api/search/v3: Mission-anchored search over missions, objectives and deliveries (version 3)
    */
   getSearchV3: {
@@ -13538,25 +12992,6 @@ export const apiOperations = {
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
-   * POST /api/missions/{id}/session-channel: Prepare a session channel (retired)
-   */
-  postMissionsByIdSessionChannel: {
-    operationId: "postMissionsByIdSessionChannel",
-    method: "POST",
-    path: "/api/missions/{id}/session-channel",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: postMissionsByIdSessionChannelPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "410": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
    * GET /api/missions/{id}/terminal-sessions/history: Page confirmed ended terminal sessions for a mission
    */
   getMissionsByIdTerminalSessionsHistory: {
@@ -13707,44 +13142,6 @@ export const apiOperations = {
     parameters: { path: deleteAgentRequestsByIdDismissalPathParamsSchema, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestDismissalResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/agent-session-inputs: List a mission's session inputs and its latest channel
-   */
-  getAgentSessionInputs: {
-    operationId: "getAgentSessionInputs",
-    method: "GET",
-    path: "/api/agent-session-inputs",
-    tags: ["agent-session-inputs"],
-    deprecated: false,
-    permission: "session:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: getAgentSessionInputsQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentSessionInputListResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-inputs: Queue a session input (retired)
-   */
-  postAgentSessionInputs: {
-    operationId: "postAgentSessionInputs",
-    method: "POST",
-    path: "/api/agent-session-inputs",
-    tags: ["agent-session-inputs"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "410": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
    * GET /api/missions/{id}/events: List a mission's workflow events
@@ -14334,158 +13731,6 @@ export const apiOperations = {
     parameters: { path: deleteInboxByIdAttachmentsByAttachmentIdPathParamsSchema, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/agent-catalog: Read an agent catalog (workspace in the query)
-   */
-  getAgentCatalog: {
-    operationId: "getAgentCatalog",
-    method: "GET",
-    path: "/api/agent-catalog",
-    tags: ["agent-catalog"],
-    deprecated: false,
-    permission: "launch:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: getAgentCatalogQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/agent-catalog: Replace an agent catalog (workspace in the query)
-   */
-  putAgentCatalog: {
-    operationId: "putAgentCatalog",
-    method: "PUT",
-    path: "/api/agent-catalog",
-    tags: ["agent-catalog"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: putAgentCatalogQueryParamsSchema, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateAgentCatalogBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-catalog/refresh: Merge newly shipped agents and models (workspace in the query)
-   */
-  postAgentCatalogRefresh: {
-    operationId: "postAgentCatalogRefresh",
-    method: "POST",
-    path: "/api/agent-catalog/refresh",
-    tags: ["agent-catalog"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: postAgentCatalogRefreshQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/launch-settings: Read the caller's launch settings (workspace in the query)
-   */
-  getLaunchSettings: {
-    operationId: "getLaunchSettings",
-    method: "GET",
-    path: "/api/launch-settings",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli","webapp"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: getLaunchSettingsQueryParamsSchema, header: getLaunchSettingsHeaderParamsSchema },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/launch-settings/agents/{agentKey}: Set the caller's launch mechanics for one agent (workspace in the query)
-   */
-  patchLaunchSettingsAgentsByAgentKey: {
-    operationId: "patchLaunchSettingsAgentsByAgentKey",
-    method: "PATCH",
-    path: "/api/launch-settings/agents/{agentKey}",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: patchLaunchSettingsAgentsByAgentKeyPathParamsSchema, query: patchLaunchSettingsAgentsByAgentKeyQueryParamsSchema, header: patchLaunchSettingsAgentsByAgentKeyHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateAgentLaunchConfigBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/launch-settings/terminal-profile: Set the caller's terminal profile (workspace in the query)
-   */
-  patchLaunchSettingsTerminalProfile: {
-    operationId: "patchLaunchSettingsTerminalProfile",
-    method: "PATCH",
-    path: "/api/launch-settings/terminal-profile",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli","webapp"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: patchLaunchSettingsTerminalProfileQueryParamsSchema, header: patchLaunchSettingsTerminalProfileHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateTerminalProfileBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/launch-settings/session-defaults: Set the caller's launch-session defaults (workspace in the query)
-   */
-  patchLaunchSettingsSessionDefaults: {
-    operationId: "patchLaunchSettingsSessionDefaults",
-    method: "PATCH",
-    path: "/api/launch-settings/session-defaults",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: patchLaunchSettingsSessionDefaultsQueryParamsSchema, header: patchLaunchSettingsSessionDefaultsHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateLaunchSessionDefaultsBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/launch-settings/worktree-branch-automation: Turn worktree and branch automation on or off (workspace in the query)
-   */
-  patchLaunchSettingsWorktreeBranchAutomation: {
-    operationId: "patchLaunchSettingsWorktreeBranchAutomation",
-    method: "PATCH",
-    path: "/api/launch-settings/worktree-branch-automation",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: null,
-    security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
-    parameters: { path: null, query: patchLaunchSettingsWorktreeBranchAutomationQueryParamsSchema, header: patchLaunchSettingsWorktreeBranchAutomationHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorktreeBranchAutomationBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
    * GET /api/workspaces/{id}/launch-settings: Read the caller's launch settings

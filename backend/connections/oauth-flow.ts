@@ -27,7 +27,7 @@ export type ConnectionReturnTo = 'mobile' | 'web';
 export interface ConnectionCallbackOutcome {
   status: 'connected' | 'denied' | 'expired' | 'failed';
   returnTo: ConnectionReturnTo | null;
-  /** An absolute legacy alias target, or a relative web `returnPath`. */
+  /** A relative web `returnPath`. */
   returnUrl: string | null;
   connectionId: string | null;
   errorCode: string | null;

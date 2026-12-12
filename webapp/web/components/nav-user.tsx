@@ -23,6 +23,7 @@ import {
 } from '@/components/ui/sidebar';
 import { clearAuthTokens } from '@/lib/api-base';
 import { authClient } from '@/lib/auth-client';
+import { initialsFor } from '@/lib/initials.ts';
 import { useMeta, useProfile } from '@/lib/queries';
 
 type NavUserProps = {
@@ -38,11 +39,7 @@ export function NavUser({ onOpenSettings }: NavUserProps) {
   const profile = profileQ.data;
   const displayName = profile?.displayName || meta.data?.workspace?.name || 'Local workspace';
   const subtitle = profile?.email ?? (profile?.handle ? `@${profile.handle}` : 'Local operator');
-  const initials = displayName
-    .split(/\s+/)
-    .slice(0, 2)
-    .map(part => part.charAt(0).toUpperCase())
-    .join('');
+  const initials = initialsFor(displayName);
 
   return (
     <SidebarMenu>
@@ -64,7 +61,7 @@ export function NavUser({ onOpenSettings }: NavUserProps) {
                   className="rounded-lg"
                 />
               ) : null}
-              <AvatarFallback className="rounded-lg">{initials || 'OL'}</AvatarFallback>
+              <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
             </Avatar>
             <div className="grid flex-1 text-left text-sm leading-tight">
               <span className="truncate font-medium">{displayName}</span>
@@ -89,7 +86,7 @@ export function NavUser({ onOpenSettings }: NavUserProps) {
                         className="rounded-lg"
                       />
                     ) : null}
-                    <AvatarFallback className="rounded-lg">{initials || 'OL'}</AvatarFallback>
+                    <AvatarFallback className="rounded-lg">{initials}</AvatarFallback>
                   </Avatar>
                   <div className="grid flex-1 text-left text-sm leading-tight">
                     <span className="truncate font-medium">{displayName}</span>

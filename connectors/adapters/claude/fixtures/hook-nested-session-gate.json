@@ -1,12 +1,10 @@
 {
   "fixtureVersion": 1,
   "kind": "script-io",
-  "description": "A nested Claude session (claude -p started from a Bash tool of the launched session) inherits the launch environment, including the mission, objective and session channel, but is not the session Overlord launched. The hooks server recognizes it by an inherited CLAUDE_PID that is not its own parent (fixtures/subagent-identity.json, nested). Its follow-up, Stop (inbox and delivery reminder) and decision hooks then use no launch binding: they spawn nothing and answer {}, so a nested run can neither record its prompt as the user's follow-up, nor claim the parent's pending instruction, nor be told to deliver the parent's objective. File capture still runs, because the nested process edits the same checkout for the same objective.",
+  "description": "A nested Claude session (claude -p started from a Bash tool of the launched session) inherits the launch environment, including the mission and objective, but is not the session Overlord launched. The hooks server recognizes it by an inherited CLAUDE_PID that is not its own parent (fixtures/subagent-identity.json, nested). Its follow-up and Stop (delivery reminder) hooks then use no launch binding: they spawn nothing and answer {}, so a nested run can neither record its prompt as the user's follow-up, nor be told to deliver the parent's objective. File capture still runs, because the nested process edits the same checkout for the same objective.",
   "script": "connectors/core/scripts/overlord-mcp.mjs",
   "adapterKey": "claude",
-  "args": [
-    "--hooks"
-  ],
+  "args": ["--hooks"],
   "stdinMessages": [
     {
       "jsonrpc": "2.0",
@@ -39,23 +37,6 @@
     },
     {
       "jsonrpc": "2.0",
-      "id": 3,
-      "method": "tools/call",
-      "params": {
-        "name": "overlord_hook_permission_request",
-        "arguments": {
-          "hook_event_name": "PermissionRequest",
-          "session_id": "nested-session-1",
-          "cwd": "/repo",
-          "permission_mode": "default",
-          "tool_name": "Bash",
-          "tool_input": "{\"command\": \"ls\"}",
-          "hookTimeoutSeconds": 300
-        }
-      }
-    },
-    {
-      "jsonrpc": "2.0",
       "id": 4,
       "method": "tools/call",
       "params": {
@@ -75,8 +56,6 @@
     "MISSION_ID": "coo:825",
     "OVERLORD_MISSION_ID": "coo:825",
     "OVERLORD_OBJECTIVE_ID": "coo:825.abcd",
-    "OVERLORD_SESSION_CHANNEL_ID": "channel-1",
-    "OVERLORD_SESSION_CHANNEL_TOKEN": null,
     "SESSION_KEY": null,
     "OVLD_HOME": null,
     "CLAUDE_CODE_SESSION_ID": "nested-session-1",
@@ -117,18 +96,6 @@
       },
       {
         "jsonrpc": "2.0",
-        "id": 3,
-        "result": {
-          "content": [
-            {
-              "type": "text",
-              "text": "{}"
-            }
-          ]
-        }
-      },
-      {
-        "jsonrpc": "2.0",
         "id": 4,
         "result": {
           "content": [
@@ -140,9 +107,7 @@
         }
       }
     ],
-    "cliInvocations": [
-      "protocol capture-change --agent claude"
-    ],
+    "cliInvocations": ["protocol capture-change --agent claude"],
     "sandboxWrites": []
   }
 }

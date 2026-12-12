@@ -30,9 +30,7 @@ In addition to the requirements above, a connector must:
 2. **Prove every `supported` capability with an executable fixture that CI runs.** Checking that
    a named file exists would let an empty fixture claim a capability into existence. Claimed-but-
    unproven is worse than absent, because the UI renders controls that do nothing.
-   For callback/extension decision capabilities, a recorded payload shape is necessary but not
-   sufficient: a `decision-codec` fixture must execute the shipped request decoder and response
-   encoder and pin the bounded request card plus exact allow/deny/defer bytes.
+   Supported session decision capabilities require control-plane fixtures.
 3. **Justify every other status.** `unsupported` requires a reason and a stable `evidenceRef`;
    `not-implemented` and `unverified` require a tracker id. Promoting a status out of
    `unsupported` must replace `evidenceRef` with executable fixtures in the same change, so
@@ -75,17 +73,6 @@ malformed or unsupported URLs must prevent OS dispatch. OS rejection must
 return a fixed failure outcome. Ordinary renderer navigation and the generic
 HTTP(S) bridge must not dispatch the Codex scheme (ADR 0124).
 
-### Virtual Target Gateway conformance
-
-A **Virtual Target Gateway** is a `rest-consumer` (e.g. Racecar) that realizes virtual execution requests. In addition to the requirements above, it must:
-
-1. **Never access the Overlord database directly.** It interacts only through the documented `/api/virtual-targets/v1/*` REST surface; no direct DB access is possible or required.
-2. **Be idempotent by `executionRequestId`.** Claim, retry, duplicate delivery, and gateway restart for the same request must yield exactly one realized environment and one run; a post-launch gateway crash must not destroy or duplicate the environment.
-3. **Preserve the normal protocol lifecycle.** A gateway records observations and drives the `launching → launched|failed` transition, but it never completes an objective — only an agent protocol delivery does. It must not introduce a parallel request state machine.
-4. **Vendor the published virtual-target DTOs**, validate against this contract version, and declare its called endpoints and its namespaced adapter key (e.g. `racecar`) in its `conformance-manifest.yaml` (`componentType: rest-consumer`). The adapter key is an open-vocabulary value, not a new `execution_targets.type`.
-
-See [`contract/conformance-manifest.schema.yaml`](conformance-manifest.schema.yaml) for the required manifest shape, and [`contract/examples/rest-consumer-racecar-conformance-manifest.yaml`](examples/rest-consumer-racecar-conformance-manifest.yaml) for a Virtual Target Gateway template.
-
 ---
 
 ## Controlled Vocabularies
@@ -111,14 +98,13 @@ See [`contract/conformance-manifest.schema.yaml`](conformance-manifest.schema.ya
 - `chat_events.kind`: `thread.updated`, `message.created`, `message.delta`, `message.completed`, `run.updated`, `tool.updated`, `question.opened`, `question.closed`, `proposal.revised`, `proposal.created`, `content.invalidated`
 - `chat_source_refs.source_kind`: `knowledgebase`, `overlord`, `repository`; `chat_source_refs.access_state`: `authorized`, `revoked`, `unknown`
 - `chat_notifications.type`: `chat_needs_answer`, `chat_finished` (also admitted by `notification_preferences.type`); `chat_notifications.state`: `pending`, `suppressed`, `dispatching`, `dispatched`, `cancelled`, `failed`
-- `account_connections.provider`: `knowledgebase`, `everhour`, `github`; `account_connections.state`: `pending`, `connected`, `reauthorization_required`, `disconnected`; `account_connections.credential_kind`: `oauth`, `api_key`; `account_connections.credential_format`: `connection-v1`, `everhour-user-key-v1`, `github-user-oauth-v1`; `account_connections.assistant_write_scope`: `per_request`, `all_workspaces`
+- `account_connections.provider`: `knowledgebase`, `everhour`, `github`; `account_connections.state`: `pending`, `connected`, `reauthorization_required`, `disconnected`; `account_connections.credential_kind`: `oauth`, `api_key`; `account_connections.credential_format`: `connection-v1`; `account_connections.assistant_write_scope`: `per_request`, `all_workspaces`
 - RBAC role names (`role_assignments.role_key` core, non-extension values; enumerated in `auth/src/rbac/types.ts`'s `Role` enum and `overlord.rbac.toml`): `ADMIN`, `MANAGER`, `MEMBER`, `PUBLIC`
 
 ### Open (extensions may add namespaced values)
 
 - `workspaces.kind`, `profiles.kind`
-- `execution_targets.type` (documents `local` and `virtual` as core values; a virtual target is realized by an external gateway over the Virtual Target Queue Surface), `project_resource_sources.source_kind`
-- Gateway **adapter keys** (e.g. `racecar`) and virtual source/observation/failure/grant/action kinds — namespaced open-vocabulary values declared in a gateway's `rest-consumer` conformance manifest, never new closed-vocabulary values or `execution_targets.type` values
+- `execution_targets.type` (documents `local` and `virtual` as core values; no surface realizes a `virtual` target, ADR 0145), `project_resource_sources.source_kind`
 - `artifacts.type`
 - `mission_events.source`, `entity_changes.entity_type`, `entity_changes.source`
 - `outbox_messages.topic`, `worker_jobs.type`

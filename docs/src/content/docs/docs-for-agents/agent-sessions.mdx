@@ -1,6 +1,6 @@
 ---
 title: Agent-session adapters
-description: Diagnose Overlord observe, decide, and inject behavior across each supported harness.
+description: Diagnose Overlord observation and decision behavior across each supported harness.
 ---
 
 This page is for an AI agent or maintainer diagnosing live session behavior. Do not infer a
@@ -20,26 +20,13 @@ not be edited.
 
 ## Shared diagnostic order
 
-1. Confirm `OVERLORD_SESSION_CHANNEL_ID` exists in the launched process. Without it, the hook
-   must exit before spawning `ovld`; silence is correct. As of the Latch v2 cutover, the only
-   launch that mints a channel is a Codex objective in app-server mode (ADR 0092: `POST
-   /api/objectives/{id}/session-channels`, `launch_kind = 'control_plane'`, adapter
-   `codex-app-server` only; any other key answers 400 `adapter_not_control_plane`). Expect the
-   variable to be absent for every other session — that is the current state of launch wiring,
-   not evidence of a broken adapter. Do not spend time debugging a specific
-   connector on this signal alone. A channel with `launch_kind = 'protocol'` is not a launch
-   channel: `ovld protocol ask` creates it, without a credential or lease, so a blocking
-   question has a request to hang off (ADR 0065). Its existence does not mean hooks can
-   authenticate.
-2. Run `ovld doctor` and repair stale managed files with `ovld agent-setup <agent>`.
-3. Read the adapter's static capability maximum, then verify the installed descriptor and live
-   binding separately. The catalog alone does not prove that the installed harness invoked a
-   hook or that project policy enabled an optional path.
-4. Identify the path: callback script, in-process extension, or control-plane sidecar.
-5. Keep mission lifecycle hooks (`ovld protocol`) separate from live session hooks
-   (`ovld agent-session`). The former can work while the latter is intentionally unbound.
-6. For a decision failure, verify exact native stdout and timeout before investigating REST. A
-   malformed or timed-out callback must emit nothing.
+1. Run `ovld doctor` and refresh managed files with `ovld agent-setup <agent>`.
+2. Read the adapter's descriptor and verify the installed harness integration.
+3. For Codex app-server mode, verify the objective launch created a control-plane channel
+   with `POST /api/objectives/{id}/session-channels`. A Protocol question can also create a
+   credential-free channel for answer correlation (ADR 0065).
+4. For callback and extension adapters, check Protocol follow-up, delivery reminders and local
+   file capture. The harness handles tool approvals.
 
 ## Blocking questions and answer delivery
 
@@ -93,15 +80,14 @@ Diagnose a missing answer from `delivery`, not from `resolved`:
   caller holds `session:attach`. Native permission prompts never carry an approval action for a
   coordinator; follow `humanRoute`. A failed Latch answer may advertise the existing
   compare-and-set redelivery while the worker is reachable (ADR 0114).
-- `GET /api/agent-requests` and `GET /api/agent-session-inputs` use the shared mission resolver
+- `GET /api/agent-requests` uses the shared mission resolver
   (contract 182.13.0): a display id that matches missions in more than one of the caller's
   workspaces answers 409 rather than picking one. Retry with the mission UUID. Unknown missions
   answer 404 `mission_not_found`; `session:read` is required in the mission's workspace.
 - Backend layout, for maintainers: `backend/agent-session-channel-routes.ts` serves the adapter
   family under `/api/agent-session-channels/v1/*`, `backend/agent-request-routes.ts` serves the
   human request inbox under `/api/agent-requests`, and `backend/agent-session-routes.ts` keeps the
-  session-input reader, the route prefixes, shared helpers, and the retired
-  `prepareMissionSessionChannel` stub (410 `session_controls_gone`).
+  route prefixes and shared helpers.
 
 ## Claude Code
 
@@ -109,14 +95,7 @@ Diagnose a missing answer from `delivery`, not from `resolved`:
 `PreToolUse`, tool results, and `SessionStart` lifecycle are `not-implemented`.
 **Terminal status surface (supported):** the opt-in status line (`ovld agent-setup claude
 --status-line`, `ovld status-line --agent claude`).
-**Decide (not-implemented — target shape):** `PermissionRequest`. **Inject
-(not-implemented — target shape):** `asyncRewake` during a turn plus a Stop boundary.
-
-All `decide.*` and `inject.*` capabilities are `not-implemented` for Claude today
-per `connectors/adapters/claude/CAPABILITIES.md`; the wire shapes below describe
-the design to build against, not live behavior. Run
-`ovld agent-session capabilities claude --json` to confirm current status before
-relying on either path.
+Claude handles tool approvals in its native prompt.
 
 Claude Code **2.1.328 or later** is required. Every Overlord Claude hook is an `mcp_tool` hook:
 Claude Code calls a tool on the plugin's bundled local MCP server
@@ -128,23 +107,13 @@ ships.
 | --- | --- | --- |
 | `UserPromptSubmit` | `ovld protocol hook-event --hook-type UserPromptSubmit`: records follow-up activity | continues |
 | `PostToolUse` | `ovld protocol capture-change`: only an objective-bound event that the Claude codec normalizes as `file.edited` records `declared_edit` / `direct` path evidence | continues |
-| `Stop` | `ovld agent-session inbox`, then `ovld protocol hook-event --hook-type Stop`: a delivery reminder, at most once per session and objective | continues |
-| `PermissionRequest` | `ovld agent-session request`: the remote decision | **denies** |
+| `Stop` | `ovld protocol hook-event --hook-type Stop`: a delivery reminder, at most once per session and objective | continues |
 
-- The first three hooks are in the plugin and do nothing until the session is bound to a
-  mission. The `PermissionRequest` hook is never in the plugin: `ovld launch` registers it through
-  `claude --settings` only for sessions it launched with a session channel, with
-  `onFailure: "block"`. If Claude Code cannot reach the hooks server, it denies the request. If
-  the CLI or backend fails, the tool returns no decision, so Claude shows its normal prompt. No
-  failure manufactures an approval.
+- The plugin runs these hooks in bound Overlord missions.
 - Subagent and fork hooks carry the parent's session id and bind to the parent's mission.
   `SubagentStop` is not registered. While background subagents run, the Stop reminder waits for
   the later Stop, and the harness's `<task-notification>` prompt is not recorded as a follow-up.
   A nested `claude -p` does not inherit the launch binding (file capture excepted).
-- In a headless session (`claude -p`, Agent SDK) the final Stop polls the inbox for up to 60 s
-  (`ovld agent-session inbox --wait-ms` overrides, up to 120 s). Interactive sessions never wait.
-- The decision response is Claude's `hookSpecificOutput.decision: { behavior }` shape. Cursor's
-  flat `permission` response is never valid here.
 - **CLI fallback.** Claude Code has no automatic fallback from a failed `mcp_tool` hook. If the
   hooks server is not connected, follow-up capture, file capture and the Stop reminder are off
   but the session keeps working. Use `ovld protocol attach`, `update`, `ask`, `deliver` and
@@ -161,10 +130,9 @@ ships.
 and `PostToolUse` file edits; pre-tool, tool-result, and `SessionStart` lifecycle are `not-implemented`.
 **Terminal status surface (supported):** the status line provider in Codex 0.171+ (feature
 `tui_extensions_statusline`, selected by `ovld agent-setup codex --status-line`).
-**Decide (not-implemented — target shape):** `PermissionRequest`. **Inject
-(not-implemented — target shape):** Stop-boundary delivery.
+**Decide (not-implemented — target shape):** `PermissionRequest`.
 
-All `decide.*` and `inject.turnBoundary` are `not-implemented` for Codex today
+All `decide.*` capabilities are `not-implemented` for Codex today
 per `connectors/adapters/codex/CAPABILITIES.md`; treat the details below as the
 design to build against, not live behavior.
 
@@ -181,83 +149,29 @@ design to build against, not live behavior.
   (hazard `plugin-hooks-fire-inside-app-server-threads`).
 - The plugin root fallback is `~/.codex/plugins/overlord`. If managed scripts exist elsewhere,
   refresh with `ovld agent-setup codex` rather than editing generated paths.
-- Stop injection is turn-boundary behavior, not mid-turn steering.
 
 ## Cursor
 
-**Shape:** callback scripts. **Observe (supported):** `beforeSubmitPrompt`, `postToolUse` tool results
-and file edits; pre-tool and `sessionStart` are `not-implemented`. **Decide
-(not-implemented — target shape):** per-tool shell, MCP, and generic pre-tool events.
-**Inject (supported):** `stop` returning `followup_message`.
+**Shape:** callback scripts. Cursor records follow-up prompts and file edits.
 
-Per `connectors/adapters/cursor/CAPABILITIES.md`, `decide.shell`/`decide.mcp`/
-`decide.anyTool` are `not-implemented` and `decide.universal` is `unsupported` —
-none of the Decide paths below are live yet. `inject.turnBoundary` and
-`inject.nextTurn` are fixture-proven and accurate as described.
-
-- `postToolUse` is the file-evidence path. The Cursor codec admits exact Write/Edit paths,
-  leaves known read/search/fetch callbacks silent, and records unavailable health without a path
-  for shell, generic, unmapped, or mutation-capable no-path callbacks.
-- Cursor has no universal `PermissionRequest` event. Never restore the old manifest claim; use
-  `beforeShellExecution`, `beforeMCPExecution`, or `preToolUse` according to the descriptor.
-- Native output is flat: `{ "permission": "allow|deny|ask" }`. Claude's nested response may be
-  accepted only by an optional compatibility shim and is not Overlord's contract.
-- Keep `failClosed` unset. Otherwise a missing CLI, timeout, or backend loss becomes a denial
-  instead of Cursor's native fallback.
-- Cursor can read Claude hook configuration. Inspect both namespaces when commands duplicate or
-  a Claude-shaped response appears.
-- `followup_message` is recorded as **Queued (turn boundary)**, never Delivered. Cursor's command
-  allowlist may also take precedence over a hook response; an emitted allow is not proof it was
-  decisive.
+- `postToolUse` feeds the local change ledger. The codec admits exact Write/Edit paths and
+  records unavailable health for shell, generic, unmapped, or mutation-capable no-path
+  callbacks.
+- Cursor handles tool approvals in its native prompt. Keep `failClosed` unset for mission
+  hooks.
+- Cursor can read Claude hook configuration. Inspect both namespaces if hooks duplicate.
 
 ## Pi
 
-**Shape:** in-process TypeScript extension. **Observe:** only `input` (prompt) is supported; tool call,
-tool result, file edit, and agent start are `not-implemented`.
-**Decide (not-implemented — target shape):** optional async `tool_call` interceptor.
-**Inject (not-implemented — target shape):** `sendUserMessage` with confirmation.
-
-`decide.shell` and every `inject.*` capability are `not-implemented` for Pi today
-per `connectors/adapters/pi/CAPABILITIES.md`; the details below describe the
-design to build against, not live behavior.
-
-- Pi has no native permission dialog. A timeout, CLI failure, or transport failure lets the tool
-  run. Remote decisions require both `OVERLORD_PI_REMOTE_DECISIONS=enabled` and
-  `OVERLORD_PI_PROJECT_REMOTE_DECISIONS=enabled`.
-- Current builds do not expose those two gates as workspace/project settings. Treat the
-  decision interceptor as a development path unless the launcher deliberately supplies both;
-  observation and injection do not require them.
-- The extension uses an owner-only temporary payload file because `pi.exec` has no stdin API. It
-  must remove the file in `finally`; payload values must never move into argv.
-- Delivered is confirmed only after `sendUserMessage` succeeds and the input lease is confirmed.
-- The extension API is version-coupled. Treat an unsupported Pi version as a disabled extension,
-  not permission to guess at event shapes.
-
-## OpenCode
-
-**Shape:** supervised control-plane sidecar. There are no callback scripts. Per
-`connectors/adapters/opencode/CAPABILITIES.md` (capability tier 3), tool results, session idle
-lifecycle, `decide.shell`/`decide.mcp`/`decide.anyTool` via `/permission`, all three `inject.*`
-paths via `prompt_async`, and concurrent terminal answers are `supported`; prompt, tool-call,
-file-edit, structured-question, and persistent-allow are `not-implemented`.
-
-- A supervised launch must start `ovld agent-session sidecar --agent opencode --port <port>`,
-  bind OpenCode to loopback, and protect the control port with a per-launch password. The bundled
-  agent catalog does not yet start this sidecar automatically. Never expose the port to the LAN
-  or browser.
-- On reconnect, the sidecar re-reads `/permission` and `/question` before resubscribing to
-  `/event`. Replays are expected and deduplicate by producer event id.
-- The TUI and Overlord can truly answer concurrently on the event bus. A TUI win must mark the
-  request resolved elsewhere; do not apply callback-only waiter assumptions.
-- Injection uses `POST /session/{id}/prompt_async`. OpenCode's standing `always` permission is
-  intentionally hidden from remote controls.
+**Shape:** in-process TypeScript extension. Pi records inputs as follow-up prompts through
+Protocol. The extension puts each payload in an owner-only temporary file for `pi.exec`
+and removes it after the call.
 
 ## Codex app server (experimental)
 
 **Shape:** supervised control-plane sidecar, a JSON-RPC client of a private `codex app-server`.
-Per `connectors/adapters/codex-app-server/CAPABILITIES.md` (capability tier 3): prompt, tool call
-and result, file edit (paired pre/post), lifecycle, `decide.shell`, `decide.fileWrite`, all three
-`inject.*` paths and concurrent terminal answers are `supported`; `decide.mcp` and
+Per `connectors/adapters/codex-app-server/CAPABILITIES.md` (capability tier 2): prompt, tool call
+and result, file edit (paired pre/post), lifecycle, `decide.shell`, `decide.fileWrite`, and concurrent terminal answers are `supported`; `decide.mcp` and
 `answer.structuredQuestion` are `unverified`; `decide.anyTool` and `decide.universal` are
 `unsupported`. User-started Codex sessions keep the hooks adapter in the Codex section above.
 
@@ -290,8 +204,7 @@ and result, file edit (paired pre/post), lifecycle, `decide.shell`, `decide.file
   (`not_applied`) or `unconfirmed` (`unknown`). `/redeliver` refuses every control-plane request.
   A `permission` answer is only the card's own `allow` or `deny` (`{ optionId }`, or `--decision
   allow|deny`; anything else is 400 `invalid_resolution`) and only from the launching member
-  (403 `not_session_owner`). Session inputs still answer 410 for every channel; type follow-ups
-  in the attached TUI.
+  (403 `not_session_owner`). Type follow-ups in the attached TUI.
 - The private server listens only on `unix://` in `~/.ovld/cx/`; its environment carries no
   Overlord token or objective scope, plus `OVERLORD_CONTROL_PLANE_SURFACE`, which silences
   Overlord's own Codex plugin hooks inside it. Never point it at the user's shared daemon.
@@ -299,8 +212,7 @@ and result, file edit (paired pre/post), lifecycle, `decide.shell`, `decide.file
   not offer decline; standing grants are never sent.
 - A TUI attached with `codex --remote unix://<socket> resume <thread>` can answer first; the card
   then closes as resolved elsewhere.
-- Instructions go in with `turn/steer` while a turn runs and `turn/start` otherwise. Ending the
-  channel or signalling the sidecar interrupts the running turn.
+- Ending the channel or signalling the sidecar interrupts the running turn.
 - **Private conversation links (ADRs 0122–0124).** On macOS the supervisor reports the root thread
   before the first turn. When `ovld protocol attach` runs in that root thread's shell with the
   launch binding (the CLI fills `--session-channel-id`, `--execution-request-id`, the objective
@@ -321,12 +233,8 @@ and result, file edit (paired pre/post), lifecycle, `decide.shell`, `decide.file
 
 ## Antigravity
 
-**Shape:** callback plugin (agy 1.5.4+), capability tier 1 (Observational) per
-`connectors/adapters/antigravity/CAPABILITIES.md` and ADR 0090. **Observe (supported):**
-`PreInvocation` prompt (`lastUserInput`), and `PostToolUse` tool results and file edits; tool
-call and session lifecycle are `not-implemented`. **Inject (supported):** `Stop` turn boundary,
-`decision: "continue"` with `reason`. **Decide:** `not-implemented` or `unverified`; mid-turn
-inject is `unsupported`.
+**Shape:** callback plugin (agy 1.5.4+) for mission prompts, delivery reminders and local
+change capture.
 
 - `PreInvocation` fires before every model call. `hook-event` records a prompt only when it
   differs from the last one recorded for the conversation (only a hash is kept); the launch
@@ -338,9 +246,7 @@ inject is `unsupported`.
   output; error text is not retained.
 - The live `Stop` path is the once-per-objective delivery reminder from `hook-event`, skipped while
   `continuation_active` is true or `fullyIdle` is false.
-- No `PreToolUse` hook is registered, so Antigravity's native permission flow is the only
-  authority. The decision codec still pins `auto_approve` / `deny` / silence bytes for a future
-  session-channel path; never emit `overwrite`.
+- Antigravity handles tool approvals.
 - Hooks fail open: a non-zero exit is logged and ignored.
 
 ## Development verification
@@ -352,9 +258,8 @@ yarn test:cli
 yarn test:backend
 ```
 
-The capability check executes recorded payload, script I/O, source guard, normalized-event, and
-decision-codec fixtures. A callback/extension decision claim requires a decision-codec fixture
-that pins its redacted card and exact allow/deny/defer bytes.
+The capability check executes recorded payload, script I/O, source guard, normalized-event,
+and mutation-window fixtures.
 
 Related: [Architecture](/docs-for-agents/architecture/) ·
 [The agent protocol](/docs-for-agents/agent-protocol/) · [Live agent sessions](/agent-sessions/)

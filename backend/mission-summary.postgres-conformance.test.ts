@@ -7,7 +7,6 @@ import { describe, it } from 'node:test';
 import { buildDeliveryReport } from '../packages/core/service/delivery-report.ts';
 import { insertDeliveryMissionItems } from '../packages/core/service/mission-items.ts';
 import { ensureMissionSummaryRow } from '../packages/core/service/mission-narrative.ts';
-import { RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE } from '../packages/core/service/worker-jobs.ts';
 
 import {
   bindWebappDatabaseClient,
@@ -123,7 +122,7 @@ for (const adapter of conformanceAdapters()) {
           Number(
             (
               await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM worker_jobs WHERE type = ?', [
-                RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE
+                'overlord.mission.summary.compose.v1'
               ])
             )?.n
           ),
@@ -498,7 +497,7 @@ for (const adapter of conformanceAdapters()) {
           );
           const jobs = await db.get<{ n: number }>(
             'SELECT COUNT(*) AS n FROM worker_jobs WHERE type = ?',
-            [RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE]
+            ['overlord.mission.summary.compose.v1']
           );
           return {
             evidence: Number(row?.evidence_revision),
@@ -588,7 +587,7 @@ for (const adapter of conformanceAdapters()) {
       }
     });
 
-    it('fences out automatic jobs and non-agent narrative writes from older replicas', async () => {
+    it('clears unbased prose once and fences out unpublished writes', async () => {
       const { db, cleanup } = await createConformanceDatabase(adapter, 'ovld_summary_fence');
       try {
         await bindWebappDatabaseClient({ client: db });
@@ -619,33 +618,6 @@ for (const adapter of conformanceAdapters()) {
         });
         assert.equal((await getMissionSummary(mission.id)).narrative?.state, 'current');
         const now = '2026-11-18T12:00:00.000Z';
-        const job = (id: string, status: string) =>
-          db.run(
-            `INSERT INTO worker_jobs (id, workspace_id, type, status, priority, run_after, attempt_count,
-               max_attempts, payload_json, created_at, updated_at, revision)
-             VALUES (?, ?, ?, ?, 50, ?, 0, 5, '{"missionId":"x"}', ?, ?, 1)`,
-            [
-              id,
-              mission.workspaceId,
-              RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE,
-              status,
-              now,
-              now,
-              now
-            ]
-          );
-        await job('old-queued', 'queued');
-        await job('old-cancelled', 'cancelled');
-        await db.run(`UPDATE worker_jobs SET status = 'succeeded' WHERE id = 'old-cancelled'`);
-        const jobs = await db.all<{ id: string; status: string }>(
-          'SELECT id, status FROM worker_jobs WHERE type = ? ORDER BY id',
-          [RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE]
-        );
-        assert.deepEqual(
-          jobs.map(row => [row.id, row.status]),
-          [['old-cancelled', 'cancelled']]
-        );
-
         const row = () =>
           db.get<{
             headline: string;
@@ -689,19 +661,63 @@ for (const adapter of conformanceAdapters()) {
           undefined
         );
 
-        // An older replica's inline agent write carries no publication time: legacy.
+        // A pre-publication writer cannot replace verified text.
         await db.run(
           `UPDATE mission_summaries SET headline = 'Old replica agent text.',
              content_revision = content_revision + 1, generated_at = ?
            WHERE mission_id = ?`,
           [now, mission.id]
         );
-        const unverified = await row();
-        assert.equal(unverified?.headline, 'Old replica agent text.');
-        assert.equal(unverified?.published_evidence_revision, null);
-        const response = await getMissionSummary(mission.id);
-        assert.equal(response.narrative?.state, 'legacy');
-        assert.equal(response.narrativeWatermark, now);
+        assert.deepEqual(await row(), fenced);
+
+        // Seed both kinds of historical prose that existed before this migration.
+        await db.exec(
+          adapter === 'sqlite'
+            ? 'DROP TRIGGER trg_mission_summaries_agent_only_insert'
+            : 'DROP TRIGGER trg_mission_summaries_agent_only ON mission_summaries'
+        );
+        const historicalAgent = await repo.createMission({
+          projectId: project.id,
+          firstObjective: 'Earlier agent'
+        });
+        for (const [historical, author] of [
+          [other, 'gemini'],
+          [historicalAgent, 'agent']
+        ] as const) {
+          await db.run(
+            `INSERT INTO mission_summaries (mission_id, workspace_id, project_id, status,
+                generated_by, headline, summary_markdown, created_at, updated_at, narrative_changed_at)
+             VALUES (?, ?, ?, 'composed', ?, 'Historical headline.', 'Historical body.', ?, ?, ?)`,
+            [historical.id, historical.workspaceId, project.id, author, now, now, now]
+          );
+        }
+        const migration = readFileSync(
+          new URL(
+            `../database/${adapter}/migrations/20261211210000_retire_unbased_mission_narrative.sql`,
+            import.meta.url
+          ),
+          'utf8'
+        );
+        await db.exec(migration);
+        for (const historical of [other, historicalAgent]) {
+          const response = await getMissionSummary(historical.id);
+          assert.equal(response.narrative?.state, 'absent');
+          assert.equal(response.summary?.headline, '');
+          assert.equal(response.summary?.summary, '');
+          assert.equal(response.summary?.contentRevision, 1);
+          assert.ok(response.narrativeWatermark && response.narrativeWatermark > now);
+        }
+        await db.exec(migration);
+        for (const historical of [other, historicalAgent]) {
+          assert.equal((await getMissionSummary(historical.id)).summary?.contentRevision, 1);
+          const changes = await db.all(
+            "SELECT id FROM entity_changes WHERE mission_id = ? AND entity_type = 'mission_summary' AND source = 'migration'",
+            [historical.id]
+          );
+          assert.equal(changes.length, 1);
+        }
+        assert.deepEqual(await row(), fenced);
+        assert.equal((await getMissionSummary(mission.id)).narrative?.state, 'current');
       } finally {
         await cleanup();
       }

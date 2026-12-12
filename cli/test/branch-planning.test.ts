@@ -1,20 +1,15 @@
+import {
+  canonicalMissionBranch,
+  planMissionBranch,
+  previewMissionBranch,
+  slugifyBranchTitle
+} from '@overlord/core/service/branch-planning';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-import {
-  canonicalMissionBranch,
-  planMissionBranch,
-  previewMissionBranch,
-  slugifyBranchTitle
-} from '../src/branch-planning.ts';
-
-// The Runner Layer's branch-planning algorithm is duplicated in the service
-// layer (backend/branch-planning.ts). Both implementations are pinned to
-// the shared conformance fixture so they can never drift apart — see contract/architecture.md
-// "Shared Deterministic Algorithms".
 const fixturePath = fileURLToPath(
   new URL('../../contract/branch-planning-vectors.json', import.meta.url)
 );

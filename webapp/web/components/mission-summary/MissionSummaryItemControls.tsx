@@ -1,6 +1,8 @@
 import { CircleCheck } from 'lucide-react';
 import { type KeyboardEvent, type RefObject, useEffect, useId, useRef, useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { ApiRequestError } from '../../lib/api.ts';
 import { useResolveMissionItem } from '../../lib/queries.ts';
 import { cn } from '../../lib/utils.ts';
@@ -80,11 +82,11 @@ export function ResolveItemButton({
   );
 }
 
-function errorMessage(cause: unknown): string {
+function restoreErrorMessage(cause: unknown): string {
   if (cause instanceof ApiRequestError && cause.status === 404) {
     return 'This item no longer exists. The list will refresh.';
   }
-  return cause instanceof Error ? cause.message : 'Something went wrong.';
+  return errorMessage(cause, 'Something went wrong.');
 }
 
 /**
@@ -141,8 +143,8 @@ export function ResolveItemForm({
     } catch (cause) {
       setError(
         total > 1
-          ? `Closed ${closed} of ${total} records. ${errorMessage(cause)}`
-          : errorMessage(cause)
+          ? `Closed ${closed} of ${total} records. ${restoreErrorMessage(cause)}`
+          : restoreErrorMessage(cause)
       );
     }
   }

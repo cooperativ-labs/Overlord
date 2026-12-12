@@ -16,6 +16,8 @@ import {
 } from 'lucide-react';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { useAnswerFollowUps } from '../../lib/answered-agent-requests.ts';
 import { buildAgentResumeCommand } from '../../lib/helpers/agent-resume-command.ts';
 import { useCopyToClipboard } from '../../lib/hooks/use-copy-to-clipboard.ts';
@@ -497,7 +499,7 @@ function OpenInLatchButton({ session }: { session: TerminalSessionDto }) {
       </button>
       {open.isError ? (
         <p role="alert" className="text-[11px] text-destructive">
-          {open.error instanceof Error ? open.error.message : 'Could not open the session.'}
+          {errorMessage(open.error, 'Could not open the session.')}
         </p>
       ) : null}
     </div>

@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Textarea } from '@/components/ui/textarea';
+import { errorMessage } from '@/lib/error-message.ts';
 import { detectLatchInvocation, latchInvocationWarning } from '@/lib/local-target-types';
 import { useProject, useUpdateProject } from '@/lib/queries';
 
@@ -71,9 +72,7 @@ export function LaunchPage({ open, projectId }: LaunchPageProps) {
       setPreLaunchSaveState('success');
     } catch (error) {
       setPreLaunchSaveState('error');
-      setPreLaunchError(
-        error instanceof Error ? error.message : 'Failed to update launch commands.'
-      );
+      setPreLaunchError(errorMessage(error, 'Failed to update launch commands.'));
     }
   }
 

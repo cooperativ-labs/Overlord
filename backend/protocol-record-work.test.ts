@@ -81,39 +81,6 @@ test('record-work accepts the whole submission as one --payload-json envelope', 
   ]);
 });
 
-test('record-work rejects retired rationale and changed-file inputs clearly', async () => {
-  const project = await createProject({ name: 'Record Work Retired Inputs' });
-  for (const retired of [
-    { changeRationales: [] },
-    { changedFiles: [{ filePath: 'src/a.ts', vcsStatus: 'M' }] }
-  ]) {
-    await assert.rejects(
-      runProtocolSubcommand('record-work', {
-        flags: {
-          '--project-id': project.id,
-          '--payload-json': JSON.stringify({
-            objective: 'Retired input.',
-            summary: 'Did something.',
-            ...retired
-          })
-        }
-      }),
-      /Unsupported record-work payload field/
-    );
-  }
-  await assert.rejects(
-    runProtocolSubcommand('record-work', {
-      flags: {
-        '--project-id': project.id,
-        '--objective': 'Retired flag.',
-        '--summary': 'Did something.',
-        '--change-rationales-json': '[]'
-      }
-    }),
-    /Unsupported protocol flag/
-  );
-});
-
 test('record-work rejects a submission with no objective anywhere', async () => {
   const project = await createProject({ name: 'Record Work No Objective' });
   await assert.rejects(

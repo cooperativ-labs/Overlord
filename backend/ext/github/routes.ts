@@ -15,8 +15,7 @@ import {
   getGitHubIntegration,
   getMissionGitHubPullRequest,
   getProjectGitHubLink,
-  linkProjectGitHub,
-  listGitHubRepos
+  linkProjectGitHub
 } from './service.ts';
 import { createGitHubUserOAuth } from './user-oauth.ts';
 
@@ -60,12 +59,6 @@ export function createGitHubExtensionRouter(
   router.delete(
     '/integration',
     handle(req => disconnectGitHub(workspaceId(req)), { mutates: true })
-  );
-  router.get(
-    '/repos',
-    handle(req =>
-      listGitHubRepos(queryString(req, 'q', { trim: false, first: false }), workspaceId(req))
-    )
   );
   router.get(
     '/projects/:projectId/link',

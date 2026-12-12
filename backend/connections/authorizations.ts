@@ -1,4 +1,4 @@
-import type { DatabaseClient } from '@overlord/database';
+import { connectionVerifierAad as verifierAad, type DatabaseClient } from '@overlord/database';
 import type { Selectable } from 'kysely';
 
 import { ChatError } from '../../packages/core/service/chat/store.ts';
@@ -7,18 +7,12 @@ import type { AccountConnectionAuthorizations } from '../../packages/core/types/
 import { hashSecret, sealSecret } from './crypto.ts';
 import type { ConnectionRow } from './service.ts';
 
+export { verifierAad };
+
 export const AUTHORIZATION_TTL_MS = 10 * 60 * 1000;
 const MAX_OPEN_AUTHORIZATIONS = 5;
 export const AUTHORIZATION_STATE_PATTERN = /^[A-Za-z0-9_-]{40,80}$/;
 export const MAX_AUTHORIZATION_CODE_LENGTH = 2048;
-
-/** Retains both historical bindings byte-for-byte, including profile scope's `-`. */
-export function verifierAad(
-  row: Pick<ConnectionRow, 'owner_profile_id' | 'organization_id' | 'id'>,
-  authorizationId: string
-) {
-  return `overlord:account-connection-authorization:v1:${row.owner_profile_id}:${row.organization_id ?? '-'}:${row.id}:${authorizationId}`;
-}
 
 /** Called inside the caller's scoped find-or-create transaction. */
 export async function beginAuthorization(

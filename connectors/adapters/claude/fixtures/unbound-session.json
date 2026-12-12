@@ -54,23 +54,6 @@
           "stop_hook_active": "false"
         }
       }
-    },
-    {
-      "jsonrpc": "2.0",
-      "id": 5,
-      "method": "tools/call",
-      "params": {
-        "name": "overlord_hook_permission_request",
-        "arguments": {
-          "hook_event_name": "PermissionRequest",
-          "session_id": "11111111-2222-3333-4444-555555555555",
-          "cwd": "/private/unrelated-project",
-          "permission_mode": "default",
-          "tool_name": "Bash",
-          "tool_input": "{\"command\": \"ls\"}",
-          "hookTimeoutSeconds": 300
-        }
-      }
     }
   ],
   "env": {
@@ -121,18 +104,6 @@
       {
         "jsonrpc": "2.0",
         "id": 4,
-        "result": {
-          "content": [
-            {
-              "type": "text",
-              "text": "{}"
-            }
-          ]
-        }
-      },
-      {
-        "jsonrpc": "2.0",
-        "id": 5,
         "result": {
           "content": [
             {

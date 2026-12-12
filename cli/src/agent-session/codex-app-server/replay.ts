@@ -17,7 +17,7 @@ import type { MessageTransport } from './transport.js';
  *
  * Script: the first entry is `{ "setup": {...} }`; the rest are steps:
  *   { "server": <frame> }                      send one frame to the supervisor
- *   { "await": { "method": "turn/steer" } }    wait for a client message with this method
+ *   { "await": { "method": "turn/interrupt" } }    wait for a client message with this method
  *   { "await": { "id": 0 } }                   wait for a client message with this id
  *   { "await": { "channel": "POST /path" } }   wait for a channel call
  *   { "stop": true }                           Overlord stops the session (abort signal)
@@ -118,7 +118,7 @@ export async function runReplay({
     ...(setup.importHistory ? { importHistory: true } : {}),
     maxReconnects: 0,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     reconcileWindowMs: 0,
     sleep: ms => new Promise(resolve => setTimeout(resolve, Math.min(ms, 5))),
     stopSignal: controller.signal,
@@ -170,7 +170,6 @@ export async function runReplay({
     reason: result.reason,
     serverVersion: result.serverVersion,
     threadId: result.threadId,
-    injected: result.injected,
     interrupted: result.interrupted,
     // Reported only when a session had child threads or imported history, so fixtures that
     // exercise neither keep their exact result line.

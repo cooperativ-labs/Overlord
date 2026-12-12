@@ -12,7 +12,6 @@ schemaVersion: 1
 adapter: pi
 codec: pi
 codecSpec: codec/pi.codec.yaml
-decisionCodecSpec: codec/pi.decision-codec.yaml
 
 harness:
   name: Pi Coding Agent
@@ -32,13 +31,6 @@ binding:
     writes it into the native-session cache. Channel 1 protocol follow-up does not require a
     Latch session or an Agent Session Exchange channel.
 
-decisionHold:
-  status: not-implemented
-  trackedAs: latch-engine
-  maxTimeoutSeconds: null
-  notes: >-
-    Pi has no native prompt, and Overlord does not intercept tool calls in this connector.
-
 mutationHooks:
   classification: unsupported
   fixture: fixtures/mutation-window-evidence.json
@@ -49,6 +41,11 @@ savedChatResume:
   trackedAs: 'coo:1370'
   evidenceRef: 'Latch docs/INTEGRATIONS.md#other-harnesses'
   reason: 'Latch does not offer a paired freeform launch or Conversation Hub observer for Pi.'
+
+decisionHold:
+  status: not-implemented
+  trackedAs: latch-engine
+  notes: Tool decisions remain in the native harness.
 
 capabilities:
   observe.prompt:
@@ -107,21 +104,6 @@ capabilities:
       write. A persistent grant would have to be invented by Overlord rather than recorded in
       the harness, which is a different feature with its own audit and RBAC review.
     evidenceRef: connector-harness-taxonomy.md#52-what-is-verified
-  inject.midTurn:
-    status: not-implemented
-    native: sendUserMessage(deliverAs=steer)
-    trackedAs: latch-engine
-    notes: >-
-      Session-input injection is not a live Overlord connector path. A future conversation
-      surface must use the native Latch v2 Conversation Hub protocol.
-  inject.turnBoundary:
-    status: not-implemented
-    native: sendUserMessage(deliverAs=followUp)
-    trackedAs: latch-engine
-  inject.nextTurn:
-    status: not-implemented
-    native: sendMessage(deliverAs=nextTurn)
-    trackedAs: agent-session-phase-4
   terminal.concurrentAnswer:
     status: unsupported
     reason: >-
@@ -169,16 +151,5 @@ hazards:
     verification: unverified
     mitigation: required
     trackedAs: taxonomy-7.10
-
-decisionShape:
-  codec: pi
-  allowFixture: fixtures/decision-codec.json
-  denyFixture: fixtures/decision-codec.json
-  deferFixture: fixtures/decision-codec.json
-  neverSend: [hookSpecificOutput, permissionDecision, permission]
-  notes: >-
-    Pi's decision is a resolved promise, not bytes: `{}` allows and `{ block: true, reason }`
-    denies. There is no defer value, which is why the fail-open posture must be a product
-    decision rather than an adapter default.
 
 unboundSessionFixture: fixtures/extension-holds-no-credentials.json

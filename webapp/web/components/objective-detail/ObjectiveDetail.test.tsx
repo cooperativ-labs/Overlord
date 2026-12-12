@@ -149,7 +149,13 @@ function request(overrides: Partial<HumanAgentRequestDto> & { id: string }): Hum
     options: [],
     allowsFreeText: true,
     revision: 1,
-    delivery: { mode: 'read_only', reason: 'no_latch_session', state: null, observedAt: null },
+    delivery: {
+      mode: 'read_only',
+      reason: 'no_latch_session',
+      state: null,
+      observedAt: null,
+      stage: null
+    },
     ...overrides
   } as unknown as HumanAgentRequestDto;
 }
@@ -552,7 +558,7 @@ describe('ObjectiveDetail (plan §9)', () => {
   it('dismisses the expanded question in place while keeping its Latch reply and other alerts', async () => {
     const first = request({
       id: 'req-1',
-      delivery: { mode: 'latch', reason: null, state: null, observedAt: null }
+      delivery: { mode: 'latch', reason: null, state: null, observedAt: null, stage: null }
     });
     const second = request({ id: 'req-2', summary: 'What is the database name?' });
     openRequests = [first, second];

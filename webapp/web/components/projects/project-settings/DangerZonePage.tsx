@@ -14,6 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useDeleteProject, useUpdateProject } from '@/lib/queries';
 
 type DangerZonePageProps = {
@@ -54,7 +55,7 @@ export function DangerZonePage({
       void navigate({ to: '/projects' });
     } catch (error) {
       setArchiveState('error');
-      setArchiveError(error instanceof Error ? error.message : 'Failed to archive project.');
+      setArchiveError(errorMessage(error, 'Failed to archive project.'));
     }
   }
 
@@ -68,7 +69,7 @@ export function DangerZonePage({
       onOpenChange(false);
     } catch (error) {
       setUnarchiveState('error');
-      setUnarchiveError(error instanceof Error ? error.message : 'Failed to unarchive project.');
+      setUnarchiveError(errorMessage(error, 'Failed to unarchive project.'));
     }
   }
 
@@ -84,7 +85,7 @@ export function DangerZonePage({
       void navigate({ to: '/projects' });
     } catch (error) {
       setDeleteState('error');
-      setDeleteError(error instanceof Error ? error.message : 'Failed to delete project.');
+      setDeleteError(errorMessage(error, 'Failed to delete project.'));
     }
   }
 

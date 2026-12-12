@@ -5,11 +5,8 @@
  *
  * It spawns a private server for a throwaway git repo, runs the supervisor with an in-memory
  * channel, and walks one scenario:
- *   1. the objective prompt runs a command → command approval, answered "allow" through the
- *      channel; while it is pending, an inbox instruction is steered into the running turn;
- *   2. the patch approval is answered by a second client first → the card is resolved elsewhere;
- *   3. at the turn boundary a second inbox instruction starts a new turn, whose command approval
- *      is held until Overlord stops the session → the running turn is interrupted.
+ * A command approval is allowed through the channel, a patch approval is answered by a
+ * second client, and a final command approval is held until the supervisor interrupts the turn.
  * Scenario `b` records patch approvals (answered elsewhere, then denied) and a structured
  * question. Scenario `c` records child threads and history (coo:1325.nagv): the prompt has the
  * agent spawn a subagent that writes a file (its approval is answered through the channel); once
@@ -83,27 +80,12 @@ function recording(inner: MessageTransport, who: string): MessageTransport {
   };
 }
 
-// Scenario state. `a`: command approval + steer + interrupt. `b`: patch approvals (answered
+// Scenario state. `a`: command approval + interrupt. `b`: patch approvals (answered
 // elsewhere, then denied) and a structured question.
 const scenario = process.argv[3] === 'b' ? 'b' : process.argv[3] === 'c' ? 'c' : 'a';
 let commandCards = 0;
-let steerArmed = false;
-let steerSent = false;
-let boundaryArmed = false;
-let boundarySent = false;
 const controller = new AbortController();
 let observerAnswered = false;
-let turnsCompleted = 0;
-const boundaryInputs =
-  scenario === 'c'
-    ? []
-    : scenario === 'a'
-      ? ['Now run the shell command: sleep 30']
-      : [
-          'Use apply_patch (not the shell) to append a second line, bye, to notes.md.',
-          'Use the request_user_input tool to ask me one question: do I prefer red or blue? Offer the options red and blue. After I answer, reply with only my answer.'
-        ];
-let boundaryIndex = 0;
 const resolutions = new Map<string, unknown>();
 
 const channel = createFakeChannel({
@@ -118,7 +100,6 @@ channel.post = async <T,>(p: string, body?: unknown) => {
     const card = body as { kind?: string; details?: { codexKind?: string } };
     if (card.details?.codexKind === 'command') {
       commandCards += 1;
-      if (scenario === 'a' && commandCards === 1) steerArmed = true;
       if (scenario === 'a' && commandCards === 2) setTimeout(() => controller.abort(), 4000);
       if (scenario === 'b') resolutions.set(reqId, { decision: 'allow' });
     }
@@ -136,44 +117,10 @@ channel.post = async <T,>(p: string, body?: unknown) => {
     // Scenario c allows everything, the subagent's approvals included.
     if (scenario === 'c') resolutions.set(reqId, { decision: 'allow' });
   }
-  if (p === '/inputs/claim') {
-    if (steerArmed && !steerSent) {
-      steerSent = true;
-      await basePost(p, body);
-      return {
-        ok: true,
-        value: {
-          input: {
-            id: 'input-steer',
-            kind: 'instruction',
-            body: 'Also make notes.md end with a second line: bye',
-            leaseId: 'lease-steer'
-          }
-        }
-      } as never;
-    }
-    if (boundaryArmed && boundaryIndex < boundaryInputs.length && boundarySent === false) {
-      boundarySent = true;
-      const bodyText = boundaryInputs[boundaryIndex]!;
-      boundaryIndex += 1;
-      await basePost(p, body);
-      return {
-        ok: true,
-        value: {
-          input: {
-            id: `input-boundary-${boundaryIndex}`,
-            kind: 'instruction',
-            body: bodyText,
-            leaseId: `lease-boundary-${boundaryIndex}`
-          }
-        }
-      } as never;
-    }
-  }
   const leaseMatch = /^\/requests\/(req-\d+)\/lease$/.exec(p);
   if (leaseMatch) {
     const reqId = leaseMatch[1]!;
-    const ready = scenario === 'a' ? reqId === 'req-1' && steerSent : resolutions.has(reqId);
+    const ready = scenario === 'a' ? reqId === 'req-1' : resolutions.has(reqId);
     if (ready) {
       await basePost(p, body);
       const resolution = scenario === 'a' ? { decision: 'allow' } : resolutions.get(reqId);
@@ -183,16 +130,8 @@ channel.post = async <T,>(p: string, body?: unknown) => {
   if (p === '/events') {
     const event = (body as { events?: { nativeEvent?: string; subagentId?: string | null }[] })
       .events?.[0];
-    if (scenario === 'c' && event?.nativeEvent === 'turn/completed' && !event.subagentId) {
+    if (event?.nativeEvent === 'turn/completed' && !event.subagentId) {
       setTimeout(() => controller.abort(), 1500);
-    }
-    if (event?.nativeEvent === 'turn/completed') {
-      turnsCompleted += 1;
-      boundaryArmed = true;
-      boundarySent = false;
-      if (scenario === 'b' && turnsCompleted > boundaryInputs.length) {
-        setTimeout(() => controller.abort(), 500);
-      }
     }
   }
   return basePost(p, body);
@@ -245,11 +184,10 @@ const result = await runCodexAppServerSupervisor({
     scenario === 'c'
       ? 'Spawn exactly one subagent (use your spawn_agent tool) and ask it to create a file named child.txt containing the single line "from child" using apply_patch, and nothing else. Wait for it to finish. Then yourself create parent.txt containing "from parent" using apply_patch. Reply "done".'
       : scenario === 'a'
-        ? 'Run the shell command `sleep 4 && echo step-one`. Then create a file notes.md whose only line is: hello. Do nothing else.'
-        : 'Use your apply_patch tool (not the shell) to create a file notes.md whose only line is: hello. Do nothing else.',
+        ? 'Run the shell command `sleep 4 && echo step-one`. Then create a file notes.md whose only line is: hello. Finally run the shell command `sleep 30`.'
+        : 'Use your apply_patch tool (not the shell) to create a file notes.md whose only line is: hello. Make a separate apply_patch call to append bye, then use request_user_input to ask me whether I prefer red or blue.',
   threadSettings: { approvalPolicy: 'untrusted', sandbox: 'workspace-write', effort: 'low' },
   heartbeatIntervalMs: 0,
-  injectIntervalMs: 500,
   stopSignal: controller.signal,
   maxReconnects: 0
 });
@@ -295,7 +233,7 @@ if (scenario === 'c' && result.threadId) {
     threadId: result.threadId,
     importHistory: true,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     stopSignal: resumeController.signal,
     maxReconnects: 0
   });

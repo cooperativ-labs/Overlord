@@ -11,6 +11,7 @@
  * the descriptor's minimum, so `yarn connectors:check` still runs on machines and CI images
  * without Claude Code. Set OVERLORD_REQUIRE_CLAUDE_VALIDATE=1 to make that a failure.
  */
+import { semverAtLeast } from '@overlord/core/service/semver';
 import { spawnSync } from 'node:child_process';
 import {
   chmodSync,
@@ -26,7 +27,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 
-import { compareSemver, parseClaudeVersion } from '../cli/src/claude-hook-health.ts';
+import { parseClaudeVersion } from '../cli/src/claude-hook-health.ts';
 import { resolveManagedFileContents } from '../cli/src/connector-core-render.ts';
 import { buildClaudeMarketplaceManifest } from '../cli/src/connectors.ts';
 
@@ -95,7 +96,7 @@ function claudeUnavailableReason(): string | null {
   const version = result.status === 0 ? parseClaudeVersion(result.stdout) : null;
   if (!version) return '`claude --version` printed no version';
   const minimum = /^>=\s*(\d+\.\d+\.\d+)$/.exec(descriptor.harness.versionRange ?? '')?.[1];
-  if (minimum && compareSemver(version, minimum) < 0) {
+  if (minimum && !semverAtLeast(version, minimum)) {
     return `Claude Code ${version} is older than ${minimum}, the plugin's minimum`;
   }
   return null;

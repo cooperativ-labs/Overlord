@@ -13,9 +13,9 @@ export async function writeLocalProjectMetadata({
   projectName?: string | null;
   resource: ProjectResourceDto;
 }): Promise<void> {
-  const writeProjectMetadata = getDesktopBridge()?.writeProjectMetadata;
-  if (!writeProjectMetadata) return;
-  await writeProjectMetadata({
+  const bridge = getDesktopBridge();
+  if (!bridge) return;
+  await bridge.writeProjectMetadata({
     directoryPath,
     projectId,
     projectName,

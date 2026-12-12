@@ -12,7 +12,7 @@ import {
   useSensor,
   useSensors
 } from '@dnd-kit/core';
-import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable';
+import { sortableKeyboardCoordinates } from '@dnd-kit/sortable';
 
 import type { ColumnMap } from './board-shared.ts';
 
@@ -60,62 +60,6 @@ export const KANBAN_TOUCH_DRAGGABLE_CLASS =
 export const KANBAN_DROPPABLE_MEASURING = {
   droppable: { strategy: MeasuringStrategy.Always }
 } as const;
-
-export function findKanbanColumn(columns: ColumnMap, id: string): string | undefined {
-  if (Object.prototype.hasOwnProperty.call(columns, id)) return id;
-  return Object.keys(columns).find(columnId => columns[columnId]?.includes(id));
-}
-
-/** Result of applying a drop onto the current board layout. */
-export interface KanbanDragResult {
-  columns: ColumnMap;
-  dropColumnKey: string;
-  orderedMissionIds: string[];
-}
-
-/**
- * Move `activeId` onto `overId` (another card or a column droppable). Handles
- * both within-column reorder and cross-column insert, including the case where
- * `onDragOver` has not yet placed the card in the destination list.
- */
-export function applyKanbanDrag({
-  columns,
-  activeId,
-  overId
-}: {
-  columns: ColumnMap;
-  activeId: string;
-  overId: string;
-}): KanbanDragResult | null {
-  const fromCol = findKanbanColumn(columns, activeId);
-  const toCol = findKanbanColumn(columns, overId);
-  if (!fromCol || !toCol) return null;
-
-  if (fromCol === toCol) {
-    const items = columns[fromCol] ?? [];
-    const fromIndex = items.indexOf(activeId);
-    const overIndex = overId === toCol ? items.length - 1 : items.indexOf(overId);
-    if (fromIndex === -1 || overIndex === -1) return null;
-    const orderedMissionIds =
-      fromIndex === overIndex ? items : arrayMove(items, fromIndex, overIndex);
-    return {
-      columns: { ...columns, [toCol]: orderedMissionIds },
-      dropColumnKey: toCol,
-      orderedMissionIds
-    };
-  }
-
-  const fromItems = (columns[fromCol] ?? []).filter(id => id !== activeId);
-  const toItems = (columns[toCol] ?? []).filter(id => id !== activeId);
-  const overIndex = overId === toCol ? toItems.length : toItems.indexOf(overId);
-  const insertAt = overIndex >= 0 ? overIndex : toItems.length;
-  const orderedMissionIds = [...toItems.slice(0, insertAt), activeId, ...toItems.slice(insertAt)];
-  return {
-    columns: { ...columns, [fromCol]: fromItems, [toCol]: orderedMissionIds },
-    dropColumnKey: toCol,
-    orderedMissionIds
-  };
-}
 
 /**
  * Kanban collision: a column droppable wraps its cards, so `pointerWithin`

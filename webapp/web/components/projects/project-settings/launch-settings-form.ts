@@ -4,34 +4,6 @@ export type EnvVarRow = {
   value: string;
 };
 
-/** Serialize a launch env-var map to editable `KEY=VALUE` lines (sorted by name). */
-export function envVarsToText(vars: Record<string, string> | undefined): string {
-  return Object.entries(vars ?? {})
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([key, value]) => `${key}=${value}`)
-    .join('\n');
-}
-
-/**
- * Parse `KEY=VALUE` lines into a launch env-var map. The name is everything
- * before the first `=` (trimmed); the value is the remainder (trimmed, verbatim
- * otherwise so `{PLACEHOLDER}` tokens survive). Blank lines, lines without `=`,
- * and lines with an empty name are dropped. Later duplicates win.
- */
-export function parseEnvVarLines(value: string): Record<string, string> {
-  const vars: Record<string, string> = {};
-  for (const line of value.split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    if (!key) continue;
-    vars[key] = trimmed.slice(eq + 1).trim();
-  }
-  return vars;
-}
-
 export function parsePreLaunchLines(value: string): string[] {
   return value
     .split('\n')

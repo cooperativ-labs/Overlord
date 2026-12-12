@@ -2,11 +2,11 @@
 
 # Pi Coding Agent — Overlord agent-session capabilities
 
-**Adapter** `pi` · **Codec** `pi` · **Integration shape** `extension` · **Capability tier** 1 (Observational)
+**Adapter** `pi` · **Codec** `pi` · **Integration shape** `extension` · **Capability tier** 0 (Unsupported)
 
 **Harness version verified** `0.83.0` · **range** `>=0.83.0 <0.84.0` · **scheme** `semver`
 
-**Descriptor digest** `fcbc037fcb1d5f878dd3fafd69d36fe1e715f5787c5bc5aed181d72839ae400d`
+**Descriptor digest** `ee073c3083a3fa9c240baff22b767185b03fc57f1e9b4bf1f615d06f714bdfdc`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -36,7 +36,7 @@ native id is a binding authority.
 | Harness ceiling | none documented |
 | Evidence | tracked as `latch-engine` |
 
-Pi has no native prompt, and Overlord does not intercept tool calls in this connector.
+Tool decisions remain in the native harness.
 
 ## Mutation-window evidence
 
@@ -74,9 +74,6 @@ Latch does not offer a paired freeform launch or Conversation Hub observer for P
 | `decide.universal` | 🚧 not-implemented | `tool_call` | tracked as `latch-engine` |
 | `answer.structuredQuestion` | 🚧 not-implemented | `ctx.ui.select` | tracked as `agent-session-phase-4` |
 | `answer.persistentAllow` | ⛔ unsupported | — | Pi has no native permission model, so there is no standing allow rule for a reply to write. A persistent grant would have to be invented by Overlord rather than recorded in the harness, which is a different feature with its own audit and RBAC review. (evidence: `connector-harness-taxonomy.md#52-what-is-verified`) |
-| `inject.midTurn` | 🚧 not-implemented | `sendUserMessage(deliverAs=steer)` | tracked as `latch-engine` |
-| `inject.turnBoundary` | 🚧 not-implemented | `sendUserMessage(deliverAs=followUp)` | tracked as `latch-engine` |
-| `inject.nextTurn` | 🚧 not-implemented | `sendMessage(deliverAs=nextTurn)` | tracked as `agent-session-phase-4` |
 | `terminal.concurrentAnswer` | ⛔ unsupported | — | There is no native permission prompt for a human to answer concurrently. This is not a timing limitation like the callback harnesses have; the surface does not exist. (evidence: `connector-harness-taxonomy.md#53-unique-challenges`) |
 | `terminal.statusSurface` | 🚧 not-implemented | `ctx.ui.notify` | tracked as `agent-session-phase-4` |
 
@@ -84,7 +81,6 @@ Latch does not offer a paired freeform launch or Conversation Hub observer for P
 
 - **`observe.prompt`** — The shipped extension captures `input` and posts follow-up activity through `ovld protocol hook-event`. Mechanical agent-session observation is not a live path.
 - **`decide.universal`** — Pi does not intercept tools on the Overlord connector path.
-- **`inject.midTurn`** — Session-input injection is not a live Overlord connector path. A future conversation surface must use the native Latch v2 Conversation Hub protocol.
 
 ## Hazards
 
@@ -105,13 +101,7 @@ Latch does not offer a paired freeform launch or Conversation Hub observer for P
 
 ## Native decision shape
 
-- **Codec** `pi`
-- **Never send** `hookSpecificOutput`, `permissionDecision`, `permission`
-- **Allow fixture** `fixtures/decision-codec.json`
-- **Deny fixture** `fixtures/decision-codec.json`
-- **Defer fixture** `fixtures/decision-codec.json`
-
-Pi's decision is a resolved promise, not bytes: `{}` allows and `{ block: true, reason }` denies. There is no defer value, which is why the fail-open posture must be a product decision rather than an adapter default.
+_No decision shape declared._
 
 ## Unbound-session negative test
 

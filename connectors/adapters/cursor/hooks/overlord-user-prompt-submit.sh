@@ -101,9 +101,9 @@ if not session_key:
         session_key = ''
 
 env = dict(os.environ)
-user_token = env.get('Overlord_USER_TOKEN') or env.get('OVLD_USER_TOKEN')
+user_token = env.get('OVERLORD_USER_TOKEN') or env.get('OVLD_USER_TOKEN')
 if user_token:
-    env['Overlord_USER_TOKEN'] = user_token
+    env['OVERLORD_USER_TOKEN'] = user_token
 
 args = [
     'ovld', 'protocol', 'hook-event',

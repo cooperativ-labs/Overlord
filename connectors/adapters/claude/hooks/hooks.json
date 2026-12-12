@@ -55,7 +55,7 @@
               "stop_hook_active": "${stop_hook_active}",
               "background_tasks": "${background_tasks}"
             },
-            "timeout": 100
+            "timeout": 20
           }
         ]
       }

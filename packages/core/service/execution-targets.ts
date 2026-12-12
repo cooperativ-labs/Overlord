@@ -178,9 +178,6 @@ export async function findActingDeviceExecutionTargetId({
   const client = resolveClientDevice(ctx);
   if (!client) return null;
   if (isBackendHostFingerprint(client.deviceFingerprint)) return null;
-  // Legacy defence: ordinary browsers no longer send a fingerprint (contract v38),
-  // but a stale client's pseudo-device must never resolve to an execution target.
-  if (isBrowserClientDevice(client)) return null;
   return findDeviceExecutionTargetIdForFingerprint({
     ctx,
     fingerprint: client.deviceFingerprint

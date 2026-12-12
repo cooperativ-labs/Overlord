@@ -42,6 +42,8 @@ export function QuickTaskBar({ defaultProjectId = null }: QuickTaskBarProps) {
     fileInputRef,
     containerRef,
     controlBarRef,
+    primaryRef,
+    menuContentRef,
     selectedProject,
     catalog,
     agentConfigs,
@@ -77,14 +79,57 @@ export function QuickTaskBar({ defaultProjectId = null }: QuickTaskBarProps) {
     );
   }
 
+  const menuPanel =
+    activeMenu === 'project' ? (
+      <ProjectPickerPanel
+        projects={projects}
+        selectedProjectId={selectedProjectId}
+        onSelect={projectId => {
+          selectProject(projectId);
+          setActiveMenu(null);
+        }}
+        onSelectInbox={() => {
+          lastManualProjectIdRef.current = null;
+          setSelectedProjectId('');
+          setSelectedResourceKey(null);
+          setActiveMenu(null);
+        }}
+      />
+    ) : activeMenu === 'resource' && hasMultipleResources ? (
+      <ResourcePickerPanel
+        resources={resources}
+        value={selectedResourceKey}
+        onSelect={resourceKey => {
+          setSelectedResourceKey(resourceKey);
+          setActiveMenu(null);
+        }}
+      />
+    ) : activeMenu === 'agent' && selectedProject && catalog ? (
+      <AgentModelPickerPanel
+        catalog={catalog}
+        selection={objectiveSelection}
+        onChange={handleSelectionChange}
+        agentConfigs={agentConfigs}
+        onLaunchConfigCommit={(agentKey, config) => {
+          setExplicitLaunchConfigs(previous => ({ ...previous, [agentKey]: config }));
+        }}
+      />
+    ) : null;
+
+  // The container is pinned to the window and never scrolls. The composer card
+  // keeps its natural height at the top; an open menu takes what is left and is
+  // the only region that scrolls. use-quick-task-bar sizes the window from the
+  // card and the menu content, so the menu only scrolls once the window has
+  // reached the display's height limit.
   return (
     <div
       ref={containerRef}
-      className="electron-drag-region flex w-full flex-col gap-2 bg-neutral-50 dark:bg-neutral-900"
+      className="electron-drag-region flex h-dvh w-full flex-col gap-2 overflow-hidden bg-neutral-50 dark:bg-neutral-900"
     >
       <div
+        ref={primaryRef}
         className={cn(
-          'flex w-full flex-col gap-2 rounded-2xl border border-border/40',
+          'flex w-full shrink-0 flex-col gap-2 rounded-2xl border border-border/40',
           'bg-neutral-50/95 px-4 py-3 shadow-2xl backdrop-blur-md',
           'overflow-hidden'
         )}
@@ -296,40 +341,10 @@ export function QuickTaskBar({ defaultProjectId = null }: QuickTaskBarProps) {
         ) : null}
       </div>
 
-      {activeMenu === 'project' ? (
-        <ProjectPickerPanel
-          projects={projects}
-          selectedProjectId={selectedProjectId}
-          onSelect={projectId => {
-            selectProject(projectId);
-            setActiveMenu(null);
-          }}
-          onSelectInbox={() => {
-            lastManualProjectIdRef.current = null;
-            setSelectedProjectId('');
-            setSelectedResourceKey(null);
-            setActiveMenu(null);
-          }}
-        />
-      ) : activeMenu === 'resource' && hasMultipleResources ? (
-        <ResourcePickerPanel
-          resources={resources}
-          value={selectedResourceKey}
-          onSelect={resourceKey => {
-            setSelectedResourceKey(resourceKey);
-            setActiveMenu(null);
-          }}
-        />
-      ) : activeMenu === 'agent' && selectedProject && catalog ? (
-        <AgentModelPickerPanel
-          catalog={catalog}
-          selection={objectiveSelection}
-          onChange={handleSelectionChange}
-          agentConfigs={agentConfigs}
-          onLaunchConfigCommit={(agentKey, config) => {
-            setExplicitLaunchConfigs(previous => ({ ...previous, [agentKey]: config }));
-          }}
-        />
+      {menuPanel ? (
+        <div className="electron-no-drag min-h-0 flex-1 overflow-y-auto rounded-xl">
+          <div ref={menuContentRef}>{menuPanel}</div>
+        </div>
       ) : null}
     </div>
   );

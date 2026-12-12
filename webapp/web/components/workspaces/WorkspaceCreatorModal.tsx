@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useCreateWorkspace, useMeta } from '@/lib/queries';
 import { sanitizeWorkspaceSlugInput, suggestWorkspaceSlug } from '@/lib/workspace-slug';
 
@@ -67,7 +68,7 @@ export function WorkspaceCreatorModal({ open, onOpenChange }: WorkspaceCreatorMo
       void navigate({ to: '/projects' });
     } catch (err) {
       setCreateButtonState('error');
-      setError(err instanceof Error ? err.message : 'Failed to create workspace.');
+      setError(errorMessage(err, 'Failed to create workspace.'));
     }
   }
 

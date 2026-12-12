@@ -34,39 +34,6 @@ export const CONNECTOR_CORE_CAPTURE_CHANGE_HOOK_PATHS: Readonly<Record<string, s
   });
 
 /**
- * The shared agent-session hook, rendered per adapter *and per action*.
- *
- * The declared managed path spells the action — `scripts/agent-session-event.sh`,
- * `scripts/agent-session-request.sh`, `scripts/agent-session-inbox.sh` — and the renderer
- * substitutes it into the script. That
- * is what makes the action fixed at install time: the harness invokes a script that can do
- * exactly one thing, so a native payload can never select a CLI operation. A single script
- * dispatching on `$1` would hand that choice to whatever wrote the registration, and hook
- * registrations are the least-reviewed configuration on the machine.
- */
-export const CONNECTOR_CORE_AGENT_SESSION_HOOK_SOURCE = 'agent-session-hook.sh';
-export const CONNECTOR_SESSION_ACTION_PLACEHOLDER = '__OVERLORD_SESSION_ACTION__';
-
-/** The closed set of actions a rendered hook may carry. */
-export const CONNECTOR_SESSION_ACTIONS = ['event', 'request', 'inbox'] as const;
-export type ConnectorSessionAction = (typeof CONNECTOR_SESSION_ACTIONS)[number];
-
-/**
- * Parse `scripts/agent-session-<action>.sh`, returning the action or `null`.
- *
- * Rejects anything outside the closed action set, so a manifest cannot name
- * `scripts/agent-session-../../etc-passwd.sh` or invent a fourth action by declaring one.
- */
-export function connectorCoreAgentSessionAction(
-  relativePath: string
-): ConnectorSessionAction | null {
-  const match = /^scripts\/agent-session-([a-z]+)\.sh$/.exec(relativePath);
-  if (!match) return null;
-  const action = match[1] as ConnectorSessionAction;
-  return CONNECTOR_SESSION_ACTIONS.includes(action) ? action : null;
-}
-
-/**
  * Locate `connectors/core/overlord-mission`. The CLI package ships a copy under
  * `dist/connectors`, but source checkouts and development overrides are also
  * supported.
@@ -266,33 +233,6 @@ export function renderConnectorCaptureChangeHook({
   });
 }
 
-/**
- * Render the shared agent-session hook for one adapter and one fixed action.
- *
- * The rendered file must stay a standalone POSIX shell script: the harness executes it
- * directly, so it may not import or source anything repo-local.
- */
-export function renderConnectorAgentSessionHook({
-  adapterKey,
-  action,
-  coreRoot = connectorCoreRoot()
-}: {
-  adapterKey: string;
-  action: ConnectorSessionAction;
-  coreRoot?: string;
-}): string {
-  assertAdapterKey(adapterKey);
-  return renderConnectorCoreScript({
-    sourceName: CONNECTOR_CORE_AGENT_SESSION_HOOK_SOURCE,
-    label: 'agent-session hook',
-    substitutions: [
-      [CONNECTOR_ADAPTER_KEY_PLACEHOLDER, adapterKey],
-      [CONNECTOR_SESSION_ACTION_PLACEHOLDER, action]
-    ],
-    coreRoot
-  });
-}
-
 export function managedFileSourceExists({
   sourceDir,
   relativePath,
@@ -318,11 +258,6 @@ export function managedFileSourceExists({
   if (isConnectorCoreCaptureChangeHookPath({ adapterKey, relativePath })) {
     return existsSync(
       path.join(connectorCoreScriptsRoot(coreRoot), CONNECTOR_CORE_CAPTURE_CHANGE_HOOK_SOURCE)
-    );
-  }
-  if (connectorCoreAgentSessionAction(relativePath)) {
-    return existsSync(
-      path.join(connectorCoreScriptsRoot(coreRoot), CONNECTOR_CORE_AGENT_SESSION_HOOK_SOURCE)
     );
   }
   return existsSync(path.join(sourceDir, relativePath));
@@ -353,16 +288,6 @@ export function resolveManagedFileContents({
 
   if (isConnectorCoreCaptureChangeHookPath({ adapterKey, relativePath })) {
     return Buffer.from(renderConnectorCaptureChangeHook({ adapterKey, coreRoot }), 'utf8');
-  }
-
-  const sessionAction = connectorCoreAgentSessionAction(relativePath);
-  if (sessionAction) {
-    const rendered = renderConnectorAgentSessionHook({
-      adapterKey,
-      action: sessionAction,
-      coreRoot
-    });
-    return Buffer.from(rendered, 'utf8');
   }
 
   if (isConnectorCoreSkillPath(relativePath)) {

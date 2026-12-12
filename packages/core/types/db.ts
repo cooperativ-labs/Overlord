@@ -193,32 +193,6 @@ export interface AgentSessionEvents {
   workspace_id: string;
 }
 
-export interface AgentSessionInputs {
-  acknowledged_at: string | null;
-  attempt_count: Generated<number>;
-  body: string;
-  channel_id: string;
-  created_at: string;
-  created_by_workspace_user_id: string | null;
-  deleted_at: string | null;
-  delivery_outcome: string | null;
-  emitted_at: string | null;
-  id: string | null;
-  idempotency_key: string | null;
-  kind: string;
-  last_error_code: string | null;
-  lease_expires_at: string | null;
-  lease_id: string | null;
-  mission_id: string | null;
-  objective_id: string | null;
-  project_id: string | null;
-  revision: Generated<number>;
-  session_id: string;
-  status: Generated<string>;
-  updated_at: string;
-  workspace_id: string;
-}
-
 export interface AgentSessions {
   agent_identifier: string;
   capture_binding_state: Generated<string>;
@@ -1011,23 +985,9 @@ export interface ExtEverhourProjectLinks {
   workspace_id: string;
 }
 
-export interface ExtEverhourUserConnections {
-  account_id: string | null;
-  account_name: string | null;
-  api_key_ciphertext: string;
-  created_at: string;
-  deleted_at: string | null;
-  id: string | null;
-  last_validated_at: string;
-  profile_id: string;
-  revision: Generated<number>;
-  updated_at: string;
-}
-
 export interface ExtEverhourWorkspaceConnections {
   account_id: string | null;
   account_name: string | null;
-  api_key_secret: string;
   created_at: string;
   deleted_at: string | null;
   id: string | null;
@@ -1097,37 +1057,6 @@ export interface ExtGithubProjectLinks {
   revision: Generated<number>;
   updated_at: string;
   workspace_id: string;
-}
-
-export interface ExtGithubUserConnections {
-  access_token_ciphertext: string;
-  access_token_expires_at: string | null;
-  avatar_url: string | null;
-  created_at: string;
-  deleted_at: string | null;
-  github_login: string;
-  github_user_id: string;
-  id: string | null;
-  last_validated_at: string;
-  profile_id: string;
-  refresh_token_ciphertext: string | null;
-  refresh_token_expires_at: string | null;
-  revision: Generated<number>;
-  scopes_json: Generated<string>;
-  updated_at: string;
-}
-
-export interface ExtGithubUserOauthStates {
-  consumed_at: string | null;
-  created_at: string;
-  deleted_at: string | null;
-  expires_at: string;
-  id: string | null;
-  profile_id: string;
-  return_url: string | null;
-  revision: Generated<number>;
-  state_hash: string;
-  updated_at: string;
 }
 
 export interface IdempotencyKeys {
@@ -2046,7 +1975,6 @@ export interface DB {
   agent_session_channels: AgentSessionChannels;
   agent_session_conversation_links: AgentSessionConversationLinks;
   agent_session_events: AgentSessionEvents;
-  agent_session_inputs: AgentSessionInputs;
   agent_sessions: AgentSessions;
   announcement_claim_retirements: AnnouncementClaimRetirements;
   announcement_claims: AnnouncementClaims;
@@ -2096,14 +2024,11 @@ export interface DB {
   ext_everhour_connection_attribution: ExtEverhourConnectionAttribution;
   ext_everhour_mission_links: ExtEverhourMissionLinks;
   ext_everhour_project_links: ExtEverhourProjectLinks;
-  ext_everhour_user_connections: ExtEverhourUserConnections;
   ext_everhour_workspace_connections: ExtEverhourWorkspaceConnections;
   ext_github_installations: ExtGithubInstallations;
   ext_github_mission_pull_requests: ExtGithubMissionPullRequests;
   ext_github_project_initializations: ExtGithubProjectInitializations;
   ext_github_project_links: ExtGithubProjectLinks;
-  ext_github_user_connections: ExtGithubUserConnections;
-  ext_github_user_oauth_states: ExtGithubUserOauthStates;
   idempotency_keys: IdempotencyKeys;
   inbox_items: InboxItems;
   live_activity_push_tokens: LiveActivityPushTokens;

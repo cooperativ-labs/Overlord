@@ -4,7 +4,6 @@ import test from 'node:test';
 import {
   buildLatchCreateManifest,
   buildLatchOpenArgs,
-  compareLatchProductVersions,
   existingLatchProviderSession,
   formatObjectiveLatchDisplay,
   LATCH_OPEN_AS_MIN_PRODUCT_VERSION,
@@ -252,14 +251,6 @@ test('latchAttachCommand is the recovery path when open fails', () => {
   );
 });
 
-test('compareLatchProductVersions orders dotted-numeric Latch versions', () => {
-  assert.ok(compareLatchProductVersions('0.2608140931.0', '0.2608140801.0') > 0);
-  assert.ok(compareLatchProductVersions('0.2608140801.0', '0.2608140931.0') < 0);
-  assert.equal(compareLatchProductVersions('0.2608140931.0', '0.2608140931.0'), 0);
-  // A short version is not silently "greater"; missing segments read as 0.
-  assert.ok(compareLatchProductVersions('0.2608140931', '0.2608140931.0') === 0);
-});
-
 test('latchSupportsOpenAs gates the flag on the build that introduced it', () => {
   assert.equal(latchSupportsOpenAs(LATCH_OPEN_AS_MIN_PRODUCT_VERSION), true);
   assert.equal(latchSupportsOpenAs('0.2608150000.0'), true);
@@ -269,6 +260,8 @@ test('latchSupportsOpenAs gates the flag on the build that introduced it', () =>
   assert.equal(latchSupportsOpenAs(null), false);
   assert.equal(latchSupportsOpenAs(''), false);
   assert.equal(latchSupportsOpenAs('not-a-version'), false);
+  // A short, non-SemVer version is unreadable too: it must not satisfy the gate.
+  assert.equal(latchSupportsOpenAs('0.2608150000'), false);
 });
 
 test('buildLatchOpenArgs sends --as only when the CLI understands it', () => {

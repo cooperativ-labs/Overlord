@@ -2,6 +2,8 @@ import type { ExecutionRequestDto, ObjectiveDto } from '@overlord/contract';
 import { Check, CheckCircle2, ChevronDown, Copy, Loader2, MoreVertical, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { api } from '../../lib/api.ts';
 import { useCopyToClipboard } from '../../lib/hooks/use-copy-to-clipboard.ts';
 import { objectiveResourceConnection } from '../../lib/project-resources.ts';
@@ -183,7 +185,7 @@ export function AgentLaunchButton({
         }
       },
       {
-        onError: err => setError(err instanceof Error ? err.message : 'Failed to launch execution')
+        onError: err => setError(errorMessage(err, 'Failed to launch execution'))
       }
     );
   }
@@ -199,8 +201,7 @@ export function AgentLaunchButton({
     enqueue.mutate(
       { objectiveId: objective.id },
       {
-        onError: err =>
-          setError(err instanceof Error ? err.message : 'Failed to add to the Run Queue')
+        onError: err => setError(errorMessage(err, 'Failed to add to the Run Queue'))
       }
     );
   }
@@ -219,8 +220,7 @@ export function AgentLaunchButton({
           setShowActiveConfirm(false);
           void queueLaunch();
         },
-        onError: err =>
-          setError(err instanceof Error ? err.message : 'Failed to disconnect current job')
+        onError: err => setError(errorMessage(err, 'Failed to disconnect current job'))
       }
     );
   }
@@ -231,8 +231,7 @@ export function AgentLaunchButton({
     updateObjective.mutate(
       { id: objective.id, body: { state: 'complete' } },
       {
-        onError: err =>
-          setError(err instanceof Error ? err.message : 'Failed to mark objective complete')
+        onError: err => setError(errorMessage(err, 'Failed to mark objective complete'))
       }
     );
   }
@@ -253,7 +252,7 @@ export function AgentLaunchButton({
       const { prompt } = await api.getObjectivePrompt(objective.id);
       await copyPromptText(prompt);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to copy prompt');
+      setError(errorMessage(err, 'Failed to copy prompt'));
     }
   }
 
@@ -271,7 +270,7 @@ export function AgentLaunchButton({
       });
       await copyCliText(command);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to copy CLI command');
+      setError(errorMessage(err, 'Failed to copy CLI command'));
     }
   }
 

@@ -61,7 +61,7 @@ describe('control-plane launch channel (ADR 0092)', () => {
 
   it('refuses adapters that are not control-plane launch adapters', async () => {
     const { ctx, objective } = await seed();
-    for (const adapterKey of ['codex', 'claude', 'opencode', '']) {
+    for (const adapterKey of ['codex', 'claude', 'unknown-adapter', '']) {
       await assert.rejects(
         mintControlPlaneLaunchChannel({ ctx, objectiveId: objective.id, adapterKey }),
         (error: unknown) =>

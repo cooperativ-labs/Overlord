@@ -7,65 +7,6 @@ import test from 'node:test';
 import { queueableObjectiveId, runManagementCommand, runProtocolCommand } from '../src/commands.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
-test('ovld create sends objectives-json as one REST array payload', async () => {
-  const posts: Array<{ path: string; body: unknown }> = [];
-  const runtime = {
-    backend: {
-      baseUrl: 'http://example.test',
-      health: async () => ({ ok: true }),
-      get: async () => {
-        throw new Error('unexpected GET');
-      },
-      post: async ({ path, body }: { path: string; body?: unknown }) => {
-        posts.push({ path, body });
-        return {
-          id: 'mission-1',
-          displayId: 'local:1',
-          objectives: [
-            { id: 'objective-1', objective: 'First objective' },
-            { id: 'objective-2', objective: 'Second objective' }
-          ]
-        };
-      },
-      patch: async () => {
-        throw new Error('unexpected PATCH');
-      },
-      delete: async () => {
-        throw new Error('unexpected DELETE');
-      }
-    },
-    close: () => {}
-  } satisfies CliRuntime;
-
-  const originalLog = console.log;
-  console.log = () => {};
-  try {
-    await runManagementCommand({
-      runtime,
-      command: 'create',
-      rest: [
-        '--project-id',
-        'project-1',
-        '--objectives-json',
-        '[{"instructions":"First objective"},{"instructions":"Second objective","title":"Follow-up"}]'
-      ]
-    });
-  } finally {
-    console.log = originalLog;
-  }
-
-  assert.equal(posts.length, 1);
-  assert.equal(posts[0]?.path, '/api/missions');
-  assert.deepEqual(posts[0]?.body, {
-    projectId: 'project-1',
-    title: 'First objective',
-    objectives: [
-      { instructions: 'First objective' },
-      { instructions: 'Second objective', title: 'Follow-up' }
-    ]
-  });
-});
-
 test('ovld add-cwd writes local project metadata after resource creation', async () => {
   const directory = createIsolatedCheckout('ovld-add-cwd-');
   const posts: Array<{ path: string; body: unknown }> = [];
@@ -91,8 +32,7 @@ test('ovld add-cwd writes local project metadata after resource creation', async
       delete: async () => {
         throw new Error('unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalLog = console.log;
@@ -170,8 +110,7 @@ test('ovld add-cwd sends explicit resource key', async () => {
       delete: async () => {
         throw new Error('unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalLog = console.log;
@@ -232,8 +171,7 @@ test('ovld add-cwd keeps an existing project link when attaching a second projec
       delete: async () => {
         throw new Error('unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalLog = console.log;
@@ -297,67 +235,6 @@ test('queueableObjectiveId prefers submitted then launching then draft, never a 
   );
 });
 
-test('CLI creation forwards reasoning and prompt keeps the selection on launch', async () => {
-  const posts: Array<{ path: string; body: any }> = [];
-  const runtime = {
-    backend: {
-      baseUrl: 'http://example.test',
-      health: async () => ({ ok: true }),
-      get: async () => {
-        throw new Error('unexpected GET');
-      },
-      post: async ({ path, body }: { path: string; body?: unknown }) => {
-        posts.push({ path, body });
-        return path === '/api/missions'
-          ? {
-              displayId: 'local:1',
-              objectives: [
-                { id: 'obj-1', assignedAgent: 'codex', model: 'model', reasoningEffort: 'high' }
-              ]
-            }
-          : {};
-      },
-      patch: async () => {
-        throw new Error('unexpected PATCH');
-      },
-      delete: async () => {
-        throw new Error('unexpected DELETE');
-      }
-    },
-    close: () => {}
-  } satisfies CliRuntime;
-  const originalLog = console.log;
-  console.log = () => {};
-  try {
-    const args = [
-      '--project-id',
-      'project-1',
-      '--objective-instructions',
-      'Work',
-      '--objective-agent',
-      'codex',
-      '--objective-model',
-      'model',
-      '--objective-reasoning-effort',
-      'high'
-    ];
-    await runManagementCommand({ runtime, command: 'create', rest: args });
-    assert.equal(posts[0]?.body.objectives[0].reasoningEffort, 'high');
-    await runManagementCommand({ runtime, command: 'prompt', rest: args });
-    assert.deepEqual(posts[2]?.body, { agent: 'codex', model: 'model', reasoningEffort: 'high' });
-    await assert.rejects(
-      runManagementCommand({
-        runtime,
-        command: 'create',
-        rest: ['--project-id', 'project-1', 'Work', '--objective-reasoning-effort', 'high']
-      }),
-      /require --objective-agent/
-    );
-  } finally {
-    console.log = originalLog;
-  }
-});
-
 test('CLI protocol catalog forwards explicit workspace scope', async () => {
   const posts: Array<{ path: string; body: any }> = [];
   const runtime = {
@@ -377,8 +254,7 @@ test('CLI protocol catalog forwards explicit workspace scope', async () => {
       delete: async () => {
         throw new Error('unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
   const originalLog = console.log;
   console.log = () => {};

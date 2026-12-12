@@ -2,12 +2,11 @@ import type {
   MissionSearchAppliedFilters,
   MissionSearchDateField,
   MissionSearchMatchKind,
-  MissionSearchResultV2,
+  MissionSearchAnchor,
   ObjectiveState,
   SearchAppliedFiltersV3,
   SearchEntityCounts,
   SearchMatch,
-  SearchMissionsResponseV2,
   SearchObjectiveState,
   SearchResponseV3,
   SearchResultEntityType,
@@ -778,7 +777,7 @@ export async function searchWorkspaceMissions({
   });
 }
 
-export function toMissionSearchResultV2(hit: RankedMissionHit): MissionSearchResultV2 {
+function toMissionSearchAnchor(hit: RankedMissionHit): MissionSearchAnchor {
   return {
     id: hit.id,
     displayId: hit.displayId,
@@ -799,69 +798,6 @@ export function toMissionSearchResultV2(hit: RankedMissionHit): MissionSearchRes
     snippet: hit.snippet,
     matchedTerms: hit.matchedTerms,
     matchedIn: hit.matchedIn
-  };
-}
-
-export function toSearchMissionsResponseV2(
-  result: WorkspaceMissionSearch
-): SearchMissionsResponseV2 {
-  return {
-    version: 2,
-    results: result.hits.map(hit => toMissionSearchResultV2(hit)),
-    appliedFilters: result.appliedFilters,
-    totalMatchedBeforeLimit: result.totalMatchedBeforeLimit,
-    workspaceCounts: result.workspaceCounts
-  };
-}
-
-export function mergeWorkspaceMissionSearches({
-  results,
-  limit
-}: {
-  results: WorkspaceMissionSearch[];
-  limit: number;
-}): SearchMissionsResponseV2 {
-  const hits = results
-    .flatMap(result => result.hits)
-    .sort(
-      (left, right) =>
-        right.relevance - left.relevance || right.updatedAt.localeCompare(left.updatedAt)
-    );
-  const sliced = hits.slice(0, limit);
-  const returnedByWorkspace = new Map<string, number>();
-  for (const hit of sliced) {
-    returnedByWorkspace.set(hit.workspaceId, (returnedByWorkspace.get(hit.workspaceId) ?? 0) + 1);
-  }
-
-  const workspaceCounts = results.flatMap(result =>
-    result.workspaceCounts.map(count => ({
-      workspaceId: count.workspaceId,
-      matched: count.matched,
-      returned: returnedByWorkspace.get(count.workspaceId) ?? 0
-    }))
-  );
-
-  const appliedFilters = results[0]?.appliedFilters ?? {
-    query: null,
-    mode: 'fallback' as const,
-    projectIds: [],
-    resourceKeys: [],
-    statusTypes: [],
-    dateField: null,
-    from: null,
-    to: null,
-    coverageFloor: null
-  };
-
-  return {
-    version: 2,
-    results: sliced.map(hit => toMissionSearchResultV2(hit)),
-    appliedFilters,
-    totalMatchedBeforeLimit: results.reduce(
-      (sum, result) => sum + result.totalMatchedBeforeLimit,
-      0
-    ),
-    workspaceCounts
   };
 }
 
@@ -999,7 +935,7 @@ export type MissionSearchOptions = {
   query: string | null;
   /** V1 only: the single trimmed `projectId`. */
   projectId: string | null;
-  /** V2/V3 only: stable project UUIDs from `projectIds` (or `projectId`). */
+  /** V3 only: stable project UUIDs from `projectIds` (or `projectId`). */
   projectIds: string[] | null;
   statusTypes: string[] | null;
   resourceKeys: string[] | null;
@@ -1036,12 +972,12 @@ function rawNonBlank(raw: MissionSearchRawParams, key: string): string | null {
 /**
  * Parse mission-search parameters once for every surface. Throws the same
  * 400 validation errors REST has always returned: a closed `dateField` set and,
- * for v2/v3, UUID-only `projectIds`. Protocol resolves its human
+ * for v3, UUID-only `projectIds`. Protocol resolves its human
  * `--project-id` reference separately and does not pass project keys here.
  */
 export function parseMissionSearchOptions(
   raw: MissionSearchRawParams,
-  { version }: { version: 1 | 2 | 3 }
+  { version }: { version: 1 | 3 }
 ): MissionSearchOptions {
   const parsedLimit = Number.parseInt(rawString(raw, 'limit') ?? '', 10);
 
@@ -2100,7 +2036,7 @@ async function searchFullTextV3({
 
 export function toSearchResultV3(hit: RankedSearchHitV3): SearchResultV3 {
   return {
-    ...toMissionSearchResultV2(hit),
+    ...toMissionSearchAnchor(hit),
     anchorOnly: hit.anchorOnly,
     matches: hit.matches,
     matchCounts: hit.matchCounts

@@ -34,10 +34,8 @@ export function clientDeviceFromBody(value: unknown): ClientDeviceIdentity | nul
 }
 
 /**
- * The additive runner-instance identity a claim body may carry (contract v40):
- * which existing execution target this runner serves, its stable instance id,
- * and its `native`/`adopted` relation to that target. Every field is optional —
- * a pre-v40 runner sends none of them and claims exactly as before.
+ * Read the runner instance ID and metadata carried by a claim. A claim without
+ * an instance ID does not publish a heartbeat.
  *
  * Parsing only; the target named here is authorized (and never created) by the
  * service layer.

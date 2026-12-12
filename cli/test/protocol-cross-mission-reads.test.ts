@@ -73,8 +73,7 @@ test('CLI cross-mission reads preserve bindings and state; subsequent update and
       },
       patch: async <T>() => ({}) as T,
       delete: async <T>() => ({}) as T
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
   const run = (subcommand: string, args: string[]) =>
     runProtocolCommand({ runtime, subcommand, args });

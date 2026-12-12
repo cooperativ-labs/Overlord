@@ -236,11 +236,6 @@ export function objectiveHasHistory(
   return evidence.deliveries.length > 0 || evidence.terminalSessions.length > 0;
 }
 
-/** Whether any evidence lost its objective and needs the mission-level fallback. */
-export function hasUnassignedEvidence(partition: MissionEvidencePartition): boolean {
-  return objectiveHasHistory(partition.unassigned) || partition.unassignedFileChanges.length > 0;
-}
-
 /**
  * Copy for a mission-level evidence fetch that returned a bounded page instead
  * of the full history. Null when `total` is not greater than `returned` — that

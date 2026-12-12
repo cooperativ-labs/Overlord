@@ -24,9 +24,6 @@ export const AGENT_SESSION_CAPABILITY_IDS = [
   "decide.universal",
   "answer.structuredQuestion",
   "answer.persistentAllow",
-  "inject.midTurn",
-  "inject.turnBoundary",
-  "inject.nextTurn",
   "terminal.concurrentAnswer",
   "terminal.statusSurface"
 ] as const;
@@ -55,7 +52,7 @@ export type HarnessDescriptor = {
   adapter: string;
   codec: string;
   integrationShape: HarnessIntegrationShape;
-  capabilityTier: 0 | 1 | 2 | 3;
+  capabilityTier: 0 | 1 | 2;
   descriptorDigest: string;
   descriptorSchemaVersion: number;
   harness: {
@@ -112,8 +109,7 @@ export type HarnessDescriptor = {
 export const HARNESS_CAPABILITY_TIER_NAMES = [
   "Unsupported",
   "Observational",
-  "Answerable",
-  "Conversational"
+  "Answerable"
 ] as const;
 
 export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
@@ -121,8 +117,8 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "adapter": "antigravity",
     "codec": "antigravity",
     "integrationShape": "callback",
-    "capabilityTier": 1,
-    "descriptorDigest": "de365807648036c961169528d2235bf6d51a04bf0bf540152f9149b67edbfea6",
+    "capabilityTier": 0,
+    "descriptorDigest": "1b6f608358e2b440342d5364b24a43ebfde8e28cbc72a3caad0906be667b876b",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Antigravity CLI",
@@ -144,10 +140,10 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       "status": "supported"
     },
     "decisionHold": {
-      "status": "unverified",
-      "timeoutField": "timeout",
-      "timeoutUnit": "seconds",
-      "defaultTimeoutSeconds": 30,
+      "status": "not-implemented",
+      "timeoutField": null,
+      "timeoutUnit": null,
+      "defaultTimeoutSeconds": null,
       "maxTimeoutSeconds": null
     },
     "mutationHooks": {
@@ -177,11 +173,11 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "trackedAs": "latch-engine"
       },
       "observe.toolResult": {
-        "status": "supported",
+        "status": "not-implemented",
         "native": "PostToolUse",
         "reason": null,
         "evidenceRef": null,
-        "trackedAs": null
+        "trackedAs": "latch-engine"
       },
       "observe.fileEdit": {
         "status": "supported",
@@ -246,27 +242,6 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "evidenceRef": null,
         "trackedAs": "latch-engine"
       },
-      "inject.midTurn": {
-        "status": "unsupported",
-        "native": null,
-        "reason": "PreInvocation and PostInvocation can inject only at model-invocation boundaries; the hook surface has no path to deliver input while a model or tool call is actively running.",
-        "evidenceRef": "https://antigravity.google/docs/hooks#preinvocation",
-        "trackedAs": null
-      },
-      "inject.turnBoundary": {
-        "status": "supported",
-        "native": "Stop",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "inject.nextTurn": {
-        "status": "not-implemented",
-        "native": "PreInvocation.injectSteps.userMessage",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "latch-engine"
-      },
       "terminal.concurrentAnswer": {
         "status": "unverified",
         "native": null,
@@ -286,7 +261,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "outside-verification-survey",
         "severity": "medium",
-        "summary": "Antigravity was not part of the original harness verification survey. Its hook names, payload fields, response shapes and failure behavior are now established by the first-party hook contract, the build guide (\"any non-zero exit code is logged ... and ignored (failing open)\") and the agy release notes, and every graded capability is fixture-proven against that contract. The connector registers only fail-open observational, reminder and inject hooks; it registers no decision hook, so no hook failure can block or approve a tool call. No live agy session at the 1.5.4 floor has been recorded (the local agy was 1.0.4).",
+        "summary": "Antigravity was not part of the original harness verification survey. Its hook names, payload fields, response shapes and failure behavior are now established by the first-party hook contract, the build guide (\"any non-zero exit code is logged ... and ignored (failing open)\") and the agy release notes, and every graded capability is fixture-proven against that contract. The connector registers only fail-open observational and reminder hooks; it registers no decision hook, so no hook failure can block or approve a tool call. No live agy session at the 1.5.4 floor has been recorded (the local agy was 1.0.4).",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -300,23 +275,14 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "trackedAs": null
       }
     ],
-    "decisionShape": {
-      "codec": "antigravity",
-      "neverSend": [
-        "allow_tool",
-        "hookSpecificOutput",
-        "permissionDecision",
-        "permission",
-        "overwrite"
-      ]
-    }
+    "decisionShape": null
   },
   {
     "adapter": "claude",
     "codec": "claude",
     "integrationShape": "callback",
-    "capabilityTier": 1,
-    "descriptorDigest": "9dec64e621957264f471e31371a5e55e30af5a8e92437e1e200707ccc1433ff3",
+    "capabilityTier": 0,
+    "descriptorDigest": "c855211739f35f7c4d03467412904b8c3186e681b01acdb168e571366c6dc755",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Claude Code",
@@ -338,9 +304,9 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       "status": "supported"
     },
     "decisionHold": {
-      "status": "supported",
-      "timeoutField": "timeout",
-      "timeoutUnit": "seconds",
+      "status": "not-implemented",
+      "timeoutField": null,
+      "timeoutUnit": null,
       "defaultTimeoutSeconds": null,
       "maxTimeoutSeconds": null
     },
@@ -440,27 +406,6 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "evidenceRef": null,
         "trackedAs": "agent-session-standing-permissions"
       },
-      "inject.midTurn": {
-        "status": "not-implemented",
-        "native": "asyncRewake",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "latch-engine"
-      },
-      "inject.turnBoundary": {
-        "status": "not-implemented",
-        "native": "Stop",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "latch-engine"
-      },
-      "inject.nextTurn": {
-        "status": "not-implemented",
-        "native": "Stop",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-4"
-      },
       "terminal.concurrentAnswer": {
         "status": "unsupported",
         "native": null,
@@ -477,14 +422,6 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       }
     },
     "hazards": [
-      {
-        "id": "shipped-permission-hook-inert",
-        "severity": "high",
-        "summary": "Retired with the shell scripts (coo:1323). The old plugin shipped an unregistered `scripts/permission-hook.sh` that called a nonexistent `ovld protocol permission-request` and backgrounded the call, so it could never return a decision. The script is deleted. The decision path is now a PermissionRequest `mcp_tool` hook that `ovld launch` registers only for channel-bound sessions, with `onFailure: \"block\"`.",
-        "verification": "verified",
-        "mitigation": "implemented",
-        "trackedAs": null
-      },
       {
         "id": "shipped-stop-hook-inert",
         "severity": "medium",
@@ -520,7 +457,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "subagent-stop-unregistered",
         "severity": "medium",
-        "summary": "Resolved (coo:1323.n938); `SubagentStop` stays unregistered on purpose. Recorded on 2.1.329: the main `Stop` fires while background subagents still run and lists them in `background_tasks`; each subagent's end fires `SubagentStop` (parent `session_id` plus `agent_id`); Claude then wakes the main agent with a harness-written `<task-notification>` prompt through UserPromptSubmit, and that turn ends in another main `Stop` with `background_tasks` empty. So the main Stop does run after subagent work completes. A subagent's stop is not the end of the objective, so a reminder or an inbox claim there would be wrong. The Stop hook templates `background_tasks`; while one is running, the delivery reminder and the headless inbox wait are deferred to the later Stop, and `hook-event` never records a `<task-notification>` prompt as a user follow-up.",
+        "summary": "Resolved (coo:1323.n938); `SubagentStop` stays unregistered on purpose. Recorded on 2.1.329: the main `Stop` fires while background subagents still run and lists them in `background_tasks`; each subagent's end fires `SubagentStop` (parent `session_id` plus `agent_id`); Claude then wakes the main agent with a harness-written `<task-notification>` prompt through UserPromptSubmit, and that turn ends in another main `Stop` with `background_tasks` empty. So the main Stop does run after subagent work completes. A subagent's stop is not the end of the objective, so the reminder waits for the main session. The Stop hook templates `background_tasks`; while one is running, the delivery reminder is deferred to the later Stop, and `hook-event` never records a `<task-notification>` prompt as a user follow-up.",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -528,36 +465,20 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "nested-session-inherits-launch-env",
         "severity": "medium",
-        "summary": "A `claude -p` started from a Bash tool of a launched session gets its own session id (2.1.317+, and on 2.1.329 even with `CLAUDE_CODE_DISABLE_NESTED_SESSION_ID=1`), so it never matches the native-session index. But it inherits the launch environment (mission, objective, session channel), which bound it to the parent's mission: its prompt would be recorded as the user's follow-up, its Stop could claim the parent's pending instruction or be told to deliver the parent's objective. Mitigated: Claude Code exports `CLAUDE_PID` to tool processes but not to MCP servers, so a hooks server that sees a `CLAUDE_PID` other than its own parent belongs to a nested session. Its follow-up, Stop and decision hooks then ignore the launch binding (it may still bind through the index under its own id if its agent attaches); file capture keeps the launch objective because the nested process edits the same checkout for the same objective. Limit: a session launched by an `ovld` process that itself runs inside a Claude Code tool inherits that outer `CLAUDE_PID` and is treated as nested.",
-        "verification": "verified",
-        "mitigation": "implemented",
-        "trackedAs": null
-      },
-      {
-        "id": "headless-stop-hold",
-        "severity": "low",
-        "summary": "A headless final Stop holds the inbox open for up to 60 s. Before 2.1.323 a host could take a hook that long for a hung turn. Since 2.1.323 `claude -p` and SDK sessions emit a progress heartbeat every 30 s while a hook runs (recorded on 2.1.329: `tool_progress` with `heartbeat: true` at 30 s during a 45 s Stop hook). Interactive sessions never wait, the wait is skipped while background subagents run, and the Stop hook timeout (100 s) exceeds the wait plus the inbox (16 s) and reminder (10 s) budgets.",
+        "summary": "A `claude -p` started from a Bash tool of a launched session gets its own session id (2.1.317+, and on 2.1.329 even with `CLAUDE_CODE_DISABLE_NESTED_SESSION_ID=1`), so it never matches the native-session index. But it inherits the launch environment (mission, objective, session channel), which bound it to the parent's mission: its prompt would be recorded as the user's follow-up, its Stop could be told to deliver the parent's objective. Mitigated: Claude Code exports `CLAUDE_PID` to tool processes but not to MCP servers, so a hooks server that sees a `CLAUDE_PID` other than its own parent belongs to a nested session. Its follow-up and Stop hooks then ignore the launch binding (it may still bind through the index under its own id if its agent attaches); file capture keeps the launch objective because the nested process edits the same checkout for the same objective. Limit: a session launched by an `ovld` process that itself runs inside a Claude Code tool inherits that outer `CLAUDE_PID` and is treated as nested.",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
       }
     ],
-    "decisionShape": {
-      "codec": "claude",
-      "neverSend": [
-        "permission",
-        "user_message",
-        "agent_message",
-        "followup_message"
-      ]
-    }
+    "decisionShape": null
   },
   {
     "adapter": "codex",
     "codec": "codex",
     "integrationShape": "callback",
-    "capabilityTier": 1,
-    "descriptorDigest": "d25b74422bdd917eca9ea334cbff581cf5855a0b779d3937a2a65d2f93c6319a",
+    "capabilityTier": 0,
+    "descriptorDigest": "cfc632a40ee6cb88a0f4fc94312677a7892f5c0fff90d4ff68e1e26c79585deb",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Codex CLI",
@@ -579,10 +500,10 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       "status": "supported"
     },
     "decisionHold": {
-      "status": "supported",
-      "timeoutField": "timeout",
-      "timeoutUnit": "seconds",
-      "defaultTimeoutSeconds": 600,
+      "status": "not-implemented",
+      "timeoutField": null,
+      "timeoutUnit": null,
+      "defaultTimeoutSeconds": null,
       "maxTimeoutSeconds": null
     },
     "mutationHooks": {
@@ -681,27 +602,6 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "evidenceRef": null,
         "trackedAs": "taxonomy-7.4"
       },
-      "inject.midTurn": {
-        "status": "unverified",
-        "native": "ThreadInjectItems",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "taxonomy-7.2"
-      },
-      "inject.turnBoundary": {
-        "status": "not-implemented",
-        "native": "Stop",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "latch-engine"
-      },
-      "inject.nextTurn": {
-        "status": "not-implemented",
-        "native": "Stop",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-4"
-      },
       "terminal.concurrentAnswer": {
         "status": "unsupported",
         "native": null,
@@ -775,23 +675,14 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "trackedAs": null
       }
     ],
-    "decisionShape": {
-      "codec": "codex",
-      "neverSend": [
-        "updatedInput",
-        "updatedPermissions",
-        "interrupt",
-        "permission",
-        "followup_message"
-      ]
-    }
+    "decisionShape": null
   },
   {
     "adapter": "codex-app-server",
     "codec": "codex-app-server",
     "integrationShape": "controlPlane",
-    "capabilityTier": 3,
-    "descriptorDigest": "acd97be5360cf98463cdea8d7d2522722274c015176b6f1d8d068b98cfdda39a",
+    "capabilityTier": 2,
+    "descriptorDigest": "972bd1b1843bc66a9d3624dd6e14e65e6b66121138663e739a38f868b23358f7",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Codex app server",
@@ -914,27 +805,6 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "evidenceRef": null,
         "trackedAs": "agent-session-phase-2"
       },
-      "inject.midTurn": {
-        "status": "supported",
-        "native": "turn/steer",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "inject.turnBoundary": {
-        "status": "supported",
-        "native": "turn/start",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "inject.nextTurn": {
-        "status": "supported",
-        "native": "turn/start",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
       "terminal.concurrentAnswer": {
         "status": "supported",
         "native": "serverRequest/resolved",
@@ -998,14 +868,6 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
-      },
-      {
-        "id": "human-session-controls-closed",
-        "severity": "low",
-        "summary": "This adapter's approval, question and choice cards are answered from Overlord (delivery mode `control_plane`, ADR 0094); an approval only by the member who launched the session. Session inputs are still refused for every adapter (`POST /api/agent-session-inputs` answers 410), so a follow-up, steer or interrupt is typed in the attached TUI (`ovld agent-session attach`), not sent from web or mobile.",
-        "verification": "verified",
-        "mitigation": "required",
-        "trackedAs": "coo-1325-control-plane-human-controls"
       },
       {
         "id": "question-answer-double-delivery",
@@ -1086,8 +948,8 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "adapter": "cursor",
     "codec": "cursor",
     "integrationShape": "callback",
-    "capabilityTier": 1,
-    "descriptorDigest": "0a6482773fd45f10c8b30ed52da316a00d648df49b51ae066e1e0374b5a044ff",
+    "capabilityTier": 0,
+    "descriptorDigest": "b41caf5b485ca3ad5af6a0a46cad2efbcbdfede56823a0a0352104cf41595361",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Cursor Agent CLI",
@@ -1109,10 +971,10 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       "status": "supported"
     },
     "decisionHold": {
-      "status": "supported",
-      "timeoutField": "timeout",
-      "timeoutUnit": "seconds",
-      "defaultTimeoutSeconds": 60,
+      "status": "not-implemented",
+      "timeoutField": null,
+      "timeoutUnit": null,
+      "defaultTimeoutSeconds": null,
       "maxTimeoutSeconds": null
     },
     "mutationHooks": {
@@ -1142,11 +1004,11 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "trackedAs": "latch-engine"
       },
       "observe.toolResult": {
-        "status": "supported",
+        "status": "not-implemented",
         "native": "postToolUse",
         "reason": null,
         "evidenceRef": null,
-        "trackedAs": null
+        "trackedAs": "latch-engine"
       },
       "observe.fileEdit": {
         "status": "supported",
@@ -1211,27 +1073,6 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "evidenceRef": "connector-harness-taxonomy.md#42-what-is-verified",
         "trackedAs": null
       },
-      "inject.midTurn": {
-        "status": "unsupported",
-        "native": null,
-        "reason": "No mechanism exists to insert a message into a running turn.",
-        "evidenceRef": "connector-harness-taxonomy.md#43-unique-challenges",
-        "trackedAs": null
-      },
-      "inject.turnBoundary": {
-        "status": "supported",
-        "native": "stop",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "inject.nextTurn": {
-        "status": "supported",
-        "native": "stop",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
       "terminal.concurrentAnswer": {
         "status": "unsupported",
         "native": null,
@@ -1251,7 +1092,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "reads-claude-hook-config",
         "severity": "high",
-        "summary": "Cursor loads hooks from Claude's project-local, project and user settings and imports installed, enabled Claude Code plugins' hooks/hooks.json (on by default in the IDE; it cannot be turned off in cursor-agent), so Overlord's Claude hooks could fire inside Cursor sessions with Cursor-shaped payloads. Verified from Cursor's third-party hooks docs and forum (t/166558). Mitigated in coo:1323: the Claude plugin now ships only fail-open `mcp_tool` hooks, and Cursor's importer copies only `command` hooks, so no Overlord script runs in Cursor. The fail-closed decision hook is registered per Claude launch and never lives in the plugin, and the plugin registers no PreToolUse. How Cursor treats an `mcp_tool` entry is undocumented and was not observed in a live Cursor run.",
+        "summary": "Cursor loads hooks from Claude's project-local, project and user settings and imports installed, enabled Claude Code plugins' hooks/hooks.json (on by default in the IDE; it cannot be turned off in cursor-agent), so Overlord's Claude hooks could fire inside Cursor sessions with Cursor-shaped payloads. Verified from Cursor's third-party hooks docs and forum (t/166558). Mitigated in coo:1323: the Claude plugin now ships only fail-open `mcp_tool` hooks, and Cursor's importer copies only `command` hooks, so no Overlord script runs in Cursor through that importer. How Cursor treats an `mcp_tool` entry is undocumented and was not observed in a live Cursor run.",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -1273,220 +1114,14 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "trackedAs": null
       }
     ],
-    "decisionShape": {
-      "codec": "cursor",
-      "neverSend": [
-        "hookSpecificOutput",
-        "permissionDecision",
-        "decision"
-      ]
-    }
-  },
-  {
-    "adapter": "opencode",
-    "codec": "opencode",
-    "integrationShape": "controlPlane",
-    "capabilityTier": 3,
-    "descriptorDigest": "9965c917843589fbc9ea9fa313d962868c6f10a3519fb2334a1e1bf79fcbfa10",
-    "descriptorSchemaVersion": 1,
-    "harness": {
-      "name": "OpenCode",
-      "versionScheme": "semver",
-      "versionRange": ">=0.5.0"
-    },
-    "savedChatResume": {
-      "status": "not-implemented",
-      "trackedAs": "coo:1370",
-      "evidenceRef": "Latch docs/INTEGRATIONS.md#other-harnesses",
-      "reason": "The Overlord control-plane observer is independent of the paired Latch freeform chat surface."
-    },
-    "binding": {
-      "source": "env",
-      "field": "OVERLORD_SESSION_CHANNEL_ID",
-      "fallbackField": null,
-      "status": "supported"
-    },
-    "decisionHold": {
-      "status": "supported",
-      "timeoutField": null,
-      "timeoutUnit": null,
-      "defaultTimeoutSeconds": null,
-      "maxTimeoutSeconds": null
-    },
-    "mutationHooks": {
-      "classification": "post-only",
-      "pathEvidenceSource": "unavailable",
-      "pathEvidenceQuality": "unavailable",
-      "shellEvidence": "unavailable",
-      "pathlessEvidence": "unavailable",
-      "fixture": "fixtures/mutation-window-evidence.json",
-      "reason": null,
-      "evidenceRef": null,
-      "notes": "A completed tool frame is recorded, but no matching in-progress frame exists."
-    },
-    "capabilities": {
-      "observe.prompt": {
-        "status": "not-implemented",
-        "native": "message.updated",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-3"
-      },
-      "observe.toolCall": {
-        "status": "not-implemented",
-        "native": "message.part.updated",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-2"
-      },
-      "observe.toolResult": {
-        "status": "supported",
-        "native": "message.part.updated",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "observe.fileEdit": {
-        "status": "not-implemented",
-        "native": "message.part.updated",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-2"
-      },
-      "observe.sessionLifecycle": {
-        "status": "supported",
-        "native": "session.idle",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "decide.shell": {
-        "status": "supported",
-        "native": "/permission",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "decide.mcp": {
-        "status": "supported",
-        "native": "/permission",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "decide.fileWrite": {
-        "status": "not-implemented",
-        "native": "/permission",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-2"
-      },
-      "decide.anyTool": {
-        "status": "supported",
-        "native": "/permission",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "decide.universal": {
-        "status": "not-implemented",
-        "native": "/permission",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-2"
-      },
-      "answer.structuredQuestion": {
-        "status": "not-implemented",
-        "native": "/question",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-2"
-      },
-      "answer.persistentAllow": {
-        "status": "not-implemented",
-        "native": "POST /permission/{id}/reply (always)",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-2"
-      },
-      "inject.midTurn": {
-        "status": "supported",
-        "native": "prompt_async",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "inject.turnBoundary": {
-        "status": "supported",
-        "native": "prompt_async",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "inject.nextTurn": {
-        "status": "supported",
-        "native": "prompt_async",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "terminal.concurrentAnswer": {
-        "status": "supported",
-        "native": "GET /permission",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": null
-      },
-      "terminal.statusSurface": {
-        "status": "not-implemented",
-        "native": null,
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-2"
-      }
-    },
-    "hazards": [
-      {
-        "id": "control-port-is-unauthenticated-by-default",
-        "severity": "high",
-        "summary": "OpenCode's server accepts commands that drive the agent — running tools, sending prompts — and binds without authentication unless configured otherwise. Anything that can reach the port owns the session. The sidecar therefore binds loopback only, generates a per-launch OPENCODE_SERVER_PASSWORD, and never projects either the port or the secret to the browser or mobile clients, which reach Overlord's own authenticated surface instead.",
-        "verification": "verified",
-        "mitigation": "implemented",
-        "trackedAs": null
-      },
-      {
-        "id": "replay-on-reconnect",
-        "severity": "low",
-        "summary": "A reconnecting sidecar re-reads state and re-emits frames it may already have sent. This is not mitigated by suppressing the replay — a sidecar cannot know what its predecessor delivered — but by content-derived producer event ids, so a replayed frame is a no-op at the server rather than a second row in the feed.",
-        "verification": "verified",
-        "mitigation": "implemented",
-        "trackedAs": null
-      },
-      {
-        "id": "harness-version-unverified",
-        "severity": "medium",
-        "summary": "The recorded event payloads were taken from the documented `/event` schema rather than from a running binary of a pinned version, so `harness.verifiedVersion` is absent. Frame shapes may differ in a released build. Record payloads from a real session and pin the version before grading anything else here as supported.",
-        "verification": "unverified",
-        "mitigation": "required",
-        "trackedAs": "agent-session-verify-opencode-frames"
-      }
-    ],
-    "decisionShape": {
-      "codec": "opencode",
-      "neverSend": [
-        "hookSpecificOutput",
-        "permissionDecision",
-        "decision",
-        "permission"
-      ]
-    }
+    "decisionShape": null
   },
   {
     "adapter": "pi",
     "codec": "pi",
     "integrationShape": "extension",
-    "capabilityTier": 1,
-    "descriptorDigest": "fcbc037fcb1d5f878dd3fafd69d36fe1e715f5787c5bc5aed181d72839ae400d",
+    "capabilityTier": 0,
+    "descriptorDigest": "ee073c3083a3fa9c240baff22b767185b03fc57f1e9b4bf1f615d06f714bdfdc",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Pi Coding Agent",
@@ -1609,27 +1244,6 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "evidenceRef": "connector-harness-taxonomy.md#52-what-is-verified",
         "trackedAs": null
       },
-      "inject.midTurn": {
-        "status": "not-implemented",
-        "native": "sendUserMessage(deliverAs=steer)",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "latch-engine"
-      },
-      "inject.turnBoundary": {
-        "status": "not-implemented",
-        "native": "sendUserMessage(deliverAs=followUp)",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "latch-engine"
-      },
-      "inject.nextTurn": {
-        "status": "not-implemented",
-        "native": "sendMessage(deliverAs=nextTurn)",
-        "reason": null,
-        "evidenceRef": null,
-        "trackedAs": "agent-session-phase-4"
-      },
       "terminal.concurrentAnswer": {
         "status": "unsupported",
         "native": null,
@@ -1679,18 +1293,11 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "trackedAs": "taxonomy-7.10"
       }
     ],
-    "decisionShape": {
-      "codec": "pi",
-      "neverSend": [
-        "hookSpecificOutput",
-        "permissionDecision",
-        "permission"
-      ]
-    }
+    "decisionShape": null
   }
 ];
 
-export const HARNESS_CATALOG_DIGEST = '55b92e5634ee92fccb6de8960bb8e74924f5ed83d981ba59992139cb1553f770';
+export const HARNESS_CATALOG_DIGEST = '913e5b548b92cfa02779cfe21d5caef46fc8a22712388b3f8e45718dee5aaf54';
 
 export function findHarnessDescriptor(adapter: string): HarnessDescriptor | undefined {
   return HARNESS_DESCRIPTORS.find(entry => entry.adapter === adapter);

@@ -1,83 +1,36 @@
 ---
 title: Live agent sessions
-description: Observe agent activity, answer held decisions, and send instructions without replacing your agent harness.
+description: Observe agent activity and answer held decisions through your agent harness.
 ---
 
 Overlord can connect a running agent session to its mission. This live connection is separate
 from the mission protocol: the protocol records attach, progress, questions, and delivery;
-the agent-session connection handles activity, time-bounded decisions, and instructions while
+the agent-session connection handles activity and time-bounded decisions while
 the harness is running.
 
-:::caution
-As of the Latch v2 cutover, launches create the credentialed session channel this page
-describes only in one case: a Codex objective launched in the experimental
-[Codex app-server mode](/agents/#codex-app-server-mode-experimental) (ADR 0092). Every other
-launch (manual `ovld launch` or a runner-dispatched launch) creates none, so
-`OVERLORD_SESSION_CHANNEL_ID` is not set in the agent's environment and the connector hooks exit
-immediately without reaching Overlord. For those sessions **Observe** activity events and
-**Inject**ed instructions are effectively inactive. Of the four **Decide** request kinds, only a
-blocking **question** or a fixed **choice** can be answered remotely. Since contract 173.6.0
-(ADR 0065), `ovld protocol ask` opens that answerable request for any attached session, and the
-answer is delivered to the agent through the mission's live [Latch](https://latch.sh) terminal
-session — see [Answering a held question](#answering-a-held-question). **Permission** and
-**retry** requests cannot be answered remotely for them; they fall back to native harness
-behavior. A Codex app-server session is the exception: see
-[Codex app-server sessions](#codex-app-server-sessions).
-:::
-
-## The three live paths
-
-```text
-Agent harness
-   │
-   ├─ observe ──► activity events in Overlord       (never blocks)
-   ├─ decide  ◄── allow or deny while a hook waits  (bounded wait)
-   └─ inject  ◄── instruction for this live session (delivery varies by harness)
-```
-
-- **Observe** reduces native events on the execution target before sending them. Tool inputs,
-  outputs, file contents, environment variables, and transcript paths are not uploaded. A
-  prompt is the deliberate exception because the activity feed exists to show it; secret
-  redaction still runs first.
-- **Decide** creates a short-lived request when the harness can pause for an answer. A callback
-  never advertises an answer window beyond the time it can actually wait; Overlord reserves 20%
-  of the native timeout for fallback. Many callback harnesses therefore allow only tens of
-  seconds even though Overlord's general away-user policy permits a longer window. If Overlord,
-  the network, or the waiter fails, Overlord emits no answer and returns control to the harness.
-  Pi is different and is described below. A held decision renders in the mission panel as one of
-  four request kinds — a plain allow/deny **permission**, a blocking **question**, a **choice**
-  among fixed options, or a **retry** intent — depending on what the harness asked for. Only
-  **question** and **choice** requests can currently be answered remotely, and only when the
-  mission's objective has a live Latch terminal session Overlord can reach
-  (`AgentRequestDto.delivery.mode === 'latch'`); a **permission** or **retry** request falls
-  back to the harness's own native prompt or policy. In a Codex app-server session
-  (`delivery.mode === 'control_plane'`), a **permission** request can also be answered remotely,
-  by the member who launched the session.
-- **Inject** sends an instruction to a specific live session. The result is honest about what
-  the harness proved: **Delivered**, **Queued (turn boundary)**, **Queued (next turn)**, or
-  **Unsupported**. An instruction already emitted to a harness is never automatically retried.
+Codex app-server mode streams activity and lets the launching member answer command and
+file-change approvals from Overlord. Other launches use Protocol for follow-ups and local
+change capture. Their harness handles tool approvals. Any attached agent can ask a blocking
+question through Protocol, and Overlord can deliver the answer through its live Latch terminal
+session.
 
 ## Why a session channel exists
 
-When wired up, the channel is created before the agent process starts, so startup events have
+Codex app-server launch creates the channel before starting the supervisor, so startup events have
 somewhere authorized to land before the mission protocol attaches. Its credential is scoped to
 one channel and stored hash-only by the server. It cannot read mission context or act as a
 human, and a normal user token cannot impersonate an adapter.
 
 ```text
-runner/manual launch
+Codex app-server launch
     └─ creates channel + one-time credential
           └─ starts harness
                 └─ protocol attach binds channel to agent session
 ```
 
-As the caution above notes, this creation step runs today only for a Codex launch in
-app-server mode (`POST /api/objectives/{id}/session-channels`, `launch_kind = 'control_plane'`).
-Every other launched session runs without a credentialed channel (an `ask` may later add a
-credential-free, correlation-only one), so for them the diagram describes the intended shape,
-not current behavior. The native harness session id is only a correlation label in any
-case. Neither it nor the checkout path grants access. This matters when several missions,
-worktrees, or agents are active on the same machine.
+The launcher uses `POST /api/objectives/{id}/session-channels`. Protocol `ask` can
+open a credential-free channel to correlate an answer. The native harness session ID is a
+correlation label. Access to the control-plane channel requires its credential.
 
 ## Answering a held question
 
@@ -153,8 +106,7 @@ decision; coordinators receive no approval action and should hand it to the pers
 
 ### Mission references in session reads
 
-`ovld requests --mission-id`, `ovld inputs list`, `GET /api/agent-requests` and
-`GET /api/agent-session-inputs` resolve the mission the same way as every other mission route: by
+`ovld requests --mission-id` and `GET /api/agent-requests` resolve the mission the same way as every other mission route: by
 UUID, or by display id among your active workspaces. A display id that matches missions in more
 than one of your workspaces answers 409; pass the mission UUID instead. An unknown mission answers
 404 `mission_not_found`, and you need `session:read` in the mission's workspace.
@@ -162,18 +114,12 @@ than one of your workspaces answers 409; pass the mission UUID instead. An unkno
 The static capability catalog is diagnostic evidence; it does not manufacture a request when the
 live harness never opened one.
 
-Sending an arbitrary instruction into a running session (`ovld inputs send`) and the mission
-panel's session-instructions control are retired along with the session channel above; the
-backend now rejects both with `session_controls_gone`, for Codex app-server sessions too.
-`ovld inputs list` still reads historical rows for a mission but cannot be used to queue a new
-one.
-
 ## Codex app-server sessions
 
 When a Codex objective is launched in the experimental
 [Codex app-server mode](/agents/#codex-app-server-mode-experimental), Overlord runs Codex
 through a private app server and creates a credentialed session channel for it
-(`launch_kind = 'control_plane'`, ADR 0092). This is the one path where all three live paths
+(`launch_kind = 'control_plane'`, ADR 0092). This is the one path where both session paths
 work today:
 
 - **Observe:** prompts, tool calls and results, file edits, and session lifecycle reach the
@@ -186,8 +132,8 @@ work today:
   (`not_session_owner`). An approval answer is exactly allow or deny — Overlord never sends a
   standing "allow for this session" grant. From a terminal:
   `ovld requests resolve <id> --revision <n> --decision allow|deny`.
-- **Inject:** instructions from web or mobile are still refused. Type follow-ups, steers, or
-  interrupts in the attached Codex terminal.
+
+Type follow-ups and steers in the attached Codex terminal.
 
 Open the Codex terminal on a running session with `ovld agent-session attach [--objective-id
 <ref>]`. You can answer an approval there or in Overlord; Codex takes the first answer and the
@@ -232,43 +178,6 @@ reason (`ended_by_person`, `exited`, or `unknown`). The mission shows up to five
 Overlord installs hooks additively and preserves existing configuration, but two valid hooks can
 still conflict because the harness decides ordering, timeout, and response composition.
 
-### Two hooks answer the same decision
-
-An external policy hook may auto-allow, deny, or rewrite a request while Overlord is holding the
-same callback for a human. Depending on the harness, first response, last response, or a merged
-response may win. Do not run two decision owners for the same native event unless that harness's
-composition rule is documented and tested.
-
-```text
-Permission event
-   ├─ Overlord hook ── waits for remote answer
-   └─ team hook     ── auto-allows immediately
-                         ▲ effective winner is harness-specific
-```
-
-For Codex, do not combine the hook adapter with an experimental app-server decision subscriber;
-select one integration shape. For Cursor, avoid routing Claude-shaped permission output into
-Cursor's flat decision contract.
-
-### A hook changes failure behavior
-
-Overlord's decision callbacks fail toward native behavior: no response means the harness shows
-its normal prompt or follows its normal policy. Settings such as Cursor's `failClosed` can turn a
-script error into a denial and invert that guarantee. Leave fail-closed behavior off for the
-Overlord hook and apply mandatory policy in a separate, deliberately tested control.
-
-Pi has no native permission prompt. Its optional decision interceptor therefore fails toward
-**running the tool**. It is disabled unless both workspace policy and project opt-in enable it;
-do not enable it without accepting the named fail-open deadline. Current builds do not expose
-those gates in Settings, so normal connector setup leaves Pi decisions disabled.
-
-### Timeouts stack
-
-Each callback, wrapper shell, and hook manager may impose a timeout. The shortest timeout wins.
-If another hook consumes most of the budget, an Overlord card can disappear just before it is
-answered. Keep unrelated observational hooks non-blocking and set decision timeouts from one
-policy owner.
-
 ### Duplicate observation and side effects
 
 Overlord reduces each connector callback through that connector's compiled codec. Only an exact
@@ -284,13 +193,6 @@ Claude hook configuration in addition to Cursor's own file, which can make a Cla
 inside a Cursor session. Keep connector installations current, avoid copying generated hook
 blocks between harnesses, and inspect both configurations when a hook fires twice.
 
-### Stdout is part of the decision protocol
-
-A decision hook's stdout is machine-readable native response data. Debug `echo` output, shell
-banners, or a wrapper that combines stderr with stdout can corrupt the response. Send custom
-diagnostics to stderr, redact them, and keep them bounded. Overlord itself stays silent on every
-failure-to-decide path.
-
 ## Diagnose a live session
 
 ```bash
@@ -302,12 +204,9 @@ ovld agent-session capabilities <agent> --json
 offline and shows what is fixture-proven, unsupported, not implemented, or still unverified.
 After an Overlord upgrade, refresh the connector with `ovld agent-setup <agent>`.
 
-Given the caution at the top of this page, expect `OVERLORD_SESSION_CHANNEL_ID` to be absent
-from every launched session's environment except a Codex app-server launch — that reflects the
-current state of launch, not a misconfigured connector. `ovld doctor` reports which Codex
-sessions on the machine run in app-server mode. A question that stays `read_only` points at the Latch
-terminal session (is it still running, and is its execution target online?), not at the
-connector hooks.
+`ovld doctor` lists the Codex app-server sessions running on this machine. For a question that
+stays `read_only`, check whether its Latch terminal session is running and its execution
+target is online.
 
 Related: [Agents and connectors](/agents/) · [Data boundaries](/data-boundaries/) ·
 [Troubleshooting](/troubleshooting/)

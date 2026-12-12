@@ -1,33 +1,14 @@
-import { existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs';
+import {
+  type EnvProfile,
+  loadEnvDefaults,
+  normalizeEnvFileValue,
+  resolveEnvFileNames
+} from '@overlord/database';
+import { existsSync, lstatSync, readlinkSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Minimal .env parser (dotenv-compatible `parse` only — avoids bundling CJS dotenv). */
-function parseDotenv(src: string): Record<string, string> {
-  const obj: Record<string, string> = {};
-  const line =
-    /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/gm;
-  let lines = src.replace(/\r\n?/g, '\n');
-  let match: RegExpExecArray | null;
-  while ((match = line.exec(lines)) !== null) {
-    const key = match[1];
-    if (!key) continue;
-    let value = (match[2] ?? '').trim();
-    const maybeQuote = value[0];
-    value = value.replace(/^(['"`])([\s\S]*)\1$/m, '$2');
-    if (maybeQuote === '"') {
-      value = value.replace(/\\n/g, '\n').replace(/\\r/g, '\r');
-    }
-    obj[key] = value;
-  }
-  return obj;
-}
-
-export type EnvProfile = 'development' | 'production';
-
-export function resolveEnvFileNames(profile: EnvProfile): string[] {
-  return profile === 'production' ? ['.env.prod'] : ['.env.local'];
-}
+export { type EnvProfile, loadEnvDefaults, normalizeEnvFileValue, resolveEnvFileNames };
 
 /** True when a built module lives inside an installed package (`node_modules`). */
 export function isInstalledModulePath(moduleDir: string): boolean {
@@ -155,39 +136,4 @@ export function resolveLayeredEnv({
  */
 export function resetExplicitRuntimeEnvForTests(): void {
   explicitRuntimeKeys = snapshotRuntimeEnv();
-}
-
-/**
- * Backfills `process.env` from the env file for `profile` in `dir`, without
- * overwriting any value already present. Development workflows read `.env.local`
- * only; production/packaged workflows read `.env.prod` only. Missing files are
- * silently skipped — most `ovld` invocations (global installs, arbitrary
- * working directories) have neither.
- */
-export function loadEnvDefaults(dir: string, profile: EnvProfile = 'development'): void {
-  for (const file of resolveEnvFileNames(profile)) {
-    const filePath = path.join(dir, file);
-    if (!existsSync(filePath)) continue;
-    const parsed = parseDotenv(readFileSync(filePath, 'utf8'));
-    for (const [key, value] of Object.entries(parsed)) {
-      if (!process.env[key]?.trim()) {
-        process.env[key] = normalizeEnvFileValue({ key, value, baseDir: path.dirname(filePath) });
-      }
-    }
-  }
-}
-
-/** A relative `OVLD_HOME` in an env file is resolved against that file's directory. */
-export function normalizeEnvFileValue({
-  key,
-  value,
-  baseDir
-}: {
-  key: string;
-  value: string;
-  baseDir: string;
-}): string {
-  if (key !== 'OVLD_HOME') return value;
-  if (!value.trim() || path.isAbsolute(value)) return value;
-  return path.resolve(baseDir, value);
 }

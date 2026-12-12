@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { errorMessage } from '@/lib/error-message.ts';
 import { writeLocalProjectMetadata } from '@/lib/project-metadata';
 import {
   useCreateProjectResource,
@@ -88,7 +89,7 @@ export function ResourceSourceRow({
       });
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save agent settings.');
+      setError(errorMessage(err, 'Failed to save agent settings.'));
     }
   }
 
@@ -108,7 +109,7 @@ export function ResourceSourceRow({
       setHostKey('');
       setSharedRootId('');
     } catch (err) {
-      setLinkError(err instanceof Error ? err.message : 'Failed to update the Latch host link.');
+      setLinkError(errorMessage(err, 'Failed to update the Latch host link.'));
     }
   }
 
@@ -118,7 +119,7 @@ export function ResourceSourceRow({
       await deleteSource.mutateAsync({ resourceId: resource.id, sourceId: source.id });
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove source.');
+      setError(errorMessage(err, 'Failed to remove source.'));
     }
   }
 
@@ -155,7 +156,7 @@ export function ResourceSourceRow({
       }
       onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update source.');
+      setError(errorMessage(err, 'Failed to update source.'));
     }
   }
 

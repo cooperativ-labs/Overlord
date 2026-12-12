@@ -6,7 +6,6 @@ import {
   readdirSync,
   readFileSync,
   realpathSync,
-  rmdirSync,
   rmSync,
   statSync,
   writeFileSync
@@ -58,11 +57,6 @@ export type ManagedFileResult = {
   path: string;
   action: 'written' | 'unchanged' | 'would-write' | 'removed' | 'would-remove';
   executable: boolean;
-  /**
-   * Absolute root `path` is relative to when it is not the current install path —
-   * set only for files removed from a previous install location during migration.
-   */
-  root?: string;
 };
 
 export type SetupResult = {
@@ -419,85 +413,6 @@ function describeUnmanagedFiles(installPath: string, unmanaged: readonly string[
   );
 }
 
-/**
- * Remove now-empty directories from `start` up to and including `stopAt`. Never climbs
- * above `stopAt`, and stops at the first directory that still has entries.
- */
-function pruneEmptyDirectories(start: string, stopAt: string): void {
-  const boundary = path.resolve(stopAt);
-  let dir = path.resolve(start);
-  while (dir === boundary || dir.startsWith(`${boundary}${path.sep}`)) {
-    if (!existsSync(dir) || readdirSync(dir).length > 0) return;
-    rmdirSync(dir);
-    if (dir === boundary) return;
-    dir = path.dirname(dir);
-  }
-}
-
-/**
- * Move an install off a previous location when the connector's install path changed.
- * Files the previous install recorded are removed only when their contents still match the
- * recorded hash; edited files, files the install never recorded, and anything that resolves
- * outside the previous root are left alone and reported.
- */
-function migratePreviousInstallLocation({
-  previousState,
-  dryRun
-}: {
-  previousState: InstallState;
-  dryRun: boolean;
-}): { files: ManagedFileResult[]; warnings: string[] } {
-  const files: ManagedFileResult[] = [];
-  const warnings: string[] = [];
-  const previousRoot = previousState.installPath;
-  if (!existsSync(previousRoot)) return { files, warnings };
-
-  const resolvedPreviousRoot = realpathSync(previousRoot);
-  const preserved: string[] = [];
-  for (const recorded of previousState.files) {
-    const target = path.resolve(previousRoot, recorded.path);
-    const resolvedTarget = existsSync(target) ? realpathSync(target) : target;
-    if (!resolvedTarget.startsWith(`${resolvedPreviousRoot}${path.sep}`)) {
-      warnings.push(
-        `Refusing to remove previous-install path outside its root: ${previousRoot}/${recorded.path}`
-      );
-      continue;
-    }
-    if (!existsSync(target) || !statSync(target).isFile()) continue;
-    if (sha256(readFileSync(target)) !== recorded.sha256) {
-      preserved.push(recorded.path);
-      continue;
-    }
-    if (!dryRun) {
-      rmSync(target);
-      pruneEmptyDirectories(path.dirname(target), previousRoot);
-    }
-    files.push({
-      path: recorded.path,
-      action: dryRun ? 'would-remove' : 'removed',
-      executable: false,
-      root: previousRoot
-    });
-  }
-
-  if (preserved.length > 0) {
-    warnings.push(
-      `Preserved ${preserved.length} modified file(s) at the previous install location ` +
-        `${previousRoot}: ${preserved.join(', ')}. Move any edits you want to keep, then delete it.`
-    );
-  }
-  const leftovers = dryRun ? [] : listFilesRecursive(previousRoot);
-  const unrecordedLeftovers = leftovers.filter(file => !preserved.includes(file));
-  if (unrecordedLeftovers.length > 0) {
-    warnings.push(
-      `The previous install location ${previousRoot} still holds ${unrecordedLeftovers.length} ` +
-        `file(s) Overlord did not record (left in place): ${unrecordedLeftovers.slice(0, 8).join(', ')}` +
-        `${unrecordedLeftovers.length > 8 ? ', …' : ''}`
-    );
-  }
-  return { files, warnings };
-}
-
 function isExecutableManaged(relativePath: string): boolean {
   return relativePath.endsWith('.sh');
 }
@@ -662,7 +577,6 @@ function configureCodexHarness({
   const marketplacePath = path.join(home, '.agents', 'plugins', 'marketplace.json');
   const rulesPath = path.join(home, '.codex', 'rules', 'default.rules');
   const configPath = path.join(home, '.codex', 'config.toml');
-  const legacyAgentsPath = path.join(home, '.codex', 'AGENTS.md');
   const hooksPath = path.join(installPath, '.codex-plugin', 'hooks.json');
 
   const currentMarketplace = readJsonObject(marketplacePath) ?? {
@@ -693,9 +607,6 @@ function configureCodexHarness({
     warnings.push(`Would merge protocol permission rules into ${rulesPath}.`);
     if (configurePermissions) {
       warnings.push(`Would configure Overlord permissions in ${configPath}.`);
-    }
-    if (existsSync(legacyAgentsPath)) {
-      warnings.push(`Would remove legacy Codex bundle at ${legacyAgentsPath}.`);
     }
     warnings.push(
       `Would run \`codex plugin add ${CODEX_PLUGIN_KEY}\` when the Codex CLI is available.`
@@ -731,15 +642,9 @@ function configureCodexHarness({
   }
 
   // hooks.json is a managed connector file whose commands deliberately use CODEX_PLUGIN_ROOT
-  // with an installed-path fallback. Rewriting every handler in an event used to collapse the
-  // agent-session request/event registrations back onto the legacy scripts, leaving a freshly
-  // installed plugin different from its source manifest.
+  // with an installed-path fallback. Keep the installed manifest identical to its source.
   if (!readJsonObject(hooksPath)) {
     warnings.push(`Codex hook manifest missing or invalid at ${hooksPath}.`);
-  }
-
-  if (existsSync(legacyAgentsPath)) {
-    rmSync(legacyAgentsPath, { force: true });
   }
 
   // Codex resolves the personal marketplace and its plugin cache from HOME, so it must see the
@@ -937,17 +842,6 @@ export function setupConnector({
   const stateFiles: Array<{ path: string; sha256: string }> = [];
   const previousState = readInstallState(agentKey, resolvedHome);
   const declaredFiles = new Set(manifest.connector.managedFiles);
-
-  if (
-    !exportPath &&
-    previousState &&
-    previousState.installPath &&
-    path.resolve(previousState.installPath) !== path.resolve(installPath)
-  ) {
-    const migration = migratePreviousInstallLocation({ previousState, dryRun });
-    files.push(...migration.files);
-    warnings.push(...migration.warnings);
-  }
 
   if (previousState?.installPath === installPath && existsSync(installPath)) {
     const resolvedInstallPath = realpathSync(installPath);

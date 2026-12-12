@@ -6,7 +6,7 @@ import test from 'node:test';
 
 import { listenForTest, routerTestApp } from '../../http/test-app-fixture.ts';
 
-process.env.EVERHOUR_API_KEY_ENCRYPTION_KEY ??= Buffer.alloc(32, 11).toString('base64url');
+process.env.ACCOUNT_CONNECTIONS_ENCRYPTION_KEY ??= Buffer.alloc(32, 11).toString('base64url');
 const tempDir = mkdtempSync(path.join(tmpdir(), 'overlord-everhour-routes-'));
 const { bootstrapIntegrationTestDb } = await import('../../test-helpers.ts');
 await bootstrapIntegrationTestDb({ sqlitePath: path.join(tempDir, 'everhour-routes.sqlite') });

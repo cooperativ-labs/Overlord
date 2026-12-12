@@ -2,11 +2,11 @@
 
 # Codex CLI — Overlord agent-session capabilities
 
-**Adapter** `codex` · **Codec** `codex` · **Integration shape** `callback` · **Capability tier** 1 (Observational)
+**Adapter** `codex` · **Codec** `codex` · **Integration shape** `callback` · **Capability tier** 0 (Unsupported)
 
 **Harness version verified** `0.171.0` · **range** `>=0.124.0` · **scheme** `semver`
 
-**Descriptor digest** `d25b74422bdd917eca9ea334cbff581cf5855a0b779d3937a2a65d2f93c6319a`
+**Descriptor digest** `cfc632a40ee6cb88a0f4fc94312677a7892f5c0fff90d4ff68e1e26c79585deb`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -32,13 +32,11 @@ native id is a binding authority.
 
 | Field | Value |
 | --- | --- |
-| Status | ✅ supported |
-| Timeout field | `timeout` |
-| Harness default | 600s |
+| Status | 🚧 not-implemented |
 | Harness ceiling | none documented |
-| Evidence | fixtures: `fixtures/permission-request.json` |
+| Evidence | tracked as `latch-engine` |
 
-Per-hook timeouts in seconds; the documentation gives a 600-second default. The adapter must set `timeout` explicitly from the window policy and well below that default. The bound is the handler's `timeout` key in hooks.json: the PermissionRequest payload carries no timeout, request id or tool_use_id (0.170.0 live, 0.171.0 schema). Local `codex exec --approve-for-me` smoke tests on 0.147.0 and again on 0.170.0 still emitted PermissionRequest for an escalated shell command before automatic review decided it, so auto-review does not bypass the installed request hook. A 0.170.0 `codex exec -s read-only -c approval_policy="on-request"` run emitted PermissionRequest for the escalated shell command and honored both the allow and the deny bytes in decision-codec.json.
+Tool decisions remain in the native harness.
 
 ## Mutation-window evidence
 
@@ -78,9 +76,6 @@ Latch can capture a native ID and transcript path through the Codex SessionStart
 | `decide.universal` | 🚧 not-implemented | `PermissionRequest` | tracked as `latch-engine` |
 | `answer.structuredQuestion` | ❓ unverified | `ToolRequestUserInput` | tracked as `taxonomy-7.2` |
 | `answer.persistentAllow` | ❓ unverified | — | tracked as `taxonomy-7.4` |
-| `inject.midTurn` | ❓ unverified | `ThreadInjectItems` | tracked as `taxonomy-7.2` |
-| `inject.turnBoundary` | 🚧 not-implemented | `Stop` | tracked as `latch-engine` |
-| `inject.nextTurn` | 🚧 not-implemented | `Stop` | tracked as `agent-session-phase-4` |
 | `terminal.concurrentAnswer` | ⛔ unsupported | — | On the hook path the native prompt is drawn only after the callback returns, so the terminal cannot answer while Overlord holds the decision. (A future app-server integration could change this; it would be a different integrationShape.) (evidence: `connector-harness-taxonomy.md#12-the-axis-that-actually-matters`) |
 | `terminal.statusSurface` | ✅ supported | `statusline MCP provider (tui_extensions_statusline)` | fixtures: `fixtures/status-line-state.json`, `fixtures/status-line-provider.json`, `fixtures/shell-session-env.json`, `fixtures/status-line-opt-in.json` |
 
@@ -90,8 +85,6 @@ Latch can capture a native ID and transcript path through the Codex SessionStart
 - **`observe.fileEdit`** — The lifecycle PostToolUse registration forwards Codex's native payload to local `capture-change` only when `OVERLORD_OBJECTIVE_ID` resolves an exact active-session binding. Native paths and declared `apply_patch` headers normalized by the Codex codec as `file.edited` record non-exclusive `declared_edit`/`direct` evidence. Codec-normalized read, search, and fetch callbacks are silent no-ops; mutation-capable callbacks without a normalized edit path, plus shell, generic, unknown, and unmapped callbacks, record unavailable evidence health. It remains separate from mechanical agent-session observation. A subagent's edits run in the same Codex process and environment, so they are captured for the same objective.
 - **`decide.universal`** — The native Codex prompt owns approvals; Overlord exposes no remote decision control.
 - **`answer.structuredQuestion`** — `codex app-server` exposes ToolRequestUserInput with per-option label/description and an autoResolutionMs — an ACP-shaped structured question in everything but name. It is unreachable until the single-subscriber question is settled.
-- **`inject.midTurn`** — ThreadInjectItems/TurnSteer exist on the experimental app-server surface only. The binary carries "expected exactly one client subscribed to the thread, found {}", so if the TUI is that one client Overlord cannot also subscribe and this path is closed.
-- **`inject.turnBoundary`** — The recorded Stop payload is shape evidence only; the connector registers no Stop hook.
 - **`terminal.statusSurface`** — Codex 0.171+ with the experimental feature `tui_extensions_statusline` (off by default) renders an MCP statusline provider in the TUI footer. The Overlord plugin's MCP server advertises one (`overlord_status_line`, resource `ui://overlord/status-line`); Codex reads it about once a second with the displayed thread's state, allows one second per read and stops polling after an error, so the shim always answers at once: the model, folder and context items it replaces, then the Overlord segment from `ovld status-line --agent codex --ui-tree --native-session-id <thread id>` (mission and objective, awaiting answer or approval, blocked, delivered), cached per thread for 10 s. Binding is the native-session index, written by attach from `CODEX_SESSION_ID` (equal to a root thread's id), else the launch environment; an unbound thread shows only the built-in items. In 0.171 the TUI reads through a shared app-server daemon that outlives the session, so the launch environment is only reliable for the session that started the daemon; the index is the binding that holds. Opt-in: `ovld agent-setup codex --status-line` turns the feature on when unset and selects the provider in user config only when none is selected. A child thread viewed in the TUI is not indexed and shows no segment. Verified live on 0.171.0.
 
 ## Hazards
@@ -122,13 +115,7 @@ Latch can capture a native ID and transcript path through the Codex SessionStart
 
 ## Native decision shape
 
-- **Codec** `codex`
-- **Never send** `updatedInput`, `updatedPermissions`, `interrupt`, `permission`, `followup_message`
-- **Allow fixture** `fixtures/decision-codec.json`
-- **Deny fixture** `fixtures/decision-codec.json`
-- **Defer fixture** `fixtures/decision-codec.json`
-
-PermissionRequest accepts the documented hookSpecificOutput decision.behavior allow/deny shape. `ask` remains a deliberate no-output defer so Codex shows its own approval prompt. The adapter never emits updatedInput, updatedPermissions, or interrupt. The reserved list is not symmetric across events at 0.146.0: PermissionRequest rejects `updatedInput` as unsupported, while PreToolUse accepts it together with `permissionDecision: "allow"` and will rewrite the call. Keeping `updatedInput` on `neverSend` stays a deliberate policy choice — silently editing a tool call a user approved is not a decision Overlord should make — and not an inference about what the harness can do.
+_No decision shape declared._
 
 ## Unbound-session negative test
 

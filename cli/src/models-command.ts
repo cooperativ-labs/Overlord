@@ -1,4 +1,5 @@
 import { flagBoolean, flagValue, parseArgs } from './args.js';
+import { createBackendClient } from './backend-client.js';
 import {
   bundledCodexModels,
   type CodexAccountSummary,
@@ -13,15 +14,35 @@ import { printJson } from './output.js';
 import { getCliVersion } from './version.js';
 
 /**
- * `ovld models [codex] [--provider <id>] [--sync] [--workspace-id <id>] [--json]`
- *
- * Lists the models and reasoning efforts the Codex installation on this machine supports, asked
+ * `ovld models catalog` reads Overlord's effective assignment catalog.
+ * The default `ovld models [codex]` lists the models and reasoning efforts the local Codex supports, asked
  * live through a short-lived `codex app-server`. `--sync` also records them as the workspace's
  * Codex models, so the model and effort picker in Overlord offers them. Without a reachable
  * Codex it shows the bundled defaults and `--sync` fails rather than reporting guesses.
  */
-export async function runModelsCommand({ rest }: { rest: string[] }): Promise<void> {
+export async function runModelsCommand({
+  rest,
+  primaryCommand
+}: {
+  rest: string[];
+  primaryCommand: string;
+}): Promise<void> {
   const parsed = parseArgs(rest);
+  if (parsed.flags.has('--help') || rest.includes('-h')) {
+    console.log(`Usage:
+  ${primaryCommand} models catalog [--project-id <id|slug|name>] [--workspace-id <id|slug|name>]
+      Read the effective agent and model catalog as JSON.
+  ${primaryCommand} models [codex] [--provider <id>] [--sync] [--workspace-id <id>] [--json]
+      Discover models and reasoning efforts from the local Codex installation.`);
+    return;
+  }
+  if (parsed.positional[0] === 'catalog') {
+    await printAssignmentCatalog(parsed);
+    return;
+  }
+  if (parsed.flags.has('--project-id')) {
+    throw new CliError({ message: '--project-id requires the models catalog subcommand.' });
+  }
   const json = flagBoolean(parsed.flags, '--json');
   const agent = parsed.positional[0] ?? 'codex';
   if (agent !== 'codex') {
@@ -87,6 +108,26 @@ export async function runModelsCommand({ rest }: { rest: string[] }): Promise<vo
   }
 }
 
+async function printAssignmentCatalog({ positional, flags }: ReturnType<typeof parseArgs>) {
+  if (positional.length > 1 || flags.has('--sync') || flags.has('--provider')) {
+    throw new CliError({
+      message: 'Usage: ovld models catalog [--project-id <project>] [--workspace-id <workspace>]'
+    });
+  }
+  const scope: Record<string, string> = {};
+  for (const flag of ['--project-id', '--workspace-id']) {
+    if (!flags.has(flag)) continue;
+    const value = flagValue(flags, flag)?.trim();
+    if (!value) throw new CliError({ message: `Missing value for ${flag}.` });
+    scope[flag] = value;
+  }
+  const result = await createBackendClient().post<unknown>({
+    path: '/api/protocol/agent-catalog',
+    body: { flags: scope }
+  });
+  printJson(result);
+}
+
 async function syncLiveModels({
   live,
   parsed
@@ -94,7 +135,6 @@ async function syncLiveModels({
   live: CodexLiveModels;
   parsed: ReturnType<typeof parseArgs>;
 }): Promise<{ workspaceId: string }> {
-  const { createBackendClient } = await import('./backend-client.js');
   const { resolveLaunchSettingsWorkspaceId } = await import('./launch-settings.js');
   const backend = createBackendClient();
   const workspaceId = await resolveLaunchSettingsWorkspaceId({

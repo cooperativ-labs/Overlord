@@ -1,6 +1,6 @@
 # Overlord contract
 
-> Contract version: **182.38.0**
+> Contract version: **184.1.6**
 >
 > Status: the production baseline is `169.2.1`; approvals are recorded under [releases/](releases/README.md) (section 7)
 
@@ -76,7 +76,7 @@ these documents are also normative.
 - [`contract/extension-points.yaml`](extension-points.yaml) — Sanctioned extension points and approved capability flags
 - [`contract/conformance-manifest.schema.yaml`](conformance-manifest.schema.yaml) — JSON Schema (YAML) for conformance manifests
 - [`contract/harness-capabilities.schema.yaml`](harness-capabilities.schema.yaml) — JSON Schema (YAML) for the per-adapter agent-session capability descriptor. Referenced from the connector block of the conformance-manifest schema and from the `agentSession` vocabulary in `contract/extension-points.yaml`
-- [`contract/branch-planning-vectors.json`](branch-planning-vectors.json) — Golden input→output vectors pinning the duplicated per-mission branch/worktree planning algorithm (see "Shared Deterministic Algorithms")
+- [`contract/branch-planning-vectors.json`](branch-planning-vectors.json) — Golden input→output vectors pinning the shared per-mission branch/worktree planning algorithm (see "Shared Deterministic Algorithms")
 - [`contract/api/openapi.yaml`](api/openapi.yaml) — OpenAPI 3.1 description of the REST surface; `x-overlord-route-exclusions` lists the registered routes it deliberately omits (ADR 0048)
 - [`contract/api/openapi-ratchet.json`](api/openapi-ratchet.json) — The number of operations in `api/openapi.yaml` still marked `x-overlord-schema-status: stub`; it may only go down (ADR 0048)
 
@@ -250,9 +250,8 @@ The release workflow adds three rules of its own. It releases only a commit
 that is on `main`. When the application version at `HEAD` equals the version at
 the `production` tag, it bumps it (`yarn version:update:minor`), pushes that
 commit to `main` and `release` together, and releases that commit. It marks the
-generated files that git tracks (`.yarn/install-state.gz`, `backend/dist-server/`)
-as unchanged before the clean-tree check, and nothing it releases is built from
-them.
+generated file that git tracks (`.yarn/install-state.gz`) as unchanged before
+the clean-tree check, and nothing it releases is built from it.
 
 The range check refuses a release unless:
 

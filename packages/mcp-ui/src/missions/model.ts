@@ -158,6 +158,3 @@ export function replaceCard<T extends { missions: MissionCard[] }>(
     missions: section.missions.map(existing => (existing.id === card.id ? card : existing))
   }));
 }
-
-/** The review section collapses back to its first five after Show more. */
-export const REVIEW_COLLAPSED_COUNT = 5;

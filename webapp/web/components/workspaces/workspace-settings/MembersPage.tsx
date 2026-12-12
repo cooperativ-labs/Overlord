@@ -23,6 +23,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useWorkspaceOperatorRole } from '@/lib/hooks/use-workspace-operator-role';
 import {
   useInviteWorkspaceMember,
@@ -95,7 +96,7 @@ export function MembersPage({ workspaceId }: MembersPageProps) {
       setInviteState('success');
     } catch (error) {
       setInviteState('error');
-      setInviteError(error instanceof Error ? error.message : 'Failed to send invitation.');
+      setInviteError(errorMessage(error, 'Failed to send invitation.'));
     }
   }
 
@@ -104,7 +105,7 @@ export function MembersPage({ workspaceId }: MembersPageProps) {
     try {
       await inviteMember.mutateAsync({ email: invitationEmail, roleKey: invitationRole });
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Failed to resend invitation.');
+      setActionError(errorMessage(error, 'Failed to resend invitation.'));
     }
   }
 
@@ -124,9 +125,7 @@ export function MembersPage({ workspaceId }: MembersPageProps) {
       }
       setPendingAction(null);
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : 'That action could not be completed.'
-      );
+      setActionError(errorMessage(error, 'That action could not be completed.'));
     }
   }
 
@@ -206,7 +205,7 @@ export function MembersPage({ workspaceId }: MembersPageProps) {
 
       {members.isError ? (
         <p className="text-xs text-destructive">
-          {members.error instanceof Error ? members.error.message : 'Failed to load members.'}
+          {errorMessage(members.error, 'Failed to load members.')}
         </p>
       ) : null}
 

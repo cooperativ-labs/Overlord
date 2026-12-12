@@ -411,8 +411,6 @@ export async function recordRunnerHeartbeat({
 }
 
 export type TargetRunnerLiveness = {
-  /** Any non-deleted runner has ever registered for this target. */
-  hasRegistration: boolean;
   /** A registration is healthy/degraded with a heartbeat inside the TTL. */
   live: boolean;
   /** Most recent heartbeat across this target's runners, live or not. */
@@ -480,7 +478,6 @@ export async function listRunnerRegistrations({
 
 function emptyLiveness(): TargetRunnerLiveness {
   return {
-    hasRegistration: false,
     live: false,
     lastHeartbeatAt: null,
     nativeCount: 0,
@@ -488,14 +485,6 @@ function emptyLiveness(): TargetRunnerLiveness {
   };
 }
 
-/**
- * Runner liveness for a set of local targets, in one query.
- *
- * `hasRegistration` is what makes the rollout compatible: a target that has
- * never had a runner registration keeps its legacy `devices.last_seen_at`
- * reachability, and stops honoring it the moment its upgraded runner publishes
- * a first heartbeat (contract v40).
- */
 export async function readRunnerLiveness({
   ctx,
   executionTargetIds,
@@ -525,7 +514,6 @@ export async function readRunnerLiveness({
 
   for (const row of rows) {
     const entry = liveness.get(row.execution_target_id) ?? emptyLiveness();
-    entry.hasRegistration = true;
     if (row.relation === 'adopted') entry.adoptedCount += 1;
     else entry.nativeCount += 1;
 

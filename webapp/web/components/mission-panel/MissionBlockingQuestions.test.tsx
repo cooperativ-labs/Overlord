@@ -165,7 +165,10 @@ describe('MissionBlockingQuestions (plan §5)', () => {
         serverRequest = { ...q1, dismissed: method === 'POST' };
         return Response.json({ changed: true, request: serverRequest });
       }
-      return Response.json({ requests: [serverRequest] });
+      return Response.json({
+        requests: [serverRequest],
+        page: { complete: true, nextCursor: null, limit: 200, status: 'open' }
+      });
     };
     await mount([q1]);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss this notification' }));
@@ -188,7 +191,11 @@ describe('MissionBlockingQuestions (plan §5)', () => {
   });
 
   it('refreshes the card after another client dismisses the same request revision', async () => {
-    globalThis.fetch = async () => Response.json({ requests: [{ ...q1, dismissed: true }, q2] });
+    globalThis.fetch = async () =>
+      Response.json({
+        requests: [{ ...q1, dismissed: true }, q2],
+        page: { complete: true, nextCursor: null, limit: 200, status: 'open' }
+      });
     const client = await mount([q1, q2]);
     await act(async () => {
       invalidateRealtimeChanges(client, [

@@ -168,10 +168,10 @@ for (const adapter of adapters) {
       }
     });
 
-    it('resolving a workspace the caller is not a member of is rejected with 403, not folded into it', async () => {
+    it('a session resolves only workspaces the caller is a member of', async () => {
       const { db: client, cleanup } = await open(adapter);
       try {
-        const { ensureWorkspaceUser } = await import('./auth.ts');
+        const { resolveAuthorizedWorkspaces } = await import('./auth.ts');
         const dbModule = await import('./db.ts');
 
         const tenantA = await seedTenant(client, {
@@ -190,12 +190,11 @@ for (const adapter of adapters) {
         });
 
         await dbModule.withRequestContextAsync(async () => {
-          await assert.rejects(
-            () => ensureWorkspaceUser('user-a-guard', 'tenant-b-guard'),
-            (err: unknown) => (err as { status?: number }).status === 403
+          const authorized = await resolveAuthorizedWorkspaces('user-a-guard', null);
+          assert.deepEqual(
+            authorized.workspaces.map(workspace => workspace.workspaceId),
+            [tenantA.workspaceId]
           );
-          const membership = await ensureWorkspaceUser('user-a-guard', tenantA.workspaceId);
-          assert.equal(membership?.workspace.id, 'tenant-a-guard');
         });
       } finally {
         await cleanup();

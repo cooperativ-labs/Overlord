@@ -32,10 +32,6 @@
  *                   `mustNotContain` list, which is how "no raw payload leaves the machine"
  *                   becomes an executable assertion instead of a promise.
  *
- *   decision-codec Run a recorded native decision payload through the connector-owned
- *                   declaration and the real pure request/response interpreter. Assert the
- *                   bounded redacted card plus exact allow, deny, and defer bytes.
- *
  *   mutation-window Validate recorded mutation evidence semantically. Classification is
  *                   derived from the available pre/post proof; a fixture cannot make a
  *                   `paired` claim true merely by writing that word into its own JSON.
@@ -61,7 +57,6 @@ export const FIXTURE_KINDS = [
   'script-io',
   'source-guard',
   'normalized-event',
-  'decision-codec',
   'mutation-window',
   'saved-chat-resume'
 ];
@@ -743,48 +738,6 @@ function runNormalizedEventFixture({ fixture, repoRoot, adapterDir }) {
   return { ok: failures.length === 0, failures, observed: actual };
 }
 
-/** Execute connector-owned request paths and exact response literals through the shipped core. */
-function runDecisionCodecFixture({ fixture, repoRoot, adapterDir }) {
-  const codecPath = path.join(adapterDir, fixture.codec);
-  try {
-    statSync(codecPath);
-  } catch {
-    return fail(`decision-codec spec not found: ${fixture.codec}`);
-  }
-  const tsx = path.join(repoRoot, 'node_modules', '.bin', 'tsx');
-  const helper = path.join(repoRoot, 'scripts', 'agent-session-decision.mts');
-  const result = spawnSync(tsx, [helper], {
-    cwd: repoRoot,
-    input: JSON.stringify({ codecPath, payload: fixture.payload }),
-    encoding: 'utf8',
-    timeout: fixture.timeoutMs ?? 60_000
-  });
-  if (result.status !== 0) {
-    return fail(
-      `decision interpreter failed (exit ${result.status}): ${String(result.stderr).slice(0, 400)}`
-    );
-  }
-  let actual;
-  try {
-    actual = JSON.parse(result.stdout);
-  } catch {
-    return fail(
-      `decision interpreter produced unparseable output: ${String(result.stdout).slice(0, 200)}`
-    );
-  }
-  const failures = [];
-  if (JSON.stringify(actual) !== JSON.stringify(fixture.expect)) {
-    failures.push(
-      `decision codec mismatch:\n  expected ${JSON.stringify(fixture.expect, null, 2)}\n  actual   ${JSON.stringify(actual, null, 2)}`
-    );
-  }
-  const rendered = JSON.stringify(actual);
-  for (const needle of fixture.mustNotContain ?? []) {
-    if (rendered.includes(needle)) failures.push(`decision card leaked ${JSON.stringify(needle)}`);
-  }
-  return { ok: failures.length === 0, failures, observed: actual };
-}
-
 /**
  * Run one fixture file.
  *
@@ -795,15 +748,23 @@ function runDecisionCodecFixture({ fixture, repoRoot, adapterDir }) {
 function runSavedChatResumeFixture({ fixture }) {
   const { adapter, version, original, resumed, followUp, gatewayRestarted } = fixture;
   if (
-    !adapter || !version || gatewayRestarted !== true ||
-    !original?.terminal || !resumed?.terminal || original.terminal === resumed.terminal ||
-    !original.nativeId || original.nativeId !== resumed.nativeId
+    !adapter ||
+    !version ||
+    gatewayRestarted !== true ||
+    !original?.terminal ||
+    !resumed?.terminal ||
+    original.terminal === resumed.terminal ||
+    !original.nativeId ||
+    original.nativeId !== resumed.nativeId
   ) {
     return fail('resume must use a new Latch terminal with the same native id after restart');
   }
   if (
-    !Array.isArray(original.hubMessages) || original.hubMessages.length === 0 ||
-    !Array.isArray(resumed.hubMessages) || !followUp || original.hubMessages.includes(followUp) ||
+    !Array.isArray(original.hubMessages) ||
+    original.hubMessages.length === 0 ||
+    !Array.isArray(resumed.hubMessages) ||
+    !followUp ||
+    original.hubMessages.includes(followUp) ||
     original.hubMessages.some((message, index) => resumed.hubMessages[index] !== message) ||
     !resumed.hubMessages.slice(original.hubMessages.length).includes(followUp)
   ) {
@@ -834,7 +795,6 @@ export function runFixture({ fixturePath, repoRoot }) {
     'source-guard': runSourceGuardFixture,
     'saved-chat-resume': runSavedChatResumeFixture,
     'normalized-event': runNormalizedEventFixture,
-    'decision-codec': runDecisionCodecFixture,
     'mutation-window': runMutationWindowFixture
   };
   const result = runners[fixture.kind]({

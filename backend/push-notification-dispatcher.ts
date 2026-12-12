@@ -1,12 +1,7 @@
 import type { DatabaseClient } from '@overlord/database';
 
-import {
-  isPushNotificationCategory,
-  PUSH_NOTIFICATION_DISPATCH_JOB_TYPE,
-  type PushNotificationCategory
-} from '../packages/core/service/push-notification-jobs.ts';
+import { type PushNotificationCategory } from '../packages/core/service/push-notification-jobs.ts';
 import { nowIso } from '../packages/core/service/util.ts';
-import type { ClaimedWorkerJob } from '../packages/core/service/worker-jobs.ts';
 
 import {
   type ApnsConfig,
@@ -15,18 +10,13 @@ import {
   isRetiredTokenResponse,
   sendApnsRequest
 } from './apns-client.ts';
-import { requireDatabaseClient } from './db.ts';
 import {
   buildPushNotificationPresentation,
-  type PushNotificationPresentation,
-  resolveNotificationMode
+  type PushNotificationPresentation
 } from './push-notifications.ts';
-import { WorkerJobPoller } from './worker-job-poller.ts';
 
 /** A stale "awaiting review" ping is noise, so alerts are allowed to expire. */
 const ALERT_EXPIRATION_MS = 60 * 60 * 1000;
-
-type WorkerJobRow = ClaimedWorkerJob;
 
 type DeviceTokenRow = {
   id: string;
@@ -34,31 +24,6 @@ type DeviceTokenRow = {
   environment: string;
   bundle_id: string;
 };
-
-type JobTarget = {
-  profileId: string;
-  missionId: string;
-  /** Objective the event was raised for; absent on older queued jobs. */
-  objectiveId: string | null;
-  category: PushNotificationCategory;
-};
-
-function parseJob(payloadJson: string): JobTarget | null {
-  try {
-    const payload = JSON.parse(payloadJson) as Record<string, unknown>;
-    if (typeof payload.profileId !== 'string' || !payload.profileId) return null;
-    if (typeof payload.missionId !== 'string' || !payload.missionId) return null;
-    if (!isPushNotificationCategory(payload.category)) return null;
-    return {
-      profileId: payload.profileId,
-      missionId: payload.missionId,
-      objectiveId: typeof payload.objectiveId === 'string' ? payload.objectiveId : null,
-      category: payload.category
-    };
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Builds the APNs body. `silent` sends a content-available background push with
@@ -235,41 +200,5 @@ async function sendToDeviceTokens({
   }
 }
 
-class PushNotificationDispatcher extends WorkerJobPoller {
-  constructor() {
-    super({
-      workerIdPrefix: 'push-notification',
-      jobTypes: [PUSH_NOTIFICATION_DISPATCH_JOB_TYPE],
-      logPrefix: 'push-notification-dispatcher'
-    });
-  }
-
-  protected databaseClient(): DatabaseClient {
-    return requireDatabaseClient();
-  }
-
-  protected async processJob(db: DatabaseClient, job: WorkerJobRow): Promise<void> {
-    const target = parseJob(job.payload_json);
-    if (!target) {
-      await this.finishJob(db, job, 'failed', 'Malformed push notification payload');
-      return;
-    }
-
-    const mode = await resolveNotificationMode(db, target.profileId, target.category, 'apns');
-    if (mode !== 'off') {
-      await deliverStandardPush({
-        db,
-        profileId: target.profileId,
-        missionId: target.missionId,
-        objectiveId: target.objectiveId,
-        category: target.category,
-        mode
-      });
-    }
-    await this.finishJob(db, job);
-  }
-}
-
-export const pushNotificationDispatcher = new PushNotificationDispatcher();
-/** Exported for tests: drives one claim/deliver cycle synchronously. */
-export const __testables = { apnsBody, PushNotificationDispatcher, deliverStandardPush };
+/** Exported for tests. */
+export const __testables = { apnsBody, deliverStandardPush };

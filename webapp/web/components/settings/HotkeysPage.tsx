@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { HotkeyCaptureButton } from '@/components/settings/HotkeyCaptureButton';
 import { Button } from '@/components/ui/button';
 import { getDesktopBridge, getDesktopChrome } from '@/lib/desktop-chrome';
+import { errorMessage } from '@/lib/error-message.ts';
 
 type HotkeyItem = {
   action: string;
@@ -58,7 +59,7 @@ export function HotkeysPage() {
         setHotkeyError(result.error ?? 'Failed to register that shortcut.');
       }
     } catch (error) {
-      setHotkeyError(error instanceof Error ? error.message : 'Failed to register that shortcut.');
+      setHotkeyError(errorMessage(error, 'Failed to register that shortcut.'));
     } finally {
       setIsSavingHotkey(false);
     }

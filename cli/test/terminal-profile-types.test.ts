@@ -1,10 +1,9 @@
-import assert from 'node:assert/strict';
-import test from 'node:test';
-
 import {
   parseTerminalProfileJson,
   serializeTerminalProfile
-} from '../src/terminal-profile-types.ts';
+} from '@overlord/core/service/terminal-profile-types';
+import assert from 'node:assert/strict';
+import test from 'node:test';
 
 test('parseTerminalProfileJson defaults missing fields', () => {
   assert.deepEqual(parseTerminalProfileJson('{}'), {

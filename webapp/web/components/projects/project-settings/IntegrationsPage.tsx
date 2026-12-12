@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   useEverhourIntegration,
   useGitHubIntegration,
@@ -52,7 +53,7 @@ function EverhourProjectField({ open, project, onClose }: IntegrationsPageProps)
       setSaveState('success');
     } catch (err) {
       setSaveState('error');
-      setError(err instanceof Error ? err.message : 'Failed to link Everhour project.');
+      setError(errorMessage(err, 'Failed to link Everhour project.'));
     }
   }
 
@@ -164,9 +165,7 @@ function GitHubProjectField({ open, project }: IntegrationsPageProps) {
             setError(null);
             void link
               .mutateAsync({ repoFullName: value.trim() || null })
-              .catch(err =>
-                setError(err instanceof Error ? err.message : 'Failed to link GitHub repository.')
-              );
+              .catch(err => setError(errorMessage(err, 'Failed to link GitHub repository.')));
           }}
         />
       </div>

@@ -7,6 +7,7 @@ import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useWorkspaceOperatorRole } from '@/lib/hooks/use-workspace-operator-role';
 import { useMeta, useUpdateWorkspace } from '@/lib/queries';
 
@@ -52,7 +53,7 @@ export function GeneralPage({ open, workspace }: GeneralPageProps) {
       setNameSaveState('success');
     } catch (error) {
       setNameSaveState('error');
-      setNameError(error instanceof Error ? error.message : 'Failed to update name.');
+      setNameError(errorMessage(error, 'Failed to update name.'));
     }
   }
 
@@ -69,7 +70,7 @@ export function GeneralPage({ open, workspace }: GeneralPageProps) {
       });
     } catch (error) {
       setSqlStudioEnabled(previous);
-      setSqlStudioError(error instanceof Error ? error.message : 'Failed to update SQL Studio.');
+      setSqlStudioError(errorMessage(error, 'Failed to update SQL Studio.'));
     } finally {
       setSqlStudioPending(false);
     }

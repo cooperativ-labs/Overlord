@@ -1,8 +1,7 @@
 import { useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
 import { useTestWebhookSubscription } from '@/lib/queries';
-
-import { errorMessage } from './use-webhook-dialog-form.ts';
 
 export const TEST_SEND_SUCCESS_MESSAGE = 'Test delivery sent successfully.';
 export const TEST_SEND_FAILURE_MESSAGE = 'Test delivery failed.';

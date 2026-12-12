@@ -144,6 +144,9 @@ test('no tier is authored above what the fixtures prove', () => {
     const anySupported = (prefix: string) =>
       AGENT_SESSION_CAPABILITY_IDS.some(id => id.startsWith(prefix) && supported(id));
 
+    if (descriptor.integrationShape !== 'controlPlane') {
+      assert.equal(descriptor.capabilityTier, 0, descriptor.adapter);
+    }
     if (descriptor.capabilityTier >= 1) {
       assert.equal(
         descriptor.binding.status,
@@ -157,19 +160,8 @@ test('no tier is authored above what the fixtures prove', () => {
     }
     if (descriptor.capabilityTier >= 2) {
       assert.ok(
-        descriptor.integrationShape === 'controlPlane' ||
-          descriptor.decisionHold.status === 'supported',
-        `${descriptor.adapter}: tier >= 2 needs a held or peer decision path`
-      );
-      assert.ok(
         anySupported('decide.') || supported('answer.structuredQuestion'),
         `${descriptor.adapter}: tier >= 2 needs a decision capability`
-      );
-    }
-    if (descriptor.capabilityTier >= 3) {
-      assert.ok(
-        anySupported('inject.'),
-        `${descriptor.adapter}: tier >= 3 needs an injection capability`
       );
     }
   }

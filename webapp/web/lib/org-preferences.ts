@@ -1,25 +1,4 @@
-const ACTIVE_ORGANIZATION_STORAGE_PREFIX = 'overlord:active-organization';
 const WORKSPACE_COLLAPSE_STORAGE_PREFIX = 'overlord:workspace-collapse';
-
-function storageKey(prefix: string, backendKey: string): string {
-  return `${prefix}:${backendKey}`;
-}
-
-function writeBackendScopedKey(prefix: string, value: string): void {
-  if (typeof window === 'undefined') return;
-  const backendKey = window.localStorage.getItem('overlord:active-backend-key');
-  if (!backendKey) return;
-  try {
-    window.localStorage.setItem(storageKey(prefix, backendKey), value);
-  } catch {
-    /* localStorage may be unavailable */
-  }
-}
-
-/** Persist the UI's selected organization id (preference echo; server scope follows active workspace). */
-export function persistActiveOrganizationId(organizationId: string): void {
-  writeBackendScopedKey(ACTIVE_ORGANIZATION_STORAGE_PREFIX, organizationId);
-}
 
 function collapseStorageKey(organizationId: string): string {
   const backendKey =

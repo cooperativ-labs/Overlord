@@ -15,6 +15,7 @@ import {
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useWorkspaceOperatorRole } from '@/lib/hooks/use-workspace-operator-role';
 import { useDeleteWorkspace } from '@/lib/queries';
 
@@ -52,7 +53,7 @@ export function DangerZonePage({ workspace, isOnlyWorkspace, onOpenChange }: Dan
       setExportState('success');
     } catch (error) {
       setExportState('error');
-      setExportError(error instanceof Error ? error.message : 'Failed to export objectives.');
+      setExportError(errorMessage(error, 'Failed to export objectives.'));
     }
   }
 
@@ -70,7 +71,7 @@ export function DangerZonePage({ workspace, isOnlyWorkspace, onOpenChange }: Dan
       void navigate({ to: '/projects' });
     } catch (error) {
       setDeleteState('error');
-      setDeleteError(error instanceof Error ? error.message : 'Failed to delete workspace.');
+      setDeleteError(errorMessage(error, 'Failed to delete workspace.'));
     }
   }
 

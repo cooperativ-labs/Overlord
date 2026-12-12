@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, it } from 'node:test';
 import {
   dismissAgentRequest,
   dismissalStorageKey,
-  forgetDismissedAgentRequests,
   getDismissedRequestIds,
   pruneDismissedAgentRequests,
   resetDismissedAgentRequestsForTests,
@@ -49,12 +48,6 @@ describe('dismissed agent requests (plan §5)', () => {
     assert.deepEqual([...getDismissedRequestIds(missionA)].sort(), ['req-1', 'req-2']);
     pruneDismissedAgentRequests(missionA, { openRequestIds: ['req-2'], authoritative: true });
     assert.deepEqual([...getDismissedRequestIds(missionA)], ['req-2']);
-  });
-
-  it('forgets ids named by an explicit terminal event', () => {
-    dismissAgentRequest(missionA, 'req-1');
-    forgetDismissedAgentRequests(missionA, ['req-1']);
-    assert.deepEqual([...getDismissedRequestIds(missionA)], []);
   });
 
   it('keeps working in memory when storage throws', () => {

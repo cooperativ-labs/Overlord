@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   ANY_ELIGIBLE_EXECUTION_TARGET_VALUE,
   executionTargetOptionLabel,
@@ -86,9 +87,7 @@ export function ResourcesOverviewPage({
       await updateProject.mutateAsync({ defaultBranch: defaultBranchInput.trim() || null });
       setDefaultBranchSaved(true);
     } catch (error) {
-      setDefaultBranchError(
-        error instanceof Error ? error.message : 'Failed to save default branch.'
-      );
+      setDefaultBranchError(errorMessage(error, 'Failed to save default branch.'));
     }
   }
 
@@ -98,9 +97,7 @@ export function ResourcesOverviewPage({
       { executionTargetId: !value ? null : parseExecutionTargetSelectorValue(value) },
       {
         onError: error => {
-          setTargetError(
-            error instanceof Error ? error.message : 'Failed to update execution target.'
-          );
+          setTargetError(errorMessage(error, 'Failed to update execution target.'));
         }
       }
     );

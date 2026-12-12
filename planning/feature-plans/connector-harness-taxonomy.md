@@ -1,6 +1,7 @@
 # Connector Harness Taxonomy
 
-Status: proposed. The harness-specific half of
+Status: historical research. The OpenCode proposal was retired before launch
+integration ([ADR 0148](../../contract/decisions/0148-retire-unlaunched-opencode-harness.md)). The harness-specific half of
 [connector-hook-standard.md](./connector-hook-standard.md) (the harness-agnostic
 core), which in turn serves
 [agent-interaction-acp.md](./agent-interaction-acp.md) (the backend Agent Session

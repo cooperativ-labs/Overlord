@@ -10,6 +10,7 @@ import {
 } from '../mcp/render-action-items.ts';
 import { hostedMcpToolDefinitions } from '../mcp/tool-catalog.ts';
 import { readHostedMcpWidget } from '../mcp/widgets.ts';
+import { stubWidgetDist } from './mcp-widget-fixture.ts';
 
 /** The MCP Human Action Items render tool and its write companions (ADR 0131). */
 
@@ -146,7 +147,9 @@ test('the render tool is read-only and bound to its widget; the writes are not',
 });
 
 test('the widget resource is served as an MCP App from the built package', () => {
-  const widget = readHostedMcpWidget('ui://overlord/action-items.html');
+  const widget = readHostedMcpWidget('ui://overlord/action-items.html', {
+    distDirs: [stubWidgetDist()]
+  });
   assert.ok(widget);
   assert.equal(widget.mimeType, 'text/html;profile=mcp-app');
   assert.deepEqual((widget._meta.ui as { csp: unknown }).csp, {

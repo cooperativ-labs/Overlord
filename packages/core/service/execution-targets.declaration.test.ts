@@ -118,7 +118,7 @@ describe('execution targets are declared, never inferred (contract v38)', () => 
     await db.close();
   });
 
-  it('ignores a browser device hint on a hosted backend and writes nothing', async () => {
+  it('keeps browser device hints out of launch settings and claim attribution', async () => {
     const { db, ctx } = await createSeededServiceContext({ source: 'webapp' });
     const before = await countIdentityRows(db);
     const hosted = asHostedCtx(ctx, {
@@ -128,7 +128,6 @@ describe('execution targets are declared, never inferred (contract v38)', () => 
     });
 
     assert.equal(await findActingDeviceTarget({ ctx: hosted }), null);
-    assert.equal(await findActingDeviceExecutionTargetId({ ctx: hosted }), null);
 
     assert.deepEqual(await countIdentityRows(db), before);
     await db.close();

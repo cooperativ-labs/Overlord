@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import type { BackendClient } from '../src/backend-client.ts';
-import { readWorktreeBranchAutomationEnabled } from '../src/commands.ts';
 import { fetchLaunchSettings, resetLaunchSettingsWorkspaceCache } from '../src/launch-settings.ts';
 import { fetchTerminalProfile, saveTerminalProfile } from '../src/terminal-profile.ts';
 
@@ -88,26 +87,30 @@ test('active-workspace fallback caching is isolated by backend client identity',
   assert.deepEqual(await fetchLaunchSettings({ backend: first }), { value: 'a' });
   assert.deepEqual(await fetchLaunchSettings({ backend: second }), { value: 'b' });
 
-  assert.equal(firstCalls.filter(call => call.path === '/api/workspaces').length, 1);
-  assert.equal(secondCalls.filter(call => call.path === '/api/workspaces').length, 1);
-  assert.ok(firstCalls.every(call => call.path !== '/api/launch-settings'));
-  assert.ok(secondCalls.every(call => call.path !== '/api/launch-settings'));
+  assert.deepEqual(firstCalls, [
+    { method: 'GET', path: '/api/workspaces' },
+    { method: 'GET', path: '/api/workspaces/workspace-a/launch-settings' },
+    { method: 'GET', path: '/api/workspaces/workspace-a/launch-settings' }
+  ]);
+  assert.deepEqual(secondCalls, [
+    { method: 'GET', path: '/api/workspaces' },
+    { method: 'GET', path: '/api/workspaces/workspace-b/launch-settings' }
+  ]);
 });
 
-test('branch automation reads settings from the mission or claim workspace', async () => {
+test('launch settings wait for a resolvable workspace and retry discovery on the next call', async () => {
   const calls: Array<{ method: string; path: string }> = [];
+  const workspaces = [{ id: 'workspace-a' }, { id: 'workspace-b' }];
   const client = backend(
     {
-      '/api/workspaces/workspace-b/launch-settings': { worktreeBranchAutomationEnabled: true }
+      '/api/workspaces': workspaces,
+      '/api/workspaces/workspace-a/launch-settings': { value: 'a' }
     },
     calls
   );
+  await assert.rejects(fetchLaunchSettings({ backend: client }), /Unable to resolve a workspace/);
+  assert.deepEqual(calls, [{ method: 'GET', path: '/api/workspaces' }]);
 
-  const enabled = await readWorktreeBranchAutomationEnabled({
-    runtime: { backend: client, close: () => {} },
-    workspaceId: 'workspace-b'
-  });
-
-  assert.equal(enabled, true);
-  assert.deepEqual(calls, [{ method: 'GET', path: '/api/workspaces/workspace-b/launch-settings' }]);
+  workspaces.pop();
+  assert.deepEqual(await fetchLaunchSettings({ backend: client }), { value: 'a' });
 });

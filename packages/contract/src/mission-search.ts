@@ -6,15 +6,14 @@ export type {
   MissionSearchAppliedFilters,
   MissionSearchDateField,
   MissionSearchMatchKind,
-  MissionSearchResultV2,
-  MissionSearchWorkspaceCount,
-  SearchMissionsResponseV2
+  MissionSearchAnchor,
+  MissionSearchWorkspaceCount
 } from './generated/api.js';
-/** How a v2 mission search interpreted the caller's query. */
+/** How a mission search interpreted the caller's query. */
 export type MissionSearchMode = 'display_id' | 'any' | 'all' | 'phrase' | 'fallback';
 
 /**
- * Date column used by an explicit v2 range filter.
+ * Date column used by an explicit range filter.
  *
  * `dueDatetime` is how "scheduled" is expressed: a mission is scheduled by the
  * date it is due, not by an execution timer. Because the column is nullable,

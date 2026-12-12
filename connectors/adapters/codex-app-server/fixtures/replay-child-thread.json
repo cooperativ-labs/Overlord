@@ -683,7 +683,6 @@
         "reason": "reconnect-exhausted",
         "serverVersion": "0.170.0",
         "threadId": "01a1faeb-d29d-77a2-91b0-89021afec101",
-        "injected": 0,
         "interrupted": false,
         "childThreads": 1
       }

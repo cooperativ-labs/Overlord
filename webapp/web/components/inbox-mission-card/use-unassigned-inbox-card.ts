@@ -2,6 +2,7 @@ import type { InboxItemDto, MissionDetailDto } from '@overlord/contract';
 import { useEffect, useState } from 'react';
 
 import { useInboxItemAttachmentState } from '@/components/objectives/ObjectiveAttachments.tsx';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   useDeleteInboxItem,
   useLaunchObjective,
@@ -101,7 +102,7 @@ export function useUnassignedInboxCard({
         onSaved?.();
       }
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Failed to update Inbox item.');
+      setSubmitError(errorMessage(error, 'Failed to update Inbox item.'));
     } finally {
       setPendingAction(null);
     }
@@ -114,7 +115,7 @@ export function useUnassignedInboxCard({
     try {
       await remove.mutateAsync(item.id);
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Failed to delete Inbox item.');
+      setSubmitError(errorMessage(error, 'Failed to delete Inbox item.'));
       setPendingAction(null);
     }
   }

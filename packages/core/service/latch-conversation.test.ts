@@ -928,8 +928,7 @@ test('a capabilities document missing required fields is not accepted', () => {
 });
 
 /**
- * Source guard, in the spirit of `connectors/adapters/opencode/fixtures/
- * sidecar-loopback-only.json`: the Latch gateway speaks plaintext HTTP and its
+ * The Latch gateway speaks plaintext HTTP and its
  * bearer token grants `control`, so this client must only ever dial loopback.
  * A runtime test cannot pin this — the dangerous version works too.
  */

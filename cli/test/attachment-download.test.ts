@@ -20,8 +20,7 @@ test('attachment download saves authenticated bytes without exposing or overwrit
         requests.push(requestPath);
         return Buffer.from('%PDF-attachment');
       }
-    },
-    close: () => {}
+    }
   } as unknown as CliRuntime;
 
   const run = () =>

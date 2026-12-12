@@ -178,54 +178,6 @@ const inboxRoute = createRoute({
   component: lazyRouteComponent(() => import('./pages/InboxPage.tsx'), 'InboxPage')
 });
 
-/** Bookmarked Inbox feed-drawer URLs land on the dedicated Feed page. */
-const inboxMissionLegacyRedirectRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/inbox/missions/$missionId',
-  validateSearch: parseMissionPanelSearch,
-  beforeLoad: ({ params, search }) => {
-    throw redirect({
-      to: '/feed/missions/$missionId',
-      params,
-      search
-    });
-  }
-});
-
-const userLegacyRedirectRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/user',
-  beforeLoad: () => {
-    throw redirect({ to: '/feed' });
-  }
-});
-
-const workspaceLegacyRedirectRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/workspace',
-  beforeLoad: () => {
-    throw redirect({ to: '/feed' });
-  }
-});
-
-const workspaceMissionLegacyRedirectRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/workspace/missions/$missionId',
-  validateSearch: parseMissionPanelSearch,
-  beforeLoad: ({ params, search }) => {
-    throw redirect({ to: '/feed/missions/$missionId', params, search });
-  }
-});
-
-const userMissionLegacyRedirectRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/user/missions/$missionId',
-  validateSearch: parseMissionPanelSearch,
-  beforeLoad: ({ params, search }) => {
-    throw redirect({ to: '/feed/missions/$missionId', params, search });
-  }
-});
-
 const boardRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/projects/$projectId',
@@ -249,13 +201,8 @@ export const routeTree = rootRoute.addChildren([
   chatThreadRoute,
   connectedAccountsRoute,
   inboxRoute,
-  inboxMissionLegacyRedirectRoute,
   projectsRoute,
   searchRoute,
-  workspaceLegacyRedirectRoute,
-  workspaceMissionLegacyRedirectRoute,
-  userLegacyRedirectRoute,
-  userMissionLegacyRedirectRoute,
   boardRoute.addChildren([missionRoute])
 ]);
 

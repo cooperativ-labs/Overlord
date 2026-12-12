@@ -12,7 +12,6 @@ import type {
   MissionScheduleDto,
   MissionSummaryResponse,
   ObjectiveAttachmentDto,
-  PreviewScheduleBody,
   RemoveWorktreeBody,
   ScheduleInput,
   UpdateArtifactBody,
@@ -250,7 +249,7 @@ export function useMissionOpenAgentRequests(
         });
       });
       if (next.complete) return next;
-      // Missing rows in a bounded/legacy read are not evidence of resolution.
+      // Missing rows in a bounded read are not evidence of resolution.
       // Merge in the shared cache so mission and detail keep the same blocked state.
       const previous = client.getQueryData<OpenAgentRequestCollection>(queryKey);
       const byId = new Map(previous?.requests.map(request => [request.id, request]));
@@ -643,12 +642,6 @@ export function useClearMissionSchedule(missionId: string) {
       void qc.invalidateQueries({ queryKey: keys.mission(missionId) });
       invalidateAll(qc);
     }
-  });
-}
-
-export function usePreviewScheduleDueDatetime() {
-  return useMutation({
-    mutationFn: (body: PreviewScheduleBody) => api.previewMissionSchedule(body)
   });
 }
 

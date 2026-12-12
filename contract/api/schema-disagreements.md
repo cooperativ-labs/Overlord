@@ -173,13 +173,6 @@ not do.
 
 ### Realtime (batch 2)
 
-- **R1** (open). rest-notes.md calls `/realtime` (and its alias `/api/stream`) an
-  "SSE/WebSocket endpoint"; the backend serves Server-Sent Events only (`RealtimeHub.addClient`,
-  `backend/realtime.ts`) and registers no WebSocket upgrade. `getRealtime`, `getStream`.
-- **R2** (open). `getStream` keeps `x-overlord-consumers: [unverified]`: no caller of
-  `/api/stream` exists in webapp, cli, desktop, mcp or OverlordMobile (all use `/realtime`
-  and `/sync/changes`). Its permission is `project:read` (admission needs it in at least one
-  authorized workspace), as for `/realtime`.
 - **R3** (open). A stream ends whenever any `role_assignment`, `user_token`,
   `user_token_workspace`, `workspace` or `workspace_user` change is committed anywhere on the
   server, not only in the subscriber's workspaces (`reconnectClientsForAuthorizationChange`
@@ -193,15 +186,8 @@ not do.
   as `authorization_endpoint` (`oauthAuthorizationServerMetadata`, `backend/oauth.ts`), so a
   client following discovery never calls `/oauth/authorize` (reproduced).
   `getWellKnownOauthAuthorizationServer`, `getOauthAuthorize`.
-- **O2** (open). `GET /mcp` reports `endpoint` from `req.protocol` and `Host`
-  (`mcpServerInfo`, `mcp/server.ts`), while the OAuth `resource` comes from
-  `webPublicBaseUrl` (the configured public URL, else `https` for any non-local host). Behind a
-  TLS-terminating proxy the two differ (`http://…/mcp` against `https://…/mcp`). `getMcp`.
 - **O3** (open). The token response sets no `Cache-Control: no-store` (RFC 6749 §5.1)
   (reproduced). `postOauthToken`.
-- **O4** (open). The `/mcp` endpoint is not MCP Streamable HTTP: `GET` answers a JSON server
-  description instead of an SSE stream or 405, and `POST` always answers JSON (no SSE
-  upgrade, no `Mcp-Session-Id`). JSON-RPC errors use HTTP 200. `getMcp`, `postMcp`.
 - **O5** (open). `POST /oauth/register` accepts a form-encoded body, but a single
   `redirect_uris` value parses as a string and is refused 400 (reproduced); only JSON or a
   repeated key works. `POST /oauth/revoke` revokes any live user token whose secret is
@@ -251,31 +237,24 @@ not do.
 
 ### Agent catalog and launch settings (batch 3)
 
-- **L1** (open). The query-addressed agent catalog and launch settings routes
-  (`getAgentCatalog`, `putAgentCatalog`, `postAgentCatalogRefresh`, `getLaunchSettings` and the
-  four `patchLaunchSettings…` operations) treat `workspaceId` as optional and fall back to the
-  request's implicit workspace (`resolveCatalogWorkspaceId`, `backend/agent-catalog.ts`;
-  `resolveLaunchSettingsScope`, `backend/execution/launch-settings.ts`). Session and token
-  requests never have one, so over HTTP the parameter is required in practice and its absence
-  answers 400 `workspaceId is required`. `AgentCatalogModelDto.enabled` is optional in
+- **L1** (open). `AgentCatalogModelDto.enabled` is optional in
   packages/contract but `toCatalogDto` always writes it.
-- **L2** (open). `GET /api/workspaces/{id}/agent-catalog` and `GET /api/agent-catalog` write
+- **L2** (open). `GET /api/workspaces/{id}/agent-catalog` writes
   on first read: a workspace without a stored catalog has the instance default persisted as its
-  `agentCatalog` setting (`getAgentCatalog`).
+  `agentCatalog` setting (`getWorkspacesByIdAgentCatalog`).
 - **L3** (open). `ResolvedLaunchSessionDto.viewer` (packages/contract) declares `kind`,
   `launcher` and `openOnLaunch`; `resolveLaunchSession`
   (`packages/core/service/terminal-profile-types.ts`) also writes `openAs` (`window`/`tab`, from
   the placement) and `background`, which the schema includes. `TerminalProfileDto.executionProvider`
   and `openViewerOnLaunch` are optional in the type but `toTerminalProfileDto` always writes them
-  (null when inherited). `getLaunchSettings`, `getWorkspacesByIdLaunchSettings` and the
+  (null when inherited). `getWorkspacesByIdLaunchSettings` and the
   launch-settings updates.
 - **L4** (open). The terminal-profile updates store `launcher`, `placement`, `chord` and
   `background` without validating them and answer the submitted values, while a later read
   normalizes them (`terminalProfileFromBody`, `parseTerminalProfileJson`); the session-defaults
   update stores `openViewerOnLaunch` and `worktreeBranchAutomationEnabled` without a type check.
   `PUT /api/projects/{id}/launch-preference` is a partial merge, not a replacement.
-- **L5** (open). `patchLaunchSettingsWorktreeBranchAutomation` and
-  `patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomation` keep
+- **L5** (open). `patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomation` keeps
   `x-overlord-consumers: [unverified]`: no caller exists in webapp, cli, desktop, mcp or
   OverlordMobile (the web settings page writes the flag through `session-defaults`).
 
@@ -318,27 +297,11 @@ not do.
   loopback with no bootstrap workspace member, a subcommand that needs a workspace answers 500
   `No active workspace for this request…` (reproduced).
 
-### Agent requests, session inputs and the adapter channel family (batch 3)
+### Agent requests and adapter channels (batch 3)
 
-- **X1** (open). No route mints an agent-session channel credential any more:
-  `POST /api/missions/{id}/session-channel` answers 410 `session_controls_gone`
-  (`prepareMissionSessionChannel`, `backend/agent-session-routes.ts`) and nothing else calls
-  `createSessionChannel`. The `/api/agent-session-channels/v1/*` family therefore serves only
-  channels created before that change (a credential lives at most 24 hours), and no route
-  enqueues session inputs (`enqueueSessionInput` has no caller). The schemas were validated
-  against channels and inputs created directly in a scratch database.
-- **X2** (open). `postMissionsByIdSessionChannel`, `postAgentRequestsByIdRelease`,
-  `postAgentSessionInputs` and `postAgentSessionInputsByIdCancel` answer 410 for every
-  authenticated caller without reading the request; their permission is now `authenticated`
-  (bootstrap: `unknown`). The web app still calls the last three and the CLI calls
-  `POST /api/agent-session-inputs`. `getAgentSessionChannelsV1Self` and
-  `postMissionsByIdSessionChannel` keep `x-overlord-consumers: [unverified]`: the CLI channel
-  client never calls `/self`, and no client calls the retired mint.
-- **X3** (open). `GET /api/agent-session-inputs` answers `{ inputs: [] }` without
-  `liveChannelId` and `liveChannel` when the caller has no active membership, and the full
-  object otherwise. The routers in
-  `backend/agent-session-routes.ts` write service errors as `{ error, code }` themselves (never
-  `details`); other failures reach `apiErrorHandler`.
+- **X1–X3** resolved by control-plane channel minting (ADR 0092), removal of retired
+  routes (ADRs 0054 and 0146), and forwarding service errors through the shared handler.
+  The legacy mission-wide channel mint still returns 410 and the schema identifies it.
 
 ### Assistant chat (batch 4)
 
@@ -389,9 +352,7 @@ not do.
   uses today's UTC date (`todayIso`). `MissionEverhourStateDto.connected` and
   `ProjectEverhourStateDto.connected` ("the acting user has connected their key") are true only when
   the key can be opened; an unopenable key answers 503 on the state routes
-  (`readEverhourApiKey`). The Everhour state reads adopt an unambiguous legacy workspace key onto
-  the profile as they read. (The retired `/ext/everhour/user-connection` alias, ADR 0054, reported
-  such a key as `connected: false`.)
+  (`readEverhourApiKey`).
 - **D1** (open; reproduced). `GET /ext/github/missions/{missionId}/pull-request` is typed
   `GitHubPullRequestDto | null` (webapp `lib/api/github.ts`); without a recorded pull request
   `getMissionGitHubPullRequest` returns null and `handle()` answers `{ ok: true }`. The schema is a
@@ -554,7 +515,7 @@ construct outside its subset (contract/api/README.md "Generator subset").
   Rendered as `z.record(z.string(), z.unknown())`; with properties, `z.looseObject`. A typed `additionalProperties` is `z.record` or `.catchall`.
 - **G3** Non-JSON transports. Request bodies: `'*/*'` raw uploads (`RawUploadBody`,
   `RawImageUploadBody`, strings with `contentMediaType`) (batches 1 and 2). Responses:
-  `text/event-stream` (`getRealtime`, `getStream`, `getChatThreadsByIdEvents`), file downloads
+  `text/event-stream` (`getRealtime`, `getChatThreadsByIdEvents`), file downloads
   (`'*/*'` `BinaryDownload` from `getStorageByBucketKeyByStorageKey`, `text/csv` from
   `getWorkspacesByIdObjectivesCsv`) (batches 1, 2 and 4). Header parameters
   (`x-upload-filename`; `X-Overlord-Device-Fingerprint` on the execution-target, launch-settings and
@@ -613,9 +574,8 @@ construct outside its subset (contract/api/README.md "Generator subset").
   `postOauthToken`, `postOauthRevoke`), and request or response bodies that are a `oneOf` of an
   object and an array of it (`postMcp`, JSON-RPC batches) (batch 2).
   Rendered: Any status code; a body may list `application/json` and `application/x-www-form-urlencoded` (`form`) descriptors; an object-or-array `oneOf` is exclusive by JSON type.
-- **G14** Error-only operations with no success response: `postMissionsByIdSessionChannel`,
-  `postAgentRequestsByIdRelease`, `postAgentSessionInputs` and
-  `postAgentSessionInputsByIdCancel` always answer 410 (batch 3).
+- **G14** Error-only operations with no success response:
+  Batch 3 originally described three 410 operations. ADRs 0054 and 0146 retired them.
   Rendered: An operation's `responses` hold only its error statuses.
 - **G15** One success status with two media types chosen by a query parameter:
   `getChatThreadsByIdEvents` answers `application/json` (`ChatEventPageDto`) with `poll=1` and
@@ -635,7 +595,8 @@ construct outside its subset (contract/api/README.md "Generator subset").
 
 ## 5. Operations left as stubs
 
-None. Every operation has schemas, and `contract/api/openapi-ratchet.json` records 0 stubs:
+None. Every operation has schemas, and `contract/api/openapi-ratchet.json` records 0 stubs.
+The table records the original schema-completion batches.
 
 | Batch | Tags | Operations |
 | --- | --- | --- |

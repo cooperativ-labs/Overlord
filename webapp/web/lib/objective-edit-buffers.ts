@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { errorMessage } from './error-message.ts';
+
 /**
  * Unsaved objective title and instruction edits, keyed by objective id and field
  * (mission-panel-redesign plan §9.8).
@@ -56,13 +58,6 @@ export function objectiveEditKey(objectiveId: string, field: ObjectiveEditField)
   return `${objectiveId}:${field}`;
 }
 
-export function getObjectiveEditBuffer(
-  objectiveId: string,
-  field: ObjectiveEditField
-): ObjectiveEditBuffer | undefined {
-  return buffers.get(objectiveEditKey(objectiveId, field));
-}
-
 /** Open an edit (no-op when one is already open: the existing text wins). */
 export function beginObjectiveEdit(objectiveId: string, field: ObjectiveEditField, value: string) {
   const key = objectiveEditKey(objectiveId, field);
@@ -100,11 +95,6 @@ export function registerObjectiveEditSaver(
   return () => {
     if (savers.get(key) === saver) savers.delete(key);
   };
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  return 'Could not save. Your text is kept.';
 }
 
 /**
@@ -153,7 +143,11 @@ export function saveObjectiveEdit(
     } catch (error) {
       const latest = buffers.get(key);
       if (latest) {
-        buffers.set(key, { ...latest, status: 'error', error: errorMessage(error) });
+        buffers.set(key, {
+          ...latest,
+          status: 'error',
+          error: errorMessage(error, 'Could not save. Your text is kept.')
+        });
         emit();
       }
       return false;
@@ -184,12 +178,6 @@ export async function flushObjectiveEdits(objectiveId?: string): Promise<boolean
     targets.map(buffer => saveObjectiveEdit(buffer.objectiveId, buffer.field, { finish: true }))
   );
   return results.every(Boolean);
-}
-
-/** Whether an objective has an open edit (any field). */
-export function hasObjectiveEdits(objectiveId: string): boolean {
-  for (const buffer of buffers.values()) if (buffer.objectiveId === objectiveId) return true;
-  return false;
 }
 
 /** Test hook: forget every buffer, saver and in-flight save. */

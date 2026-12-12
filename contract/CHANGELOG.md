@@ -5,6 +5,276 @@ is the current version and must equal [VERSION](VERSION); `yarn version:contract
 writes its skeleton. Dates use ISO 8601 and describe the contract change, not
 merely the files edited.
 
+Contract impact: major (included in the existing unreleased major). ADR 0157
+retires the durable `overlord.push_notification.dispatch.v1` worker job type,
+its enqueue helper and its worker. Notification delivery uses
+`overlord.notification.dispatch.v1` only, so APNs delivery, preferences, token
+registration and invalid-token retirement are unchanged. Migration
+`20261212100000_retire_push_notification_job` cancels leftover queued and
+running jobs of the retired type in both editions. No API, protocol, MCP or
+client change.
+
+Contract impact: major (included in the existing unreleased major). ADR 0153
+retires the CLI-only execution-target migration diagnostics route and DTOs
+(OpenAPI 11.0.0). Local target reachability in project and workspace views now
+requires a fresh healthy or degraded runner registration. Current desktop
+runners register on first claim. Browser-only sessions send no device identity
+headers. Protocol, MCP and native mobile need no client changes.
+
+## [184.1.6] - 2026-12-12
+
+### Version
+
+- Patch contract version 184.1.6, from 184.1.5.
+
+Contract impact: patch. ADR 0159 shares the branch/worktree planner between
+the Runner and backend while preserving the golden vectors. The top-level CLI
+creation commands delegate to Protocol, which owns validation, creation,
+attach behavior and objective swap warnings.
+
+## [184.1.5] - 2026-12-12
+
+### Version
+
+- Patch contract version 184.1.5, from 184.1.4.
+
+Contract impact: patch. Generate the CLI Protocol command catalog, file inputs,
+launch-objective and session-cache lookup rules, and help and reference flag
+lists from `protocol-commands.yaml`. Mark the commands that already require a
+session key and correct required flag metadata to match existing handler checks.
+The CLI now reads the already-supported `sync-changes --capture-file`
+payload. Core, MCP and CLI help share announcement limits and vocabularies.
+Protocol command names, backend permissions and MCP schemas stay compatible.
+
+
+## [184.1.4] - 2026-12-12
+
+### Version
+
+- Patch contract version 184.1.4, from 184.1.3.
+
+Contract impact: patch. The Desktop Shell text said no token crosses the preload
+bridge, but the bridge exposes `getSessionToken`, `setSessionToken` and
+`clearSessionToken` for the SPA's per-backend-profile session token, and the
+bridge member list omitted them. `components.yaml` and `architecture.md` now list
+the three members and limit the "no token" sentence to the OAuth handoff. No
+bridge behavior changes; the bridge type is now defined once in
+`packages/core/service/local-target/desktop-bridge-contract.ts` and implemented
+by `desktop/src/preload.ts`.
+
+## [184.1.3] - 2026-12-12
+
+### Version
+
+- Patch contract version 184.1.3, from 184.1.2.
+
+Contract impact: patch. ADR 0158 extends shared Protocol argument binding to
+the hosted and connector MCP catalogs. The MCP tool names and published
+schemas are unchanged. Both surfaces preserve independent file inputs and leave
+delivery and record-work payload envelopes available to existing Protocol clients.
+
+## [184.1.2] - 2026-12-12
+
+### Version
+
+- Patch contract version 184.1.2, from 184.1.1.
+
+Contract impact: patch. The user-token environment variable is documented as
+`OVERLORD_USER_TOKEN`, the name the CLI reads (accepted aliases `OVLD_USER_TOKEN` and
+`USER_TOKEN` are unchanged); the desktop-to-CLI credential handoff text and the
+connector skills, prompt wrappers and hooks now use it. The CLI reads the chain through
+one `readEnvUserToken` helper.
+
+## [184.1.1] - 2026-12-11
+
+### Version
+
+- Patch contract version 184.1.1, from 184.1.0.
+
+Contract impact: patch. ADR 0154 documents exact migration ledger lookup
+and retires the legacy Everhour mission-column backfill. All retained
+post-SQL finalizers use one registry. The existing migration files, schema
+and application interfaces are unaffected.
+
+Contract impact: major (included in the existing unreleased major). ADR 0155
+retires the `legacy` narrative state. SQLite and PostgreSQL clear headline and
+summary prose without a publication basis and preserve accepted delivery
+evidence. The web and desktop SPA require the narrative envelope and use
+the current answer-delivery, objective-brief, paged request, replay greeting,
+and operator draft shapes. OpenAPI describes required stages, page metadata
+on paged reads, and withdrawn entries on operator draft reads (12.0.0).
+The Swift decoder accepts all emitted narrative states. Protocol and MCP
+summary contexts use the narrowed vocabulary. CLI and connector commands
+and options are unchanged.
+
+Contract impact: major (included in the existing unreleased major). ADR 0156
+retires REST search v2, the realtime alias, default-project DELETE, and the
+GitHub App repository list. Hosted MCP rejects JSON-RPC arrays and uses GET
+only for the Streamable HTTP 405 response. The current Swift app uses the
+retained routes and requires the APNs categories field, so the preference alias
+stays available. OpenAPI 13.0.0 describes the new transport and REST surface.
+
+## [184.1.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 184.1.0, from 184.0.3.
+
+Contract impact: minor. Project Settings → General exposes optional shared
+attach instructions via the existing project read and update API. Protocol appends
+the current project's guidance for CLI and MCP attach and follow-up resume.
+ADR 0150 defines project storage and scope. No database migration or tool changes are required.
+
+Contract impact: major (included in the existing unreleased major). ADR 0151
+retires eight query-addressed agent catalog and launch settings operations
+(OpenAPI 10.0.0). The web app waits for a workspace before querying, and the CLI
+resolves one before reading or writing settings. Electron main and iOS already
+use workspace-scoped paths. Loopback workspace resolution still serves other
+operations. Protocol, MCP, connectors and stored data need no migration.
+
+Contract impact: major (included in the existing unreleased major). ADR 0152
+retires the legacy Everhour and GitHub credential stores, workspace plaintext,
+legacy envelope formats and provider-specific runtime keys. Both database
+editions authenticate and re-seal remaining credentials in a transactional
+upgrade. The existing connections and extension REST clients keep the same
+request and response schemas.
+
+## [184.0.3] - 2026-12-11
+
+### Version
+
+- Patch contract version 184.0.3, from 184.0.2.
+
+Contract impact: patch. ADR 0148 corrects the CLI component registry by removing
+the documented HTTP `--port` sidecar mode. The OpenCode prototype had no launch
+catalog entry or channel credential issuer. Removing its adapter and generated
+entries leaves Codex app-server launch, socket transport, and session handling
+available. No contract vocabulary, API operation, Protocol command, or database
+schema changes.
+
+Contract impact: major (included in the existing unreleased major). ADR 0149
+retires the Protocol search v2 response and generates command flag allowlists
+from the Protocol contract. Unknown flags return HTTP 400 with their names
+across CLI, hosted MCP, and connector calls. The unpaged agent-request read and
+REST search v2 remain available. No database or native mobile change is needed.
+
+## [184.0.2] - 2026-12-11
+
+### Version
+
+- Patch contract version 184.0.2, from 184.0.1.
+
+Contract impact: patch (the removal rides the unreleased 184 major; no second major). The
+virtual-target gateway surface is retired (ADR 0145, amending ADR 0048, coo:1482): the
+`/api/virtual-targets/v1/*` REST family was never registered and is removed from
+`architecture.md` (Virtual Gateway → REST and the REST layer entry), `components.yaml`
+(`virtualGatewayToRest`, the route-family invariant), `conformance.md` (Virtual Target Gateway
+conformance) and `extension-points.yaml`; the ~320 lines of virtual-target DTOs leave
+`@overlord/contract`; `examples/rest-consumer-racecar-conformance-manifest.yaml` becomes the
+generic `rest-consumer-conformance-manifest.yaml`. The virtual execution target tables and
+`execution_targets.type = 'virtual'` stay and are documented in `data/README.md` as having no
+served writer. REST, protocol, MCP and stored data are unchanged. Impact on other modules:
+contract package only; no module imported the types.
+
+Contract impact: major (included in the existing unreleased major). ADR 0146 removes the
+session-input queue. REST removes the human list/enqueue and four adapter queue operations
+and their DTOs (OpenAPI 8.0.0). Core drops the queue service and both database editions drop
+the table. CLI removes the management and inbox commands and the queue pollers. The web app
+drops the queue projection and cache keys. Connectors remove queue injection and its capability
+tier. Codex approvals and questions, conversation capture and terminal attach stay available.
+The current Swift app has no queue endpoint caller. No desktop shell, MCP tool or Protocol
+command changes.
+
+Contract impact: major (included in the existing unreleased major). ADR 0147 retires
+the callback-harness channel CLI commands, Claude decision hook, and callback decision
+codecs and fixtures. OpenAPI 9 removes the historical mission mint endpoint that always
+answered 410. The descriptors reserve live session interaction tiers for control-plane
+adapters. Codex app-server channels, Protocol questions, and lifecycle and change-capture
+hooks continue. No data migration or desktop, web, native mobile, or hosted MCP tool changes
+are required.
+
+## [184.0.1] - 2026-12-11
+
+### Version
+
+- Patch contract version 184.0.1, from 184.0.0.
+
+Contract impact: patch. Migration `20261211160000_drop_mission_summary_job_fence` drops, in both
+editions, the `worker_jobs` triggers that discarded jobs of the retired type
+`overlord.mission.summary.compose.v1` (ADR 0144, amending ADR 0076, coo:1482). Nothing enqueues
+or claims that type; cancelled rows are kept and the `mission_summaries` agent-only fence stays.
+`data/README.md` says so. REST, protocol, MCP, permissions and response shapes are unchanged.
+Impact on other modules: database gains one migration; core drops the unused job type constant;
+CLI, webapp, desktop, MCP, connectors and mobile need no change.
+
+## [184.0.0] - 2026-12-11
+
+### Version
+
+- Major contract version 184.0.0, from 183.0.0.
+
+Contract impact: major. Hosted MCP tools no longer carry the `openai/outputTemplate` metadata
+alias; `_meta.ui.resourceUri` is the only widget link (ADR 0143, amending ADR 0129, coo:1482).
+The inline fallback widget page is removed: without a widget build `resources/read` answers a
+"widgets are not built" error, and a non-development server build fails. The local stdio MCP
+shim accepts only newline-delimited JSON (no `Content-Length` framing) and declares protocol
+version `2025-11-25`. `architecture.md` Widget safety and Client UI capability, the matching
+`components.yaml` invariants and the `/mcp` description in `api/openapi.yaml` (`info.version`
+7.22.1) say so. Tool names, schemas, annotations, protocol commands, REST operations,
+permissions and stored data are unchanged. Compatibility: a host that reads only the alias shows
+text instead of a widget. Impact on other modules: MCP and connectors change (connector 0.3.98,
+re-run `ovld agent-setup <agent>`); backend and desktop server builds need `yarn mcp-ui:build`
+first; every conformance manifest is restamped to the new major; CLI, database, webapp and
+mobile need no code change.
+
+## [183.0.0] - 2026-12-11
+
+### Version
+
+- Major contract version 183.0.0, from 182.39.1.
+
+Contract impact: major. CLI command and flag aliases are removed (ADR 0142, coo:1482):
+`ovld run`, `connect`, `resume` and `restart` (use `ovld launch <agent>`), `ovld execution`
+(use `ovld attach`), `--prompt` on `ovld create` and `ovld prompt` (use the positional text or
+`--objective-instructions`), `--agent` on `ovld launch` (the agent is positional), and
+`ovld config set backend_url` and `--path` (use `ovld config set local [url]` or
+`cloud <url>`). `architecture.md` CLI Layer states the remaining shapes and drops its link to
+the deleted planning document. Protocol commands, REST, OpenAPI, permissions and stored data are
+unchanged. Compatibility: only hand-written scripts that use a removed name need an edit. Impact
+on other modules: CLI only; every conformance manifest is restamped to the new major; desktop,
+connectors, backend, database, webapp, MCP and mobile need no code change.
+
+## [182.39.1] - 2026-12-11
+
+### Version
+
+- Patch contract version 182.39.1, from 182.39.0.
+
+Contract impact: patch. Dead-code removal that matches the contract to what ships (ADR 0141,
+coo:1482). The `components.yaml` invariant for the shared agent-session shell hook is removed
+with the script and its renderer: no adapter manifest declared a
+`scripts/agent-session-<action>.sh` path, so setup never installed it. `CONTRACT.md` section 5
+no longer lists `backend/dist-server/` among tracked generated files; the server bundle is
+untracked and each image and package build produces it. Commands, flags, response shapes,
+capabilities, permissions, stored data and OpenAPI are unchanged. Impact on other modules: the
+CLI drops the renderer; connectors drop the unregistered Codex and Cursor permission scripts
+(connector 0.3.97, re-run `ovld agent-setup <agent>`); the release workflow stops marking the
+bundle as unchanged; backend, database, webapp, desktop, MCP and mobile are unaffected.
+
+## [182.39.0] - 2026-12-11
+
+### Version
+
+- Minor contract version 182.39.0, from 182.38.0.
+
+Contract impact: minor. Protocol `agent-catalog` and both MCP adapters now
+accept `objective:read` alongside `launch:read` for the targeted workspace
+(ADR 0140, coo:1483). Existing hosted MCP lifecycle credentials can read
+assignment choices without additional grants. The CLI adds
+`ovld models catalog` with the same scope and JSON result. REST launch
+permissions and token grants are unchanged. No database or OpenAPI
+operation changes are required.
+
 ## [182.38.0] - 2026-12-11
 
 ### Version

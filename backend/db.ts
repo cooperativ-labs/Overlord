@@ -1,4 +1,3 @@
-import type { AuthDomainDatabase } from '@overlord/auth';
 import type { ChangeOperation } from '@overlord/contract';
 import {
   applyHostedS3StorageBackend,
@@ -822,7 +821,7 @@ export async function bindDatabaseClient(client: DatabaseClient): Promise<void> 
  * speaks `?` placeholders on both SQLite and Postgres, so one handle serves both
  * editions — there is no longer a dialect branch or a raw synchronous handle here.
  */
-export function authDomainDatabase(): AuthDomainDatabase {
+export function authDomainDatabase(): DatabaseClient {
   return requireDatabaseClient();
 }
 

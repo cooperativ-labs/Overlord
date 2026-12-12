@@ -78,7 +78,7 @@ async function renderNotification({
     tag: notification.id,
     soundUrl: descriptor.soundUrl ?? undefined
   };
-  const shownByDesktop = await getDesktopBridge()?.showNotification?.(payload);
+  const shownByDesktop = await getDesktopBridge()?.showNotification(payload);
   if (shownByDesktop) return;
   await showBrowserNotification(notification);
 }

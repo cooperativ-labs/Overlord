@@ -365,35 +365,6 @@ export async function disconnectGitHub(workspaceId: string): Promise<GitHubInteg
   return getGitHubIntegration(workspaceId);
 }
 
-export async function listGitHubRepos(
-  query: string | null,
-  workspaceId: string
-): Promise<GitHubRepoSummaryDto[]> {
-  await requireWorkspacePermission({
-    workspaceId,
-    permission: PERMISSIONS.PROJECT_READ,
-    notFoundMessage: 'Workspace not found'
-  });
-  const token = await requireInstallationToken(workspaceId);
-  const data = await githubFetch<{
-    repositories?: Array<{
-      id: number;
-      full_name: string;
-      default_branch?: string;
-      private?: boolean;
-    }>;
-  }>('/installation/repositories?per_page=100', token);
-  const needle = query?.trim().toLowerCase();
-  return (data.repositories ?? [])
-    .filter(repo => !needle || repo.full_name.toLowerCase().includes(needle))
-    .map(repo => ({
-      id: String(repo.id),
-      fullName: repo.full_name,
-      defaultBranch: repo.default_branch ?? 'main',
-      private: Boolean(repo.private)
-    }));
-}
-
 export async function getProjectGitHubLink(projectId: string): Promise<ProjectGitHubLinkDto> {
   const workspaceId = await assertProject(projectId);
   const link = await readProjectLink(projectId, workspaceId);

@@ -12,6 +12,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/error-message.ts';
 
 export function SearchPage() {
   const navigate = useNavigate({ from: '/search' });
@@ -42,8 +43,7 @@ export function SearchPage() {
         if (current) setResponse(result);
       })
       .catch(reason => {
-        if (current)
-          setError(reason instanceof Error ? reason.message : 'Search could not be completed.');
+        if (current) setError(errorMessage(reason, 'Search could not be completed.'));
       })
       .finally(() => {
         if (current) setIsLoading(false);

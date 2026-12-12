@@ -1,10 +1,10 @@
+import { PROTOCOL_COMMANDS } from '@overlord/contract';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
-import YAML from 'yaml';
 
-import { runProtocolCommand } from '../src/commands.ts';
+import { resolveProtocolFileInputs, runProtocolCommand } from '../src/commands.ts';
 import { printProtocolHelp, SUPPORTED_PROTOCOL_SUBCOMMANDS } from '../src/protocol-help.ts';
 
 function help(subcommand?: string): string {
@@ -74,34 +74,66 @@ test('help covers exactly the backend commands plus the two CLI-local commands',
   }
 });
 
-test('help documents every contract flag, including explicit notes for reserved inputs', () => {
-  const contract = YAML.parse(
-    readFileSync(new URL('../../contract/protocol-commands.yaml', import.meta.url), 'utf8')
+function flagNames(text: string): string[] {
+  return (text.match(/--[a-z][a-z0-9-]*/g) ?? []).sort();
+}
+
+test('help and the command reference list exactly the generated flags for each command', () => {
+  const reference = readFileSync(
+    new URL('../docs/01-command-reference.md', import.meta.url),
+    'utf8'
   );
-  function visit(value: Record<string, unknown>): void {
-    for (const [name, spec] of Object.entries(value)) {
-      if (!spec || typeof spec !== 'object' || Array.isArray(spec)) continue;
-      const entry = spec as Record<string, unknown>;
-      if (!('requiredFlags' in entry)) {
-        visit(entry);
-        continue;
-      }
-      const command = name.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
-      const output = help(command);
-      for (const flag of [
-        ...(entry.requiredFlags as string[]),
-        ...((entry.optionalFlags ?? []) as string[])
-      ]) {
-        for (const token of flag.match(/--[a-z-]+/g) ?? []) {
-          assert.ok(
-            output.match(/--[a-z-]+/g)?.includes(token),
-            `${command} must document ${token}`
-          );
-        }
-      }
-    }
+  const generated = reference
+    .split('<!-- BEGIN GENERATED PROTOCOL FLAGS -->')[1]
+    .split('<!-- END GENERATED PROTOCOL FLAGS -->')[0];
+  const rows = new Map(
+    [...generated.matchAll(/^\| `([a-z-]+)` \| (.*?) \| (.*?) \|$/gm)].map(
+      ([, name, required, optional]) => [name, { required, optional }]
+    )
+  );
+  assert.deepEqual([...rows.keys()].sort(), [...SUPPORTED_PROTOCOL_SUBCOMMANDS].sort());
+
+  for (const [command, definition] of Object.entries(PROTOCOL_COMMANDS)) {
+    const { requiredFlags, optionalFlags, cliOnlyFlags } = definition;
+    const scoped = help(command);
+    const block = scoped.slice(scoped.indexOf('  Flags:\n'), scoped.indexOf('  Purpose:\n'));
+    const required = requiredFlags.map(group => [...group].sort());
+    assert.match(block, /^ {2}Flags:/);
+    assert.deepEqual(
+      [...block.matchAll(/^ {4}Required: (.+)$/gm)].map(([, group]) => flagNames(group)),
+      required,
+      `${command} required help flags`
+    );
+    assert.deepEqual(
+      flagNames(block.match(/^ {4}Optional: (.+)$/m)?.[1] ?? ''),
+      [...optionalFlags].sort(),
+      `${command} optional help flags`
+    );
+    assert.deepEqual(
+      flagNames(block.match(/^ {4}CLI only: (.+)$/m)?.[1] ?? ''),
+      [...cliOnlyFlags].sort(),
+      `${command} CLI-only help flags`
+    );
+    const row = rows.get(command)!;
+    assert.deepEqual(
+      row.required === '—' ? [] : row.required.split(', ').map(flagNames),
+      required,
+      `${command} required reference flags`
+    );
+    assert.deepEqual(
+      flagNames(row.optional),
+      [...optionalFlags, ...cliOnlyFlags].sort(),
+      `${command} optional reference flags`
+    );
   }
-  visit(contract);
+});
+
+test('sync-changes resolves --capture-file as a file-backed payload', async () => {
+  const stdin = '{"bindingState":"bound"}';
+  const flags = new Map([['--capture-file', '-']]);
+  assert.deepEqual(await resolveProtocolFileInputs({ flags, stdin }), {
+    fileInputs: { '--capture-file': stdin }
+  });
 });
 
 test('help covers flags read directly by each backend handler', () => {
@@ -109,8 +141,6 @@ test('help covers flags read directly by each backend handler', () => {
     const outputFlags = new Set(help(command).match(/--[a-z-]+/g));
     function visit(child: ts.Node): void {
       if (ts.isStringLiteral(child) && /^--[a-z-]+$/.test(child.text)) {
-        // Explicitly rejected compatibility alias, not a supported creation input.
-        if (command === 'create' && child.text === '--inbox') return;
         assert.ok(outputFlags.has(child.text), `${command} must document ${child.text}`);
       }
       ts.forEachChild(child, visit);

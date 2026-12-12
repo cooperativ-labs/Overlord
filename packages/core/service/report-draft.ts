@@ -372,9 +372,8 @@ function draftState(
 function toDraftDto(
   draft: ReportDraftRow,
   entries: EntryRow[],
-  state: ReportDraftState,
-  { includeWithdrawn }: { includeWithdrawn: boolean }
-): ReportDraftV1 {
+  state: ReportDraftState
+): Required<ReportDraftV1> {
   const activeCounts = emptyCounts();
   const active: ReportDraftEntryV1[] = [];
   const withdrawn: ReportDraftEntryV1[] = [];
@@ -402,7 +401,7 @@ function toDraftDto(
     createdAt: iso(draft.created_at),
     updatedAt: iso(draft.updated_at),
     entries: active,
-    ...(includeWithdrawn ? { withdrawn } : {})
+    withdrawn
   };
 }
 
@@ -416,16 +415,24 @@ async function sessionEnd(
   );
 }
 
-export async function readDraftDto(
+async function readFullDraftDto(
   db: DatabaseClient,
-  draft: ReportDraftRow,
-  options: { includeWithdrawn: boolean }
-): Promise<ReportDraftV1> {
+  draft: ReportDraftRow
+): Promise<Required<ReportDraftV1>> {
   const [entries, session] = await Promise.all([
     loadEntries(db, draft.id),
     sessionEnd(db, draft.session_id)
   ]);
-  return toDraftDto(draft, entries, draftState(draft, session), options);
+  return toDraftDto(draft, entries, draftState(draft, session));
+}
+
+export async function readDraftDto(
+  db: DatabaseClient,
+  draft: ReportDraftRow,
+  { includeWithdrawn }: { includeWithdrawn: boolean }
+): Promise<ReportDraftV1> {
+  const { withdrawn, ...dto } = await readFullDraftDto(db, draft);
+  return includeWithdrawn ? { ...dto, withdrawn } : dto;
 }
 
 // ---- Errors -----------------------------------------------------------------
@@ -1397,7 +1404,7 @@ export async function listObjectiveReportDrafts(
     objectiveId,
     limit = 20
   }: { workspaceId: string; objectiveId: string; limit?: number }
-): Promise<ReportDraftV1[]> {
+): Promise<Required<ReportDraftV1>[]> {
   const drafts = await db.all<ReportDraftRow>(
     `SELECT ${DRAFT_COLUMNS} FROM delivery_report_drafts d
       WHERE d.workspace_id = ? AND d.objective_id = ?
@@ -1405,7 +1412,7 @@ export async function listObjectiveReportDrafts(
       LIMIT ?`,
     [workspaceId, objectiveId, limit]
   );
-  const out: ReportDraftV1[] = [];
-  for (const draft of drafts) out.push(await readDraftDto(db, draft, { includeWithdrawn: true }));
+  const out: Required<ReportDraftV1>[] = [];
+  for (const draft of drafts) out.push(await readFullDraftDto(db, draft));
   return out;
 }

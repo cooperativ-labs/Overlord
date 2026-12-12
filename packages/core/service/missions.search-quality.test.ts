@@ -11,12 +11,7 @@ import { describe, it } from 'node:test';
 
 import { createServiceContext, type ServiceContext } from './context.js';
 import { allocateWorkspaceSearchLimits } from './mission-search.js';
-import {
-  createMissionWithObjectives,
-  searchMissions,
-  searchMissionsV2,
-  searchMissionsV3
-} from './missions.js';
+import { createMissionWithObjectives, searchMissions, searchMissionsV3 } from './missions.js';
 import { createProject } from './projects.js';
 import { seedServiceOperator } from './test-helpers.js';
 import { newId, nowIso } from './util.js';
@@ -180,23 +175,23 @@ for (const adapter of adapters) {
           );
         }
 
-        const v2 = await searchMissionsV2({
+        const v3 = await searchMissionsV3({
           ctx,
           query: 'that thing where we were going to stop the webhooks from firing too fast'
         });
-        const ids = v2.results.map(result => result.id);
-        assert.equal(v2.version, 2);
-        assert.equal(v2.appliedFilters.mode, 'any');
-        assert.ok((v2.appliedFilters.coverageFloor ?? 0) >= 2);
+        const ids = v3.results.map(result => result.id);
+        assert.equal(v3.version, 3);
+        assert.equal(v3.appliedFilters.mode, 'any');
+        assert.ok((v3.appliedFilters.coverageFloor ?? 0) >= 2);
         assert.ok(ids.includes(target.mission.id));
-        assert.equal(v2.results[0]?.id, target.mission.id);
+        assert.equal(v3.results[0]?.id, target.mission.id);
         assert.ok(ids.length < 1 + decoys.length, 'relevance floor must hide unrelated missions');
-        assert.ok(v2.totalMatchedBeforeLimit >= ids.length);
-        assert.ok(v2.totalMatchedBeforeLimit < 1 + decoys.length);
-        assert.ok(v2.results[0]?.matchedTerms.includes('webhooks'));
-        assert.ok(v2.results[0]?.snippet);
-        assert.equal(v2.results[0]?.projectName, 'Search Quality Project');
-        assert.equal(v2.workspaceCounts[0]?.workspaceId, ctx.workspace.id);
+        assert.ok(v3.totalMatchedBeforeLimit >= ids.length);
+        assert.ok(v3.totalMatchedBeforeLimit < 1 + decoys.length);
+        assert.ok(v3.results[0]?.matchedTerms.includes('webhooks'));
+        assert.ok(v3.results[0]?.snippet);
+        assert.equal(v3.results[0]?.projectName, 'Search Quality Project');
+        assert.equal(v3.workspaceCounts[0]?.workspaceId, ctx.workspace.id);
       } finally {
         await handle.teardown();
       }
@@ -227,7 +222,7 @@ for (const adapter of adapters) {
           objectives: [{ instructions: 'Someday' }]
         });
 
-        const tomorrow = await searchMissionsV2({
+        const tomorrow = await searchMissionsV3({
           ctx,
           query: '',
           dateField: 'dueDatetime',
@@ -245,7 +240,7 @@ for (const adapter of adapters) {
 
         // The column is on every result regardless of filtering, so a caller can
         // report the date it just filtered on.
-        const unfiltered = await searchMissionsV2({ ctx, query: '' });
+        const unfiltered = await searchMissionsV3({ ctx, query: '' });
         assert.equal(unfiltered.results.length, 3);
         assert.equal(unfiltered.results.filter(result => result.dueDatetime !== null).length, 2);
       } finally {
@@ -309,14 +304,14 @@ for (const adapter of adapters) {
           objectives: [{ instructions: 'baseline' }]
         });
 
-        const v2 = await searchMissionsV2({ ctx, query: first.mission.displayId });
-        assert.equal(v2.appliedFilters.mode, 'display_id');
+        const v3 = await searchMissionsV3({ ctx, query: first.mission.displayId });
+        assert.equal(v3.appliedFilters.mode, 'display_id');
         assert.deepEqual(
-          v2.results.map(result => result.id),
+          v3.results.map(result => result.id),
           [first.mission.id]
         );
-        assert.equal(v2.totalMatchedBeforeLimit, 1);
-        assert.ok(v2.results[0]?.matchedIn.includes('displayId'));
+        assert.equal(v3.totalMatchedBeforeLimit, 1);
+        assert.ok(v3.results[0]?.matchedIn.includes('displayId'));
       } finally {
         await handle.teardown();
       }
@@ -347,9 +342,9 @@ for (const adapter of adapters) {
           recent.mission.id
         ]);
 
-        const v2 = await searchMissionsV2({ ctx, query: 'Redis decision log' });
-        assert.equal(v2.results[0]?.id, exact.mission.id);
-        assert.ok(v2.results[0]?.relevance !== undefined);
+        const v3 = await searchMissionsV3({ ctx, query: 'Redis decision log' });
+        assert.equal(v3.results[0]?.id, exact.mission.id);
+        assert.ok(v3.results[0]?.relevance !== undefined);
       } finally {
         await handle.teardown();
       }
@@ -385,11 +380,11 @@ for (const adapter of adapters) {
           title: 'Fallback mission',
           objectives: [{ instructions: 'baseline' }]
         });
-        const v2 = await searchMissionsV2({ ctx, query: '???' });
-        assert.equal(v2.appliedFilters.mode, 'fallback');
-        assert.equal(v2.appliedFilters.coverageFloor, null);
-        assert.ok(v2.totalMatchedBeforeLimit >= 1);
-        assert.equal(v2.results[0]?.matchedTerms.length, 0);
+        const v3 = await searchMissionsV3({ ctx, query: '???' });
+        assert.equal(v3.appliedFilters.mode, 'fallback');
+        assert.equal(v3.appliedFilters.coverageFloor, null);
+        assert.ok(v3.totalMatchedBeforeLimit >= 1);
+        assert.equal(v3.results[0]?.matchedTerms.length, 0);
       } finally {
         await handle.teardown();
       }
@@ -419,19 +414,19 @@ for (const adapter of adapters) {
           '2026-01-01T00:00:00.000Z',
           fresh.mission.id
         ]);
-        const v2 = await searchMissionsV2({
+        const v3 = await searchMissionsV3({
           ctx,
           query: 'date-filter',
           from: '2025-01-01T00:00:00.000Z',
           to: '2027-01-01T00:00:00.000Z'
         });
         assert.deepEqual(
-          v2.results.map(result => result.id),
+          v3.results.map(result => result.id),
           [fresh.mission.id]
         );
-        assert.equal(v2.appliedFilters.dateField, 'updatedAt');
-        assert.equal(v2.appliedFilters.from, '2025-01-01T00:00:00.000Z');
-        assert.equal(v2.appliedFilters.to, '2027-01-01T00:00:00.000Z');
+        assert.equal(v3.appliedFilters.dateField, 'updatedAt');
+        assert.equal(v3.appliedFilters.from, '2025-01-01T00:00:00.000Z');
+        assert.equal(v3.appliedFilters.to, '2027-01-01T00:00:00.000Z');
       } finally {
         await handle.teardown();
       }
@@ -456,23 +451,23 @@ for (const adapter of adapters) {
         await ctx.db.run(`UPDATE objectives SET resource_key = 'mobile' WHERE mission_id = ?`, [
           matching.mission.id
         ]);
-        const v2 = await searchMissionsV2({
+        const v3 = await searchMissionsV3({
           ctx,
           query: 'resource-filter',
           resourceKeys: ['mobile']
         });
         assert.deepEqual(
-          v2.results.map(result => result.id),
+          v3.results.map(result => result.id),
           [matching.mission.id]
         );
-        assert.deepEqual(v2.appliedFilters.resourceKeys, ['mobile']);
+        assert.deepEqual(v3.appliedFilters.resourceKeys, ['mobile']);
         assert.notEqual(other.mission.id, matching.mission.id);
       } finally {
         await handle.teardown();
       }
     });
 
-    it('preserves v2 mission ordering when v3 is restricted to mission and objective documents', async () => {
+    it('ranks title hits above event corroboration with mission and objective filters', async () => {
       const handle = await adapter.create();
       try {
         const { ctx, projectId } = await setup(handle.client);
@@ -501,16 +496,11 @@ for (const adapter of adapters) {
           'Another moonbeam note that should not overtake the title'
         );
 
-        const v2 = await searchMissionsV2({ ctx, query: 'moonbeam' });
         const v3 = await searchMissionsV3({
           ctx,
           query: 'moonbeam',
           entityTypes: ['mission', 'objective']
         });
-        assert.deepEqual(
-          v3.results.map(result => result.id),
-          v2.results.map(result => result.id)
-        );
         assert.equal(v3.results[0]?.id, inTitle.mission.id);
         assert.ok(v3.results.some(result => result.id === inEvent.mission.id));
       } finally {

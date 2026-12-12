@@ -4,7 +4,7 @@ import type { ChannelClient, ChannelClientResult } from '../client.js';
  * An in-memory session channel for the recorded-frame fixtures and the live recording script.
  *
  * Responses are scripted per `"METHOD /path"` key and consumed in order; an unscripted call gets
- * the route's neutral answer (no input to claim, event accepted, request open). Every call is
+ * the route's neutral answer (event accepted, request open). Every call is
  * recorded so a fixture can assert the exact cards, outcomes and input reports the adapter sent.
  */
 
@@ -37,7 +37,6 @@ export function createFakeChannel({
       return { ok: true, value: next };
     }
     if (path === '/events') return { ok: true, value: { accepted: [{ duplicate: false }] } };
-    if (path === '/inputs/claim') return { ok: true, value: { input: null } };
     if (path === '/requests' && method === 'POST') {
       const requestId = `req-${nextRequest}`;
       nextRequest += 1;
@@ -46,7 +45,6 @@ export function createFakeChannel({
     if (/^\/requests\/[^/]+\/lease$/.test(path)) {
       return { ok: true, value: { leaseId: 'lease-1', status: 'open', resolution: null } };
     }
-    if (/^\/inputs\/[^/]+\/emitted$/.test(path)) return { ok: true, value: { emitted: true } };
     return { ok: true, value: { ok: true } };
   };
 

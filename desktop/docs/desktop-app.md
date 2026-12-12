@@ -121,14 +121,12 @@ A minimal, audited surface the SPA **feature-detects** (`if (window.overlord)`):
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `isDesktop`                                                                        | `true` inside the shell                                                                                                                                      |
 | `platform`                                                                         | `process.platform`                                                                                                                                           |
-| `version`                                                                          | the app version                                                                                                                                              |
 | `chooseDirectory()`                                                                | native directory picker → absolute path or `null`                                                                                                            |
 | `writeProjectMetadata(payload)`                                                    | write `.overlord/project.json` for a locally linked checkout after the backend resource is created                                                           |
 | `runnerService.getStatus()`                                                        | run `ovld runner service status --json` and return the parsed persistent-runner status                                                                       |
 | `runnerService.install(opts)` / `start()` / `stop()` / `restart()` / `uninstall()` | drive the CLI-owned `ovld runner service <action>` operations as a subprocess (the shell never supervises the runner loop or generates service files itself) |
 | `openExternal(url)`                                                                | open an http(s) URL in the system browser                                                                                                                    |
 | `openCodexConversation({ missionId, objectiveId, linkId })`                           | open the referenced local Codex conversation on its originating Mac and return `opened`, `unavailable`, or `os-rejected` |
-| `revealInFinder(path)`                                                             | reveal a path in the OS file manager                                                                                                                         |
 | `setNativeThemeSource(source)`                                                     | mirror the SPA theme (`light` / `dark` / `system`) to Electron `nativeTheme` for macOS vibrancy                                                              |
 | `updates.getStatus()`                                                              | current update state                                                                                                                                         |
 | `updates.check()`                                                                  | check the configured update feed                                                                                                                             |
@@ -194,6 +192,14 @@ loading `/quick-task` on the loopback origin. The SPA route renders
 selection, optional attachments, and Enter / Cmd+Enter submit semantics. Window
 position and hotkey preference persist in the shell's `settings.json` under the
 app user-data directory.
+
+The page fills the window and never scrolls. The composer card (input and
+footer) keeps its natural height at the top of the window; an open selection
+menu takes the space below it and is the only region that scrolls, with no
+scrollbar drawn. The renderer reports the height of the card plus the open
+menu's full content through `quickTask.setBounds`, so with no menu open the
+window is exactly as tall as the card. The shell caps the height to the display,
+and only then does the menu scroll.
 
 ## 6.0 Process diagnostics
 

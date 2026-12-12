@@ -14,7 +14,7 @@ mission in about ten minutes.
 
 ## Prerequisites
 
-- **Node.js 20+** (needed to run the CLI)
+- **Node.js 24+** (needed to run the CLI)
 - **A running Overlord backend**:
   - Local mode: run the Desktop app or a local backend listening on
     `http://127.0.0.1:4310`.
@@ -275,11 +275,6 @@ OVERLORD_DEV_IN_PROCESS_LOCAL_TARGET=true
 Then restart the web/API server. This path is **for local development only** —
 it is disabled on Postgres backends and is not a substitute for Desktop in
 production or Cloud workspaces.
-
-**Upgrading Cloud workspaces:** if your workspace predates the client checkout
-bridge, run `ovld doctor` against your hosted backend and follow
-[`developer-instructions/upgrading-client-checkout-bridge.md`](upgrading-client-checkout-bridge.md)
-when stale backend-host execution targets are reported.
 
 ---
 

@@ -21,9 +21,7 @@ import { ConnectionAccessError } from './service.ts';
 
 /**
  * The personal GitHub repository authorization on the shared account-connections
- * module (coo:1110.ykk0), on both editions: verbatim adoption of tokens written by
- * the pre-v153 code (`20261005130000_account_connections_github_adoption`), the
- * existing environment key, lease-serialised refresh, and the OAuth security
+ * module on both editions, including lease-serialised refresh and OAuth security
  * properties (explicit `repo read:org` grant, profile- and provider-bound hashed
  * single-use state, one GitHub account per profile, the callback before Better Auth).
  */
@@ -31,19 +29,9 @@ const adapters = conformanceAdapters();
 const STAMP = '2026-10-04T12:00:00.000Z';
 const FUTURE = '2099-01-01T00:00:00.000Z';
 const PAST = '2026-01-01T00:00:00.000Z';
-const GITHUB_ENV_KEY = randomBytes(32).toString('base64url');
 const CURRENT_KEY = randomBytes(32).toString('base64url');
-const LEGACY_ACCESS = `gho_legacy_${randomUUID()}`;
-const LEGACY_REFRESH = `ghr_legacy_${randomUUID()}`;
-
-const migrationFile = (dialect: string) =>
-  readFileSync(
-    new URL(
-      `../../database/${dialect}/migrations/20261005130000_account_connections_github_adoption.sql`,
-      import.meta.url
-    ),
-    'utf8'
-  );
+const INITIAL_ACCESS = `gho_initial_${randomUUID()}`;
+const INITIAL_REFRESH = `ghr_initial_${randomUUID()}`;
 
 const savedEnv = {
   GITHUB_CLIENT_ID: process.env.GITHUB_CLIENT_ID,
@@ -63,15 +51,6 @@ after(() => {
     else process.env[key] = value;
   }
 });
-
-/** Exactly what the pre-v153 `encryptToken` in `ext/github/user-oauth.ts` wrote. */
-function legacyEnvelope(token: string, profileId: string, kind: 'access' | 'refresh') {
-  return sealSecret({
-    plaintext: token,
-    key: Buffer.from(GITHUB_ENV_KEY, 'base64url'),
-    aad: `overlord:github-user-oauth:v1:${profileId}:${kind}`
-  });
-}
 
 interface FakeGitHub {
   calls: { url: string; body: Record<string, string> | null; authorization: string | null }[];
@@ -113,7 +92,7 @@ async function seedIdentities(db: DatabaseClient) {
   });
 }
 
-async function insertLegacyGitHub(
+async function insertGitHubConnection(
   db: DatabaseClient,
   input: {
     id: string;
@@ -121,46 +100,41 @@ async function insertLegacyGitHub(
     githubUserId?: string;
     accessExpiresAt?: string | null;
     refresh?: boolean;
-    deletedAt?: string | null;
   }
 ) {
+  const credential = sealSecret({
+    plaintext: JSON.stringify({
+      accessToken: INITIAL_ACCESS,
+      refreshToken: input.refresh === false ? null : INITIAL_REFRESH
+    }),
+    key: Buffer.from(CURRENT_KEY, 'base64url'),
+    aad: `overlord:account-connection:v1:${input.profileId}:-:github:${input.id}`
+  });
   await db.run(
-    `INSERT INTO ext_github_user_connections (id, profile_id, github_user_id, github_login, avatar_url, scopes_json, access_token_ciphertext, refresh_token_ciphertext, access_token_expires_at, refresh_token_expires_at, last_validated_at, created_at, updated_at, deleted_at, revision) VALUES (?, ?, ?, 'octocat', 'https://avatars.test/octocat', ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    `INSERT INTO account_connections (id, owner_profile_id, provider, server_url, state,
+      credential_ciphertext, credential_key_id, credential_revision, access_expires_at, refresh_expires_at,
+      external_account_id, granted_scopes_json, created_at, updated_at)
+    VALUES (?, ?, 'github', 'https://github.com', 'connected', ?, 'k1', 1, ?, ?, ?, ?, ?, ?)`,
     [
       input.id,
       input.profileId,
-      input.githubUserId ?? '42',
-      JSON.stringify(['repo', 'read:org']),
-      legacyEnvelope(LEGACY_ACCESS, input.profileId, 'access'),
-      input.refresh === false ? null : legacyEnvelope(LEGACY_REFRESH, input.profileId, 'refresh'),
+      credential,
       input.accessExpiresAt ?? null,
       input.refresh === false ? null : FUTURE,
+      input.githubUserId ?? '42',
+      JSON.stringify(['repo', 'read:org']),
       STAMP,
-      STAMP,
-      STAMP,
-      input.deletedAt ?? null
+      STAMP
     ]
   );
 }
 
-/** A migrated database whose legacy store holds rows the pre-v153 code wrote, then the adoption migration. */
-async function migratedWithLegacy(
+async function seedGitHubConnection(
   db: DatabaseClient,
   options: { accessExpiresAt?: string | null } = {}
 ) {
   await seedIdentities(db);
-  await insertLegacyGitHub(db, {
-    id: 'legacy-owner',
-    profileId: 'owner',
-    accessExpiresAt: options.accessExpiresAt ?? null
-  });
-  await insertLegacyGitHub(db, {
-    id: 'legacy-deleted',
-    profileId: 'third',
-    githubUserId: '77',
-    deletedAt: STAMP
-  });
-  await db.exec(migrationFile(db.dialect));
+  await insertGitHubConnection(db, { id: 'github-owner', profileId: 'owner', ...options });
 }
 
 type Row = Record<string, unknown>;
@@ -192,121 +166,15 @@ const grant = (scope = 'repo,read:org') => ({
 
 for (const adapter of adapters) {
   describe(`GitHub personal authorization on the connections module (${adapter})`, () => {
-    it('adopts a legacy row verbatim, keeps the environment key working, and scrubs deleted rows', async () => {
+    it('an expired token is refreshed once for concurrent callers and re-sealed', async () => {
       const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
       try {
-        await migratedWithLegacy(db);
-        const row = await githubRow(db);
-        assert.equal(row?.id, 'legacy-owner');
-        assert.equal(row?.state, 'connected');
-        assert.equal(row?.organization_id, null);
-        assert.equal(row?.credential_kind, 'oauth');
-        assert.equal(row?.credential_format, 'github-user-oauth-v1');
-        assert.equal(row?.credential_key_id, 'github-user-env');
-        assert.equal(row?.external_account_id, '42');
-        assert.equal(row?.external_account_label, 'octocat');
-        assert.equal(row?.external_account_avatar_url, 'https://avatars.test/octocat');
-        const scopes = row?.granted_scopes_json;
-        assert.deepEqual(typeof scopes === 'string' ? JSON.parse(scopes) : scopes, [
-          'repo',
-          'read:org'
-        ]);
-        // Soft-deleted legacy rows are not adopted and their ciphertext is scrubbed.
-        assert.equal(await githubRow(db, 'third'), undefined);
-        const deleted = await db.get<Row>(
-          "SELECT access_token_ciphertext, refresh_token_ciphertext FROM ext_github_user_connections WHERE id = 'legacy-deleted'"
-        );
-        assert.deepEqual(
-          { ...deleted },
-          { access_token_ciphertext: 'revoked:v1', refresh_token_ciphertext: null }
-        );
-        // Only the existing GITHUB_USER_TOKEN_ENCRYPTION_KEY: the user stays connected.
-        fakeGitHub();
-        const token = await profiles(db, {
-          GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY
-        }).oauthAccessToken('owner', 'github');
-        assert.equal(token.accessToken, LEGACY_ACCESS);
-        assert.equal((await githubRow(db))?.credential_format, 'github-user-oauth-v1');
-        // Re-running the migration is a no-op.
-        await db.exec(migrationFile(db.dialect));
-        assert.equal(
-          Number(
-            (
-              await db.get<{ n: number }>(
-                "SELECT COUNT(*) AS n FROM account_connections WHERE provider = 'github'"
-              )
-            )?.n
-          ),
-          1
-        );
-      } finally {
-        await cleanup();
-      }
-    });
-
-    it('re-seals lazily under the current key with the same tokens', async () => {
-      const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
-      try {
-        await migratedWithLegacy(db);
-        fakeGitHub();
-        const token = await profiles(db, {
-          GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY,
-          ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: CURRENT_KEY
-        }).oauthAccessToken('owner', 'github');
-        assert.equal(token.accessToken, LEGACY_ACCESS);
-        assert.equal(token.credentialRevision, 2);
-        const row = await githubRow(db);
-        assert.equal(row?.credential_format, 'connection-v1');
-        assert.equal(row?.credential_key_id, 'k1');
-        assert.equal(
-          openSecret({
-            envelope: String(row?.credential_ciphertext),
-            key: Buffer.from(CURRENT_KEY, 'base64url'),
-            aad: 'overlord:account-connection:v1:owner:-:github:legacy-owner'
-          }),
-          JSON.stringify({ accessToken: LEGACY_ACCESS, refreshToken: LEGACY_REFRESH })
-        );
-      } finally {
-        await cleanup();
-      }
-    });
-
-    it('a missing key answers unavailable without erasing; a wrong key requires reconnecting', async () => {
-      const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
-      try {
-        await migratedWithLegacy(db);
-        await assert.rejects(
-          profiles(db, {}).oauthAccessToken('owner', 'github'),
-          (error: unknown) => error instanceof ConnectionAccessError && error.code === 'unavailable'
-        );
-        assert.equal((await githubRow(db))?.state, 'connected');
-        assert.ok((await githubRow(db))?.credential_ciphertext);
-        await assert.rejects(
-          profiles(db, {
-            GITHUB_USER_TOKEN_ENCRYPTION_KEY: randomBytes(32).toString('base64url')
-          }).oauthAccessToken('owner', 'github'),
-          (error: unknown) =>
-            error instanceof ConnectionAccessError && error.code === 'reauthorization_required'
-        );
-        const row = await githubRow(db);
-        assert.equal(row?.state, 'reauthorization_required');
-        assert.equal(row?.credential_ciphertext, null);
-        assert.equal(row?.last_error_code, 'credential_unreadable');
-      } finally {
-        await cleanup();
-      }
-    });
-
-    it('an expired adopted token is refreshed once for concurrent callers and re-sealed', async () => {
-      const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
-      try {
-        await migratedWithLegacy(db, { accessExpiresAt: PAST });
+        await seedGitHubConnection(db, { accessExpiresAt: PAST });
         const fake = fakeGitHub();
         const rotated = grant();
         fake.tokenResponses.push(rotated);
         fake.delayMs = 60;
         const env = {
-          GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY,
           ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: CURRENT_KEY
         };
         // Two instances (distinct lease owners) ask at once.
@@ -322,7 +190,7 @@ for (const adapter of adapters) {
           client_id: 'repo-client',
           client_secret: 'repo-client-secret',
           grant_type: 'refresh_token',
-          refresh_token: LEGACY_REFRESH
+          refresh_token: INITIAL_REFRESH
         });
         assert.equal(first.accessToken, rotated.access_token);
         assert.equal(second.accessToken, rotated.access_token);
@@ -335,7 +203,7 @@ for (const adapter of adapters) {
           openSecret({
             envelope: String(row?.credential_ciphertext),
             key: Buffer.from(CURRENT_KEY, 'base64url'),
-            aad: 'overlord:account-connection:v1:owner:-:github:legacy-owner'
+            aad: 'overlord:account-connection:v1:owner:-:github:github-owner'
           }),
           JSON.stringify({
             accessToken: rotated.access_token,
@@ -350,10 +218,10 @@ for (const adapter of adapters) {
     it('a refused refresh, or an expired token without one, requires reconnecting', async () => {
       const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
       try {
-        await migratedWithLegacy(db, { accessExpiresAt: PAST });
+        await seedGitHubConnection(db, { accessExpiresAt: PAST });
         const fake = fakeGitHub();
         fake.tokenResponses.push({ error: 'bad_refresh_token' });
-        const env = { GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY };
+        const env = { ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: CURRENT_KEY };
         await assert.rejects(
           profiles(db, env).oauthAccessToken('owner', 'github'),
           (error: unknown) =>
@@ -364,8 +232,8 @@ for (const adapter of adapters) {
         assert.equal(row?.last_error_code, 'invalid_grant');
         assert.equal(row?.credential_ciphertext, null);
         // A stale-revision call on a token without a refresh token cannot refresh either.
-        await insertLegacyGitHub(db, {
-          id: 'legacy-other',
+        await insertGitHubConnection(db, {
+          id: 'github-other',
           profileId: 'other',
           githubUserId: '43',
           refresh: false
@@ -388,7 +256,7 @@ for (const adapter of adapters) {
       try {
         await seedIdentities(db);
         const fake = fakeGitHub();
-        const store = profiles(db, { GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY });
+        const store = profiles(db, { ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: CURRENT_KEY });
         const { url, state, started } = await startState(store, 'owner');
         assert.equal(url.origin + url.pathname, 'https://github.com/login/oauth/authorize');
         assert.equal(url.searchParams.get('scope'), 'repo read:org');
@@ -440,7 +308,7 @@ for (const adapter of adapters) {
         assert.equal(connected.credential_kind, 'oauth');
         assert.equal(connected.credential_format, 'connection-v1');
         assert.equal(connected.credential_revision, 1);
-        assert.equal(connected.credential_key_id, 'github-user-env');
+        assert.equal(connected.credential_key_id, 'k1');
         assert.equal(connected.external_account_id, '42');
         assert.equal(connected.external_account_label, 'octocat');
         assert.equal(connected.external_account_avatar_url, 'https://avatars.test/octocat');
@@ -471,9 +339,9 @@ for (const adapter of adapters) {
     it('a grant without read:org stores nothing; one GitHub account cannot serve two profiles', async () => {
       const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
       try {
-        await migratedWithLegacy(db);
+        await seedGitHubConnection(db);
         const fake = fakeGitHub();
-        const store = profiles(db, { GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY });
+        const store = profiles(db, { ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: CURRENT_KEY });
         const missing = await startState(store, 'other');
         fake.tokenResponses.push(grant('repo'));
         const outcome = await store.completeOAuth('github', { code: 'c', state: missing.state });
@@ -501,54 +369,25 @@ for (const adapter of adapters) {
       }
     });
 
-    it('disconnect erases, revokes, and tombstones; nothing resurrects it', async () => {
+    it('disconnect erases the stored credential and revokes the token', async () => {
       const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
       try {
-        await migratedWithLegacy(db);
+        await seedGitHubConnection(db);
         const fake = fakeGitHub();
-        const store = profiles(db, { GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY });
-        await store.disconnectProvider('owner', 'github');
+        const store = profiles(db, { ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: CURRENT_KEY });
+        await store.disconnect('owner', 'github-owner');
         const row = await githubRow(db);
         assert.equal(row?.state, 'disconnected');
         assert.equal(row?.credential_ciphertext, null);
         const revocation = fake.calls.find(call => call.url.includes('/applications/'));
         assert.equal(revocation?.url, 'https://api.github.com/applications/repo-client/token');
-        assert.deepEqual(revocation?.body, { access_token: LEGACY_ACCESS });
+        assert.deepEqual(revocation?.body, { access_token: INITIAL_ACCESS });
         assert.match(String(revocation?.authorization), /^Basic /);
-        const legacy = await db.get<Row>(
-          "SELECT access_token_ciphertext, refresh_token_ciphertext, deleted_at FROM ext_github_user_connections WHERE id = 'legacy-owner'"
-        );
-        assert.equal(legacy?.access_token_ciphertext, 'revoked:v1');
-        assert.equal(legacy?.refresh_token_ciphertext, null);
-        assert.ok(legacy?.deleted_at);
-        await db.exec(migrationFile(db.dialect));
         assert.equal(await store.find('owner', 'github'), null);
         await assert.rejects(
           store.oauthAccessToken('owner', 'github'),
           (error: unknown) => error instanceof ConnectionAccessError && error.code === 'not_found'
         );
-      } finally {
-        await cleanup();
-      }
-    });
-
-    it('adopts a row an older instance wrote after the migration, honouring its later disconnect', async () => {
-      const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
-      try {
-        await migratedWithLegacy(db);
-        fakeGitHub();
-        const store = profiles(db, { GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY });
-        await insertLegacyGitHub(db, { id: 'legacy-late', profileId: 'other', githubUserId: '43' });
-        assert.equal((await store.oauthAccessToken('other', 'github')).accessToken, LEGACY_ACCESS);
-        await db.run(
-          "UPDATE ext_github_user_connections SET deleted_at = ? WHERE id = 'legacy-late'",
-          [STAMP]
-        );
-        await assert.rejects(
-          store.oauthAccessToken('other', 'github'),
-          (error: unknown) => error instanceof ConnectionAccessError && error.code === 'not_found'
-        );
-        assert.equal((await githubRow(db, 'other'))?.state, 'disconnected');
       } finally {
         await cleanup();
       }
@@ -568,12 +407,12 @@ for (const adapter of adapters) {
           logged.push(args.map(String).join(' '));
         };
       try {
-        await migratedWithLegacy(db);
+        await seedGitHubConnection(db);
         const fake = fakeGitHub();
         const runtime = createConnectionsRuntime({
           providers: [githubConnectionProvider()],
           db,
-          env: { GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY },
+          env: { ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: CURRENT_KEY },
           publicBaseUrl: 'https://backend.test',
           webReturnOrigin: 'https://app.test'
         });
@@ -686,8 +525,8 @@ for (const adapter of adapters) {
           for (const secret of [
             tokens.access_token,
             tokens.refresh_token,
-            LEGACY_ACCESS,
-            LEGACY_REFRESH
+            INITIAL_ACCESS,
+            INITIAL_REFRESH
           ])
             assert.ok(!exposures.includes(secret), 'a credential leaked');
           // The raw state appears only in `authorizeUrl`, where OAuth requires it.
@@ -709,7 +548,7 @@ for (const adapter of adapters) {
     it('without any key or OAuth client GitHub is unavailable and starting answers 503', async () => {
       const { db, cleanup } = await createConformanceDatabase(adapter, 'github_connections');
       try {
-        await migratedWithLegacy(db);
+        await seedGitHubConnection(db);
         const store = profiles(db, {});
         assert.equal(
           store.providers().find(p => p.provider === 'github')?.reason,
@@ -723,7 +562,7 @@ for (const adapter of adapters) {
         delete process.env.GITHUB_CLIENT_ID;
         try {
           assert.equal(
-            profiles(db, { GITHUB_USER_TOKEN_ENCRYPTION_KEY: GITHUB_ENV_KEY })
+            profiles(db, { ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: CURRENT_KEY })
               .providers()
               .find(p => p.provider === 'github')?.reason,
             'not_configured'
@@ -734,7 +573,7 @@ for (const adapter of adapters) {
         // Stored metadata still lists.
         assert.deepEqual(
           (await store.list('owner')).map(item => item.id),
-          ['legacy-owner']
+          ['github-owner']
         );
       } finally {
         await cleanup();

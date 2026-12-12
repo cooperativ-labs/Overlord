@@ -261,11 +261,7 @@ export const CHAT_NOTIFICATION_DEEP_LINK = 'overlord://chat/threads/:threadId' a
 // ---------------------------------------------------------------------------
 
 /** Server-side envelope formats (never projected); listed for the closed vocabulary. */
-export const ACCOUNT_CONNECTION_CREDENTIAL_FORMATS = [
-  'connection-v1',
-  'everhour-user-key-v1',
-  'github-user-oauth-v1'
-] as const;
+export const ACCOUNT_CONNECTION_CREDENTIAL_FORMATS = ['connection-v1'] as const;
 export type AccountConnectionCredentialFormat =
   (typeof ACCOUNT_CONNECTION_CREDENTIAL_FORMATS)[number];
 

@@ -20,7 +20,6 @@ import {
   updateSession
 } from './protocol.js';
 import { createSeededServiceContext } from './test-helpers.js';
-import { RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE } from './worker-jobs.js';
 
 /**
  * Agent-only narrative publication (coo:1297 phase 2, ADR 0076): stale or
@@ -611,14 +610,14 @@ describe('no automatic narrative writer remains', () => {
     assert.equal(after?.headline, '');
     assert.equal(
       await count(ctx, `SELECT COUNT(*) AS n FROM worker_jobs WHERE type = ?`, [
-        RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE
+        'overlord.mission.summary.compose.v1'
       ]),
       0
     );
     await db.close();
   });
 
-  it('the database fence drops automatic jobs and non-agent prose from older replicas', async () => {
+  it('the database fence drops non-agent prose', async () => {
     const { db, ctx } = await createSeededServiceContext({ source: 'cli' });
     const { mission, objectives } = await missionWith(ctx, 'Fence');
     const attached = await attachSession({
@@ -632,17 +631,6 @@ describe('no automatic narrative writer remains', () => {
       sessionKey: attached.sessionKey,
       summary: 'Done.'
     });
-    const now = new Date().toISOString();
-    await ctx.db.run(
-      `INSERT INTO worker_jobs (id, workspace_id, type, status, priority, run_after, attempt_count,
-         max_attempts, payload_json, created_at, updated_at, revision)
-       VALUES ('old-job', ?, ?, 'queued', 50, ?, 0, 5, '{}', ?, ?, 1)`,
-      [ctx.workspace.id, RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE, now, now, now]
-    );
-    assert.equal(
-      await count(ctx, `SELECT COUNT(*) AS n FROM worker_jobs WHERE id = 'old-job'`, []),
-      0
-    );
     // An old fallback publication and an old pending trigger change nothing.
     await ctx.db.run(
       `UPDATE mission_summaries SET headline = 'Model text.', generated_by = 'gemini',

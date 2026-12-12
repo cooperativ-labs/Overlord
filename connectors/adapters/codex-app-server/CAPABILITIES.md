@@ -2,11 +2,11 @@
 
 # Codex app server — Overlord agent-session capabilities
 
-**Adapter** `codex-app-server` · **Codec** `codex-app-server` · **Integration shape** `controlPlane` · **Capability tier** 3 (Conversational)
+**Adapter** `codex-app-server` · **Codec** `codex-app-server` · **Integration shape** `controlPlane` · **Capability tier** 2 (Answerable)
 
 **Harness version verified** `0.171.0` · **range** `>=0.170.0` · **scheme** `semver`
 
-**Descriptor digest** `acd97be5360cf98463cdea8d7d2522722274c015176b6f1d8d068b98cfdda39a`
+**Descriptor digest** `972bd1b1843bc66a9d3624dd6e14e65e6b66121138663e739a38f868b23358f7`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -74,22 +74,18 @@ Overlord objective app-server threads use a separate control-plane path from pai
 | `decide.universal` | ⛔ unsupported | `approvalPolicy` | The app server has no pre-tool callback that every tool passes through; that exists only on the hooks surface, which does not run in this mode. (evidence: `planning/feature-plans/codex-app-server-control-plane.md#54-capability-targets-per-matrix-row`) |
 | `answer.structuredQuestion` | ❓ unverified | `item/tool/requestUserInput` | tracked as `coo-1325-codex-request-user-input-frames` |
 | `answer.persistentAllow` | 🚧 not-implemented | `acceptForSession` | tracked as `agent-session-phase-2` |
-| `inject.midTurn` | ✅ supported | `turn/steer` | fixtures: `fixtures/replay-inject-steer.json` |
-| `inject.turnBoundary` | ✅ supported | `turn/start` | fixtures: `fixtures/replay-inject-turn-boundary.json` |
-| `inject.nextTurn` | ✅ supported | `turn/start` | fixtures: `fixtures/replay-inject-turn-boundary.json` |
 | `terminal.concurrentAnswer` | ✅ supported | `serverRequest/resolved` | fixtures: `fixtures/replay-concurrent-answer.json` |
 | `terminal.statusSurface` | ✅ supported | `statusline MCP provider (tui_extensions_statusline)` | fixtures: `fixtures/status-line-provider.json`, `fixtures/status-line-thread-index.json` |
 
 ### Capability notes
 
-- **`observe.prompt`** — Overlord's own steering input also arrives as a userMessage item, which is how an injected instruction is observed as received.
 - **`observe.fileEdit`** — A subagent's file changes arrive on the same connection with the child thread id and are recorded for the parent session, with the child as `subagentId`, and reach change capture like the root thread's.
 - **`observe.sessionLifecycle`** — Codex sends no thread/started for a spawned subagent; its parent's `subAgentActivity` item (started, completed, interrupted) is the child's lifecycle in the parent session. A fork reports thread/started with `forkedFromId`.
 - **`decide.shell`** — The card is answered in Overlord (web, mobile, `ovld`) by the member who launched the session (ADR 0094), or in the attached TUI, whichever is first. Verified live on 0.171.0: four command approvals answered from the web app with the TUI attached.
 - **`decide.mcp`** — MCP tool approvals arrive as MCP elicitations. None was raised against a live server, so the adapter refuses the request (fail closed) and the terminal decides.
 - **`decide.fileWrite`** — A subagent's patch approval is answered the same way; its card names the subagent (`details.subagent`). Verified live on 0.171.0: a patch approval answered from the web app with the TUI attached.
 - **`answer.structuredQuestion`** — The adapter routes a single, non-secret question to a channel request (code and unit tests), but no live server raised `item/tool/requestUserInput` in either probe — the model did not call the experimental tool when asked. Grade it supported only with a recorded frame.
-- **`answer.persistentAllow`** — `acceptForSession` and execpolicy amendments exist and are never sent. Product policy hides standing grants from remote surfaces, as for OpenCode.
+- **`answer.persistentAllow`** — `acceptForSession` and execpolicy amendments exist and are never sent. Product policy hides standing grants from remote surfaces.
 - **`terminal.concurrentAnswer`** — Codex fans an approval out to every subscriber and takes the first answer; a person at `codex --remote unix://… resume <thread>` can answer while Overlord holds a card, and the card closes as resolved elsewhere.
 - **`terminal.statusSurface`** — The private app server loads the same user Codex config and plugins, so a terminal attached with `codex --remote unix://… resume <thread>` (Codex 0.171+, feature `tui_extensions_statusline`, selected by `ovld agent-setup codex --status-line`) shows the Codex hooks adapter's statusline provider. That provider runs inside the server's allowlisted environment, which carries no launch binding, so the sidecar indexes the session's thread under the `codex` agent when the thread is ready and removes the entry on exit. Verified live on 0.171.0 against a private server on a Unix socket.
 
@@ -103,7 +99,6 @@ Overlord objective app-server threads use a separate control-plane path from pai
 | `server-env-carries-scope` | high | verified | implemented | fixture `fixtures/server-socket-owner-only.json` |
 | `stop-leaves-turn-running` | medium | verified | implemented | fixture `fixtures/replay-interrupt.json` |
 | `launch-mints-no-channel` | high | verified | implemented | fixture `fixtures/launch-mints-control-plane-channel.json` |
-| `human-session-controls-closed` | low | verified | required | `coo-1325-control-plane-human-controls` |
 | `question-answer-double-delivery` | medium | verified | implemented | fixture `fixtures/human-answers-control-plane-cards.json` |
 | `supervisor-killed-leaves-server` | medium | verified | implemented | fixture `fixtures/supervisor-watchdog.json` |
 | `reasked-approval-inherits-answer` | medium | verified | implemented | fixture `fixtures/reasked-approval-occurrence.json` |
@@ -124,8 +119,6 @@ Overlord objective app-server threads use a separate control-plane path from pai
 **`stop-leaves-turn-running`** — Ending an Overlord session must not leave Codex working. When the channel stops honoring the credential, or the supervisor is signalled, it interrupts the running turn before closing the connection.
 
 **`launch-mints-no-channel`** — The adapter needs a credentialed session channel, and launch minted none since contract 76 (ADR 0065). A Codex launch in app-server mode now mints one through POST /api/objectives/{id}/session-channels, stages it in the owner-only cache and starts the supervisor; every other launch still mints none (ADR 0092).
-
-**`human-session-controls-closed`** — This adapter's approval, question and choice cards are answered from Overlord (delivery mode `control_plane`, ADR 0094); an approval only by the member who launched the session. Session inputs are still refused for every adapter (`POST /api/agent-session-inputs` answers 410), so a follow-up, steer or interrupt is typed in the attached TUI (`ovld agent-session attach`), not sent from web or mobile.
 
 **`question-answer-double-delivery`** — A human answer to a question or choice request is delivered through Latch into the session's terminal (ADR 0065). For a codex-app-server session that would type the answer into an attached TUI as well as answering the JSON-RPC request. The resolve route now records an answer to a control-plane request without any Latch delivery, and the supervisor answers the JSON-RPC request from its waiter lease (ADR 0094).
 

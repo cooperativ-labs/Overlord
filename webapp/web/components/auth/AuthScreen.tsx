@@ -85,7 +85,7 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
   // The backend chooser only exists in the desktop shell (Electron preload bridge).
   // In the browser/cloud build there is no bridge, so we skip the backend section and
   // its separator instead of rendering an empty inset box.
-  const hasBackendChooser = Boolean(bridge?.switchBackend);
+  const hasBackendChooser = Boolean(bridge);
 
   useEffect(() => {
     syncAuthModeSearchParam(mode);

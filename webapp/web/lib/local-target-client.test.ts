@@ -36,10 +36,8 @@ test('hasDesktopLocalTargetBridge is true when invokeLocalTarget is exposed', as
     overlord: {
       isDesktop: true,
       platform: 'darwin',
-      version: 'test',
       chooseDirectory: async () => null,
       openExternal: async () => false,
-      revealInFinder: async () => false,
       updates: {
         getStatus: async () => ({
           state: 'unsupported',
@@ -103,6 +101,9 @@ test('invokeLocalTarget returns LOCAL_TARGET_REQUIRED without bridge or dev serv
     }
   } finally {
     mock.restoreAll();
+    // The shared query client keeps a garbage-collection timer for the probed
+    // query that would hold the test process open.
+    (await import('./query-client.ts')).queryClient.clear();
     (globalThis as { window?: Window }).window = original;
   }
 });

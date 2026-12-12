@@ -1,6 +1,7 @@
 import {
   ACCOUNT_CONNECTION_ASSISTANT_WRITE_SCOPES,
   type AccountConnectionAssistantWriteScope,
+  type AccountConnectionCredentialFormat,
   type AccountConnectionCredentialKind,
   type AccountConnectionDto,
   type AccountConnectionListResponse,
@@ -32,8 +33,7 @@ import {
 import { openSecret, sealSecret, SecretEnvelopeError } from './crypto.ts';
 import {
   connectionCredentialAad,
-  type ConnectionCredentialRow,
-  knowledgebaseKeyById,
+  keyById,
   missingKeyIsConfiguration,
   type RingKey
 } from './keyring.ts';
@@ -54,8 +54,9 @@ import { KNOWLEDGEBASE_TOOL_POLICY_VERSION } from './policy.ts';
  * `not_found` for anything else. Credentials, PKCE verifiers, codes, and OAuth state never
  * leave this module except sealed or hashed.
  */
-export type ConnectionRow = Omit<Selectable<AccountConnectionsTable>, 'credential_format'> &
-  Pick<ConnectionCredentialRow, 'credential_format'>;
+export type ConnectionRow = Omit<Selectable<AccountConnectionsTable>, 'credential_format'> & {
+  credential_format: AccountConnectionCredentialFormat;
+};
 
 interface Credentials {
   accessToken: string;
@@ -351,7 +352,7 @@ export class AccountConnections {
     let credentials: Credentials | null = null;
     try {
       const key = row.credential_key_id
-        ? knowledgebaseKeyById(this.options.config.keyRing, row.credential_key_id)
+        ? keyById(this.options.config.keyRing, row.credential_key_id)
         : null;
       credentials = key ? this.open(row, key) : null;
     } catch {
@@ -399,19 +400,14 @@ export class AccountConnections {
           if (row.state !== 'connected')
             throw new ConnectionAccessError('reauthorization_required');
           const key = row.credential_key_id
-            ? knowledgebaseKeyById(this.options.config.keyRing, row.credential_key_id)
+            ? keyById(this.options.config.keyRing, row.credential_key_id)
             : null;
           // A key that is merely not configured (yet, or any more) keeps the envelope:
           // restoring the variable restores access. A rotated key cannot be recovered.
           if (
             !key &&
             row.credential_key_id &&
-            missingKeyIsConfiguration(
-              this.options.config.keyRing,
-              row.credential_key_id,
-              row.credential_format,
-              'organization'
-            )
+            missingKeyIsConfiguration(this.options.config.keyRing, row.credential_key_id)
           )
             throw new ConnectionAccessError('unavailable');
           let credentials: Credentials;

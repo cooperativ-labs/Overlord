@@ -1,5 +1,5 @@
-// Builds every widget under widgets/<name>/ into ONE self-contained HTML file,
-// dist/<name>.html, with scripts and styles inlined. The hosted MCP server
+// Builds every production widget under widgets/<name>/ into ONE self-contained HTML
+// file, dist/<name>.html, with scripts and styles inlined. The hosted MCP server
 // (mcp/widgets.ts) serves those files as text/html;profile=mcp-app resources, so
 // a built file must make no request of its own: the resource CSP is empty. The
 // build fails if any output still references an external script, stylesheet,
@@ -18,10 +18,15 @@ const widgetsRoot = path.join(packageRoot, 'widgets');
 const distRoot = path.join(packageRoot, 'dist');
 const stagingRoot = path.join(distRoot, '.build');
 
-const only = process.argv.slice(2);
+/** Widgets only the preview server shows; built with `--preview` or by name. */
+const DEV_ONLY_WIDGETS = new Set(['placeholder']);
+
+const args = process.argv.slice(2);
+const preview = args.includes('--preview');
+const only = args.filter(arg => arg !== '--preview');
 const widgets = readdirSync(widgetsRoot)
   .filter(name => statSync(path.join(widgetsRoot, name)).isDirectory())
-  .filter(name => only.length === 0 || only.includes(name))
+  .filter(name => (only.length > 0 ? only.includes(name) : preview || !DEV_ONLY_WIDGETS.has(name)))
   .sort();
 
 if (widgets.length === 0) throw new Error('No widgets to build.');
@@ -69,7 +74,9 @@ for (const name of widgets) {
   const html = readFileSync(path.join(outDir, 'index.html'), 'utf8');
   for (const pattern of EXTERNAL_REFERENCES) {
     if (pattern.test(html)) {
-      throw new Error(`Widget ${name} references an external resource (${pattern}); widgets must be self-contained.`);
+      throw new Error(
+        `Widget ${name} references an external resource (${pattern}); widgets must be self-contained.`
+      );
     }
   }
   writeFileSync(path.join(distRoot, `${name}.html`), html);

@@ -16,13 +16,10 @@ import { clientDeviceFromRequest } from './http/client-device.ts';
 import { resolveAuthBaseUrl } from './http/public-backend-url.ts';
 import { cascadeDeleteAccount } from './account-deletion.ts';
 import {
-  type ActiveWorkspace,
   authDomainDatabase,
   type AuthorizedWorkspace,
   DATABASE_PATH,
-  findActiveMembershipId,
   getBootstrapWorkspaceIdOrNull,
-  loadWorkspaceRow,
   requireDatabaseClient,
   resolveActorForWorkspace,
   setActiveProfileId,
@@ -34,8 +31,6 @@ import {
   withRequestContextAsync
 } from './db.ts';
 import { emailOTPSenderFromEnv, verificationEmailSenderFromEnv } from './email-verification.ts';
-import { ApiError } from './errors.ts';
-import { grantWorkspaceAdminRole } from './workspace-membership.ts';
 
 export interface WorkspaceConsentOrganization {
   id: string;
@@ -151,11 +146,6 @@ function isLoopbackRequest(req: Request): boolean {
   return isLoopbackAddress(req.ip) || isLoopbackAddress(req.socket?.remoteAddress);
 }
 
-export interface WorkspaceMembership {
-  workspaceUserId: string;
-  workspace: ActiveWorkspace;
-}
-
 /**
  * Resolve the complete authorization set once, at the authentication boundary.
  * A session with memberships in several organizations intentionally has no
@@ -247,69 +237,6 @@ async function profileIdForWorkspaceUser(workspaceUserId: string): Promise<strin
     [workspaceUserId]
   );
   return row?.profile_id ?? null;
-}
-
-async function resolveMembership(
-  workspaceUserId: string,
-  workspace: { id: string; slug: string; name: string; kind: string }
-): Promise<WorkspaceMembership> {
-  // Every active member keeps at least one role; this only ever creates a row
-  // for a legacy/edge-case membership with none (see `grantWorkspaceAdminRole`),
-  // it never re-grants ADMIN to a member who already has some role assigned.
-  await grantWorkspaceAdminRole({ workspaceId: workspace.id, workspaceUserId });
-  return {
-    workspaceUserId,
-    workspace: {
-      id: workspace.id,
-      slug: workspace.slug,
-      name: workspace.name,
-      kind: workspace.kind
-    }
-  };
-}
-
-/**
- * Resolve the logged-in profile's active workspace for this request. There is
- * no auto-join: a profile only ever resolves to workspaces it already has an
- * active `workspace_users` row in. Membership is created solely via an
- * explicit workspace creation or invitation-acceptance flow.
- *
- * This is a compatibility fallback for legacy unscoped handlers only; it is
- * never selected from request transport. Resource and workspace-scoped
- * handlers resolve their own membership. Returns `null` when the profile has
- * no active workspace membership at all.
- */
-export async function ensureWorkspaceUser(
-  profileId: string,
-  explicitWorkspaceId?: string | null
-): Promise<WorkspaceMembership | null> {
-  // This optional internal argument is retained for resource-scoped callers and
-  // conformance tests. Authentication never populates it from request headers
-  // or cookies.
-  if (explicitWorkspaceId) {
-    const workspace = await loadWorkspaceRow(explicitWorkspaceId);
-    if (workspace) {
-      const membershipId = await findActiveMembershipId(explicitWorkspaceId, profileId);
-      if (!membershipId) {
-        throw new ApiError(403, 'Not an active member of the requested workspace');
-      }
-      return resolveMembership(membershipId, workspace);
-    }
-  }
-  const defaultMembership = await requireDatabaseClient().get<{ id: string; workspace_id: string }>(
-    `SELECT wu.id, wu.workspace_id FROM workspace_users wu
-       JOIN workspaces w ON w.id = wu.workspace_id AND w.deleted_at IS NULL
-      WHERE wu.profile_id = ? AND wu.status = 'active' AND wu.deleted_at IS NULL
-      ORDER BY wu.created_at ASC LIMIT 1`,
-    [profileId]
-  );
-  if (!defaultMembership) return null;
-
-  const workspace = await loadWorkspaceRow(defaultMembership.workspace_id);
-  if (!workspace) {
-    throw new ApiError(500, 'Workspace membership references a missing workspace');
-  }
-  return resolveMembership(defaultMembership.id, workspace);
 }
 
 export async function requireAuthenticatedSession(

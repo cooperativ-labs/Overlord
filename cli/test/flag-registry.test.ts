@@ -63,20 +63,19 @@ test('skips validation for unregistered commands like protocol', () => {
   );
 });
 
-test('launch-family commands share the same flag set', () => {
-  for (const command of ['launch', 'restart', 'run', 'connect', 'resume']) {
-    assert.doesNotThrow(() =>
-      assertFor(command, ['--mission-id', 'm1', '--agent', 'claude', '--dry-run'])
-    );
-  }
+test('launch takes the agent as a positional, not a flag', () => {
+  assert.doesNotThrow(() => assertFor('launch', ['claude', '--mission-id', 'm1', '--dry-run']));
+  assert.throws(
+    () => assertFor('launch', ['--agent', 'claude', '--mission-id', 'm1']),
+    /Unknown flag for `ovld launch`: --agent/
+  );
 });
 
-test('agent-session accepts the flags used by rendered hook commands', () => {
+test('agent-session accepts the flags used by control-plane commands', () => {
   for (const argv of [
-    ['event', '--agent', 'codex', '--payload-file', '-'],
-    ['request', '--agent', 'codex', '--payload-file', '-'],
-    ['inbox', '--agent', 'codex', '--payload-file', '-', '--wait-ms', '5000'],
-    ['bind', '--agent', 'codex', '--native-session-id', 'native-1', '--mission-id', 'coo:1']
+    ['sidecar', '--agent', 'codex-app-server', '--socket', '/tmp/app.sock'],
+    ['attach', '--channel-id', 'channel-1', '--wait-ms', '5000'],
+    ['capabilities', 'codex', '--json']
   ]) {
     assert.doesNotThrow(() => assertFor('agent-session', argv));
   }
@@ -84,8 +83,9 @@ test('agent-session accepts the flags used by rendered hook commands', () => {
 
 test('agent-session still rejects flags outside its subcommand union', () => {
   assert.throws(
-    () => assertFor('agent-session', ['event', '--agent', 'codex', '--payload-fiel', '-']),
-    /Unknown flag for `ovld agent-session`: --payload-fiel/
+    () =>
+      assertFor('agent-session', ['sidecar', '--agent', 'codex-app-server', '--payload-file', '-']),
+    /Unknown flag for `ovld agent-session`: --payload-file/
   );
 });
 

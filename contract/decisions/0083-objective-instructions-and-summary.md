@@ -4,6 +4,7 @@
 - Status: accepted
 - Contract version: 179.0.0
 - Supersedes: the naming in ADR 0057 and ADR 0059 (their rules are unchanged)
+- Amended by: [ADR 0149](0149-validate-protocol-flags-and-retire-search-v2.md)
 
 ## Context
 

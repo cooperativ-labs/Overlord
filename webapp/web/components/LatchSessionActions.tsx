@@ -2,6 +2,8 @@ import type { TerminalSessionDto } from '@overlord/contract';
 import { Check, Copy, ExternalLink, Loader2, Octagon } from 'lucide-react';
 import { useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { useCopyToClipboard } from '../lib/hooks/use-copy-to-clipboard.ts';
 import { useOpenLatchSession, useStopLatchSession } from '../lib/latch-session-client.ts';
 import { cn } from '../lib/utils.ts';
@@ -88,7 +90,7 @@ export function LatchSessionActions({
   const actionError = openSession.error ?? stopSession.error;
   const error = actionError ? (
     <p className="w-full text-xs text-destructive">
-      {actionError instanceof Error ? actionError.message : 'Latch session action failed.'}
+      {errorMessage(actionError, 'Latch session action failed.')}
     </p>
   ) : null;
 

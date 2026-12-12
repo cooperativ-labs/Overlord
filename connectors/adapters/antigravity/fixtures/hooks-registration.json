@@ -1,7 +1,7 @@
 {
   "fixtureVersion": 1,
   "kind": "source-guard",
-  "description": "The Antigravity plugin registers only the observational PostToolUse capture, the PreInvocation prompt hook and the Stop hook. It registers no PreToolUse decision hook: the remote decision path is not wired, and an unregistered hook leaves Antigravity's native permission flow as the floor.",
+  "description": "The Antigravity plugin registers only the observational PostToolUse capture, the PreInvocation prompt hook and the Stop hook. Antigravity handles tool approvals through its native permission flow.",
   "path": "connectors/adapters/antigravity/hooks.json",
   "assert": {
     "mustContain": [

@@ -754,8 +754,8 @@ export async function claimNextExecutionRequest({
   // or the host target an adopting container was explicitly pointed at. Never
   // creates a target (contract v40).
   const target = await resolveRunnerTarget({ ctx: claimCtx, input: runnerInput });
-  // Registering the runner instance is a heartbeat, not a precondition: an older
-  // runner that publishes no instance identity still claims exactly as before.
+  // Publish the runner heartbeat before looking for queue entries, including
+  // on the first poll or when the queue is empty.
   const runnerInstanceId = runnerInput.runnerInstanceId?.trim();
   const registration = runnerInstanceId
     ? await recordRunnerHeartbeat({

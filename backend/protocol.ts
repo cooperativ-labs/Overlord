@@ -1,4 +1,5 @@
 import { type Permission, PERMISSIONS } from '@overlord/auth';
+import { PROTOCOL_FLAGS } from '@overlord/contract';
 
 import { resolveObjectiveRef, type ServiceContext } from '../packages/core/service/context.ts';
 
@@ -176,6 +177,21 @@ export async function runProtocolSubcommand(
       404,
       `Unknown protocol subcommand: ${subcommand}`,
       `Supported subcommands: ${Object.keys(SUBCOMMANDS).sort().join(', ')}`
+    );
+  }
+  const allowedFlags = PROTOCOL_FLAGS[subcommand];
+  if (!allowedFlags) throw new Error(`Missing Protocol flag allowlist: ${subcommand}`);
+  const unknownFlags = new Set(
+    [...Object.keys(body.flags ?? {}), ...Object.keys(body.fileInputs ?? {})].filter(
+      flag => !allowedFlags.includes(flag)
+    )
+  );
+  if (unknownFlags.size > 0) {
+    throw new ApiError(
+      400,
+      `Unknown protocol flag(s) for ${subcommand}: ${[...unknownFlags].join(', ')}`,
+      undefined,
+      'invalid_input'
     );
   }
   const requiredPermission = entry.dispatchGate === 'handler' ? null : entry.permission;

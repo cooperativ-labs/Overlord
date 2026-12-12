@@ -120,15 +120,6 @@ const LEDGER_CAPTURE_KEYS = new Set(['bindingState', 'callbackObservedAt', 'sync
 const CAPTURE_BINDING_STATES: readonly CaptureBindingState[] = ['bound', 'unbound', 'unknown'];
 /** Health attached to every agent declaration; matches the backend's declared-path health. */
 export const AGENT_DECLARED_HEALTH = 'agent_declared';
-/** Schema v2 marked `--paths` generator declarations with this health on `declared_edit` rows. */
-const LEGACY_GENERATOR_DECLARATION_HEALTH = 'agent_declared_generator_output';
-const LEGACY_WINDOW_DISCARDED_HEALTH = 'legacy_window_evidence_discarded';
-const LEGACY_V2_EVIDENCE_KEYS = new Set([
-  ...LEDGER_EVIDENCE_KEYS,
-  'quality',
-  'overlap',
-  'toolWindowId'
-]);
 
 function canonicalObjectiveId(objectiveId: string): string {
   return typeof objectiveId === 'string' ? objectiveId.trim() : '';
@@ -163,10 +154,9 @@ function readLedger(input: LedgerIdentity): Ledger | null {
     if (!existsSync(target)) return expected;
     const raw = readBoundedUtf8File(target, MAX_LEDGER_FILE_BYTES);
     if (raw === null) return null;
-    const value = JSON.parse(raw) as Partial<Omit<Ledger, 'schemaVersion'>> & {
-      schemaVersion?: unknown;
-    };
+    const value = JSON.parse(raw) as Partial<Ledger>;
     if (
+      value.schemaVersion !== LEDGER_SCHEMA_VERSION ||
       value.workingDirectory !== expected.workingDirectory ||
       value.objectiveId !== expected.objectiveId ||
       value.sessionKeyHash !== expected.sessionKeyHash ||
@@ -176,10 +166,6 @@ function readLedger(input: LedgerIdentity): Ledger | null {
       return null;
     }
     const health = value.health.filter(isStoredHealth);
-    if (value.schemaVersion === 2) {
-      return upgradeSchemaV2Ledger({ expected, evidence: value.evidence, health });
-    }
-    if (value.schemaVersion !== LEDGER_SCHEMA_VERSION) return null;
     const capture = readStoredCapture(value.capture);
     if (!capture) return null;
     return {
@@ -191,77 +177,6 @@ function readLedger(input: LedgerIdentity): Ledger | null {
   } catch {
     return null;
   }
-}
-
-/**
- * One-time v2 -> v3 upgrade. Readers see the upgraded shape immediately and the
- * next locked mutation persists it, so pending rows keep their idempotency keys
- * and sync markers. Native rows stay native and the known generator marker
- * becomes `agent_declared`. Window rows were never native evidence: they are
- * dropped with a visible health code rather than promoted. Binding state was not
- * recorded by v2 and is therefore unknown.
- */
-function upgradeSchemaV2Ledger({
-  expected,
-  evidence,
-  health
-}: {
-  expected: Ledger;
-  evidence: unknown[];
-  health: ChangeLedgerHealth[];
-}): Ledger {
-  const upgraded: LedgerEvidence[] = [];
-  let discardedWindowRows = 0;
-  for (const value of evidence.slice(0, MAX_LEDGER_EVIDENCE)) {
-    if (!isStoredV2Evidence(value)) continue;
-    if (value.source !== 'declared_edit') {
-      discardedWindowRows += 1;
-      continue;
-    }
-    const declared = value.hookHealth === LEGACY_GENERATOR_DECLARATION_HEALTH;
-    const hookHealth = declared ? AGENT_DECLARED_HEALTH : value.hookHealth;
-    upgraded.push({
-      idempotencyKey: value.idempotencyKey,
-      filePath: value.filePath,
-      source: declared ? 'agent_declared' : 'declared_edit',
-      observedAt: value.observedAt,
-      ...(hookHealth ? { hookHealth } : {}),
-      ...(value.syncedAt ? { syncedAt: value.syncedAt } : {})
-    });
-  }
-  const ledger: Ledger = { ...expected, evidence: upgraded, health: [...health] };
-  if (discardedWindowRows > 0) {
-    appendHealth(ledger, `${LEGACY_WINDOW_DISCARDED_HEALTH}:${discardedWindowRows}`);
-  }
-  ledger.health = boundHealth(ledger.health);
-  return ledger;
-}
-
-type StoredV2Evidence = Omit<LedgerEvidence, 'source'> & {
-  source: 'declared_edit' | 'window_observed';
-};
-
-function isStoredV2Evidence(value: unknown): value is StoredV2Evidence {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.keys(value).some(key => !LEGACY_V2_EVIDENCE_KEYS.has(key))
-  ) {
-    return false;
-  }
-  const entry = value as Partial<Omit<LedgerEvidence, 'source'>> & { source?: unknown };
-  return (
-    (entry.source === 'declared_edit' || entry.source === 'window_observed') &&
-    isStoredEvidence({
-      idempotencyKey: entry.idempotencyKey,
-      filePath: entry.filePath,
-      source: 'declared_edit',
-      observedAt: entry.observedAt,
-      ...(entry.hookHealth !== undefined ? { hookHealth: entry.hookHealth } : {}),
-      ...(entry.syncedAt !== undefined ? { syncedAt: entry.syncedAt } : {})
-    })
-  );
 }
 
 function readStoredCapture(value: unknown): ChangeLedgerCapture | null {

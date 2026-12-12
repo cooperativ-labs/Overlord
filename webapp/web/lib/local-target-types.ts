@@ -16,6 +16,7 @@ export type {
   BranchObservationResult,
   LocalTargetBridgeCall
 } from '../../../packages/core/service/local-target/desktop-bridge.ts';
+export type * from '../../../packages/core/service/local-target/desktop-bridge-contract.ts';
 export type {
   BranchListResult,
   CapabilityFailure,

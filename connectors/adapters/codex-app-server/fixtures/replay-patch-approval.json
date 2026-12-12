@@ -258,7 +258,6 @@
         "reason": "reconnect-exhausted",
         "serverVersion": "0.170.0",
         "threadId": "01a1faaf-cd91-7372-a780-f5a9c5b457a7",
-        "injected": 0,
         "interrupted": false
       }
     ]

@@ -1,4 +1,4 @@
-import { type McpToolDefinition, overlordMcpToolDefinitions } from '@overlord/contract/mcp-tools';
+import { type McpToolDefinition, overlordMcpToolCatalog } from '@overlord/contract/mcp-tools';
 
 export type McpTaskSupport = 'forbidden' | 'optional' | 'required';
 
@@ -39,19 +39,24 @@ export const HOSTED_TASK_TOOLS: ReadonlySet<string> = new Set([
 ]);
 
 function widget(uri: string): Record<string, unknown> {
-  return {
-    'openai/outputTemplate': uri,
-    ui: { resourceUri: uri }
-  };
+  return { ui: { resourceUri: uri } };
 }
 
-export const hostedMcpToolDefinitions: ToolDefinition[] = overlordMcpToolDefinitions({
-  defaultAgent: HOSTED_MCP_DEFAULT_AGENT
-}).map(tool => {
-  const uri = HOSTED_TOOL_WIDGETS[tool.name];
-  return {
-    ...tool,
-    ...(uri ? { _meta: widget(uri) } : {}),
-    ...(HOSTED_TASK_TOOLS.has(tool.name) ? { execution: { taskSupport: 'optional' as const } } : {})
-  };
-});
+const catalog = overlordMcpToolCatalog({ defaultAgent: HOSTED_MCP_DEFAULT_AGENT });
+
+export const hostedMcpProtocolBindings = new Map(
+  catalog.map(({ name, protocol }) => [name, protocol])
+);
+
+export const hostedMcpToolDefinitions: ToolDefinition[] = catalog.map(
+  ({ protocol: _protocol, ...tool }) => {
+    const uri = HOSTED_TOOL_WIDGETS[tool.name];
+    return {
+      ...tool,
+      ...(uri ? { _meta: widget(uri) } : {}),
+      ...(HOSTED_TASK_TOOLS.has(tool.name)
+        ? { execution: { taskSupport: 'optional' as const } }
+        : {})
+    };
+  }
+);

@@ -1,6 +1,8 @@
 import type { MissionDetailDto } from '@overlord/contract';
 import { useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { ApiRequestError } from '../lib/api.ts';
 import { useBranchAction, useGenerateCommitMessage } from '../lib/queries.ts';
 
@@ -20,7 +22,7 @@ export function describeBranchError(err: unknown, parent: string): BranchErrorVi
   if (!(err instanceof ApiRequestError)) {
     return {
       title: 'Branch action failed',
-      instruction: err instanceof Error ? err.message : 'Something went wrong. Please try again.'
+      instruction: errorMessage(err, 'Something went wrong. Please try again.')
     };
   }
   switch (err.code) {

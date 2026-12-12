@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useAcceptWorkspaceInvitation } from '@/lib/queries';
 
 /** Reads `?token=` from the current URL without a router-level search schema. */
@@ -42,7 +43,7 @@ export function AcceptInvitePage() {
         onSuccess: () => setStatus('success'),
         onError: err => {
           setStatus('error');
-          setError(err instanceof Error ? err.message : 'Failed to accept the invitation.');
+          setError(errorMessage(err, 'Failed to accept the invitation.'));
         }
       }
     );

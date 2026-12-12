@@ -9,11 +9,11 @@ description: Use for chat-started Overlord work, when the user refers to an Over
 
 - Agent identifier: `antigravity` for `ovld protocol create` and `ovld protocol prompt`.
 - Follow-up capture: Antigravity's documented hooks do not expose the submitted prompt, so this adapter does not claim automatic `user_follow_up` capture. Publish follow-up activity through the normal mission workflow when needed.
-- Permission capture: no decision hook is registered until Antigravity's documented `PreToolUse` response dialect is implemented through the channel-scoped agent-session runtime. Never manufacture an `allow` response as a failure fallback.
+- Antigravity handles tool approvals through its native permission flow.
 - Model selection: do not pass `--model` or an effort/thinking flag. Antigravity manages model selection internally; the launch prompt only carries mission/objective context.
 - MCP bridge: the installed `overlord` MCP server exposes the hosted-compatible `overlord_*` mission tool catalog backed by `ovld protocol`.
 - Slash commands: each file under `skills/` (this skill plus `attach`, `connect`, `load`, `create`, `prompt`, `discuss-objective`, `add-objectives`, `record-work`, `spawn`) is auto-registered by Antigravity as a `/<name>` command.
-- Authentication: use shared `ovld auth` credentials, Overlord-launched environment variables, or `Overlord_USER_TOKEN` / `OVLD_USER_TOKEN`.
+- Authentication: use shared `ovld auth` credentials, Overlord-launched environment variables, or `OVERLORD_USER_TOKEN` / `OVLD_USER_TOKEN`.
 - Do not create or rely on a repository-local `AGENTS.md` for Overlord itself.
 
 ## Antigravity Command Mapping

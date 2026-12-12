@@ -2,11 +2,11 @@
 
 # Cursor Agent CLI — Overlord agent-session capabilities
 
-**Adapter** `cursor` · **Codec** `cursor` · **Integration shape** `callback` · **Capability tier** 1 (Observational)
+**Adapter** `cursor` · **Codec** `cursor` · **Integration shape** `callback` · **Capability tier** 0 (Unsupported)
 
 **Harness version verified** `2026.08.04-aaa8809` · **range** `>=2026.07.01` · **scheme** `calendar`
 
-**Descriptor digest** `0a6482773fd45f10c8b30ed52da316a00d648df49b51ae066e1e0374b5a044ff`
+**Descriptor digest** `b41caf5b485ca3ad5af6a0a46cad2efbcbdfede56823a0a0352104cf41595361`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -33,13 +33,11 @@ native id is a binding authority.
 
 | Field | Value |
 | --- | --- |
-| Status | ✅ supported |
-| Timeout field | `timeout` |
-| Harness default | 60s |
+| Status | 🚧 not-implemented |
 | Harness ceiling | none documented |
-| Evidence | fixtures: `fixtures/permission-request.json` |
+| Evidence | tracked as `latch-engine` |
 
-The 60-second per-script default is an order of magnitude below any window sized for a human who is away from the keyboard. The adapter must always set `timeout` explicitly and must never rely on the default.
+Tool decisions remain in the native harness.
 
 ## Mutation-window evidence
 
@@ -72,7 +70,7 @@ Latch observes Cursor in locally launched terminals. The paired gateway does not
 | --- | --- | --- | --- |
 | `observe.prompt` | ✅ supported | `beforeSubmitPrompt` | fixtures: `fixtures/normalize-before-submit-prompt.json` |
 | `observe.toolCall` | 🚧 not-implemented | `preToolUse` | tracked as `latch-engine` |
-| `observe.toolResult` | ✅ supported | `postToolUse` | fixtures: `fixtures/normalize-post-tool-use-write.json` |
+| `observe.toolResult` | 🚧 not-implemented | `postToolUse` | tracked as `latch-engine` |
 | `observe.fileEdit` | ✅ supported | `postToolUse` | fixtures: `fixtures/normalize-post-tool-use-write.json`, `fixtures/post-tool-use-hook.json`, `fixtures/post-tool-use-unbound.json` |
 | `observe.sessionLifecycle` | 🚧 not-implemented | `sessionStart` | tracked as `agent-session-phase-1` |
 | `decide.shell` | 🚧 not-implemented | `beforeShellExecution` | tracked as `latch-engine` |
@@ -82,19 +80,15 @@ Latch observes Cursor in locally launched terminals. The paired gateway does not
 | `decide.universal` | ⛔ unsupported | — | There is no single event covering every approval. Cursor's own Claude-dialect map resolves `PermissionRequest` to null and lists it as unsupported; coverage is per tool class (shell, MCP, file read, generic pre-tool), so some approvals will never reach Overlord and the UI must not imply otherwise. (evidence: `connector-harness-taxonomy.md#42-what-is-verified`) |
 | `answer.structuredQuestion` | ⛔ unsupported | — | No hook step returns a structured question with options; the decision surfaces return only allow/deny/ask plus free-text user/agent messages. (evidence: `connector-harness-taxonomy.md#42-what-is-verified`) |
 | `answer.persistentAllow` | ⛔ unsupported | — | Hook responses are per-call; there is no "always" reply that persists a rule. (evidence: `connector-harness-taxonomy.md#42-what-is-verified`) |
-| `inject.midTurn` | ⛔ unsupported | — | No mechanism exists to insert a message into a running turn. (evidence: `connector-harness-taxonomy.md#43-unique-challenges`) |
-| `inject.turnBoundary` | ✅ supported | `stop` | fixtures: `fixtures/inject-followup-message.json` |
-| `inject.nextTurn` | ✅ supported | `stop` | fixtures: `fixtures/inject-followup-message.json` |
 | `terminal.concurrentAnswer` | ⛔ unsupported | — | The native prompt is drawn only after the hook returns, so nobody can answer locally while Overlord holds the decision. (evidence: `connector-harness-taxonomy.md#12-the-axis-that-actually-matters`) |
 | `terminal.statusSurface` | ❓ unverified | — | tracked as `taxonomy-7.9` |
 
 ### Capability notes
 
 - **`observe.toolCall`** — Native Cursor permission prompts own approvals. Overlord needs a native Conversation Hub client before this observation can become a live path.
+- **`observe.toolResult`** — The post-tool hook records file changes through Protocol.
 - **`observe.fileEdit`** — Carried on postToolUse rather than Cursor's dedicated `afterFileEdit`. Native Write/Edit paths normalized by the Cursor codec as `file.edited` are forwarded to local `capture-change` as non-exclusive `declared_edit`/`direct` evidence. Codec-normalized read, search, and fetch callbacks are silent no-ops; mutation-capable callbacks without a normalized edit path, plus shell, generic, unknown, and unmapped callbacks, record unavailable evidence health.
 - **`observe.sessionLifecycle`** — Cursor fires the event, but no shipped code in this repo has ever read one of its payloads, so the field carrying the equivalent of Claude's `source` is unknown. A codec rule on a guessed path would not fail loudly — an unresolved path yields a card with no detail — so this stays unbuilt until a real payload is recorded, rather than being asserted on an assumed field name.
-- **`inject.turnBoundary`** — `stop` returns `followup_message` for the protocol delivery reminder. Session-input injection is not a live Overlord path.
-- **`inject.nextTurn`** — Cursor's followup_message is scheduled for the next turn; the same path covers turn-boundary and next-turn naming.
 - **`terminal.statusSurface`** — Whether Cursor exposes an in-TUI status surface equivalent to Claude's statusMessage was not established.
 
 ## Hazards
@@ -105,7 +99,7 @@ Latch observes Cursor in locally launched terminals. The paired gateway does not
 | `allowlist-precedence` | medium | unverified | required | `taxonomy-7.8` |
 | `fail-closed-inverts-fallback` | high | verified | implemented | fixture `fixtures/fail-closed-unset.json` |
 
-**`reads-claude-hook-config`** — Cursor loads hooks from Claude's project-local, project and user settings and imports installed, enabled Claude Code plugins' hooks/hooks.json (on by default in the IDE; it cannot be turned off in cursor-agent), so Overlord's Claude hooks could fire inside Cursor sessions with Cursor-shaped payloads. Verified from Cursor's third-party hooks docs and forum (t/166558). Mitigated in coo:1323: the Claude plugin now ships only fail-open `mcp_tool` hooks, and Cursor's importer copies only `command` hooks, so no Overlord script runs in Cursor. The fail-closed decision hook is registered per Claude launch and never lives in the plugin, and the plugin registers no PreToolUse. How Cursor treats an `mcp_tool` entry is undocumented and was not observed in a live Cursor run.
+**`reads-claude-hook-config`** — Cursor loads hooks from Claude's project-local, project and user settings and imports installed, enabled Claude Code plugins' hooks/hooks.json (on by default in the IDE; it cannot be turned off in cursor-agent), so Overlord's Claude hooks could fire inside Cursor sessions with Cursor-shaped payloads. Verified from Cursor's third-party hooks docs and forum (t/166558). Mitigated in coo:1323: the Claude plugin now ships only fail-open `mcp_tool` hooks, and Cursor's importer copies only `command` hooks, so no Overlord script runs in Cursor through that importer. How Cursor treats an `mcp_tool` entry is undocumented and was not observed in a live Cursor run.
 
 **`allowlist-precedence`** — Reported upstream that beforeShellExecution allow/ask is ignored when a command allowlist entry matches. A remote approval may be a no-op, so "we returned allow" is not proof the decision was decisive.
 
@@ -113,13 +107,7 @@ Latch observes Cursor in locally launched terminals. The paired gateway does not
 
 ## Native decision shape
 
-- **Codec** `cursor`
-- **Never send** `hookSpecificOutput`, `permissionDecision`, `decision`
-- **Allow fixture** `fixtures/decision-codec.json`
-- **Deny fixture** `fixtures/decision-codec.json`
-- **Defer fixture** `fixtures/decision-codec.json`
-
-Cursor's own dialect is flat — `{ permission, user_message, agent_message }`. Claude's nested `hookSpecificOutput` must never be emitted here even though Cursor would accept it when its cross-vendor nested-output setting is enabled. Depending on another vendor's dialect fallback for the primary path is unnecessary. The decision-codec fixture executes the shared interpreter and pins all three outcomes.
+_No decision shape declared._
 
 ## Unbound-session negative test
 

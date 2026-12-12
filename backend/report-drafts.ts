@@ -13,7 +13,7 @@ import { requireObjectivePermission } from './rbac.ts';
  */
 export async function listObjectiveReportDraftsForOperator(
   objectiveRef: string
-): Promise<{ objectiveId: string; drafts: ReportDraftV1[] }> {
+): Promise<{ objectiveId: string; drafts: Required<ReportDraftV1>[] }> {
   const db = requireDatabaseClient();
   const { objectiveId, workspaceId } = await requireObjectivePermission({
     objectiveId: objectiveRef,

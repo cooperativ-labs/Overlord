@@ -19,7 +19,6 @@ ovld agent-setup claude
 ovld agent-setup cursor
 ovld agent-setup pi
 ovld agent-setup antigravity
-ovld agent-setup opencode
 ```
 
 `ovld agent-setup` by itself lists installable connectors. Add `--dry-run` to
@@ -154,7 +153,7 @@ If you use an agent outside Overlord, you can still create or inspect missions
 with the CLI and keep the resulting delivery in the same project history.
 
 For a session launched by Overlord, the connector may also provide live activity,
-time-bounded decisions, and session instructions. These capabilities differ by harness and
+and time-bounded decisions. These capabilities differ by harness and
 are gated from fixture-proven runtime evidence. See [Live agent sessions](/agent-sessions/) for
 the model, delivery labels, and conflicts with other hook systems.
 

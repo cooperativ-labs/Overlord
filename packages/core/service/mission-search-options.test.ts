@@ -19,7 +19,7 @@ function rejects400(fn: () => unknown, message: string): void {
 
 describe('parseMissionSearchOptions', () => {
   it('returns nulls and an undefined limit for an empty request', () => {
-    for (const version of [1, 2, 3] as const) {
+    for (const version of [1, 3] as const) {
       assert.deepEqual(parseMissionSearchOptions({}, { version }), {
         query: null,
         projectId: null,
@@ -39,16 +39,16 @@ describe('parseMissionSearchOptions', () => {
 
   it('keeps q verbatim and ignores non-string values', () => {
     assert.equal(
-      parseMissionSearchOptions({ q: '  spaced  ' }, { version: 2 }).query,
+      parseMissionSearchOptions({ q: '  spaced  ' }, { version: 3 }).query,
       '  spaced  '
     );
-    assert.equal(parseMissionSearchOptions({ q: ['a', 'b'] }, { version: 2 }).query, null);
+    assert.equal(parseMissionSearchOptions({ q: ['a', 'b'] }, { version: 3 }).query, null);
   });
 
   it('parses limit with parseInt semantics and drops non-numeric values', () => {
-    assert.equal(parseMissionSearchOptions({ limit: '10' }, { version: 2 }).limit, 10);
-    assert.equal(parseMissionSearchOptions({ limit: '7abc' }, { version: 2 }).limit, 7);
-    assert.equal(parseMissionSearchOptions({ limit: 'abc' }, { version: 2 }).limit, undefined);
+    assert.equal(parseMissionSearchOptions({ limit: '10' }, { version: 3 }).limit, 10);
+    assert.equal(parseMissionSearchOptions({ limit: '7abc' }, { version: 3 }).limit, 7);
+    assert.equal(parseMissionSearchOptions({ limit: 'abc' }, { version: 3 }).limit, undefined);
   });
 
   it('splits CSV lists with trim and empty filtering; an empty value is an empty list', () => {
@@ -59,26 +59,26 @@ describe('parseMissionSearchOptions', () => {
     assert.deepEqual(parsed.statusTypes, ['execute', 'review']);
     assert.deepEqual(parsed.resourceKeys, ['a', 'b']);
     assert.deepEqual(
-      parseMissionSearchOptions({ statusTypes: '' }, { version: 2 }).statusTypes,
+      parseMissionSearchOptions({ statusTypes: '' }, { version: 3 }).statusTypes,
       []
     );
     assert.deepEqual(
-      parseMissionSearchOptions({ resourceKeys: ' , ' }, { version: 2 }).resourceKeys,
+      parseMissionSearchOptions({ resourceKeys: ' , ' }, { version: 3 }).resourceKeys,
       []
     );
   });
 
   it('falls back from resourceKeys to a single trimmed resourceKey', () => {
     assert.deepEqual(
-      parseMissionSearchOptions({ resourceKey: ' repo ' }, { version: 2 }).resourceKeys,
+      parseMissionSearchOptions({ resourceKey: ' repo ' }, { version: 3 }).resourceKeys,
       ['repo']
     );
     assert.equal(
-      parseMissionSearchOptions({ resourceKey: '  ' }, { version: 2 }).resourceKeys,
+      parseMissionSearchOptions({ resourceKey: '  ' }, { version: 3 }).resourceKeys,
       null
     );
     assert.deepEqual(
-      parseMissionSearchOptions({ resourceKeys: 'x', resourceKey: 'y' }, { version: 2 })
+      parseMissionSearchOptions({ resourceKeys: 'x', resourceKey: 'y' }, { version: 3 })
         .resourceKeys,
       ['x']
     );
@@ -87,7 +87,7 @@ describe('parseMissionSearchOptions', () => {
   it('keeps non-blank from/to verbatim and nulls blank ones', () => {
     const parsed = parseMissionSearchOptions(
       { from: '2026-01-01T00:00:00Z', to: '   ' },
-      { version: 2 }
+      { version: 3 }
     );
     assert.equal(parsed.from, '2026-01-01T00:00:00Z');
     assert.equal(parsed.to, null);
@@ -97,7 +97,7 @@ describe('parseMissionSearchOptions', () => {
     for (const dateField of ['createdAt', 'updatedAt', 'dueDatetime']) {
       assert.equal(parseMissionSearchOptions({ dateField }, { version: 3 }).dateField, dateField);
     }
-    for (const version of [1, 2, 3] as const) {
+    for (const version of [1, 3] as const) {
       rejects400(
         () => parseMissionSearchOptions({ dateField: 'startedAt' }, { version }),
         'dateField must be createdAt, updatedAt, or dueDatetime'
@@ -124,9 +124,9 @@ describe('parseMissionSearchOptions', () => {
     );
   });
 
-  it('v2/v3 read projectIds CSV, falling back to projectId', () => {
+  it('reads v3 projectIds CSV, falling back to projectId', () => {
     assert.deepEqual(
-      parseMissionSearchOptions({ projectIds: `${PROJECT_A}, ${PROJECT_B}` }, { version: 2 })
+      parseMissionSearchOptions({ projectIds: `${PROJECT_A}, ${PROJECT_B}` }, { version: 3 })
         .projectIds,
       [PROJECT_A, PROJECT_B]
     );
@@ -134,17 +134,17 @@ describe('parseMissionSearchOptions', () => {
       parseMissionSearchOptions({ projectId: PROJECT_A }, { version: 3 }).projectIds,
       [PROJECT_A]
     );
-    assert.equal(parseMissionSearchOptions({ projectIds: ' , ' }, { version: 2 }).projectIds, null);
+    assert.equal(parseMissionSearchOptions({ projectIds: ' , ' }, { version: 3 }).projectIds, null);
     assert.equal(
-      parseMissionSearchOptions({ projectId: PROJECT_A }, { version: 2 }).projectId,
+      parseMissionSearchOptions({ projectId: PROJECT_A }, { version: 3 }).projectId,
       null
     );
   });
 
-  it('v2/v3 reject non-UUID project ids with version-specific messages', () => {
+  it('rejects non-UUID v3 project ids', () => {
     rejects400(
-      () => parseMissionSearchOptions({ projectIds: `${PROJECT_A},alpha` }, { version: 2 }),
-      'V2 search accepts only stable project UUIDs in projectIds'
+      () => parseMissionSearchOptions({ projectIds: `${PROJECT_A},alpha` }, { version: 3 }),
+      'V3 search accepts only stable project UUIDs in projectIds'
     );
     rejects400(
       () => parseMissionSearchOptions({ projectId: 'alpha' }, { version: 3 }),
@@ -152,7 +152,7 @@ describe('parseMissionSearchOptions', () => {
     );
   });
 
-  it('reads v3-only fields only for v3', () => {
+  it('reads grouped-result filters for v3', () => {
     const raw = {
       entityTypes: 'objective, delivery',
       objectiveStates: 'draft',
@@ -162,9 +162,5 @@ describe('parseMissionSearchOptions', () => {
     assert.deepEqual(v3.entityTypes, ['objective', 'delivery']);
     assert.deepEqual(v3.objectiveStates, ['draft']);
     assert.equal(v3.matchesPerResult, '2');
-    const v2 = parseMissionSearchOptions(raw, { version: 2 });
-    assert.equal(v2.entityTypes, null);
-    assert.equal(v2.objectiveStates, null);
-    assert.equal(v2.matchesPerResult, null);
   });
 });

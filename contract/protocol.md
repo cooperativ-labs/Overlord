@@ -14,6 +14,7 @@ Machine-readable command names, flags and response shape versions are in
 
 Owns:
 
+- Per-command flag validation. The backend uses allowlists generated from the command flag declarations in `protocol-commands.yaml`. For a supported command, unknown keys in `flags` or `fileInputs` return HTTP 400 `invalid_input` naming the keys. A declared flag still must satisfy the command’s value and combination rules.
 - All `ovld protocol` subcommand names and their required/optional flags
 - The `packages/core/` protocol/service core source package: shared service functions, repository helpers, and generated database types used by protocol, REST, CLI tests, and database harnesses; its read-only local-target/Latch bridge type and pure-helper surface is also consumed by the Desktop Shell bridge implementation and the webapp bridge caller through their declared seam
 - Session lifecycle: `attach → (update|heartbeat)* → (ask|deliver)`
@@ -22,8 +23,8 @@ Owns:
 - Context assembly format returned by `attach`, including additive `displayKey` / `displayId` on `ObjectiveSummary`
 - Objective context summaries returned by `attach` and `load-context` include `assignedAgent`, `model`, `reasoningEffort`, and `resourceKey` so agents can verify execution assignment
 - `update-objective` accepts optional `--title` to replace or clear a custom objective title independently of instruction text; title edits are allowed in any objective state. `update-objective` and hosted MCP `overlord_update_objective` use the existing `objective:update` authorization and the shared objective service
-- Objective instructions and summaries (ADR 0059, renamed by ADR 0083): an objective has two texts. The **instructions** are the complete brief the executing agent receives; the **summary** is a short overview for people that is never sent to the agent. `create`/`prompt` take `--objective-instructions` / `--objective-instructions-file` (or positional text) and `--objective-summary` / `--objective-summary-file` for the single-objective form, and per-item `instructions` (required) and `summary` in `--objectives-json`; `add-objectives` takes the same item fields; `update-objective` takes `--instruction-text` / `--instruction-text-file`, `--summary` / `--summary-file` (empty text is Remove) and `--summary-request summarize|regenerate|retry`. The retired `--objective`, `--objective-description[-file]`, `--description[-file]`, `--description-request` and item keys `objective` / `description` are refused with 400 `invalid_input` naming the replacement. Every create and agent summary write checks for a swap and warns, never refuses: a summary at least 3 times as long as its instructions and at least 400 characters (the texts look swapped), or more than 1.5 times and at least 240 characters, or headings, numbered steps or a `Done when:` label over instructions shorter than 400 characters (they may be swapped), is stored as written with an `objective_fields_swapped` warning. Agent summary writes and summary requests are allowed only on `draft` objectives (400 `summary_not_editable`); while a person's removal is in force agent text is not stored (warning `summary_suppressed`) and agent Summarize/Regenerate is refused (409 `summary_suppressed`); only a person's Summarize or Regenerate clears removal. Responses carry advisory `warnings` (`summary_style`, `summary_suppressed`, `objective_fields_swapped`): on each matching created objective for `create`/`add-objectives`, top-level for `update-objective` and `prompt`. The summary is presentation only: `ObjectiveSummary` (attach, load-context, create results) and launch prompts never include it
-- `create`, `prompt`, and `add-objectives` return the persisted mission/objective DTOs so callers can verify each objective's assigned agent, model, resource, and queue/auto-advance settings. CLI human-readable creation output echoes those settings; JSON and MCP responses retain their existing structured shapes.
+- Objective instructions and summaries (ADR 0059, renamed by ADR 0083): an objective has two texts. The **instructions** are the complete brief the executing agent receives; the **summary** is a short overview for people that is never sent to the agent. `create`/`prompt` take `--objective-instructions` / `--objective-instructions-file` (or positional text) and `--objective-summary` / `--objective-summary-file` for the single-objective form, and per-item `instructions` (required) and `summary` in `--objectives-json`; `add-objectives` takes the same item fields; `update-objective` takes `--instruction-text` / `--instruction-text-file`, `--summary` / `--summary-file` (empty text is Remove) and `--summary-request summarize|regenerate|retry`. Renamed JSON item keys `objective` / `description` are refused with 400 `invalid_input` naming the replacement. Every create and agent summary write checks for a swap and warns, never refuses: a summary at least 3 times as long as its instructions and at least 400 characters (the texts look swapped), or more than 1.5 times and at least 240 characters, or headings, numbered steps or a `Done when:` label over instructions shorter than 400 characters (they may be swapped), is stored as written with an `objective_fields_swapped` warning. Agent summary writes and summary requests are allowed only on `draft` objectives (400 `summary_not_editable`); while a person's removal is in force agent text is not stored (warning `summary_suppressed`) and agent Summarize/Regenerate is refused (409 `summary_suppressed`); only a person's Summarize or Regenerate clears removal. Responses carry advisory `warnings` (`summary_style`, `summary_suppressed`, `objective_fields_swapped`): on each matching created objective for `create`/`add-objectives`, top-level for `update-objective` and `prompt`. The summary is presentation only: `ObjectiveSummary` (attach, load-context, create results) and launch prompts never include it
+- `create`, `prompt`, and `add-objectives` return the persisted mission/objective DTOs so callers can verify each objective's assigned agent, model, resource, and queue/auto-advance settings. CLI creation prints the structured Protocol response. The CLI also prints server-returned swap warnings for `create` and `prompt` to stderr.
 - CLI read selector precedence: `load-context`, `read-context`, `attachment-list`
   and `attachment-download-url` inherit a launch objective only when no mission
   is explicitly selected or its display id matches the objective's parent.
@@ -101,9 +102,8 @@ Command names, flags and response shapes are in
   an objective id or a runner launch request. Resuming uses the new session key for
   subsequent work and preserves the launch request's original session binding.
   After delivery, implementation
-  work must not continue until follow-up execution is explicitly started. There is no
-  `ovld protocol permission-request` subcommand; permission requests are the agent-session
-  Decide capability (`ovld agent-session request`).
+  work must not continue until follow-up execution is explicitly started. Remote permission
+  requests originate in the Codex app-server supervisor.
 - **Private conversation references (ADRs 0122 and 0123).** Attach binds the launch
   channel and execution request to the resolved session. For a live Codex
   control-plane channel, the internal capture service requires the channel
@@ -148,6 +148,11 @@ Command names, flags and response shapes are in
   agents carry `OVERLORD_EXECUTION_REQUEST_ID` and `OVERLORD_OBJECTIVE_ID`, which the CLI
   forwards as `--execution-request-id` and `--objective-id` so the backend pins that
   objective and links `execution_requests.launched_session_id` to the created session.
+  When the session's project has shared attach instructions, the service reads the current
+  stored value and appends it under `## Project Attach Instructions` in `agentInstructions`,
+  following any personal instructions. The project guidance is subject to the required
+  protocol workflow. Both connection methods use the same project text, including on reattach
+  and follow-up resume. `load-context` and `connect` omit that section.
   `attach` and `load-context` accept an optional `executionTargetId` so context assembly can
   resolve project resource paths for that target. `projectResources` entries are
   `{ resourceKey, label, isPrimary, isCurrent, path, state }`: `path` is absolute on the
@@ -172,11 +177,10 @@ Command names, flags and response shapes are in
   oversized input; only normalized workspace-relative paths, source, observation time,
   bounded hook health, and session capture binding/callback state reach the backend.
   Changed files are upserted by objective, resolved resource, and normalized path across
-  sessions; repeated observation refreshes the last observed time. There is no per-file
-  explanation input: change-rationale and changed-file payload fields
-  (`changeRationales`, `changedFiles`, `noFileChanges`, `skipRationaleFor`,
-  `observedDirtyPaths`) are rejected with `invalid_input`. Missing paths or capture gaps
-  produce bounded warnings and never reject the lifecycle transition.
+  sessions; repeated observation refreshes the last observed time. File evidence enters
+  through the ledger and declared paths. Event and delivery JSON metadata cannot create
+  file evidence. Missing paths or capture gaps produce bounded warnings and never reject
+  the lifecycle transition.
   CLI `attach` sends `--capture-binding bound` only when `OVERLORD_OBJECTIVE_ID` names the
   attached objective and `unbound` when it is absent (any caller-supplied value is
   replaced). The CLI-local `ovld protocol changes --objective-id …` returns
@@ -297,14 +301,14 @@ Command names, flags and response shapes are in
 - **Idempotency**: Protocol-scope idempotency keys in `idempotency_keys`
 - **Execution-target provisioning**: Service functions reached from protocol lifecycle, discovery, observation, launch-settings writes, or any read may only _look up_ the acting machine's execution target; reads must tolerate `null` and writes that require one must fail with `no_execution_target_registered`. Creating a `local` `execution_targets` row is reserved for the two explicit declaration paths (`register-target` and eligible machine-local checkout linking), which are the only callers permitted to reach the declaration primitive
 - **Leased-target lifecycle**: `execution_targets.lifecycle_kind = leased` is an explicit declaration-time policy for a disposable independent local target. A lease expiry only removes eligibility/reachability; it cannot itself delete links, preferences, access, or a target. Lease renewal and cleanup are compare-and-set service operations; cleanup is a durable backend worker which rechecks target revision/policy and active claims before using the normal deletion cascade.
-- **Runner-instance registration**: `execution_target_runner_registrations` rows are written only by an authorized runner claim/heartbeat for an execution target that already exists, is `local`, is `active`, and is accessible to the authenticated member. Upserting a runner instance never creates, re-enables, or renames its target. Local target reachability is derived from these rows; `devices.last_seen_at` is consulted only for a target that has never had one
+- **Runner-instance registration**: `execution_target_runner_registrations` rows are written only by an authorized runner claim/heartbeat for an execution target that already exists, is `local`, is `active`, and is accessible to the authenticated member. Upserting a runner instance never creates, re-enables, or renames its target. Local target reachability is derived from these rows alone
 
 ### Connector → Protocol (Hook Surface)
 
 - **Hooks**: harness-native lifecycle callbacks declared by the connector descriptor
 - **Transport**: Shell scripts invoking `ovld protocol hook-event` for follow-up activity or the local-only `ovld protocol capture-change` command for file evidence, or harness `mcp_tool` hooks calling a connector-bundled **local** stdio MCP server whose hook tools forward the rebuilt native payload on stdin to the same `ovld` commands (ADR 0087). A hook tool holds no logic of its own: it gates, rebuilds the payload, spawns a fixed command, and answers with that command's `hookOutput` or decision as exactly one JSON object (`{}` at minimum). Each connector declares its per-hook failure policy
 - **Native hook mode**: `ovld protocol hook-event --agent <key> --payload-file -` decodes the native payload with the connector codec and prints `hookOutput`, the exact harness answer. `--hook-type Stop` is read-only and returns `deliveryStatus { needed, reason }`; the reminder is answered at most once per protocol session and objective and never when `stop_hook_active` is set. It is also not answered while the payload reports a running background task (Claude `background_tasks`): the harness wakes the agent when that work ends, and the reminder belongs to the Stop that follows (ADR 0088). A prompt the harness writes itself (Claude `<task-notification>`) is not a user follow-up and records nothing. The connector codec maps the native event to the canonical hook type, so Antigravity `PreInvocation` (`lastUserInput`) is a `UserPromptSubmit`; because it repeats before every model call, a prompt from such a per-invocation event is recorded only when it differs from the last one recorded for the conversation. The Stop answer is `{decision: "continue", reason}` for Antigravity and `{decision: "block", reason}` for Claude and Codex, and Antigravity `continuation_active` and `fullyIdle: false` skip it like `stop_hook_active` and running background tasks. `--hook-output` prints only the `hookOutput` object, for a shell hook that passes it through (ADR 0090)
-- **Hook binding**: the launch environment names the mission and objective. Otherwise the **native-session index** (`<global data dir>/native-session-index/<sha256(agent \0 native session id)>`, owner-only, holding working directory, mission and objective, no secret), written by `attach`, `connect` and `resume-follow-up` when the harness exports its session id (`CLAUDE_CODE_SESSION_ID`; for Codex, when no Claude id is exported, `CODEX_SESSION_ID` or else `CODEX_THREAD_ID`, ADR 0093) or `--agent` and `--external-session-id` are given, and by the `codex-app-server` sidecar for its thread while it runs, and removed at delivery, may locate a binding for follow-up and Stop hooks. The protocol session key still comes only from the owner-only session-key cache. The index never feeds file capture, and the working directory never selects a binding. The launch environment binds only the session Overlord launched: a hooks server that detects a nested harness session (a session started from a tool of another session, which inherits its environment; Claude: an inherited `CLAUDE_PID` that is not the server's parent) uses no launch binding for follow-up, Stop or decision hooks, and may still bind through the index under the nested session's own native id. File capture keeps the launch objective, because the nested session edits the same checkout for it (ADR 0088). Subagent and fork hooks carry the parent's native session id and bind to the parent's session
+- **Hook binding**: the launch environment names the mission and objective. Otherwise the **native-session index** (`<global data dir>/native-session-index/<sha256(agent \0 native session id)>`, owner-only, holding working directory, mission and objective, no secret), written by `attach`, `connect` and `resume-follow-up` when the harness exports its session id (`CLAUDE_CODE_SESSION_ID`; for Codex, when no Claude id is exported, `CODEX_SESSION_ID` or else `CODEX_THREAD_ID`, ADR 0093) or `--agent` and `--external-session-id` are given, and by the `codex-app-server` sidecar for its thread while it runs, and removed at delivery, may locate a binding for follow-up and Stop hooks. The protocol session key still comes only from the owner-only session-key cache. The index never feeds file capture, and the working directory never selects a binding. The launch environment binds only the session Overlord launched: a hooks server that detects a nested harness session (a session started from a tool of another session, which inherits its environment; Claude: an inherited `CLAUDE_PID` that is not the server's parent) uses no launch binding for follow-up or Stop hooks, and may still bind through the index under the nested session's own native id. File capture keeps the launch objective, because the nested session edits the same checkout for it (ADR 0088). Subagent and fork hooks carry the parent's native session id and bind to the parent's session
 - **Rule**: Hook scripts must not write to the database directly; use protocol commands only
 - **Scope**: file capture requires an explicit objective identity and its attached protocol session. The working directory is only the normalization root and never selects an objective. An unbound callback performs no attribution.
 - **Direct edit capture**: a post-tool callback must pass its connector key, and may append `declared_edit` evidence (source only; quality is retired in version 165) only when that connector's compiled codec normalizes the event as `file.edited` with an exact path. The CLI bounds the normalized workspace-relative path and applies `.overlordignore` before writing the owner-only objective/session ledger. Generic path-key parsing is forbidden; known read-only callbacks are silent, while mutation-capable, shell, unmapped, and no-path callbacks record bounded unavailable health and claim no path.
@@ -326,13 +330,11 @@ Command names, flags and response shapes are in
 
 The Connector → Protocol hook surface above carries **mission lifecycle** activity. This is a
 separate, narrower surface for **session interaction** — observing what an agent is doing,
-answering a decision it is blocked on, and injecting an instruction into it.
+and answering a decision it is blocked on.
 
-- **Transport**: a connector integration (a callback script, an in-process extension, or a
-  supervised control-plane sidecar) hands the harness's **native payload** to
-  `ovld agent-session <action> --agent <key> --payload-file -`. The CLI then calls the
-  versioned `/api/agent-session-channels/v1/*` route family. Adapters make **zero** network
-  calls; one privacy review therefore covers every connector instead of one review per connector
+- **Transport**: the CLI control-plane sidecar reads native harness frames, reduces them on the
+  machine and calls `/api/agent-session-channels/v1/*`. Callback and extension integrations
+  use the Protocol hook surface for mission lifecycle and local change capture.
 - **Authentication**: the CLI presents a channel-scoped, hash-stored
   `OVERLORD_SESSION_CHANNEL_TOKEN` bound to exactly one session channel — never the user's
   broad `USER_TOKEN`. A channel credential can affect only its own channel; it cannot read
@@ -370,13 +372,9 @@ answering a decision it is blocked on, and injecting an instruction into it.
   `ovld agent-session attach`; protocol attach inside the thread binds the channel by objective.
   Every other launch mints no channel. A launch that cannot use the mode falls back to the
   terminal launch with a warning (ADR 0092)
-- **Failure rule**: the harness's own behavior is the floor. Timeout, backend error, missing
-  binding, auth failure, or malformed response all return _no decision_, which yields the
-  harness's native prompt. No failure path may manufacture an approval, and a decision call must
-  never retry with a broader credential. The core still returns no decision on every internal
-  failure. A connector **may** register a decision hook with harness-level fail-closed behavior
-  (Claude `onFailure: "block"`) only for sessions it launched and bound; then a failure to reach
-  the local hook tool denies and never approves (ADR 0087)
+- **Failure rule**: the harness retains authority on timeout, backend error, missing binding,
+  auth failure or malformed response. No failure may manufacture an approval or retry with a
+  broader credential.
 - **Payload reduction happens on the machine, before transmission.** Raw native payloads are
   never persisted: no transcripts or transcript paths, no raw tool input or output, no file
   contents, no environment variables. What is persisted is the native session id, a normalized
@@ -387,7 +385,7 @@ answering a decision it is blocked on, and injecting an instruction into it.
   snapshot on the live channel — never the static catalog, and never the agent identifier.
   Installed harness version, connector drift, project policy, and runtime probes may all
   downgrade a session below its catalog maximum
-- **Human surfaces are a separate auth family.** Listing, answering, and enqueuing use ordinary
+- **Human surfaces are a separate auth family.** Listing and answering use ordinary
   authenticated session/token auth plus resource-derived RBAC. A channel credential can never
   present itself as a human actor, and a human credential can never impersonate an adapter
 - **Answerable questions and answer delivery**: `ovld protocol ask` creates an answerable
@@ -441,8 +439,7 @@ answering a decision it is blocked on, and injecting an instruction into it.
   `read_only` with `not_session_owner` and resolve answers `403 not_session_owner`. It is
   answered only with exactly `{ optionId }` or `{ decision }` naming one of its own options (stored
   as `{ optionId }`), never with text or extra fields (`400 invalid_resolution`). An ended channel answers `409 request_not_deliverable`, and
-  `/redeliver` refuses every control-plane request (`409`). Session inputs remain closed for
-  every channel (`POST /api/agent-session-inputs` answers `410`)
+  `/redeliver` refuses every control-plane request (`409`).
 
 ### Replay-safe finalization (ADR 0075)
 
@@ -982,4 +979,4 @@ user operations and independently running queues retain their own authority.
 
 ### Workspace agent catalog
 
-`ovld protocol agent-catalog` returns the effective catalog without seeding workspace settings. It accepts `--workspace-id` or `--project-id`, requires launch:read in the selected workspace (and project:read when a project is supplied), and denies project automation tokens. With multiple memberships and no scope, it returns workspace selection. Protocol creation accepts `--objective-reasoning-effort` alongside `--objective-agent`; objective JSON items can carry `reasoningEffort`. Manual objectives take no model or reasoning effort.
+`ovld protocol agent-catalog` returns the effective catalog without seeding workspace settings. It accepts `--workspace-id` and `--project-id`, requires `objective:read` or `launch:read` in the selected workspace (and `project:read` when a project is supplied), and denies project automation tokens. With multiple memberships and no scope, it returns workspace selection. A project reference matching in multiple accessible workspaces returns project selection; retry with a workspace. `ovld models catalog` exposes the same scope flags and JSON result. Protocol creation accepts `--objective-reasoning-effort` alongside `--objective-agent`; objective JSON items can carry `reasoningEffort`. Manual objectives take no model or reasoning effort.

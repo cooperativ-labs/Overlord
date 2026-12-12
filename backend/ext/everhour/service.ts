@@ -9,7 +9,6 @@ import type {
 } from '@overlord/contract/ext/everhour';
 import type { DatabaseClient } from '@overlord/database';
 
-import { ERASED_EVERHOUR_ACTOR } from '../../../packages/core/service/change-feed-retention.ts';
 import {
   type ExternalAccount,
   type ProfileConnections,
@@ -198,15 +197,6 @@ function unwrapArray<T>(payload: unknown): T[] {
 
 // ---- integration (API key) -----------------------------------------------
 
-interface WorkspaceConnectionRow {
-  id: string;
-  workspace_id: string;
-  api_key_secret: string;
-  account_id: string | null;
-  account_name: string | null;
-  revision: number;
-}
-
 interface ProjectLinkRow {
   id: string;
   project_id: string;
@@ -246,7 +236,7 @@ export async function validateEverhourApiKey(apiKey: string): Promise<ExternalAc
     return everhourAccount(await everhourFetch<EverhourUser>(apiKey, '/users/me'));
   } catch (err) {
     if (err instanceof ApiError && err.status >= 400 && err.status < 500)
-      throw new ProviderCredentialError('rejected', err.status, err.message);
+      throw new ProviderCredentialError('rejected');
     throw new ProviderCredentialError('unavailable');
   }
 }
@@ -261,110 +251,11 @@ export function createEverhourService(connections: () => ProfileConnections) {
     return apiKey;
   }
 
-  async function connectionActorsAreUnambiguously({
-    client,
-    connectionId,
-    profileId
-  }: {
-    client: DatabaseClient;
-    connectionId: string;
-    profileId: string;
-  }): Promise<boolean> {
-    const actors = await client.all<{ actor_workspace_user_id: string }>(
-      `SELECT actor_workspace_user_id
-       FROM ext_everhour_connection_attribution
-      WHERE connection_id = ?
-      UNION
-      SELECT DISTINCT actor_workspace_user_id
-       FROM entity_changes
-      WHERE entity_type = 'everhour:workspace_connection'
-        AND entity_id = ?
-        AND operation IN ('insert', 'update')
-        AND actor_workspace_user_id IS NOT NULL`,
-      [connectionId, connectionId]
-    );
-    if (actors.length === 0) return false;
-    for (const actor of actors) {
-      if (actor.actor_workspace_user_id === ERASED_EVERHOUR_ACTOR) return false;
-      const membership = await client.get<{ profile_id: string }>(
-        `SELECT profile_id FROM workspace_users WHERE id = ?`,
-        [actor.actor_workspace_user_id]
-      );
-      if (!membership || membership.profile_id !== profileId) return false;
-    }
-    return true;
-  }
-
-  /**
-   * Adopt a pre-v90 workspace key onto the profile when `entity_changes` attribution
-   * uniquely identifies it as the connector. The key is stored through the module,
-   * and the workspace row's plaintext is scrubbed as it is soft-deleted.
-   */
-  async function adoptUnambiguousWorkspaceConnection(
-    profileId: string,
-    client: DatabaseClient
-  ): Promise<ConnectionRow | null> {
-    const store = connections();
-    if (!store.providers().some(p => p.provider === 'everhour' && p.available)) return null;
-
-    const candidates = await client.all<WorkspaceConnectionRow>(
-      `SELECT c.id, c.workspace_id, c.api_key_secret, c.account_id, c.account_name, c.revision
-       FROM ext_everhour_workspace_connections c
-       INNER JOIN workspace_users wu ON wu.workspace_id = c.workspace_id
-      WHERE wu.profile_id = ? AND wu.deleted_at IS NULL AND c.deleted_at IS NULL`,
-      [profileId]
-    );
-    const adoptable: WorkspaceConnectionRow[] = [];
-    for (const candidate of candidates) {
-      if (
-        await connectionActorsAreUnambiguously({ client, connectionId: candidate.id, profileId })
-      ) {
-        adoptable.push(candidate);
-      }
-    }
-    if (adoptable.length === 0) return null;
-
-    const secrets = new Set(adoptable.map(row => row.api_key_secret));
-    if (secrets.size !== 1) return null;
-
-    const source = adoptable[0];
-    await store.storeApiKey(profileId, 'everhour', source.api_key_secret, {
-      id: source.account_id,
-      label: source.account_name
-    });
-    const now = nowIso();
-    for (const row of adoptable) {
-      const revision = row.revision + 1;
-      await client.run(
-        `UPDATE ext_everhour_workspace_connections
-          SET deleted_at = ?, updated_at = ?, api_key_secret = 'revoked:v1', revision = ?
-        WHERE id = ? AND revision = ?`,
-        [now, now, revision, row.id, row.revision]
-      );
-      await recordChange(
-        {
-          entityType: 'everhour:workspace_connection',
-          entityId: row.id,
-          operation: 'delete',
-          entityRevision: revision,
-          changedFields: ['connected'],
-          workspaceId: row.workspace_id
-        },
-        client
-      );
-    }
-    return store.find(profileId, 'everhour');
-  }
-
-  /** The acting profile's live Everhour connection row (metadata only), adopting legacy keys. */
+  /** The acting profile's live Everhour connection row (metadata only). */
   async function readActorUserConnection(
     client: DatabaseClient = requireDatabaseClient()
   ): Promise<ConnectionRow | null> {
-    const profileId = await requireActorProfileId(client);
-    return (
-      (await connections().find(profileId, 'everhour')) ??
-      (await adoptUnambiguousWorkspaceConnection(profileId, client))
-    );
+    return connections().find(await requireActorProfileId(client), 'everhour');
   }
 
   function accessErrorToApiError(err: unknown): unknown {

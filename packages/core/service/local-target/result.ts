@@ -1,10 +1,9 @@
-// Result constructors and guards for the local-target capability contract.
+// Result constructors for the local-target capability contract.
 // Keeping these tiny helpers in one place means providers never hand-assemble
 // the discriminated union (and never forget the `target` metadata).
 
 import type {
   CapabilityFailure,
-  CapabilityResult,
   CapabilitySuccess,
   LocalTargetErrorCode,
   TargetMetadata
@@ -25,14 +24,4 @@ export function fail(
   return details === undefined
     ? { ok: false, code, message, target }
     : { ok: false, code, message, details, target };
-}
-
-/** Narrow a result to its success branch. */
-export function isOk<T>(result: CapabilityResult<T>): result is CapabilitySuccess<T> {
-  return result.ok;
-}
-
-/** Narrow a result to its failure branch. */
-export function isFailure<T>(result: CapabilityResult<T>): result is CapabilityFailure {
-  return !result.ok;
 }

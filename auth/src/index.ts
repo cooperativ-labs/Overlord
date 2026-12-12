@@ -1,10 +1,4 @@
-export type {
-  Auth,
-  AuthDatabaseConfig,
-  AuthDomainDatabase,
-  CreateAuthOptions,
-  PostgresQueryExecutor
-} from './auth/index.js';
+export type { Auth, AuthDatabaseConfig, CreateAuthOptions } from './auth/index.js';
 export {
   authDatabaseFromAdapter,
   createAuth,

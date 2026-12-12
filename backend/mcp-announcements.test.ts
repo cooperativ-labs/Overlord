@@ -319,7 +319,7 @@ for (const [label, first, second] of [
       expectedRevision: 1,
       clearExpectedDecision: true,
       claimUpdates: [{ claimId: adrClaim.claimId, action: 'revise', number: 8 }],
-      // Two arrays at once: the shim sends one on stdin and one inline.
+      // Two independent file-backed inputs must survive the shim transport.
       versionClaims: [{ path: 'package.json', field: 'version', version: '2.0.0' }]
     });
     assert.equal(updated.announcement.revision, 2);

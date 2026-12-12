@@ -1,4 +1,4 @@
-import type { AgentRequestListResponse, HumanAgentRequestDto } from '@overlord/contract';
+import type { AgentRequestPagedListResponse, HumanAgentRequestDto } from '@overlord/contract';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import assert from 'node:assert/strict';
@@ -40,7 +40,7 @@ function request(id: string, overrides: Partial<HumanAgentRequestDto> = {}): Hum
 function page(
   requests: HumanAgentRequestDto[],
   nextCursor: string | null
-): AgentRequestListResponse {
+): AgentRequestPagedListResponse {
   return {
     requests,
     page: { complete: nextCursor === null, nextCursor, limit: 200, status: 'open' }
@@ -49,7 +49,7 @@ function page(
 
 describe('fetchCompleteOpenAgentRequests', () => {
   it('follows every cursor, deduplicates and orders oldest first', async () => {
-    const pages: Record<string, AgentRequestListResponse> = {
+    const pages: Record<string, AgentRequestPagedListResponse> = {
       start: page([request('b', { createdAt: '2026-01-02T00:00:00.000Z' }), request('a')], 'c1'),
       c1: page(
         [
@@ -87,17 +87,6 @@ describe('fetchCompleteOpenAgentRequests', () => {
     });
     assert.equal(looping.complete, false);
     assert.equal(calls, 2);
-  });
-
-  it('never claims completeness from a legacy response without page metadata', async () => {
-    const legacy = await fetchCompleteOpenAgentRequests(async () => ({
-      requests: [request('a'), request('closed', { status: 'resolved' })]
-    }));
-    assert.equal(legacy.complete, false);
-    assert.deepEqual(
-      legacy.requests.map(item => item.id),
-      ['a']
-    );
   });
 
   it('rejects the whole read when any page fails', async () => {
@@ -229,7 +218,7 @@ describe('useMissionOpenAgentRequests', () => {
     );
     assert.deepEqual(
       result.current.blocking.map(item => item.id),
-      ['q1', 'q2']
+      ['perm', 'q1', 'q2']
     );
     assert.deepEqual(
       result.current.blockingByObjective.get('objective-2')?.map(item => item.id),
@@ -244,7 +233,7 @@ describe('useMissionOpenAgentRequests', () => {
     await waitFor(() => assert.equal(result.current.state, 'error'));
     assert.equal(result.current.stale, true);
     assert.equal(result.current.authoritative, false, 'a failed read is never authoritative');
-    assert.equal(result.current.blocking.length, 2, 'the last successful view is retained');
+    assert.equal(result.current.blocking.length, 3, 'the last successful view is retained');
 
     fail = false;
     await act(async () => {
@@ -294,7 +283,7 @@ describe('useMissionOpenAgentRequests', () => {
   });
 
   it('shares previously known blocking requests through partial refreshes until a complete read', async () => {
-    let response: AgentRequestListResponse = page([request('old')], null);
+    let response: AgentRequestPagedListResponse = page([request('old')], null);
     globalThis.fetch = (async () => json(response)) as typeof fetch;
     const client = new QueryClient({
       defaultOptions: { queries: { retry: false, gcTime: Infinity } }
@@ -308,7 +297,7 @@ describe('useMissionOpenAgentRequests', () => {
       { wrapper: wrapper(client) }
     );
     await waitFor(() => assert.equal(result.current.mission.state, 'complete'));
-    response = { requests: [request('new')] };
+    response = page([request('new')], 'repeated-cursor');
     await act(async () => {
       await result.current.mission.retry();
     });

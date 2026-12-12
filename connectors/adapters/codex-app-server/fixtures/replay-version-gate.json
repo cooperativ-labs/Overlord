@@ -76,7 +76,6 @@
         "reason": "version-unsupported",
         "serverVersion": "0.169.0",
         "threadId": null,
-        "injected": 0,
         "interrupted": false
       }
     ]

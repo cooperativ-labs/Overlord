@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn } from 'node:child_process';
-import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import {
@@ -12,6 +12,7 @@ import { createLineTransport } from './agent-session/codex-app-server/transport.
 import { BUNDLED_AGENT_CATALOG } from './agent-catalog-defaults.js';
 import type { BackendClient } from './backend-client.js';
 import { resolveGlobalDataDir } from './config.js';
+import { writeOwnerOnlyFileAtomically } from './local-file-storage.js';
 import { asRecord } from './records.js';
 
 /**
@@ -323,11 +324,7 @@ export function writeCodexModelsCache(
   cachePath: string = codexModelsCachePath()
 ): void {
   try {
-    mkdirSync(path.dirname(cachePath), { recursive: true, mode: 0o700 });
-    const tmp = `${cachePath}.${process.pid}.tmp`;
-    writeFileSync(tmp, `${JSON.stringify(live, null, 2)}\n`, { mode: 0o600 });
-    chmodSync(tmp, 0o600);
-    renameSync(tmp, cachePath);
+    writeOwnerOnlyFileAtomically(cachePath, `${JSON.stringify(live, null, 2)}\n`);
   } catch {
     // A cache that cannot be written only costs a slower next query.
   }

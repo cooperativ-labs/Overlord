@@ -24,8 +24,7 @@ are in [§10](#10-contract-impact-projected-for-later-objectives).
 - **The question that decided the shape is settled.** The taxonomy's open item 2
   (`connector-harness-taxonomy.md` §3.3, §7 item 2) asked whether the app server allows only one
   subscriber per thread. It does not. An Overlord client and the Codex TUI subscribed to the same
-  thread, and either one could answer an approval (§3.5). That makes Codex an OpenCode-shaped
-  connector, not a Claude-shaped one.
+  thread, and either one could answer an approval (§3.5). This supports a control-plane connector.
 - **Recommended transport:** a private, per-session app server per Overlord session, reached over a
   Unix socket (`--listen unix://PATH`). The socket speaks WebSocket. It is owner-only (mode 0600 in
   a 0700 directory) and needs no token. Loopback `ws://` with a capability-token file is the
@@ -340,33 +339,6 @@ All shapes below are **LIVE**.
   approval cancellation scoping, interrupt reply ordering, late completions cancelling newer
   approvals. Plan for weekly churn.
 
-## 4. Comparison with the opencode controlPlane adapter
-
-The opencode adapter (`connectors/adapters/opencode/`, runtime in `cli/src/agent-session/sidecar.ts`)
-is the template for the shape. It is also a warning.
-
-| Aspect | opencode (today) | Codex app-server (plan) |
-| --- | --- | --- |
-| Transport | HTTP + SSE to `127.0.0.1:<port>`, Bearer password | WebSocket over an owner-only Unix socket; JSON-RPC 2.0 without the `jsonrpc` field |
-| Who starts the server | Nobody: the sidecar only connects to an existing port, and the password it generates never reaches opencode | The Overlord supervisor spawns the server and owns its lifecycle |
-| Decisions | Polls `GET /requests/:id`, then `POST /permission/:id/reply` | Answers the pending JSON-RPC request id; `serverRequest/resolved` reports when another client answered first |
-| Pre-mutation evidence | None (`post-only`) | `fileChange` `item/started` diff before the approval (`paired`) |
-| Inject | `prompt_async` | `turn/steer` (mid-turn, with precondition) or `turn/start` (boundary/next) |
-| Interrupt | Not implemented | `turn/interrupt` |
-| Questions | `question.asked` never answered | `item/tool/requestUserInput` (experimental) and MCP elicitation |
-| Evidence | Mostly source-guard fixtures; nothing run against a real server | Recorded native frames from a live server; normalized-event fixtures plus a live smoke test |
-| Launch wiring | None; launch mints no channel, so the sidecar's scope check refuses to start | Launch mints a channel credential for this mode (§7) |
-
-Reuse from opencode:
-- the generic `ovld agent-session sidecar --agent <adapter>` dispatch (`index.ts`, "a sixth harness
-  must add zero subcommands");
-- the channel client (`client.ts`), with its silent-failure and 401-clears-credential behavior;
-- `reconcileState` on reconnect;
-- `resolved-elsewhere` reporting;
-- the `prompt_async` style of reporting inbox outcomes (`/inputs/:id/emitted|acknowledged|failed`).
-
-Do not inherit: the unstarted server, the unverified wire values, and fixtures that only grep source.
-
 ## 5. Adapter architecture
 
 ### 5.1 Adapter identity
@@ -430,7 +402,7 @@ key `codex-app-server` and agent identifier `codex`.
 | `decide.anyTool` | unsupported | Codex gates by sandbox and approval policy, not per tool. Web search, dynamic tools and in-sandbox reads are never routed to the client. Evidence: the approval policy enum and §3.3. |
 | `decide.universal` | unsupported | The app server has no pre-tool hook for every tool; that lives on the hooks surface |
 | `answer.structuredQuestion` | supported if a recorded `requestUserInput` frame passes; otherwise unverified | Experimental; needs `experimentalApi` |
-| `answer.persistentAllow` | not-implemented (hidden by policy, as for opencode) | `acceptForSession` and execpolicy amendments exist |
+| `answer.persistentAllow` | not-implemented (hidden by policy) | `acceptForSession` and execpolicy amendments exist |
 | `inject.midTurn` | supported | `turn/steer` (LIVE) |
 | `inject.turnBoundary` | supported | `turn/start` when idle |
 | `inject.nextTurn` | supported | `turn/start` after `turn/completed` |
@@ -571,7 +543,7 @@ key `codex-app-server` and agent identifier `codex`.
 
 **Adapter (scn0):** minor, plus an ADR.
 - Launch-time channel minting with credential for controlPlane launches amends ADR 0065 decision 1
-  ("Launch still mints no channel"). This is the authority problem the opencode sidecar also has.
+  ("Launch still mints no channel").
 - If interrupt becomes a channel input kind or a capability id (for example `control.interrupt`),
   that adds to `agentSession.capabilityIds` and the descriptor schema. Under
   `contract/CONTRACT.md` §5, a new capability id requires a version bump.

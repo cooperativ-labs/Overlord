@@ -1,4 +1,4 @@
-import { captureGapInstruction } from '@overlord/contract';
+import { captureGapInstruction, PROTOCOL_FLAGS } from '@overlord/contract';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -111,8 +111,7 @@ test('deliver drains every ledger batch and sends no retired change-tracking fla
       delete: async () => {
         throw new Error('unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const pathsFile = path.join(workspace, 'declared-paths.json');
@@ -150,16 +149,13 @@ test('deliver drains every ledger batch and sends no retired change-tracking fla
     '--paths-file' in (delivery.body as { fileInputs: Record<string, string> }).fileInputs,
     false
   );
-  for (const retired of [
-    '--changed-files-json',
-    '--changed-files-file',
-    '--observed-dirty-paths-json',
-    '--observed-dirty-paths-file',
-    '--no-file-changes',
-    '--skip-rationale-for-json',
-    '--skip-rationale-for-file'
-  ]) {
-    assert.equal(retired in flags, false);
+  for (const { path: requestPath, body } of requests) {
+    if (!requestPath.startsWith('/api/protocol/')) continue;
+    const command = requestPath.slice('/api/protocol/'.length);
+    const sent = body as { flags?: object; fileInputs?: object };
+    for (const key of [...Object.keys(sent.flags ?? {}), ...Object.keys(sent.fileInputs ?? {})]) {
+      assert.ok(PROTOCOL_FLAGS[command]?.includes(key), `${command} sent undeclared ${key}`);
+    }
   }
   const synced = requests
     .filter(request => request.path === '/api/protocol/sync-changes')
@@ -191,7 +187,7 @@ test('deliver drains every ledger batch and sends no retired change-tracking fla
   );
 });
 
-test('deliver rejects the retired observed-dirty file surface before any backend call', async () => {
+test('CLI rejects unknown flags before reading their files or contacting the backend', async () => {
   let posted = false;
   const runtime = {
     backend: {
@@ -204,8 +200,7 @@ test('deliver rejects the retired observed-dirty file surface before any backend
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   await assert.rejects(
@@ -220,11 +215,11 @@ test('deliver rejects the retired observed-dirty file surface before any backend
           SESSION_KEY,
           '--summary',
           'Done.',
-          '--observed-dirty-paths-file',
-          'retired.json'
+          '--unexpected-file',
+          'missing.json'
         ]
       }),
-    /--observed-dirty-paths-file was removed/
+    /Unknown protocol flag.*--unexpected-file/
   );
   assert.equal(posted, false);
 });
@@ -275,8 +270,7 @@ test('deliver preserves the exact binding when ledger synchronization cannot pro
       delete: async () => {
         throw new Error('unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalCwd = process.cwd();
@@ -395,8 +389,7 @@ test('changes returns the local objective read without inspecting the worktree',
       delete: async () => {
         throw new Error('unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalCwd = process.cwd();
@@ -443,8 +436,7 @@ test('changes reports unavailable coverage, not an empty list, without a local s
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
   const originalCwd = process.cwd();
   process.chdir(workspace);
@@ -538,8 +530,7 @@ test('changes never prints or transmits stored ledger rows with hostile extra fi
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalCwd = process.cwd();
@@ -599,8 +590,7 @@ test('changes recovers the live exact binding when its session-key cache is miss
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalCwd = process.cwd();
@@ -678,8 +668,7 @@ test('changes stops when backend acknowledgements do not match exact batch key a
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalCwd = process.cwd();
@@ -754,8 +743,7 @@ test('explicit sync-changes requires an exact local tuple and exact acknowledgem
       },
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const runSync = async (changes?: unknown[]) => {
@@ -848,8 +836,7 @@ test('changes bounds aggregate health across pending retry bindings', async () =
       post: async () => ({ outcomes: [] }),
       patch: async () => ({}),
       delete: async () => ({})
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const originalCwd = process.cwd();
@@ -899,8 +886,7 @@ test('attach records an honest capture binding from the explicit launch objectiv
         },
         patch: async () => ({}),
         delete: async () => ({})
-      },
-      close: () => {}
+      }
     } satisfies CliRuntime;
     const previous = process.env.OVERLORD_OBJECTIVE_ID;
     if (launchObjective === undefined) delete process.env.OVERLORD_OBJECTIVE_ID;
@@ -1007,8 +993,7 @@ for (const mode of [
         },
         patch: async () => ({}),
         delete: async () => ({})
-      },
-      close: () => {}
+      }
     } satisfies CliRuntime;
     const priorCwd = process.cwd();
     const priorObjective = process.env.OVERLORD_OBJECTIVE_ID;

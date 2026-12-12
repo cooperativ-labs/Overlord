@@ -8,6 +8,7 @@ import {
 } from '@/components/objectives/AgentModelSelector.tsx';
 import { uploadPendingInboxAttachments } from '@/components/objectives/ObjectiveAttachments.tsx';
 import { api } from '@/lib/api.ts';
+import { errorMessage } from '@/lib/error-message.ts';
 import { getAgentIcon } from '@/lib/helpers/agent-icons.ts';
 import {
   distinctProjectResourceKeys,
@@ -85,6 +86,11 @@ export function useQuickTaskBar(defaultProjectId: string | null = null) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const controlBarRef = useRef<HTMLDivElement>(null);
+  // The composer card (input + footer) and the open menu's content. The window
+  // is sized from these two, never from the container: the container is pinned
+  // to the window, so its own height says nothing about what the content needs.
+  const primaryRef = useRef<HTMLDivElement>(null);
+  const menuContentRef = useRef<HTMLDivElement>(null);
 
   const resolveTextarea = useCallback(() => {
     return containerRef.current?.querySelector('textarea') ?? null;
@@ -205,21 +211,30 @@ export function useQuickTaskBar(defaultProjectId: string | null = null) {
     el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
 
     const container = containerRef.current;
+    const primary = primaryRef.current;
     const bar = controlBarRef.current;
     const quickTaskApi = getQuickTaskApi();
-    if (!container || !quickTaskApi) return;
+    if (!container || !primary || !quickTaskApi) return;
 
-    if (bar && typeof quickTaskApi.setBounds === 'function') {
+    // Natural height of what is rendered: the composer card, plus the open
+    // menu at its full (unscrolled) height. With no menu open this is exactly
+    // the card, which is therefore the window's minimum height. The shell
+    // clamps the total to the display; the menu then scrolls inside the rest.
+    const menuContent = menuContentRef.current;
+    const gap = Number.parseFloat(window.getComputedStyle(container).rowGap) || 0;
+    const height = Math.ceil(
+      primary.getBoundingClientRect().height +
+        (menuContent ? gap + menuContent.getBoundingClientRect().height : 0)
+    );
+
+    if (bar) {
       const containerTop = container.getBoundingClientRect().top;
       const barTop = bar.getBoundingClientRect().top;
       quickTaskApi
-        .setBounds({
-          height: container.offsetHeight,
-          barOffsetTop: Math.round(barTop - containerTop)
-        })
+        .setBounds({ height, barOffsetTop: Math.round(barTop - containerTop) })
         .catch(() => {});
     } else {
-      quickTaskApi.setHeight(container.offsetHeight).catch(() => {});
+      quickTaskApi.setHeight(height).catch(() => {});
     }
   }, [resolveTextarea]);
 
@@ -227,17 +242,20 @@ export function useQuickTaskBar(defaultProjectId: string | null = null) {
     autoResize();
   }, [autoResize, objective, stagedFiles.length, activeMenu, objectiveSelection]);
 
-  // Selector panels (agent launch flags wrapping, model list scrolling, etc.)
-  // can change height without touching the state above — observe the
-  // container directly so the host window always grows/shrinks to match
-  // whatever is actually rendered, instead of missing an edge case.
+  // Selector panels (agent launch flags wrapping, async launch config, etc.)
+  // and the composer card (alerts, staged files) can change height without
+  // touching the state above — observe both so the host window always
+  // grows/shrinks to match whatever is actually rendered. The menu content
+  // mounts with its menu, and neither exists while projects load, so re-attach
+  // when either changes.
+  const isLoadingProjects = projectsQ.isLoading;
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container || typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(() => autoResize());
-    observer.observe(container);
+    if (primaryRef.current) observer.observe(primaryRef.current);
+    if (menuContentRef.current) observer.observe(menuContentRef.current);
     return () => observer.disconnect();
-  }, [autoResize]);
+  }, [autoResize, activeMenu, isLoadingProjects]);
 
   useEffect(() => {
     if (activeMenu) return;
@@ -428,7 +446,7 @@ export function useQuickTaskBar(defaultProjectId: string | null = null) {
       handleClose();
     } catch (error) {
       console.error('Failed to create quick task:', error);
-      setSubmitError(error instanceof Error ? error.message : 'Failed to create mission.');
+      setSubmitError(errorMessage(error, 'Failed to create mission.'));
     } finally {
       setObjectiveSelection(defaultSelection);
       setIsSubmitting(false);
@@ -452,7 +470,7 @@ export function useQuickTaskBar(defaultProjectId: string | null = null) {
     targetAvailability.available;
 
   return {
-    isLoadingProjects: projectsQ.isLoading,
+    isLoadingProjects,
     projects,
     lastManualProjectIdRef,
     objective,
@@ -469,6 +487,8 @@ export function useQuickTaskBar(defaultProjectId: string | null = null) {
     fileInputRef,
     containerRef,
     controlBarRef,
+    primaryRef,
+    menuContentRef,
     selectedProject,
     catalog,
     agentConfigs,

@@ -11,7 +11,7 @@
     "build": "node scripts/build-widgets.mjs",
     "typecheck": "../../node_modules/.bin/tsc --project tsconfig.json --noEmit",
     "test": "node --import tsx --test 'src/**/*.test.ts' 'widgets/**/*.test.ts'",
-    "preview:server": "node --import tsx scripts/preview-server.ts",
+    "preview:server": "node scripts/build-widgets.mjs --preview && node --import tsx scripts/preview-server.ts",
     "test:e2e": "node ../../scripts/with-ovld-home.mjs node --import tsx --test --test-concurrency=1 e2e/widgets.e2e.test.ts",
     "probe:inspector": "node ../../scripts/with-ovld-home.mjs node --import tsx e2e/inspector-probe.ts",
     "fixture:server": "node ../../scripts/with-ovld-home.mjs node --import tsx e2e/fixture-server.ts",

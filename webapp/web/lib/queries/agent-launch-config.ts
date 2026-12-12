@@ -9,23 +9,38 @@ import type {
   UpdateProjectExecutionTargetBody,
   UpdateTerminalProfileBody
 } from '@overlord/contract';
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  queryOptions,
+  skipToken,
+  useMutation,
+  useQuery,
+  useQueryClient
+} from '@tanstack/react-query';
 
 import { api } from '../api.ts';
 import { invalidateNonEverhourQueries as invalidateAll } from '../query-invalidation.ts';
 import { keys } from '../query-keys.ts';
 
+function requireWorkspaceId(workspaceId: string | null | undefined): string {
+  if (!workspaceId) throw new Error('Select a workspace first.');
+  return workspaceId;
+}
+
 export const agentCatalogQueryOptions = (workspaceId?: string | null) =>
   queryOptions({
     queryKey: keys.agentCatalog(workspaceId),
-    queryFn: () => api.getAgentCatalog(workspaceId),
+    queryFn: workspaceId ? () => api.getAgentCatalog(workspaceId) : skipToken,
     staleTime: 60_000
   });
 
 export const useAgentCatalog = (
   workspaceId?: string | null,
   { enabled = true }: { enabled?: boolean } = {}
-) => useQuery({ ...agentCatalogQueryOptions(workspaceId), enabled });
+) =>
+  useQuery({
+    ...agentCatalogQueryOptions(workspaceId),
+    enabled: enabled && Boolean(workspaceId)
+  });
 
 export const useLaunchSettings = (
   workspaceId?: string | null,
@@ -33,8 +48,8 @@ export const useLaunchSettings = (
 ) =>
   useQuery({
     queryKey: keys.launchSettings(workspaceId),
-    queryFn: () => api.getLaunchSettings(workspaceId),
-    enabled,
+    queryFn: workspaceId ? () => api.getLaunchSettings(workspaceId) : skipToken,
+    enabled: enabled && Boolean(workspaceId),
     staleTime: 60_000
   });
 
@@ -102,7 +117,7 @@ export function useUpdateAgentLaunchConfig(workspaceId?: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ agentKey, body }: { agentKey: string; body: UpdateAgentLaunchConfigBody }) =>
-      api.updateAgentLaunchConfig(agentKey, body, workspaceId),
+      api.updateAgentLaunchConfig(agentKey, body, requireWorkspaceId(workspaceId)),
     onSuccess: data => qc.setQueryData(keys.launchSettings(workspaceId), data)
   });
 }
@@ -110,7 +125,8 @@ export function useUpdateAgentLaunchConfig(workspaceId?: string | null) {
 export function useUpdateTerminalProfile(workspaceId?: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: UpdateTerminalProfileBody) => api.updateTerminalProfile(body, workspaceId),
+    mutationFn: (body: UpdateTerminalProfileBody) =>
+      api.updateTerminalProfile(body, requireWorkspaceId(workspaceId)),
     onSuccess: data => qc.setQueryData(keys.launchSettings(workspaceId), data)
   });
 }
@@ -124,7 +140,7 @@ export function useUpdateLaunchSessionDefaults(workspaceId?: string | null) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: UpdateLaunchSessionDefaultsBody) =>
-      api.updateLaunchSessionDefaults(body, workspaceId),
+      api.updateLaunchSessionDefaults(body, requireWorkspaceId(workspaceId)),
     onSuccess: data => qc.setQueryData(keys.launchSettings(workspaceId), data)
   });
 }
@@ -154,7 +170,7 @@ export function useUpdateLaunchPreference(projectId: string) {
 export function useRefreshAgentCatalog(workspaceId?: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => api.refreshAgentCatalog(workspaceId),
+    mutationFn: () => api.refreshAgentCatalog(requireWorkspaceId(workspaceId)),
     onSuccess: data => qc.setQueryData(keys.agentCatalog(workspaceId), data)
   });
 }
@@ -162,7 +178,8 @@ export function useRefreshAgentCatalog(workspaceId?: string | null) {
 export function useUpdateAgentCatalog(workspaceId?: string | null) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: UpdateAgentCatalogBody) => api.updateAgentCatalog(body, workspaceId),
+    mutationFn: (body: UpdateAgentCatalogBody) =>
+      api.updateAgentCatalog(body, requireWorkspaceId(workspaceId)),
     onSuccess: data => qc.setQueryData(keys.agentCatalog(workspaceId), data)
   });
 }

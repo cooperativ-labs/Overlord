@@ -11,6 +11,7 @@ import { ExecutionTargetsPage } from '@/components/workspaces/workspace-settings
 import { GeneralPage } from '@/components/workspaces/workspace-settings/GeneralPage.tsx';
 import { MembersPage } from '@/components/workspaces/workspace-settings/MembersPage.tsx';
 import { ModelsPage } from '@/components/workspaces/workspace-settings/ModelsPage.tsx';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useMeta } from '@/lib/queries';
 
 const navItems: SettingsNavItem[] = [
@@ -74,7 +75,7 @@ export function WorkspaceSettingsModal({
         <p className="text-xs text-muted-foreground">Loading…</p>
       ) : meta.isError ? (
         <p className="text-sm text-destructive">
-          {meta.error instanceof Error ? meta.error.message : 'Failed to load workspace.'}
+          {errorMessage(meta.error, 'Failed to load workspace.')}
         </p>
       ) : !workspace ? (
         <p className="text-xs text-muted-foreground">Workspace not found.</p>

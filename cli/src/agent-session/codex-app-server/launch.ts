@@ -3,13 +3,13 @@ import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, fchmodSync, openSync } from 'node:fs';
 
 import type { BackendClient } from '../../backend-client.js';
+import { type HarnessVersionRunner, readHarnessVersion } from '../../harness-version.js';
 
 import {
   CODEX_APP_SERVER_ADAPTER_KEY,
   CODEX_APP_SERVER_FLAG_ENV,
-  CODEX_APP_SERVER_MIN_VERSION,
-  isSupportedVersion,
-  parseCliVersion
+  codexAppServerMinVersion,
+  isSupportedVersion
 } from './protocol.js';
 
 /**
@@ -178,8 +178,7 @@ export function resolveCodexBinary({
   run?: typeof spawnSync;
 } = {}): CodexBinary | null {
   const version = (bin: string): string | null => {
-    const result = run(bin, ['--version'], { encoding: 'utf8', env, timeout: 10_000 });
-    return result.status === 0 ? parseCliVersion(String(result.stdout)) : null;
+    return readHarnessVersion(bin, { env, run: run as HarnessVersionRunner });
   };
   const direct = version('codex');
   if (direct) return { path: 'codex', version: direct };
@@ -219,7 +218,7 @@ export function preflightCodexAppServer(
     return {
       ok: false,
       warning:
-        `Codex app-server mode needs codex ${CODEX_APP_SERVER_MIN_VERSION} or newer ` +
+        `Codex app-server mode needs codex ${codexAppServerMinVersion()} or newer ` +
         `(found ${codex.version ?? 'an unknown version'}); launching in the terminal (hooks) ` +
         'instead. Upgrade Codex to use app-server mode.'
     };

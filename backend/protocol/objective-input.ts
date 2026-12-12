@@ -120,50 +120,11 @@ function objectiveAssignmentUpdate(
   return { assignedAgent: agent, model, reasoningEffort };
 }
 
-/**
- * Flags renamed so each one says which text it carries (coo:1321). An old name
- * is refused with its replacement instead of being ignored.
- */
-const RENAMED_OBJECTIVE_FLAGS: Record<string, string> = {
-  '--objective': '--objective-instructions',
-  '--objective-description': '--objective-summary',
-  '--objective-description-file': '--objective-summary-file',
-  '--description': '--summary',
-  '--description-file': '--summary-file',
-  '--description-request': '--summary-request'
-};
-
-const RETIRED_CREATE_FLAGS = [
-  '--objective',
-  '--objective-description',
-  '--objective-description-file'
-] as const;
-const RETIRED_UPDATE_OBJECTIVE_FLAGS = [
-  '--description',
-  '--description-file',
-  '--description-request'
-] as const;
-
 /** JSON item keys renamed alongside the flags (coo:1321). */
 const RENAMED_OBJECTIVE_ITEM_KEYS: Record<string, string> = {
   objective: 'instructions',
   description: 'summary'
 };
-
-function rejectRenamedObjectiveFlags(body: ProtocolRequestBody, flags: readonly string[]): void {
-  const present = flags.filter(flag => hasFlag(body, flag));
-  if (present.length === 0) return;
-  throw new ApiError(
-    400,
-    `Renamed protocol flag(s): ${present
-      .map(flag => `${flag} is now ${RENAMED_OBJECTIVE_FLAGS[flag]}`)
-      .join(
-        '; '
-      )}. --objective-instructions is the complete brief for the executing agent; --objective-summary is a short overview for people.`,
-    undefined,
-    'invalid_input'
-  );
-}
 
 /**
  * Instructions for create/prompt: `--objective-instructions` /
@@ -340,7 +301,6 @@ function singleObjectiveSummary(body: ProtocolRequestBody): string | undefined {
  * `--objective-instructions`.
  */
 export function objectiveInputs(body: ProtocolRequestBody): ObjectiveInput[] {
-  rejectRenamedObjectiveFlags(body, RETIRED_CREATE_FLAGS);
   const parsed = parseObjectiveArrayInput(body);
   const autoAdvance = optionalAutoAdvanceFlag(body);
   const summary = singleObjectiveSummary(body);
@@ -400,7 +360,6 @@ export async function objectiveUpdateFromFlags(
   body: ProtocolRequestBody,
   assertDraft: (what: 'instruction text' | 'summary') => Promise<{ instructionText: string }>
 ) {
-  rejectRenamedObjectiveFlags(body, RETIRED_UPDATE_OBJECTIVE_FLAGS);
   const update: UpdateObjectiveBody = {};
   const autoAdvance = optionalAutoAdvanceFlag(body);
   if (autoAdvance !== undefined) {

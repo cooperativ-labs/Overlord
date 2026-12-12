@@ -6,24 +6,8 @@ const DEVICE_FINGERPRINT_HEADER = 'x-overlord-device-fingerprint';
 const DEVICE_LABEL_HEADER = 'x-overlord-device-label';
 const DEVICE_PLATFORM_HEADER = 'x-overlord-device-platform';
 
-/**
- * Legacy key for the random pseudo-fingerprint an ordinary browser used to invent
- * so it had something to put in the device headers. Contract v38 removed it: a
- * browser profile is not a machine and can never be an execution target. The key
- * is cleared once so it does not linger in users' storage.
- */
-const LEGACY_BROWSER_DEVICE_STORAGE_KEY = 'overlord.deviceFingerprint';
-
 let cachedIdentity: ClientDeviceIdentity | null = null;
 let loadPromise: Promise<ClientDeviceIdentity | null> | null = null;
-
-function clearLegacyBrowserFingerprint(): void {
-  try {
-    localStorage.removeItem(LEGACY_BROWSER_DEVICE_STORAGE_KEY);
-  } catch {
-    // Storage may be unavailable (private mode, blocked cookies) — nothing to clean.
-  }
-}
 
 /**
  * Resolve the client **machine** identity for hosted-backend API calls, or `null`
@@ -36,11 +20,10 @@ export async function resolveClientDeviceIdentity(): Promise<ClientDeviceIdentit
   if (!loadPromise) {
     loadPromise = (async () => {
       const bridge = getDesktopBridge();
-      if (bridge?.getDeviceIdentity) {
+      if (bridge) {
         cachedIdentity = await bridge.getDeviceIdentity();
         return cachedIdentity;
       }
-      clearLegacyBrowserFingerprint();
       return null;
     })();
   }

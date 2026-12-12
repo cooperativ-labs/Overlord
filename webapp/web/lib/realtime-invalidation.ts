@@ -205,13 +205,11 @@ function routeChange(change: EntityChangeDto): QueryKey[] | null {
       // Open questions and choices move the summary watermark.
       return [keys.missionAgentRequests(missionId), keys.missionSummary(missionId)];
     }
-    case 'agent_session_input':
     case 'agent_session_channel': {
-      // A channel transition changes what the mission panel may still offer (its state and
-      // capability snapshot ride on the inputs query), and it releases open requests.
+      // A channel transition can release open requests.
       const missionId = missionIdFor(change);
       if (!missionId) return null;
-      return [keys.missionAgentSessionInputs(missionId), keys.missionAgentRequests(missionId)];
+      return [keys.missionAgentRequests(missionId)];
     }
     case 'attachment': {
       const objectiveId = objectiveIdFor(change);

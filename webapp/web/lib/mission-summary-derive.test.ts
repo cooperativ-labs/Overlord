@@ -21,12 +21,9 @@ import {
   missionSummaryActions,
   missionSummaryClosedItems,
   missionSummaryFiles,
-  missionSummaryProvenance,
   missionSummaryRisks,
   missionSummaryRunningSentences,
   missionSummarySectionState,
-  missionSummarySources,
-  missionSummaryStatusChip,
   missionSummarySuggestions,
   normaliseSummaryText,
   openSummaryQuestions,
@@ -36,7 +33,6 @@ import {
   summaryCoverageComplete,
   type SummaryCoverageRequirements,
   summaryCoverageRequirements,
-  summaryGroupResolveNote,
   summaryItemsSignature,
   type SummaryMember,
   summaryNarrativeIsNew,
@@ -91,25 +87,11 @@ test('fixture: the visit baseline is the stored seenAt', () => {
   assert.equal(baseline, expected.visitBaseline);
 });
 
-test('fixture: status chip pairs a label with the tone', () => {
-  assert.deepEqual(missionSummaryStatusChip(input.mission.statusType), expected.statusChip);
-});
-
 test('fixture: running sentences name executing and pending-delivery objectives', () => {
   assert.deepEqual(
     missionSummaryRunningSentences(objectives, openQuestions),
     expected.runningSentences
   );
-});
-
-test('fixture: sources are newest first with live and unassigned rows', () => {
-  const sources = missionSummarySources(evidence, objectives).map(source => ({
-    deliveryId: source.deliveryId,
-    objectiveKey: source.objectiveKey,
-    label: source.label,
-    live: source.live
-  }));
-  assert.deepEqual(sources, expected.sources);
 });
 
 test('fixture: actions merge questions, dedupe by text and rank blocking first', () => {
@@ -148,7 +130,10 @@ test('fixture: risks dot only deliveries newer than the baseline', () => {
 });
 
 test('fixture: the provenance line names the authoring objective', () => {
-  assert.deepEqual(missionSummaryProvenance(summary, objectives), expected.provenance);
+  assert.deepEqual(
+    missionNarrativeView({ response: input.summaryResponse, objectives })?.provenance,
+    expected.provenance
+  );
 });
 
 test('fixture: closed items name who closed them, the outcome and the reason', () => {
@@ -164,21 +149,6 @@ test('fixture: closed items name who closed them, the outcome and the reason', (
     })
   );
   assert.deepEqual(rows, expected.closedItems);
-});
-
-test('fallback and model summaries read as automatic; a deleted authoring objective stays an agent', () => {
-  for (const kind of ['gemini', 'deterministic'] as const) {
-    const automatic = { ...summary, author: { kind, objectiveId: null, deliveryId: null } };
-    assert.deepEqual(missionSummaryProvenance(automatic, objectives), { kind: 'automatic' });
-  }
-  const orphan = {
-    ...summary,
-    author: { kind: 'agent' as const, objectiveId: 'obj-gone', deliveryId: 'delivery-gone' }
-  };
-  assert.deepEqual(missionSummaryProvenance(orphan, objectives), {
-    kind: 'agent',
-    objectiveKey: null
-  });
 });
 
 test('a person no longer in the workspace and an empty reason read plainly', () => {
@@ -318,14 +288,14 @@ test('section states follow §5.4: no waiting or updating state exists', () => {
     generatedAt: null
   };
   const state = missionSummarySectionState({
-    response: { ...input.summaryResponse, summary: shell },
+    response: { ...input.summaryResponse, summary: shell, narrative: absentNarrative },
     isError: false,
     runningSentences: running,
     objectives
   });
   assert.equal(state.kind, 'summary');
   assert.equal(state.kind === 'summary' && state.narrative.notice, 'Summary not yet provided');
-  assert.equal(state.kind === 'summary' && state.narrative.freshness, 'unknown');
+  assert.equal(state.kind === 'summary' && state.narrative.freshness, 'absent');
 });
 
 // ---- Narrative freshness and seen coverage (contract v175, ADR 0076) ----
@@ -335,15 +305,13 @@ type NarrativeCase = {
   summaryPatch?: Partial<MissionSummaryDto>;
   summary?: null;
   evidenceSources?: MissionSummaryEvidenceDto['sources'];
-  narrative?: Extract<MissionSummaryResponse, { eligible: true }>['narrative'];
-  narrativeWatermark?: string | null;
-  omitNarrative?: boolean;
+  narrative: Extract<MissionSummaryResponse, { eligible: true }>['narrative'];
+  narrativeWatermark: string | null;
   expected: {
     sectionState: string;
     freshness: string;
     hasProse: boolean;
     notice: string | null;
-    legacy: boolean;
     provenance: unknown;
     writtenAt: string | null;
     latestWork: { deliveryId: string; objectiveKey: string | null } | null;
@@ -352,22 +320,14 @@ type NarrativeCase = {
 
 /** Builds a fixture case's response exactly as the fixture describes it. */
 function narrativeCaseResponse(c: NarrativeCase): MissionSummaryResponse {
-  const base = structuredClone(input.summaryResponse) as Record<string, unknown> & {
-    summary: MissionSummaryDto | null;
-    evidence: MissionSummaryEvidenceDto;
+  const base = input.summaryResponse;
+  return {
+    ...base,
+    summary: c.summary === null ? null : { ...summary, ...c.summaryPatch },
+    evidence: c.evidenceSources ? { ...base.evidence, sources: c.evidenceSources } : base.evidence,
+    narrative: c.narrative,
+    narrativeWatermark: c.narrativeWatermark
   };
-  if (c.summary === null) base.summary = null;
-  else if (c.summaryPatch)
-    base.summary = { ...(base.summary as MissionSummaryDto), ...c.summaryPatch };
-  if (c.evidenceSources) base.evidence = { ...base.evidence, sources: c.evidenceSources };
-  if (c.omitNarrative) {
-    delete base.narrative;
-    delete base.narrativeWatermark;
-  } else {
-    base.narrative = c.narrative;
-    base.narrativeWatermark = c.narrativeWatermark ?? null;
-  }
-  return base as unknown as MissionSummaryResponse;
 }
 
 for (const c of fixtureFile.narrativeFreshness.cases as NarrativeCase[]) {
@@ -385,7 +345,6 @@ for (const c of fixtureFile.narrativeFreshness.cases as NarrativeCase[]) {
     assert.equal(view.freshness, c.expected.freshness);
     assert.equal(view.hasProse, c.expected.hasProse);
     assert.equal(view.notice, c.expected.notice);
-    assert.equal(view.legacy, c.expected.legacy);
     assert.deepEqual(view.provenance, c.expected.provenance);
     assert.equal(view.writtenAt, c.expected.writtenAt);
     assert.deepEqual(
@@ -718,10 +677,8 @@ test('fixture: duplicate actions group under the newest record, blocking if any 
     ['coo:900.cccc', null],
     'a deleted objective has no key'
   );
-  assert.match(summaryGroupResolveNote(flag.group) ?? '', /closes all 2 matching records/);
   const single = rows.find(row => /migration/i.test(row.title))!;
   assert.equal(single.group.count, 1);
-  assert.equal(summaryGroupResolveNote(single.group), null);
 
   // An older blocking duplicate keeps the group blocking even when the newest is not.
   const ev = structuredClone(evidence);

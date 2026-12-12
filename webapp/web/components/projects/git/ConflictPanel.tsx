@@ -15,6 +15,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/error-message.ts';
 import { cn } from '@/lib/utils';
 
 import { MissionChip, missionHref, type Owners } from './attribution.tsx';
@@ -172,7 +173,7 @@ function HandToAgentDialog({
       }
       onOpenChange(false);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'The objective could not be created.');
+      setError(errorMessage(cause, 'The objective could not be created.'));
     } finally {
       setPending(false);
     }

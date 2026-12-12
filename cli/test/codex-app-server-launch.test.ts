@@ -260,8 +260,7 @@ function runtime({
       delete: async () => {
         throw new Error('Unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } as unknown as CliRuntime;
 }
 

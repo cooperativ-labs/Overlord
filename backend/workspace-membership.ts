@@ -3,9 +3,8 @@
  * role assignments (`role_assignments`) in the REST layer. Every way of
  * joining a workspace (creation, onboarding, invitation acceptance,
  * organization-admin auto-join) and every way of changing a member's roles
- * (role update, organization-admin add/remove, the auth layer's legacy
- * repair) goes through these helpers, so the row shapes and the change rows
- * they append cannot drift between copies.
+ * (role update, organization-admin add/remove) goes through these helpers, so
+ * the row shapes and the change rows they append cannot drift between copies.
  *
  * These are direct-table writers (the backend/AGENTS.md caveat): they run
  * inside the caller's transaction, check no permission themselves, and keep

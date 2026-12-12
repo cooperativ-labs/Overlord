@@ -24,6 +24,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
+import { readEnvUserToken } from './auth-credentials.js';
 import { isLoopbackBackendUrl, resolveGlobalDataDir } from './config.js';
 
 const execFileAsync = promisify(execFile);
@@ -437,7 +438,7 @@ export function buildRunnerServiceEnv({
   if (!isLoopbackBackendUrl(backendUrl)) env.OVERLORD_BACKEND_URL = backendUrl;
   const home = overlordHome?.trim() || process.env.OVLD_HOME?.trim();
   if (home) env.OVLD_HOME = path.resolve(home);
-  const token = process.env.OVERLORD_USER_TOKEN?.trim() || process.env.OVLD_USER_TOKEN?.trim();
+  const token = readEnvUserToken();
   if (token) env.OVERLORD_USER_TOKEN = token;
   // When the service program is the Overlord/Electron binary — either because the
   // install ran inside the desktop shell (Electron executing this script as Node)

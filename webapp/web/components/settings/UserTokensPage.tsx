@@ -16,6 +16,7 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { Separator } from '@/components/ui/separator';
+import { errorMessage } from '@/lib/error-message.ts';
 import { formatDate } from '@/lib/format-date';
 import {
   useAllProjects,
@@ -179,7 +180,7 @@ function CreateTokenForm() {
       setCreateState('success');
     } catch (err) {
       setCreateState('error');
-      setError(err instanceof Error ? err.message : 'Failed to create token.');
+      setError(errorMessage(err, 'Failed to create token.'));
     }
   }
 
@@ -380,7 +381,7 @@ function TokenRow({ token }: { token: UserTokenDto }) {
       await renameToken.mutateAsync({ id: token.id, body: { label: trimmed } });
       setEditing(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to rename token.');
+      setError(errorMessage(err, 'Failed to rename token.'));
     }
   }
 
@@ -393,7 +394,7 @@ function TokenRow({ token }: { token: UserTokenDto }) {
       setRevokeState('default');
     } catch (err) {
       setRevokeState('error');
-      setError(err instanceof Error ? err.message : 'Failed to revoke token.');
+      setError(errorMessage(err, 'Failed to revoke token.'));
     }
   }
 
@@ -410,7 +411,7 @@ function TokenRow({ token }: { token: UserTokenDto }) {
       setDeleteState('default');
     } catch (err) {
       setDeleteState('error');
-      setError(err instanceof Error ? err.message : 'Failed to delete token.');
+      setError(errorMessage(err, 'Failed to delete token.'));
     }
   }
 

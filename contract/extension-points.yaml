@@ -9,7 +9,7 @@
 # IMPORTANT: Adding a new capability flag, extension point, or vocabulary change
 # requires a contract version update (`yarn version:contract`, contract/CONTRACT.md section 5).
 
-contractVersion: '7'
+contractVersion: '184.0.2'
 
 # Sanctioned extension points — the only ways to extend Overlord
 extensionPoints:
@@ -103,10 +103,10 @@ extensionPoints:
   accountConnectionProvider:
     id: account-connection-provider
     description: 'Provider adapter for the shared account-connections module (contract v153)'
-    mechanism: 'Pass ProfileConnectionProvider adapters ({ provider, serverUrl, credentialKind, validateApiKey | oauth, legacy }) to createConnectionsRuntime({ providers }); share runtime.profiles with REST extensions'
+    mechanism: 'Pass ProfileConnectionProvider adapters ({ provider, serverUrl, credentialKind, validateApiKey | oauth }) to createConnectionsRuntime({ providers }); share runtime.profiles with REST extensions'
     ownedBy: extension
     constraints:
-      - 'The adapter supplies provider HTTP behaviour only (validate, exchange, refresh, revoke, describe, legacy adoption and tombstone)'
+      - 'The adapter supplies provider HTTP behaviour only (validate, exchange, refresh, revoke, describe)'
       - 'The connections module owns storage, encryption, the key ring, re-sealing, state, refresh serialisation, and DTOs'
       - 'Extensions obtain credentials only through ProfileConnections.credential (API keys) or ProfileConnections.oauthAccessToken (OAuth, lease-serialised refresh) and never read account_connections.credential_* or hold an encryption key'
       - 'An OAuth provider keeps its registered callback path; the module serves it through createProfileConnectionCallbackHandler(provider), mounted by the REST layer'
@@ -114,7 +114,7 @@ extensionPoints:
 
   restConsumer:
     id: rest-consumer
-    description: 'Integrate an external service as a documented client of the Overlord REST surface, with no database access. The sanctioned integration mechanism for a Virtual Target Gateway (e.g. Racecar)'
+    description: 'Integrate an external service as a documented client of the Overlord REST surface, with no database access. The sanctioned integration mechanism for an external service'
     mechanism: 'Vendored @overlord/contract subset + documented REST calls + conformance-manifest.yaml (componentType: rest-consumer)'
     ownedBy: rest
     manifestRequirements:
@@ -126,10 +126,7 @@ extensionPoints:
         - restConsumer.exportedTypes
     constraints:
       - 'Must interact only through documented REST endpoints — no direct database, service-layer, runner-claim, or host filesystem access'
-      - 'A Virtual Target Gateway must be idempotent by executionRequestId so claim/retry/duplicate-delivery/restart yield exactly one realized environment and run'
-      - 'Must preserve the normal protocol lifecycle: record observations and drive launching → launched|failed, but never complete an objective and never add a parallel request state machine'
-      - 'Must vendor the published virtual-target DTOs and validate against the declared contractVersion'
-      - 'Adapter keys and any source/observation/failure/grant/action kinds must be namespaced open-vocabulary values declared in the manifest — never new closed-vocabulary values or execution_targets.type values'
+      - 'Must vendor the @overlord/contract types it uses and validate against the declared contractVersion'
 
   customAutomation:
     id: custom-automation
@@ -176,9 +173,6 @@ agentSession:
     - decide.universal
     - answer.structuredQuestion
     - answer.persistentAllow
-    - inject.midTurn
-    - inject.turnBoundary
-    - inject.nextTurn
     - terminal.concurrentAnswer
     - terminal.statusSurface
   capabilityStatuses:
@@ -187,14 +181,13 @@ agentSession:
     - not-implemented # The harness can; Overlord has not built it. Requires trackedAs
     - unverified # Nobody knows. Find out before relying on it. Requires trackedAs
   integrationShapes:
-    - callback # A per-event harness callback (spawned subprocess or mcp_tool call); decision in stdout or tool text
-    - extension # In-process module; decision is a resolved promise
+    - callback # A mission lifecycle or local change-capture hook (subprocess or mcp_tool call)
+    - extension # In-process integration for mission lifecycle
     - controlPlane # Client of the harness's own API; decision is an HTTP call
   capabilityTiers:
     - 0 # Unsupported — mission works; no session interaction
     - 1 # Observational — binding plus at least one normalized event
     - 2 # Answerable — plus a held or peer decision path and native emission
-    - 3 # Conversational — plus honest injection (Delivered or nameable Queued)
   fixtureKinds:
     - native-payload # Assert the shape of a recorded native harness payload
     - script-io # Run a shipped adapter script in a sandbox; assert io and side effects
@@ -202,8 +195,6 @@ agentSession:
     - normalized-event # Run the shipped codec and interpreter on a recorded native payload;
       # assert the exact normalized envelope AND that named raw content
       # (file bodies, transcript paths, credentials) appears nowhere in it
-    - decision-codec # Run the shipped request/decision codec and pure interpreter; assert
-      # the bounded redacted request card and exact allow/deny/defer bytes
     - mutation-window # Execute recorded pre/post mutation evidence and prove the adapter's
       # paired, post-only, or unsupported classification without inferring harness parity
     - saved-chat-resume # Replay closed/restarted Latch history and matching native identity evidence
@@ -213,7 +204,7 @@ agentSession:
     - 'A native session id is a correlation alias; the verified channel/session credential is the authorization and mission scope'
     - 'The working directory may locate an existing local binding but never creates one and never authorizes an event'
     - "Clients gate controls on the live channel's effective capability snapshot, never on this static catalog and never on the agent identifier"
-    - 'A callback/extension decision capability requires a decision-codec fixture; a native-payload shape fixture alone cannot prove exact emitted bytes'
+    - 'Session decision capabilities and tiers above 0 require a control-plane integration with executable fixtures'
 
 # Controlled vocabularies
 # "closed" = only the values listed are valid; adding requires a contract version bump
@@ -304,7 +295,7 @@ closedVocabularies:
 openVocabularies:
   - workspaces.kind # e.g. local, hosted, or adapter-defined
   - users.kind # e.g. human, service, or adapter-defined
-  - execution_targets.type # core values: local, virtual (virtual realized by an external gateway over the Virtual Target Queue Surface); adapter-defined values namespaced
+  - execution_targets.type # core values: local, virtual (no surface realizes virtual, ADR 0145); adapter-defined values namespaced
   - project_resources.type # e.g. local_directory, remote_directory, or adapter-defined
   - execution_target_registrations.gateway_key # namespaced gateway adapter key (e.g. racecar); not an execution_targets.type
   - project_resource_sources.source_kind # git, local_checkout, source_bundle, or namespaced source kinds

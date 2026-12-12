@@ -9,6 +9,7 @@ import {
 } from '../mcp/render-queue.ts';
 import { hostedMcpToolDefinitions } from '../mcp/tool-catalog.ts';
 import { readHostedMcpWidget } from '../mcp/widgets.ts';
+import { stubWidgetDist } from './mcp-widget-fixture.ts';
 
 /** The MCP Objective Queue render tool (ADR 0132). */
 
@@ -97,7 +98,9 @@ test('overlord_render_queue is read-only and mounts the objective queue widget',
   assert.match(tool.description, /set everything to high thinking/);
   assert.match(tool.description, /Only change settings or order when the person explicitly asks/);
 
-  const widget = readHostedMcpWidget('ui://overlord/objective-queue.html', { distDirs: [] });
+  const widget = readHostedMcpWidget('ui://overlord/objective-queue.html', {
+    distDirs: [stubWidgetDist()]
+  });
   assert.ok(widget);
   assert.equal(widget.mimeType, 'text/html;profile=mcp-app');
   assert.deepEqual(widget._meta, {

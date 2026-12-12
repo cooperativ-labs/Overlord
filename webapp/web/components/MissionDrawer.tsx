@@ -1,4 +1,6 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+
+import { useResizableSheetWidth } from '@/lib/hooks/use-resizable-width.ts';
 
 const STORAGE_KEY = 'mission-drawer-width';
 const DEFAULT_WIDTH = 420;
@@ -9,54 +11,18 @@ const MIN_WIDTH = 375;
 const MAX_WIDTH = 640;
 
 export function MissionDrawer({ children }: { children: ReactNode }) {
-  const [width, setWidth] = useState(DEFAULT_WIDTH);
-  const isDragging = useRef(false);
-
-  useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (!stored) return;
-    const parsed = Number(stored);
-    if (parsed >= MIN_WIDTH && parsed <= MAX_WIDTH) setWidth(parsed);
-  }, []);
-
-  const onResizePointerDown = useCallback(
-    (e: React.PointerEvent) => {
-      e.preventDefault();
-      isDragging.current = true;
-      const startX = e.clientX;
-      const startWidth = width;
-      document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none';
-
-      const onPointerMove = (ev: PointerEvent) => {
-        if (!isDragging.current) return;
-        const delta = ev.clientX - startX;
-        const nextWidth = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, startWidth - delta));
-        setWidth(nextWidth);
-      };
-
-      const onPointerUp = () => {
-        isDragging.current = false;
-        document.body.style.cursor = '';
-        document.body.style.userSelect = '';
-        setWidth(current => {
-          localStorage.setItem(STORAGE_KEY, String(current));
-          return current;
-        });
-        document.removeEventListener('pointermove', onPointerMove);
-        document.removeEventListener('pointerup', onPointerUp);
-      };
-
-      document.addEventListener('pointermove', onPointerMove);
-      document.addEventListener('pointerup', onPointerUp);
-    },
-    [width]
-  );
+  const { width, onResizePointerDown } = useResizableSheetWidth({
+    storageKey: STORAGE_KEY,
+    defaultWidth: DEFAULT_WIDTH,
+    minWidth: MIN_WIDTH,
+    maxWidth: MAX_WIDTH,
+    alwaysResizable: true
+  });
 
   return (
     <aside
       className="relative flex h-full min-h-0 shrink-0 flex-col border-l border-(--color-border)"
-      style={{ width }}
+      style={{ width: width ?? DEFAULT_WIDTH }}
     >
       <div
         role="separator"

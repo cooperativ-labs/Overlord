@@ -66,7 +66,6 @@ test('missing-session inspection reports its typed result without a supervisor e
   });
   const calls: Array<{ path: string; body?: unknown }> = [];
   const runtime = {
-    close() {},
     backend: {
       async post(input: { path: string; body?: unknown }) {
         calls.push(input);

@@ -3,6 +3,7 @@ import { normalizeBaseUrl } from '@overlord/contract';
 import {
   authCredentialsPath,
   type AuthCredentialType,
+  readEnvUserToken,
   readStoredAuthCredentials,
   resolveAuthBearerToken
 } from './auth-credentials.js';
@@ -69,8 +70,7 @@ export function resolveAuthCredentialSource({
   type: AuthCredentialType | null;
   credentialsPath: string | null;
 } {
-  const fromEnv =
-    env.OVERLORD_USER_TOKEN?.trim() || env.OVLD_USER_TOKEN?.trim() || env.USER_TOKEN?.trim();
+  const fromEnv = readEnvUserToken(env);
   if (fromEnv) {
     return {
       source: 'environment',

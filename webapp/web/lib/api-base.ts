@@ -118,9 +118,7 @@ async function loadStoredTokensForActiveBackend(): Promise<void> {
     return;
   }
 
-  if (bridge.getSessionToken) {
-    sessionToken = await bridge.getSessionToken(activeBackend.id);
-  }
+  sessionToken = await bridge.getSessionToken(activeBackend.id);
 }
 
 function initHostedWebApiConfig(): void {
@@ -149,7 +147,7 @@ function persistActiveBackendKey(): void {
 
 export async function initApiConfig(): Promise<void> {
   const bridge = getDesktopBridge();
-  if (bridge?.getActiveBackend) {
+  if (bridge) {
     activeBackend = await bridge.getActiveBackend();
     persistActiveBackendKey();
     await loadStoredTokensForActiveBackend();
@@ -217,7 +215,7 @@ export async function persistAuthSessionToken(token: string): Promise<void> {
   }
   const bridge = getDesktopBridge();
   if (!activeBackend) return;
-  if (!bridge?.setSessionToken) {
+  if (!bridge) {
     writeBrowserSessionToken(sessionToken);
     return;
   }
@@ -229,7 +227,7 @@ export async function clearAuthTokens(): Promise<void> {
   const bridge = getDesktopBridge();
   clearBrowserSessionToken();
   if (!activeBackend) return;
-  if (bridge?.clearSessionToken) await bridge.clearSessionToken(activeBackend.id);
+  if (bridge) await bridge.clearSessionToken(activeBackend.id);
 }
 
 export function apiFetchCredentials(): RequestCredentials {

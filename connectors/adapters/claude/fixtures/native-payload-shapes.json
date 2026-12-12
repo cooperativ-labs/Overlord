@@ -1,7 +1,7 @@
 {
   "fixtureVersion": 1,
   "kind": "native-payload",
-  "description": "Recorded Claude Code 2.1.329 hook inputs (claude -p, --setting-sources \"\" with an isolated --settings file of command hooks that dump stdin, 2026-11-20). Every field the Claude codec, the decision codec and the mcp_tool hook input templates (hooks/hooks.json, cli/src/claude-decision-hook.ts) read is present for each event Overlord registers. hookTimeoutSeconds is not a native field: the decision hook supplies it as a literal input. Basis for harness.verifiedVersion. Paths are rewritten to /repo; tool output, the last assistant message and the prompt text are replaced.",
+  "description": "Recorded Claude Code 2.1.329 hook inputs (claude -p, --setting-sources \"\" with an isolated --settings file of command hooks that dump stdin, 2026-11-20). Every field the Claude event codec and the mcp_tool hook input templates (hooks/hooks.json) read is present for each event Overlord registers. Basis for harness.verifiedVersion. Paths are rewritten to /repo; tool output, the last assistant message and the prompt text are replaced.",
   "payload": {
     "claudeCodeVersion": "2.1.329",
     "samples": {
@@ -100,34 +100,6 @@
         "tool_use_id": "toolu_01BCfVX4A3reTtwB7Thnj7VZ",
         "duration_ms": 758
       },
-      "PermissionRequest_Bash": {
-        "session_id": "af42d1dd-5e6a-4699-8a95-de7a95ac8ba3",
-        "transcript_path": "/home/user/.claude/projects/-repo/session.jsonl",
-        "cwd": "/repo",
-        "prompt_id": "ec547135-9bc0-470f-9cfc-91daa1545050",
-        "permission_mode": "default",
-        "effort": {
-          "level": "medium"
-        },
-        "hook_event_name": "PermissionRequest",
-        "tool_name": "Bash",
-        "tool_input": {
-          "command": "touch perm-probe.txt",
-          "description": "Create empty probe file"
-        },
-        "permission_suggestions": [
-          {
-            "type": "addDirectories",
-            "directories": ["/repo"],
-            "destination": "session"
-          },
-          {
-            "type": "setMode",
-            "mode": "acceptEdits",
-            "destination": "session"
-          }
-        ]
-      },
       "Stop": {
         "session_id": "fc7f856d-7f91-43fc-acd1-ebc23289feb0",
         "transcript_path": "/home/user/.claude/projects/-repo/session.jsonl",
@@ -183,12 +155,6 @@
       "samples.PostToolUse_Bash.tool_use_id",
       "samples.PostToolUse_Bash.tool_input",
       "samples.PostToolUse_Bash.tool_input.command",
-      "samples.PermissionRequest_Bash.hook_event_name",
-      "samples.PermissionRequest_Bash.session_id",
-      "samples.PermissionRequest_Bash.cwd",
-      "samples.PermissionRequest_Bash.permission_mode",
-      "samples.PermissionRequest_Bash.tool_name",
-      "samples.PermissionRequest_Bash.tool_input",
       "samples.Stop.hook_event_name",
       "samples.Stop.session_id",
       "samples.Stop.cwd",
@@ -199,7 +165,6 @@
       "claudeCodeVersion": "2.1.329",
       "samples.SessionStart.source": "startup",
       "samples.PostToolUse_NotebookEdit.tool_input.notebook_path": "/repo/nb.ipynb",
-      "samples.PermissionRequest_Bash.hook_event_name": "PermissionRequest",
       "samples.Stop.stop_hook_active": false
     }
   }

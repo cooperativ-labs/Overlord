@@ -86,9 +86,6 @@ const DEBOUNCE_SAVE_MS = 300;
  * with `@` file, `#` project, and `$` mission mentions, markdown list
  * continuation, and Save/Cancel affordances. Commits on blur or ⌘/Ctrl+Enter;
  * Escape cancels.
- *
- * Extracted from the former `EditableText` in `ui.tsx` and modelled on the
- * inline-edit pattern shared across the objective and mission surfaces.
  */
 export function InlineEditField({
   value,
@@ -582,9 +579,3 @@ function BufferedInlineEditField({
     </div>
   );
 }
-
-/**
- * Backwards-compatible alias for {@link InlineEditField}. Prefer
- * `InlineEditField` in new code.
- */
-export const EditableText = InlineEditField;

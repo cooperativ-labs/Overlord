@@ -100,7 +100,6 @@ Requirements:
   objective for implementation; agents do that later with
   `ovld protocol resume-follow-up` when the user explicitly asks for file or
   code changes.
-- Include permission hook to record tool permission requests.
 - Install protocol permission rules for `ovld protocol`.
 - During interactive Codex setup, ask `Configure Codex permissions to allow it to communicate with the Overlord server?` (default yes). On acceptance, merge the `overlord` workspace permission profile into `~/.codex/config.toml`: make it the default permission profile, disable `js_repl`, enable the network proxy, and allow only `**.ovld.ai` network access for that profile. Non-interactive `ovld agent-setup codex` applies the same idempotent merge so scripted setup remains usable.
 - Avoid generating or relying on a repository-local `AGENTS.md` for Overlord itself.
@@ -138,7 +137,6 @@ Requirements:
 - Install a Claude plugin/skill bundle.
 - Extend the shared Connector Core with a Claude-specific overlay instead of owning copied protocol workflow rules.
 - Include `UserPromptSubmit` hook.
-- Include permission hook.
 - Optionally include Stop hook for pending-delivery checks.
 - Provide slash commands for protocol operations.
 - Preserve existing Claude settings.
@@ -155,11 +153,7 @@ Shipped. Requirements:
 
 - Install local Cursor plugin/rules/commands.
 - Add `beforeSubmitPrompt` hook to record follow-ups.
-- Wire `beforeShellExecution`, `beforeMCPExecution`, and `preToolUse` to the Agent
-  Session Module's blocking Decide capability (`ovld agent-session request`) per
-  the descriptor — Cursor has no single universal `PermissionRequest` event, so
-  do not route all three through one shared hook. See
-  `connectors/adapters/cursor/CAPABILITIES.md` for current per-capability status.
+- Leave tool approvals in the native Cursor prompt.
 - Add `postToolUse` edit capture for file tools and shell-mediated changes.
 - Add a bounded `stop` hook for pending-delivery reminders.
 - Add permission allow rules for protocol commands.
@@ -190,7 +184,7 @@ ADR 0090. Requirements:
   answers the delivery reminder as `decision: "continue"`. No `PreToolUse` decision hook until a
   launch creates a session channel.
 
-## OpenCode And Custom Agents
+## Custom Agents
 
 Requirements:
 
@@ -202,7 +196,7 @@ Requirements:
   - supports model flag
   - supports effort/thinking flag
   - supports follow-up hook
-  - supports permission hook
+  - supports local file capture
   - supports context-file prompt
 
 Custom harness extension storage:
@@ -242,34 +236,13 @@ Requirements:
 - Records native session/resume ID when the harness exposes one.
 - Does not restart execution by itself.
 
-### Permission Hook (Decide capability)
+### Agent approvals and questions
 
-This is the Agent Session Module's **Decide** capability, not a one-way event
-push. See `planning/feature-plans/agent-session-module.md` and
-`docs/src/content/docs/docs-for-agents/agent-sessions.mdx` for the current
-architecture; `connectors/HARNESS-MATRIX.md` for live per-adapter status.
+The Codex app-server supervisor sends scoped JSON-RPC approvals through its control-plane
+session channel (ADR 0092). Only the launching member can answer an approval through Overlord
+(ADR 0094). Callback and extension adapters leave tool approvals to their harness.
 
-Requirements:
-
-- Creates an answerable request (`ovld agent-session request`) carrying the
-  tool/request payload, one of the four request kinds (`permission`,
-  `question`, `choice`, `retry`), and a decision window.
-- Blocks the harness's tool call until the request is answered, the window
-  elapses, or a fallback decision applies — it does not merely publish an
-  event and continue.
-- Does not leak secrets.
-- Degrades gracefully without a web app open: the harness's own fallback
-  decision (allow/deny/ask) applies when no one answers in time.
-
-As of the Latch v2 cutover, the only launch that supplies the session-channel credential this
-mechanism depends on is a Codex launch in app-server mode (ADR 0092), and that path is not a
-callback hook: the `codex-app-server` control-plane supervisor answers Codex's JSON-RPC
-approvals itself, from answers recorded in Overlord with `delivery.mode = 'control_plane'`
-(ADR 0094; permission answers only from the launching member). For every callback adapter
-"blocks the harness's tool call until answered" does not happen end-to-end today — do not
-assume a new connector can exercise this path against a real Overlord deployment without
-first restoring that wiring. The decision kinds that are still remotely
-answerable — a blocking **question** or fixed **choice** — go through the mission protocol's
+Blocking questions and fixed choices use the mission protocol's
 `ask`/resolve flow and a live Latch terminal session, not through this session-channel
 mechanism. `ovld protocol ask` opens the request (creating a credential-free, correlation-only
 channel with `launch_kind = 'protocol'` when needed), and the runner delivers the answer into the
@@ -288,7 +261,7 @@ pending decisions with the responsible actor, available actions and human route,
 prompts carry no coordinator approval action. On the backend, the module's routes are split
 across `backend/agent-session-channel-routes.ts` (adapter channel family),
 `backend/agent-request-routes.ts` (human request inbox) and `backend/agent-session-routes.ts`
-(session inputs, shared helpers and the retired channel-creation stub). Human request and
+(shared helpers and the retired channel-creation stub). Human request and
 input reads resolve a mission display id through the shared resolver and answer 409 when it
 is ambiguous across the caller's workspaces (contract 182.13.0).
 

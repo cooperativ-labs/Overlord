@@ -6,6 +6,8 @@ import {
   isActionItemQuestion
 } from '@overlord/contract/mcp-render';
 
+import { isRecord } from '../is-record.ts';
+
 /**
  * Pure logic of the Human Action Items widget (board 3): what a selection shares with the
  * chat, what a write answered per row, and how rows the server no longer lists keep showing
@@ -42,10 +44,6 @@ export type RowOutcome =
   | { kind: 'answered'; answer: string }
   | { kind: 'answer_lost'; message: string }
   | { kind: 'answer_refused'; code: string | null; message: string };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 const SKIP_TEXT: Record<SkipProblem, string> = {
   not_open: 'Already decided elsewhere, so nothing changed.',

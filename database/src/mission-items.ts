@@ -173,9 +173,6 @@ const MISSION_ITEM_INSERT_COLUMNS = `id, workspace_id, project_id, mission_id, o
     reported_at, created_at, updated_at, revision`;
 const MISSION_ITEM_INSERT_VALUES = `(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, 1)`;
 
-/** Bind parameters per row of {@link INSERT_MISSION_ITEM_SQL}. */
-export const MISSION_ITEM_INSERT_PARAM_COUNT = 14;
-
 /**
  * Inserts derived items as `open` rows, `rowCount` rows per statement. A row
  * that already exists for the same `(delivery_id, kind, item_ref)` is left

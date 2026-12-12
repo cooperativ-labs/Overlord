@@ -10,7 +10,6 @@ const GLOBAL_FLAGS = ['--json', '--help', '-h'] as const;
 
 /** Flags shared by every terminal-launching command (launch/restart/run/connect/resume). */
 const LAUNCH_FLAGS = [
-  '--agent',
   '--mission-id',
   '--objective-id',
   '--working-directory',
@@ -29,19 +28,13 @@ const LAUNCH_FLAGS = [
  * Flags owned by the existing `ovld agent-session` subcommands.
  *
  * Top-level validation sees the whole argument vector before `index.ts` dispatches to
- * `event`, `request`, `inbox`, and the other subcommands, so this must be the union of their
+ * the agent-session subcommands, so this must be the union of their
  * accepted flags. The subcommand runtime still enforces which values are required together.
  */
 const AGENT_SESSION_FLAGS = [
   '--agent',
-  '--native-session-id',
-  '--mission-id',
   '--objective-id',
-  '--payload-file',
   '--port',
-  '--confirm',
-  '--lease-id',
-  '--wait-ms',
   // `sidecar --agent codex-app-server`
   '--socket',
   '--thread-id',
@@ -53,7 +46,8 @@ const AGENT_SESSION_FLAGS = [
   '--sandbox',
   '--codex-bin',
   // `attach`
-  '--channel-id'
+  '--channel-id',
+  '--wait-ms'
 ] as const;
 
 /**
@@ -71,12 +65,12 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
   doctor: [],
   setup: [],
   'agent-setup': ['--dry-run', '--home', '--export', '--status-line'],
-  config: ['--path', '--url'],
+  config: ['--url'],
   auth: ['--token', '--organization-id'],
   'user-token': ['--label', '--expires-in', '--no-expiry', '--scope', '--project', '--id'],
   prune: [],
   'agent-session': AGENT_SESSION_FLAGS,
-  models: ['--sync', '--provider', '--workspace-id'],
+  models: ['--sync', '--provider', '--workspace-id', '--project-id'],
   'status-line': [
     '--agent',
     '--payload-file',
@@ -107,12 +101,9 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
   'add-et': ['--name', '--workspace-id'],
   create: [
     '--objectives-json',
+    '--objectives-file',
     '--objective-instructions',
     '--objective-summary',
-    // Retired names, accepted here only so the command can name the replacement.
-    '--objective',
-    '--objective-description',
-    '--prompt',
     '--project-id',
     '--title',
     '--resource',
@@ -124,12 +115,9 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
   ],
   prompt: [
     '--objectives-json',
+    '--objectives-file',
     '--objective-instructions',
     '--objective-summary',
-    // Retired names, accepted here only so the command can name the replacement.
-    '--objective',
-    '--objective-description',
-    '--prompt',
     '--project-id',
     '--title',
     '--resource',
@@ -141,12 +129,7 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
     '--no-auto-advance'
   ],
   attach: ['--mission-id', '--agent', '--objective-id', '--model', '--thinking'],
-  execution: ['--mission-id', '--agent', '--objective-id', '--model', '--thinking'],
   launch: LAUNCH_FLAGS,
-  restart: LAUNCH_FLAGS,
-  run: LAUNCH_FLAGS,
-  connect: LAUNCH_FLAGS,
-  resume: LAUNCH_FLAGS,
   runner: [
     '--project-id',
     '--objective-id',
@@ -161,7 +144,6 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
   missions: ['--status', '--query', '--project-id', '--limit'],
   statuses: ['--project-id'],
   requests: ['--mission-id', '--objective-id', '--revision', '--decision', '--text'],
-  inputs: ['--mission-id', '--objective-id', '--channel-id', '--body', '--kind'],
   mission: [],
   changes: ['--mission-id', '--objective-id']
 };

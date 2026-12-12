@@ -1,15 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  chmodSync,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs';
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+
+import { writeOwnerOnlyFileAtomically } from '../../local-file-storage.js';
 
 import { prepareSocketDirectory, socketDirectory } from './server.js';
 
@@ -62,10 +56,7 @@ export function stateFilePath(channelId: string, home?: string): string {
 export function writeSessionState(state: CodexSessionState, home?: string): void {
   const dir = prepareSocketDirectory(home);
   const filePath = path.join(dir, stateFileName(state.channelId));
-  const temp = `${filePath}.${process.pid}.tmp`;
-  writeFileSync(temp, JSON.stringify(state, null, 2), { mode: 0o600 });
-  chmodSync(temp, 0o600);
-  renameSync(temp, filePath);
+  writeOwnerOnlyFileAtomically(filePath, JSON.stringify(state, null, 2));
 }
 
 function parseState(text: string): CodexSessionState | null {

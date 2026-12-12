@@ -16,12 +16,12 @@ const { requireDatabaseClient, setActiveProfileId, withRequestContextAsync } =
 const originalEnv = {
   clientId: process.env.GITHUB_CLIENT_ID,
   clientSecret: process.env.GITHUB_CLIENT_SECRET,
-  encryptionKey: process.env.GITHUB_USER_TOKEN_ENCRYPTION_KEY,
+  encryptionKey: process.env.ACCOUNT_CONNECTIONS_ENCRYPTION_KEY,
   authUrl: process.env.BETTER_AUTH_URL
 };
 process.env.GITHUB_CLIENT_ID = 'shared-oauth-client';
 process.env.GITHUB_CLIENT_SECRET = 'shared-oauth-secret';
-process.env.GITHUB_USER_TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64url');
+process.env.ACCOUNT_CONNECTIONS_ENCRYPTION_KEY = Buffer.alloc(32, 7).toString('base64url');
 process.env.BETTER_AUTH_URL = 'https://overlord.example';
 const { profileConnections } = await import('../../connections/profile.ts');
 const { githubConnectionProvider } = await import('./connection-provider.ts');
@@ -34,7 +34,7 @@ const { listGitHubRepositoryOwners } = githubUserOAuth;
 // since the `/ext/github/user-connection` aliases were retired (ADR 0054).
 async function beginAuthorization(profileId: string, returnUrl: string | null = null) {
   const started = await githubProfiles.beginOAuth(profileId, 'github', {
-    returnTo: returnUrl?.startsWith('overlord:') ? 'mobile' : 'web',
+    returnTo: 'web',
     returnUrl
   });
   return started.authorizeUrl;
@@ -51,7 +51,7 @@ test.after(() => {
         : key === 'clientSecret'
           ? 'GITHUB_CLIENT_SECRET'
           : key === 'encryptionKey'
-            ? 'GITHUB_USER_TOKEN_ENCRYPTION_KEY'
+            ? 'ACCOUNT_CONNECTIONS_ENCRYPTION_KEY'
             : 'BETTER_AUTH_URL';
     if (value === undefined) delete process.env[envKey];
     else process.env[envKey] = value;
@@ -63,9 +63,7 @@ test('stores encrypted user OAuth credentials and returns only eligible reposito
   const db = requireDatabaseClient();
 
   assert.equal(await githubProfiles.find('operator-user', 'github'), null);
-  const authorizationUrl = new URL(
-    await beginAuthorization('operator-user', 'overlord://github/callback')
-  );
+  const authorizationUrl = new URL(await beginAuthorization('operator-user', '/projects/new'));
   assert.equal(authorizationUrl.origin, 'https://github.com');
   assert.equal(authorizationUrl.searchParams.get('client_id'), 'shared-oauth-client');
   assert.equal(authorizationUrl.searchParams.get('scope'), 'repo read:org');
@@ -84,7 +82,7 @@ test('stores encrypted user OAuth credentials and returns only eligible reposito
   );
   assert.equal(stateRow?.state_hash, createHash('sha256').update(state).digest('hex'));
   assert.notEqual(stateRow?.state_hash, state);
-  assert.equal(stateRow?.return_url, 'overlord://github/callback');
+  assert.equal(stateRow?.return_url, '/projects/new');
 
   let exchangeBody: Record<string, string> = {};
   globalThis.fetch = async (input, init) => {
@@ -115,7 +113,7 @@ test('stores encrypted user OAuth credentials and returns only eligible reposito
     state
   });
   assert.equal(completed.status, 'connected');
-  assert.equal(completed.returnUrl, 'overlord://github/callback');
+  assert.equal(completed.returnUrl, '/projects/new');
   const connected = await githubProfiles.find('operator-user', 'github');
   assert.equal(connected?.state, 'connected');
   assert.equal(connected?.external_account_id, '42');
@@ -138,7 +136,7 @@ test('stores encrypted user OAuth credentials and returns only eligible reposito
   assert.match(stored?.credential_ciphertext ?? '', /^v1\./);
   assert.equal(stored?.credential_format, 'connection-v1');
   // Only the existing environment key is configured: it is GitHub's write key.
-  assert.equal(stored?.credential_key_id, 'github-user-env');
+  assert.equal(stored?.credential_key_id, 'k1');
   assert.equal(stored?.organization_id, null);
   assert.doesNotMatch(JSON.stringify(stored), /github-(access|refresh)-secret/);
 
@@ -225,7 +223,10 @@ test('stores encrypted user OAuth credentials and returns only eligible reposito
     revocationUrl = String(input);
     return new Response(null, { status: 204 });
   };
-  await githubProfiles.disconnectProvider('operator-user', 'github');
+  await githubProfiles.disconnect(
+    'operator-user',
+    (await githubProfiles.find('operator-user', 'github'))!.id!
+  );
   assert.equal(await githubProfiles.find('operator-user', 'github'), null);
   assert.equal(revocationUrl, 'https://api.github.com/applications/shared-oauth-client/token');
   const revoked = await db.get<{

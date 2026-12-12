@@ -31,6 +31,7 @@ import {
   useSidebar
 } from '@/components/ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { errorMessage } from '@/lib/error-message.ts';
 import { isWorkspaceSectionExpanded, setWorkspaceSectionExpanded } from '@/lib/org-preferences';
 import { useProjects, useReorderProjects } from '@/lib/queries';
 
@@ -184,7 +185,7 @@ export function WorkspaceSidebarSection({
       {
         onError: error => {
           setActiveOrder(activeProjects.map(project => project.id));
-          setReorderError(error instanceof Error ? error.message : 'Failed to reorder projects.');
+          setReorderError(errorMessage(error, 'Failed to reorder projects.'));
         }
       }
     );

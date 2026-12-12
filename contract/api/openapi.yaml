@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 7.22.0
+  version: 13.0.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 182.38.0
+  x-overlord-contract-version: 184.1.6
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -55,8 +55,6 @@ tags:
     description: "Human inbox of agent-session requests."
   - name: agent-session-channels
     description: "Agent Session Exchange adapter channel (channel credential only)."
-  - name: agent-session-inputs
-    description: "Human-to-agent session inputs."
   - name: auth
     description: "Overlord-owned sign-in handoffs and login-provider advertisement (Better Auth routes are excluded)."
   - name: chat
@@ -660,39 +658,21 @@ paths:
     get:
       operationId: getMcp
       tags: [mcp]
-      x-overlord-permission: authenticated
+      x-overlord-permission: public
       x-overlord-edition: both
       x-overlord-consumers: [external]
-      summary: MCP server description
+      summary: Refuse the optional MCP event stream
       description: >-
-        Registered only when `OVERLORD_MCP_ENABLED=true`. Describes the MCP server: protocol version,
-        endpoint, the tool definitions and widget resources (specified by the generated tool catalog, ADR
-        0008, not here) and usage instructions. It is not a Streamable HTTP SSE stream. Accepts a session,
-        a user token (including hosted MCP OAuth access tokens and `project_automation` tokens) or, from
-        loopback, an unauthenticated local operator. An unauthenticated remote call answers 401 with
-        `WWW-Authenticate: Bearer resource_metadata="/.well-known/oauth-protected-resource/mcp"`.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
+        Registered only when `OVERLORD_MCP_ENABLED=true`. Streamable HTTP clients may probe for an
+        event stream. This endpoint answers 405 without requiring credentials.
+      security: []
       responses:
-        '200':
-          description: The server description.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/McpServerInfoDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401':
-          description: >-
-            Not authenticated (`{ error: 'Authentication required' }`) with the `WWW-Authenticate` header
-            naming the protected-resource metadata; or an invalid user token.
+        '405':
+          description: The server has no MCP event stream.
           headers:
-            WWW-Authenticate:
-              required: false
-              description: Present on the `Authentication required` refusal.
-              schema: { type: string }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
+            Allow:
+              required: true
+              schema: { const: POST }
     post:
       operationId: postMcp
       tags: [mcp]
@@ -701,23 +681,24 @@ paths:
       x-overlord-consumers: [external, mobile]
       summary: MCP JSON-RPC transport
       description: >-
-        Registered only when `OVERLORD_MCP_ENABLED=true`. The transport only: a JSON-RPC 2.0 request, or a
-        batch array, answered as JSON (never an SSE stream). Methods are `initialize`,
+        Registered only when `OVERLORD_MCP_ENABLED=true`. Accepts one JSON-RPC 2.0 request per POST
+        and responds as JSON. Batch arrays are rejected with HTTP 400 and JSON-RPC error `-32600`. Methods are `initialize`,
         `notifications/initialized`, `ping`, `tools/list`, `tools/call`, `tasks/get`, `tasks/result`,
         `tasks/list`, `resources/list` and `resources/read`; the tools, their arguments and their
         authorization are specified by the generated tool catalog (ADR 0008). A `tools/call` with
         `params.task` on a tool whose `execution.taskSupport` is `optional` answers a `CreateTaskResult`
         at once and runs the tool in the background; `tasks/result` blocks until it finishes (MCP
-        2025-11-25 tasks, ADR 0089). JSON-RPC errors are answered with HTTP 200: `-32600` for an
+        2025-11-25 tasks, ADR 0089). Errors from individual messages are answered with HTTP 200: `-32600` for an
         invalid request, `-32601` for an unknown method or a task request to a tool without task
         support, `-32602` for a malformed `params.task` or an unknown, expired or foreign task id or
         list cursor, `-32000` when a tool or resource fails (its message carried) or the caller holds
-        too many unfinished tasks. A single notification answers `{ jsonrpc: '2.0', result: null }`; a
-        batch omits notifications. Authentication as `GET /mcp`. `initialize` reads the client's
+        too many unfinished tasks. A notification answers `{ jsonrpc: '2.0', result: null }`. Accepts
+        a session, a user token (including hosted MCP OAuth access tokens and `project_automation`
+        tokens) or, from loopback, an unauthenticated local operator. `initialize` reads the client's
         `capabilities.extensions["io.modelcontextprotocol/ui"]` and answers an `Mcp-Session-Id` header;
         later requests that send it are answered for that client, so a client without the MCP Apps
-        extension gets tools without `_meta.ui` or `openai/outputTemplate` and no widget resources
-        (ADR 0129). A missing, unknown or expired session id is not refused: the request is answered
+        extension gets tools without `_meta.ui` and no widget resources
+        (ADR 0129, ADR 0143). A missing, unknown or expired session id is not refused: the request is answered
         as for a client whose capability is unknown, with the UI metadata.
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       parameters:
@@ -732,29 +713,30 @@ paths:
         required: true
         content:
           application/json:
-            schema:
-              oneOf:
-                - $ref: '#/components/schemas/JsonRpcRequest'
-                - type: array
-                  items: { $ref: '#/components/schemas/JsonRpcRequest' }
+            schema: { $ref: '#/components/schemas/JsonRpcRequest' }
       responses:
         '200':
-          description: The JSON-RPC response, or an array of them for a batch.
+          description: The JSON-RPC response.
           headers:
             Mcp-Session-Id:
               required: false
-              description: Present when the request (or a message in the batch) was `initialize`.
+              description: Present when the request was `initialize`.
               schema: { type: string }
           content:
             application/json:
+              schema: { $ref: '#/components/schemas/JsonRpcResponse' }
+        '400':
+          description: A batch array, malformed JSON, or another invalid HTTP request.
+          content:
+            application/json:
               schema:
-                oneOf:
+                anyOf:
                   - $ref: '#/components/schemas/JsonRpcResponse'
-                  - type: array
-                    items: { $ref: '#/components/schemas/JsonRpcResponse' }
-        '400': { $ref: '#/components/responses/BadRequest' }
+                  - $ref: '#/components/schemas/ErrorEnvelope'
         '401':
-          description: As `GET /mcp`.
+          description: >-
+            Invalid user token, or authentication required with a `WWW-Authenticate` challenge
+            linking to the protected-resource metadata.
           headers:
             WWW-Authenticate:
               required: false
@@ -1130,179 +1112,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/ErrorEnvelope' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/agent-session-channels/v1/inputs/claim:
-    post:
-      operationId: postAgentSessionChannelsV1InputsClaim
-      tags: [agent-session-channels]
-      x-overlord-permission: channel-credential
-      x-overlord-edition: both
-      x-overlord-consumers: [cli]
-      summary: Lease the channel's next queued input
-      description: >-
-        Leases the oldest `queued` input of the channel, or one whose lease expired, for 60 seconds and
-        counts the attempt; `input` is null when there is none. Takes no body. Channel-credential only:
-        the route acts on the channel the credential belongs to; no channel id is accepted in the path or
-        body.
-      security: [ { channelCredential: [] } ]
-      responses:
-        '200':
-          description: The leased input, or none.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ClaimedAgentSessionInputDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401':
-          description: >-
-            No `Authorization: Bearer` value, or one that is not a live channel credential (unknown,
-            revoked, expired, or a channel that ended or was lost; session tokens and user tokens are not
-            accepted here): `{ error: 'Session channel credential required' }`. The reasons are
-            deliberately not distinguished.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  "/api/agent-session-channels/v1/inputs/{id}/emitted":
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: >-
-          Session input UUID. An input of another channel, or an unknown one, answers 404
-          `input_not_found`.
-        schema: { type: string }
-    post:
-      operationId: postAgentSessionChannelsV1InputsByIdEmitted
-      tags: [agent-session-channels]
-      x-overlord-permission: channel-credential
-      x-overlord-edition: both
-      x-overlord-consumers: [cli]
-      summary: Mark a leased input emitted
-      description: >-
-        Requires the `leaseId` of the current lease (400 `invalid_input` when blank). `emitted` is false
-        when the input is not leased under that lease. An unknown `deliveryOutcome` is stored as null.
-        Channel-credential only: the route acts on the channel the credential belongs to; no channel id is
-        accepted in the path or body.
-      security: [ { channelCredential: [] } ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MarkAgentSessionInputEmittedBody' }
-      responses:
-        '200':
-          description: Whether the input moved to `emitted`.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [ emitted ]
-                properties:
-                  emitted: { type: boolean }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401':
-          description: >-
-            No `Authorization: Bearer` value, or one that is not a live channel credential (unknown,
-            revoked, expired, or a channel that ended or was lost; session tokens and user tokens are not
-            accepted here): `{ error: 'Session channel credential required' }`. The reasons are
-            deliberately not distinguished.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  "/api/agent-session-channels/v1/inputs/{id}/acknowledged":
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: >-
-          Session input UUID. An input of another channel, or an unknown one, answers 404
-          `input_not_found`.
-        schema: { type: string }
-    post:
-      operationId: postAgentSessionChannelsV1InputsByIdAcknowledged
-      tags: [agent-session-channels]
-      x-overlord-permission: channel-credential
-      x-overlord-edition: both
-      x-overlord-consumers: [cli]
-      summary: Mark an emitted input acknowledged
-      description: >-
-        Moves an `emitted` input to `acknowledged` with delivery outcome `delivered`; `acknowledged` is
-        false otherwise. Takes no body. Channel-credential only: the route acts on the channel the
-        credential belongs to; no channel id is accepted in the path or body.
-      security: [ { channelCredential: [] } ]
-      responses:
-        '200':
-          description: Whether the input moved to `acknowledged`.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [ acknowledged ]
-                properties:
-                  acknowledged: { type: boolean }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401':
-          description: >-
-            No `Authorization: Bearer` value, or one that is not a live channel credential (unknown,
-            revoked, expired, or a channel that ended or was lost; session tokens and user tokens are not
-            accepted here): `{ error: 'Session channel credential required' }`. The reasons are
-            deliberately not distinguished.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  "/api/agent-session-channels/v1/inputs/{id}/failed":
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: >-
-          Session input UUID. An input of another channel, or an unknown one, answers 404
-          `input_not_found`.
-        schema: { type: string }
-    post:
-      operationId: postAgentSessionChannelsV1InputsByIdFailed
-      tags: [agent-session-channels]
-      x-overlord-permission: channel-credential
-      x-overlord-edition: both
-      x-overlord-consumers: [cli]
-      summary: Mark a queued or leased input failed
-      description: >-
-        Moves a `queued` or `leased` input to `failed` with `errorCode` (default `adapter_error`);
-        `failed` is false otherwise. Channel-credential only: the route acts on the channel the credential
-        belongs to; no channel id is accepted in the path or body.
-      security: [ { channelCredential: [] } ]
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/MarkAgentSessionInputFailedBody' }
-      responses:
-        '200':
-          description: Whether the input moved to `failed`.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [ failed ]
-                properties:
-                  failed: { type: boolean }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401':
-          description: >-
-            No `Authorization: Bearer` value, or one that is not a live channel credential (unknown,
-            revoked, expired, or a channel that ended or was lost; session tokens and user tokens are not
-            accepted here): `{ error: 'Session channel credential required' }`. The reasons are
-            deliberately not distinguished.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/agent-session-channels/v1/end:
     post:
@@ -2417,8 +2226,7 @@ paths:
         (Knowledgebase) connections in the request's selected organization; that listing is Cloud-only
         (404 `chat_unavailable` on Local, 404 `not_found` without a selected organization or membership),
         and a grant whose refresh has expired is moved to `reauthorization_required` as it is read. With
-        `scope=all`, on both editions, it adds the caller's profile-scoped connections (Everhour, GitHub;
-        legacy rows are adopted first) and `providers`. Responses carry `Cache-Control: no-store`.
+        `scope=all`, on both editions, it adds the caller's profile-scoped connections (Everhour, GitHub) and `providers`. Responses carry `Cache-Control: no-store`.
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       parameters:
         - name: scope
@@ -2548,7 +2356,7 @@ paths:
       summary: Disconnect an account connection
       description: >-
         A profile-scoped row of the caller is disconnected on both editions: the credential is erased
-        first, then revoked upstream best-effort, then the legacy row is tombstoned. Any other id takes
+        first, then revoked upstream best-effort. Any other id takes
         the Cloud-only organization path (404 `chat_unavailable` on Local) for the caller's live
         Knowledgebase connection. An unknown, foreign or already disconnected id answers 404 `not_found`.
         Answers the connection in state `disconnected`.
@@ -2609,37 +2417,6 @@ paths:
               schema: { $ref: '#/components/schemas/AuthorizedWorkspaceDiscoveryDto' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/diagnostics/execution-target-migration:
-    get:
-      operationId: getDiagnosticsExecutionTargetMigration
-      tags: [meta]
-      x-overlord-permission: workspace:read
-      x-overlord-edition: both
-      x-overlord-consumers: [cli]
-      summary: Execution targets stamped with the backend host
-      description: >-
-        Requires `workspace:read` on the named workspace. On a co-located backend (loopback SQLite) it
-        answers `hostedBackend: false` with empty results; on a hosted backend it lists the workspace's
-        execution targets whose device fingerprint is the backend host's and counts their queued, claimed
-        or launching requests.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        - name: workspaceId
-          in: query
-          required: true
-          description: Workspace UUID, trimmed; blank or absent answers 400.
-          schema: { type: string }
-      responses:
-        '200':
-          description: The diagnostics.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ExecutionTargetMigrationDiagnosticsDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
   /api/onboarding:
@@ -3707,28 +3484,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
-    delete:
-      operationId: deleteProfileDefaultProject
-      tags: [profile]
-      x-overlord-permission: profile:self:update
-      x-overlord-edition: both
-      x-overlord-consumers: [unverified]
-      summary: Clear the caller's default project
-      description: >-
-        Clears the marker from every project preference of the profile. Always answers `{ projectId: null
-        }`.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      responses:
-        '200':
-          description: The cleared preference.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/DefaultProjectPreferenceDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
   /api/user-tokens:
     get:
       operationId: getUserTokens
@@ -4276,54 +4031,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
-  /api/stream:
-    get:
-      operationId: getStream
-      tags: [realtime]
-      x-overlord-permission: project:read
-      x-overlord-edition: both
-      x-overlord-consumers: [unverified]
-      summary: Realtime change stream (compatibility alias of /realtime)
-      description: >-
-        A Server-Sent Events stream of `entity_changes` deltas; there is no WebSocket transport. Admission
-        needs `project:read` in at least one workspace of the request's authorization snapshot (403 `{
-        error: 'Permission denied: realtime stream' }` otherwise); deltas are filtered to those workspaces
-        and, for a `project_automation` token, to its projects. The stream starts with `retry: 2000` and a
-        `hello` event, then sends `change` events (each with `id: <cursor>`) and, to clients without a
-        project filter, `refresh` events when state changed outside the change feed; a `: ping` comment
-        every 25 seconds keeps it open. The server ends every open stream when a membership, role, token
-        or workspace change is committed, so the client reconnects through authentication and resumes from
-        its last cursor. With `after` (or `Last-Event-ID`) below the server's cursor, the missed visible
-        changes are replayed as `change` events first, in pages of at most 500.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        - name: after
-          in: query
-          required: false
-          description: >-
-            Resume cursor (an `entity_changes.seq`). A non-negative number (floored); anything else is
-            ignored and `Last-Event-ID` is tried.
-          schema: { type: string }
-        - name: Last-Event-ID
-          in: header
-          required: false
-          description: The EventSource resume header, read like `after` when `after` is absent or invalid.
-          schema: { type: string }
-      responses:
-        '200':
-          description: >-
-            `text/event-stream`. Events: `hello` with `{ type: 'hello', cursor }` (the server's current
-            global cursor); `change` with `RealtimeChangeEventDto`; `refresh` with `{ type: 'refresh' }`;
-            or `snapshot_required` with a safe cursor when replay has expired, followed by stream closure.
-            Headers `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no`.
-          content:
-            text/event-stream:
-              schema: { $ref: '#/components/schemas/RealtimeStreamEvent' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
   /realtime:
     get:
       operationId: getRealtime
@@ -4622,8 +4329,8 @@ paths:
       summary: Update a project
       description: >-
         Requires `project:update` on the project's workspace. A body with no recognized member returns the
-        project unchanged. `color`, `defaultBranch`, `preLaunchCommands` and `launchEnvVars` merge into
-        the project settings together.
+        project unchanged. `color`, `defaultBranch`, `preLaunchCommands`, `launchEnvVars` and
+        `attachInstructions` merge into the project settings together.
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       requestBody:
         required: true
@@ -6388,8 +6095,7 @@ paths:
       summary: Link a project to an Everhour project by name, or unlink it
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `project:update` in the project's workspace. A missing, null or blank
@@ -6571,8 +6277,7 @@ paths:
       summary: Start the project's Everhour timer
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `project:update` in the project's workspace. Starts (or restarts) the
@@ -6648,8 +6353,7 @@ paths:
       summary: Stop the caller's running Everhour timer
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `project:update` in the project's workspace. Stops the caller's
@@ -6724,8 +6428,7 @@ paths:
       summary: Add time to the project's general task
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `project:update` in the project's workspace. After the connection
@@ -6815,8 +6518,7 @@ paths:
       summary: Change an Everhour time record
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `project:update` in the project's workspace. After the connection
@@ -6890,8 +6592,7 @@ paths:
       summary: Delete an Everhour time record
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `project:update` in the project's workspace.
@@ -7047,8 +6748,7 @@ paths:
       summary: Start the mission's Everhour timer
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `mission:update` in the mission's workspace. Starts (or restarts) the
@@ -7132,8 +6832,7 @@ paths:
       summary: Stop the caller's running Everhour timer
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `mission:update` in the mission's workspace. Stops the caller's
@@ -7216,8 +6915,7 @@ paths:
       summary: Add time to the mission's Everhour task
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `mission:update` in the mission's workspace. After the connection
@@ -7312,8 +7010,7 @@ paths:
       summary: Change an Everhour time record
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `mission:update` in the mission's workspace. After the connection
@@ -7393,8 +7090,7 @@ paths:
       summary: Delete an Everhour time record
       description: >-
         Calls Everhour (`https://api.everhour.com`) with the caller's own API key, read from their
-        profile-scoped Everhour account connection (a legacy workspace key the caller unambiguously
-        connected is adopted onto the profile first). Without a connection the route answers 400 `Connect
+        profile-scoped Everhour account connection. Without a connection the route answers 400 `Connect
         Everhour in Settings → Integrations first.` Everhour's client errors are answered with the same
         status and `error` `Everhour API error (<status>): <message>`; an unreachable Everhour or a server
         error answers 502. Requires `mission:update` in the mission's workspace.
@@ -7656,77 +7352,6 @@ paths:
                 required: [ connected ]
                 properties:
                   connected: { const: true }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401':
-          description: >-
-            No session or token (`{ error }` from the authentication middleware), or GitHub refused the
-            request (forwarded from upstream: `GitHub API error (401): …`).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '403':
-          description: >-
-            The caller lacks the route's RBAC action in the resource's workspace (`Permission denied: …`),
-            or GitHub denied the request (forwarded).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '404':
-          description: >-
-            The caller is not an active member of `workspaceId`, or it does not exist (`Workspace not
-            found`); or GitHub answered 404 (forwarded).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '429':
-          description: >-
-            GitHub's rate limit (`GitHub API error (429): …`, forwarded from upstream).
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '500': { $ref: '#/components/responses/InternalError' }
-        '502':
-          description: >-
-            GitHub could not be reached (`Could not reach GitHub: …`), answered a server error, or
-            returned an incomplete answer.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-  /ext/github/repos:
-    get:
-      operationId: getExtGithubRepos
-      tags: [github]
-      x-overlord-permission: project:read
-      x-overlord-edition: both
-      x-overlord-consumers: [unverified]
-      x-overlord-extension: github
-      summary: List repositories the workspace's GitHub App can access
-      description: >-
-        Uses the workspace's GitHub App installation: the app must be configured on the server
-        (`GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, `GITHUB_APP_SLUG`; 400 otherwise) and installed for
-        the workspace (400 `Install the GitHub App in Settings → Integrations first.`). GitHub's client
-        errors are answered with the same status and `error` `GitHub API error (<status>): <message>`; an
-        unreachable GitHub or a server error answers 502. Requires `project:read` in `workspaceId`.
-        Answers the first 100 repositories of the installation, filtered by a case-insensitive substring
-        of `q` on the full name; a missing default branch reads `main`.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        - name: workspaceId
-          in: query
-          required: true
-          description: The workspace. Missing or blank answers 400 `workspaceId query parameter is required`.
-          schema: { type: string }
-        - name: q
-          in: query
-          required: false
-          description: Case-insensitive substring of `owner/name`.
-          schema: { type: string }
-      responses:
-        '200':
-          description: The repositories.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/GitHubRepoSummaryList' }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401':
           description: >-
@@ -8231,87 +7856,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '500': { $ref: '#/components/responses/InternalError' }
-  /api/missions/search/v2:
-    get:
-      operationId: getMissionsSearchV2
-      tags: [missions]
-      x-overlord-permission: mission:read
-      x-overlord-edition: both
-      x-overlord-consumers: [webapp]
-      summary: Mission search, version 2
-      description: >-
-        Same authorization and fan-out as version 1. A single project id searches that project's workspace
-        only. Validation failures answer 400 `validation_error`. Complete and cancelled missions stay
-        eligible; there is no implicit date window.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        - name: q
-          in: query
-          required: false
-          description: Query text; a display id short-circuits; empty or stop-word-only uses `fallback` mode.
-          schema: { type: string }
-        - name: projectIds
-          in: query
-          required: false
-          description: Comma-separated project UUIDs (non-UUID values answer 400). `projectId` is read as an
-            alias when `projectIds` is absent.
-          schema: { type: string }
-        - name: projectId
-          in: query
-          required: false
-          description: Alias of `projectIds`.
-          schema: { type: string }
-        - name: statusTypes
-          in: query
-          required: false
-          description: Comma-separated status types; values are not validated (an unknown type matches nothing).
-          schema: { type: string }
-        - name: resourceKeys
-          in: query
-          required: false
-          description: Comma-separated resource keys; missions with an objective on one of them. `resourceKey`
-            (single) is read when absent.
-          schema: { type: string }
-        - name: resourceKey
-          in: query
-          required: false
-          description: Alias for a single resource key.
-          schema: { type: string }
-        - name: dateField
-          in: query
-          required: false
-          description: Column for `from`/`to`; defaults to `updatedAt` when a bound is given. An empty value
-            answers 400. A `dueDatetime` range excludes missions without a due date.
-          schema: { $ref: '#/components/schemas/MissionSearchDateField' }
-        - name: from
-          in: query
-          required: false
-          description: Inclusive ISO-8601 bound with a timezone (`…Z` or `±hh:mm`); must precede `to`.
-          schema: { type: string }
-        - name: to
-          in: query
-          required: false
-          description: Exclusive ISO-8601 bound with a timezone.
-          schema: { type: string }
-        - name: limit
-          in: query
-          required: false
-          description: >-
-            Integer result cap, default 25. Not bounded above; negative values give no results. Across
-            workspaces it is split `floor(limit / workspaces)` per workspace with the remainder to the
-            lowest workspace ids.
-          schema: { type: string }
-      responses:
-        '200':
-          description: The search envelope.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/SearchMissionsResponseV2' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
   /api/search/v3:
     get:
       operationId: getSearchV3
@@ -8685,38 +8229,6 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
-  "/api/missions/{id}/session-channel":
-    parameters:
-      - name: id
-        in: path
-        required: true
-        description: Mission reference; not read (the route always answers 410).
-        schema: { type: string }
-    post:
-      operationId: postMissionsByIdSessionChannel
-      tags: [agent-session-channels]
-      x-overlord-permission: authenticated
-      x-overlord-edition: both
-      x-overlord-consumers: [unverified]
-      summary: Prepare a session channel (retired)
-      description: >-
-        Retired: launches no longer mint Agent Session Exchange credentials. The route stays mounted so
-        older CLIs get 410 instead of creating a channel. Any authenticated caller gets the same 410;
-        nothing is read or written.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      responses:
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '410':
-          description: >-
-            Always: `{ error: 'There are no active session-input controls. Permission and question prompts
-            remain with the native agent harness.', code: 'session_controls_gone' }`.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '500': { $ref: '#/components/responses/InternalError' }
   "/api/missions/{id}/terminal-sessions/history":
     parameters:
       - { name: id, in: path, required: true, schema: { type: string } }
@@ -8884,7 +8396,7 @@ paths:
         it). An objective UUID without `missionId` answers 400 `invalid_input`.
         Without either: the requests of every workspace where the caller holds `session:read`, silently
         skipping the others. Without `status`, `limit` or `cursor`: newest first, at most 200, and no
-        `page` member (unchanged legacy shape). With any of `status`, `limit` or `cursor` the read is paged
+        `page` member. With any of `status`, `limit` or `cursor` the read is paged
         and mission-scoped (400 `invalid_input` without a mission): `status` is applied before the page
         limit, rows are ordered oldest first by `createdAt` then `id`, and the response carries `page`.
         Oldest-first keyset order means a request created while a client is paging appears on a later page
@@ -8995,8 +8507,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '410':
           description: >-
-            For a request kind this route cannot answer: `{ error: 'There are no active session-input
-            controls. Permission and question prompts remain with the native agent harness.', code:
+            For a request kind this route cannot answer: `{ error: 'There are no active controls for this operation. Permission and question prompts remain with the native agent harness.', code:
             'session_controls_gone' }`.
           content:
             application/json:
@@ -9053,7 +8564,7 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
         '410':
           description: >-
-            Always: `{ error: 'There are no active session-input controls. Permission and question prompts
+            Always: `{ error: 'There are no active controls for this operation. Permission and question prompts
             remain with the native agent harness.', code: 'session_controls_gone' }`.
           content:
             application/json:
@@ -9130,68 +8641,6 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/agent-session-inputs:
-    get:
-      operationId: getAgentSessionInputs
-      tags: [agent-session-inputs]
-      x-overlord-permission: session:read
-      x-overlord-edition: both
-      x-overlord-consumers: [cli]
-      summary: List a mission's session inputs and its latest channel
-      description: >-
-        `missionId` (or an objective display id in `objectiveId`) is required (400 `invalid_input`). The
-        mission is resolved by UUID or display id among the caller's active memberships (404
-        `mission_not_found`; a caller with no membership gets an empty result; a display id that matches
-        missions in more than one of them answers 409) and `session:read` is
-        required in its workspace. Lists the mission's (or objective's) inputs except `queued` and
-        `leased` ones, with a snapshot of its most recent channel, live or not, for clients to gate their
-        controls on.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        - name: missionId
-          in: query
-          required: false
-          description: Mission UUID or display id; required unless `objectiveId` is a display id.
-          schema: { type: string }
-        - name: objectiveId
-          in: query
-          required: false
-          description: Objective UUID (with `missionId`) or full display id.
-          schema: { type: string }
-      responses:
-        '200':
-          description: The inputs and the latest channel.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AgentSessionInputListResponse' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '500': { $ref: '#/components/responses/InternalError' }
-    post:
-      operationId: postAgentSessionInputs
-      tags: [agent-session-inputs]
-      x-overlord-permission: authenticated
-      x-overlord-edition: both
-      x-overlord-consumers: [cli]
-      summary: Queue a session input (retired)
-      description: Retired. Any authenticated caller gets 410; nothing is read or written.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      responses:
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '410':
-          description: >-
-            Always: `{ error: 'There are no active session-input controls. Permission and question prompts
-            remain with the native agent harness.', code: 'session_controls_gone' }`.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ErrorEnvelope' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
   "/api/missions/{id}/events":
     parameters:
@@ -10031,7 +9480,8 @@ paths:
       description: >-
         Requires `mission:read` in the objective's workspace. Read-only operator projection of the
         draft delivery evidence agents recorded through `update` (ADR 0078): newest 20 drafts, one per
-        protocol session, each with its active entries in position order and its withdrawn entries.
+        protocol session, each with its active entries in position order and its withdrawn entries
+        (an empty array when there are none).
         `state` is `open` (its session is live), `abandoned` (its session ended without delivering it)
         or `sealed` (an accepted delivery sealed it; `sealedDeliveryId` names it, and each entry's
         `sealedRef` names the accepted V1 item it became). Draft evidence is provisional: it is never a
@@ -10252,363 +9702,6 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/agent-catalog:
-    get:
-      operationId: getAgentCatalog
-      tags: [agent-catalog]
-      x-overlord-permission: launch:read
-      x-overlord-edition: both
-      x-overlord-consumers: [webapp]
-      summary: Read an agent catalog (workspace in the query)
-      description: >-
-        The query-addressed form of `GET /api/workspaces/{id}/agent-catalog`, with the same rules,
-        including seeding on first read.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        - name: workspaceId
-          in: query
-          required: false
-          description: >-
-            Target workspace UUID (404 `Workspace not found or no active membership` for a workspace the
-            caller is not an active member of). Authenticated requests carry no ambient workspace, so
-            without it the route answers 400 `workspaceId is required`; it is required in practice.
-          schema: { type: string }
-      responses:
-        '200':
-          description: The catalog with the instance's default agent and model.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AgentCatalogDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
-    put:
-      operationId: putAgentCatalog
-      tags: [agent-catalog]
-      x-overlord-permission: launch:configure
-      x-overlord-edition: both
-      x-overlord-consumers: [webapp]
-      summary: Replace an agent catalog (workspace in the query)
-      description: The query-addressed form of `PUT /api/workspaces/{id}/agent-catalog`, with the same rules.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        - name: workspaceId
-          in: query
-          required: false
-          description: >-
-            Target workspace UUID (404 `Workspace not found or no active membership` for a workspace the
-            caller is not an active member of). Authenticated requests carry no ambient workspace, so
-            without it the route answers 400 `workspaceId is required`; it is required in practice.
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/UpdateAgentCatalogBody' }
-      responses:
-        '200':
-          description: The catalog with the instance's default agent and model.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AgentCatalogDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/agent-catalog/refresh:
-    post:
-      operationId: postAgentCatalogRefresh
-      tags: [agent-catalog]
-      x-overlord-permission: launch:configure
-      x-overlord-edition: both
-      x-overlord-consumers: [webapp]
-      summary: Merge newly shipped agents and models (workspace in the query)
-      description: The query-addressed form of `POST /api/workspaces/{id}/agent-catalog/refresh`. Takes no body.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        - name: workspaceId
-          in: query
-          required: false
-          description: >-
-            Target workspace UUID (404 `Workspace not found or no active membership` for a workspace the
-            caller is not an active member of). Authenticated requests carry no ambient workspace, so
-            without it the route answers 400 `workspaceId is required`; it is required in practice.
-          schema: { type: string }
-      responses:
-        '200':
-          description: The catalog with the instance's default agent and model.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/AgentCatalogDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/launch-settings:
-    get:
-      operationId: getLaunchSettings
-      tags: [launch-settings]
-      x-overlord-permission: launch:read
-      x-overlord-edition: both
-      x-overlord-consumers: [cli, webapp]
-      summary: Read the caller's launch settings (workspace in the query)
-      description: The query-addressed form of `GET /api/workspaces/{id}/launch-settings`, with the same rules.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        [
-          {
-              name: workspaceId,
-              in: query,
-              required: false,
-              description: "Workspace UUID the operation is authorized and stored through (404 `Workspace not
-                found or no active membership` for a workspace the caller is not an active member of).
-                Authenticated requests carry no ambient workspace, so without it the route answers 400
-                `workspaceId is required`; it is required in practice.",
-              schema: { type: string }
-            },
-          {
-              name: X-Overlord-Device-Fingerprint,
-              in: header,
-              required: false,
-              description: "The calling machine's fingerprint, which selects the execution target the settings
-                belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it
-                and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves
-                to no target.",
-              schema: { type: string }
-            }
-        ]
-      responses:
-        '200':
-          description: The caller's launch settings for the acting machine.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LaunchSettingsDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  "/api/launch-settings/agents/{agentKey}":
-    parameters:
-      - name: agentKey
-        in: path
-        required: true
-        description: Agent key (`claude`, `codex`, …), trimmed; blank answers 400. Not checked against the catalog.
-        schema: { type: string }
-    patch:
-      operationId: patchLaunchSettingsAgentsByAgentKey
-      tags: [launch-settings]
-      x-overlord-permission: launch:configure
-      x-overlord-edition: both
-      x-overlord-consumers: [webapp]
-      summary: Set the caller's launch mechanics for one agent (workspace in the query)
-      description: >-
-        The query-addressed form of `PATCH /api/workspaces/{id}/launch-settings/agents/{agentKey}`, with
-        the same rules.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        [
-          {
-              name: workspaceId,
-              in: query,
-              required: false,
-              description: "Workspace UUID the operation is authorized and stored through (404 `Workspace not
-                found or no active membership` for a workspace the caller is not an active member of).
-                Authenticated requests carry no ambient workspace, so without it the route answers 400
-                `workspaceId is required`; it is required in practice.",
-              schema: { type: string }
-            },
-          {
-              name: X-Overlord-Device-Fingerprint,
-              in: header,
-              required: false,
-              description: "The calling machine's fingerprint, which selects the execution target the settings
-                belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it
-                and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves
-                to no target.",
-              schema: { type: string }
-            }
-        ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/UpdateAgentLaunchConfigBody' }
-      responses:
-        '200':
-          description: The caller's launch settings for the acting machine.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LaunchSettingsDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/launch-settings/terminal-profile:
-    patch:
-      operationId: patchLaunchSettingsTerminalProfile
-      tags: [launch-settings]
-      x-overlord-permission: launch:configure
-      x-overlord-edition: both
-      x-overlord-consumers: [cli, webapp]
-      summary: Set the caller's terminal profile (workspace in the query)
-      description: >-
-        The query-addressed form of `PATCH /api/workspaces/{id}/launch-settings/terminal-profile`, with
-        the same rules.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        [
-          {
-              name: workspaceId,
-              in: query,
-              required: false,
-              description: "Workspace UUID the operation is authorized and stored through (404 `Workspace not
-                found or no active membership` for a workspace the caller is not an active member of).
-                Authenticated requests carry no ambient workspace, so without it the route answers 400
-                `workspaceId is required`; it is required in practice.",
-              schema: { type: string }
-            },
-          {
-              name: X-Overlord-Device-Fingerprint,
-              in: header,
-              required: false,
-              description: "The calling machine's fingerprint, which selects the execution target the settings
-                belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it
-                and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves
-                to no target.",
-              schema: { type: string }
-            }
-        ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/UpdateTerminalProfileBody' }
-      responses:
-        '200':
-          description: The caller's launch settings for the acting machine.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LaunchSettingsDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '409': { $ref: '#/components/responses/Conflict' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/launch-settings/session-defaults:
-    patch:
-      operationId: patchLaunchSettingsSessionDefaults
-      tags: [launch-settings]
-      x-overlord-permission: launch:configure
-      x-overlord-edition: both
-      x-overlord-consumers: [webapp]
-      summary: Set the caller's launch-session defaults (workspace in the query)
-      description: >-
-        The query-addressed form of `PATCH /api/workspaces/{id}/launch-settings/session-defaults`, with
-        the same rules.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        [
-          {
-              name: workspaceId,
-              in: query,
-              required: false,
-              description: "Workspace UUID the operation is authorized and stored through (404 `Workspace not
-                found or no active membership` for a workspace the caller is not an active member of).
-                Authenticated requests carry no ambient workspace, so without it the route answers 400
-                `workspaceId is required`; it is required in practice.",
-              schema: { type: string }
-            },
-          {
-              name: X-Overlord-Device-Fingerprint,
-              in: header,
-              required: false,
-              description: "The calling machine's fingerprint, which selects the execution target the settings
-                belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it
-                and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves
-                to no target.",
-              schema: { type: string }
-            }
-        ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/UpdateLaunchSessionDefaultsBody' }
-      responses:
-        '200':
-          description: The caller's launch settings for the acting machine.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LaunchSettingsDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
-        '500': { $ref: '#/components/responses/InternalError' }
-  /api/launch-settings/worktree-branch-automation:
-    patch:
-      operationId: patchLaunchSettingsWorktreeBranchAutomation
-      tags: [launch-settings]
-      x-overlord-permission: launch:configure
-      x-overlord-edition: both
-      x-overlord-consumers: [unverified]
-      summary: Turn worktree and branch automation on or off (workspace in the query)
-      description: >-
-        The query-addressed form of `PATCH
-        /api/workspaces/{id}/launch-settings/worktree-branch-automation`, with the same rules.
-      security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
-      parameters:
-        [
-          {
-              name: workspaceId,
-              in: query,
-              required: false,
-              description: "Workspace UUID the operation is authorized and stored through (404 `Workspace not
-                found or no active membership` for a workspace the caller is not an active member of).
-                Authenticated requests carry no ambient workspace, so without it the route answers 400
-                `workspaceId is required`; it is required in practice.",
-              schema: { type: string }
-            },
-          {
-              name: X-Overlord-Device-Fingerprint,
-              in: header,
-              required: false,
-              description: "The calling machine's fingerprint, which selects the execution target the settings
-                belong to on a hosted (Postgres) backend. A co-located Local (SQLite) backend ignores it
-                and uses its own host. A browser pseudo-device or the backend host's fingerprint resolves
-                to no target.",
-              schema: { type: string }
-            }
-        ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/UpdateWorktreeBranchAutomationBody' }
-      responses:
-        '200':
-          description: The caller's launch settings for the acting machine.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/LaunchSettingsDto' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '404': { $ref: '#/components/responses/NotFound' }
-        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
   "/api/workspaces/{id}/launch-settings":
     parameters:
@@ -11118,7 +10211,9 @@ paths:
       description: >-
         The HTTP transport of `ovld protocol <subcommand>` (ADR 0008). This operation describes the
         transport envelope only: each subcommand's flags, permission, side effects and response shape are
-        specified by contract/protocol-commands.yaml and contract/protocol.md. Attach and resume-follow-up
+        specified by contract/protocol-commands.yaml and contract/protocol.md. An unknown flag key in
+        flags or fileInputs for a supported command returns 400 invalid_input and names the key.
+        Attach and resume-follow-up
         use ProtocolAttachResponse (attach-response-v4): compact sibling objectives and current-objective
         directives replace history and the previous/future split; load-context keeps its full shape.
         Cross-mission close-items and finalization closeItems (ADR 0079) require
@@ -11855,7 +10950,8 @@ components:
     ProtocolAttachResponse:
       type: object
       description: >-
-        Execution context for attach and resume-follow-up (ADR 0069). agentInstructions is first.
+        Execution context for attach and resume-follow-up (ADR 0069). agentInstructions is first
+        and includes the current project's configured attach instructions when present.
         No history, previousObjectives or futureObjectives. Mission, current objective, resources,
         artifacts, attachments, session and summary baseline retain their existing protocol meanings.
         load-context retains full history and objective inspection. The transport envelope remains
@@ -12093,6 +11189,12 @@ components:
         launchEnvVars:
           type: object
           additionalProperties: { type: string }
+        attachInstructions:
+          description: The project's shared attach instructions, or null when unset.
+          oneOf:
+            - type: string
+              maxLength: 4000
+            - type: 'null'
     ProjectStatusDto:
       type: object
       required: [ id, workspaceId, projectId, key, name, type, position, isDefault, isTerminal ]
@@ -13047,7 +12149,8 @@ components:
           sealedDeliveryId,
           createdAt,
           updatedAt,
-          entries
+          entries,
+          withdrawn
         ]
       properties:
         id: { type: string }
@@ -13239,6 +12342,15 @@ components:
           type: object
           description: Replaces the stored map; entries with a blank name are dropped.
           additionalProperties: { type: string }
+        attachInstructions:
+          description: >-
+            Replaces the project's shared instructions for attach and follow-up resume.
+            Leading and trailing whitespace is trimmed. Blank or null clears it.
+            Text must be well-formed Unicode without null characters and at most 4,000 UTF-16 code units.
+          oneOf:
+            - type: string
+              maxLength: 4000
+            - type: 'null'
     RepositoryEntryDto:
       type: object
       required: [ path, name, type, parentPath, depth ]
@@ -14571,7 +13683,7 @@ components:
         workspaceId: { type: string }
         matched: { type: integer, minimum: 0 }
         returned: { type: integer, minimum: 0 }
-    MissionSearchResultV2:
+    MissionSearchAnchor:
       type: object
       required:
         [
@@ -14631,19 +13743,6 @@ components:
         matchedIn:
           type: array
           items: { $ref: '#/components/schemas/MissionSearchMatchKind' }
-    SearchMissionsResponseV2:
-      type: object
-      required: [ version, results, appliedFilters, totalMatchedBeforeLimit, workspaceCounts ]
-      properties:
-        version: { const: 2 }
-        results:
-          type: array
-          items: { $ref: '#/components/schemas/MissionSearchResultV2' }
-        appliedFilters: { $ref: '#/components/schemas/MissionSearchAppliedFilters' }
-        totalMatchedBeforeLimit: { type: integer, minimum: 0 }
-        workspaceCounts:
-          type: array
-          items: { $ref: '#/components/schemas/MissionSearchWorkspaceCount' }
     MissionSearchV1Response:
       type: object
       required: [ missions ]
@@ -14700,7 +13799,7 @@ components:
         updatedAt: { $ref: '#/components/schemas/DateTime' }
     SearchResultV3:
       allOf:
-        - $ref: '#/components/schemas/MissionSearchResultV2'
+        - $ref: '#/components/schemas/MissionSearchAnchor'
         - type: object
           required: [ anchorOnly, matches, matchCounts ]
           properties:
@@ -15578,8 +14677,7 @@ components:
         Server-derived freshness of the agent-authored mission headline and summary (ADR 0076). Not an
         objective status. `absent`: no prose. `current`: agent prose published through the delivery
         publication boundary against the present evidence basis. `outdated`: a later accepted delivery,
-        follow-up or reopen changed the basis since. `legacy`: retained prose (model, deterministic or
-        earlier agent text) with no verifiable basis. Items, actions and questions do not move the basis
+        follow-up, reopen or source deletion changed the basis since. Items, actions and questions do not move the basis
         and stay independently visible. No automatic writer exists; prose that is absent or outdated
         stays so until an agent publishes.
       type: object
@@ -15595,7 +14693,7 @@ components:
           outstandingDeliveryId
         ]
       properties:
-        state: { type: string, enum: [ absent, current, outdated, legacy ] }
+        state: { type: string, enum: [ absent, current, outdated ] }
         evidenceRevision: { type: integer, minimum: 0 }
         publishedEvidenceRevision:
           oneOf:
@@ -15611,7 +14709,7 @@ components:
             - type: string
             - type: 'null'
         publishedAt:
-          description: When the current prose was published through this boundary; null for legacy or absent prose.
+          description: When the current prose was published through this boundary; null for absent prose.
           oneOf:
             - $ref: '#/components/schemas/DateTime'
             - type: 'null'
@@ -17374,31 +16472,6 @@ components:
         selectionRequired:
           type: boolean
           description: True only for a session whose profile belongs to more than one organization.
-    StaleBackendHostExecutionTargetDto:
-      type: object
-      required: [ executionTargetId, label, deviceLabel, deviceFingerprint ]
-      properties:
-        executionTargetId: { type: string }
-        label: { type: string }
-        deviceLabel:
-          oneOf: [ { type: string }, { type: 'null' } ]
-        deviceFingerprint: { type: string }
-    ExecutionTargetMigrationDiagnosticsDto:
-      type: object
-      required:
-        [
-          hostedBackend,
-          backendHostFingerprint,
-          staleBackendHostTargets,
-          staleQueuedExecutionRequestCount
-        ]
-      properties:
-        hostedBackend: { type: boolean }
-        backendHostFingerprint: { type: string }
-        staleBackendHostTargets:
-          type: array
-          items: { $ref: '#/components/schemas/StaleBackendHostExecutionTargetDto' }
-        staleQueuedExecutionRequestCount: { type: integer, minimum: 0 }
     MessageErrorBody:
       type: object
       description: >-
@@ -18119,33 +17192,11 @@ components:
           description: >-
             The client's redirect URI with `code` and `state`, or with `error=access_denied`,
             `error_description` and `state`.
-    McpServerInfoDto:
-      type: object
-      required: [ name, protocolVersion, endpoint, capabilities, instructions ]
-      properties:
-        name: { const: overlord }
-        protocolVersion: { type: string, description: 'The MCP protocol revision, currently `2025-11-25`.' }
-        endpoint:
-          type: string
-          description: '`<request protocol>://<Host>/mcp`.'
-        capabilities:
-          type: object
-          required: [ tools, resources ]
-          properties:
-            tools:
-              type: array
-              description: Tool definitions as `tools/list` returns them (generated tool catalog).
-              items: { $ref: '#/components/schemas/JsonValue' }
-            resources:
-              type: array
-              description: Widget resources as `resources/list` returns them.
-              items: { $ref: '#/components/schemas/JsonValue' }
-        instructions: { type: string }
     JsonRpcId:
       oneOf: [ { type: string }, { type: number }, { type: 'null' } ]
     JsonRpcRequest:
       type: object
-      description: A JSON-RPC 2.0 request or notification. A non-object item is answered `-32600`.
+      description: One JSON-RPC 2.0 request or notification.
       required: [ jsonrpc, method ]
       properties:
         jsonrpc: { const: '2.0' }
@@ -19884,7 +18935,7 @@ components:
         createdAt: { $ref: '#/components/schemas/DateTime' }
     AgentRequestDeliveryDto:
       type: object
-      required: [ mode, reason, state, observedAt ]
+      required: [ mode, reason, state, observedAt, stage ]
       properties:
         mode:
           type: string
@@ -19926,8 +18977,7 @@ components:
             deliver. `recorded`: saved, nothing sent yet. `queued`: waiting for the execution target's
             runner. `dispatched`: the runner has it and has not reported. `confirmed`: Latch accepted it
             as a user turn. `unconfirmed`: it was sent and no receipt came back, so it may have arrived.
-            `failed`: it did not reach the agent. Open vocabulary; sent on every human read, optional
-            only so older clients and fixtures stay valid.
+            `failed`: it did not reach the agent. Open vocabulary; sent on every human read.
           oneOf:
             - type: string
             - type: 'null'
@@ -19987,15 +19037,27 @@ components:
                 - { $ref: '#/components/schemas/DateTime' }
                 - type: 'null'
     AgentRequestListResponse:
+      oneOf:
+        - $ref: '#/components/schemas/AgentRequestUnpagedListResponse'
+        - $ref: '#/components/schemas/AgentRequestPagedListResponse'
+    AgentRequestUnpagedListResponse:
       type: object
+      additionalProperties: false
       required: [ requests ]
+      properties:
+        requests:
+          type: array
+          items: { $ref: '#/components/schemas/HumanAgentRequestDto' }
+    AgentRequestPagedListResponse:
+      type: object
+      required: [ requests, page ]
       properties:
         requests:
           type: array
           items: { $ref: '#/components/schemas/HumanAgentRequestDto' }
         page:
           $ref: '#/components/schemas/AgentRequestPageDto'
-          description: Present only on a paged read (`status`, `limit` or `cursor` supplied).
+          description: Always present when status, limit or cursor selects paging.
     AgentRequestPageDto:
       type: object
       required: [ complete, nextCursor, limit, status ]
@@ -20056,41 +19118,6 @@ components:
           oneOf:
             - type: string
             - type: 'null'
-    AgentSessionInputKind:
-      type: string
-      enum: [ instruction, retry, continue ]
-    AgentSessionInputStatus:
-      type: string
-      enum: [ queued, leased, emitted, acknowledged, failed, expired, cancelled ]
-    ClaimedAgentSessionInputDto:
-      type: object
-      required: [ input ]
-      properties:
-        input:
-          oneOf:
-            - type: object
-              required: [ id, kind, body, leaseId, leaseExpiresAt ]
-              properties:
-                id: { type: string, format: uuid }
-                kind: { $ref: '#/components/schemas/AgentSessionInputKind' }
-                body: { type: string }
-                leaseId: { type: string }
-                leaseExpiresAt: { $ref: '#/components/schemas/DateTime' }
-            - type: 'null'
-    MarkAgentSessionInputEmittedBody:
-      type: object
-      required: [ leaseId ]
-      properties:
-        leaseId: { type: string }
-        deliveryOutcome:
-          type: string
-          description: >-
-            `delivered`, `queued_turn_boundary`, `queued_next_turn` or `unsupported`. Any other string is
-            accepted and stored as null.
-    MarkAgentSessionInputFailedBody:
-      type: object
-      properties:
-        errorCode: { type: string, description: Defaults to `adapter_error`. }
     EndAgentSessionChannelBody:
       type: object
       properties:
@@ -20153,118 +19180,6 @@ components:
       properties:
         resolved: { type: boolean }
         request: { $ref: '#/components/schemas/HumanAgentRequestDto' }
-    AgentSessionInputDto:
-      type: object
-      required:
-        [
-          id,
-          channelId,
-          missionId,
-          objectiveId,
-          sessionId,
-          kind,
-          body,
-          status,
-          deliveryOutcome,
-          deliveryLabel,
-          attemptCount,
-          lastErrorCode,
-          emittedAt,
-          acknowledgedAt,
-          createdAt,
-          revision
-        ]
-      properties:
-        id: { type: string, format: uuid }
-        channelId: { type: string, format: uuid }
-        missionId:
-          oneOf:
-            - type: string
-              format: uuid
-            - type: 'null'
-        objectiveId:
-          oneOf:
-            - type: string
-              format: uuid
-            - type: 'null'
-        sessionId:
-          oneOf:
-            - type: string
-            - type: 'null'
-        kind: { $ref: '#/components/schemas/AgentSessionInputKind' }
-        body: { type: string }
-        status: { $ref: '#/components/schemas/AgentSessionInputStatus' }
-        deliveryOutcome:
-          oneOf:
-            - type: string
-              enum: [ delivered, queued_turn_boundary, queued_next_turn, unsupported ]
-            - type: 'null'
-        deliveryLabel:
-          type: string
-          description: Display label, for example `Delivered`, `Queued (turn boundary)`, `Sent to harness`.
-        attemptCount: { type: integer, minimum: 0 }
-        lastErrorCode:
-          oneOf:
-            - type: string
-            - type: 'null'
-        emittedAt:
-          oneOf:
-            - { $ref: '#/components/schemas/DateTime' }
-            - type: 'null'
-        acknowledgedAt:
-          oneOf:
-            - { $ref: '#/components/schemas/DateTime' }
-            - type: 'null'
-        createdAt: { $ref: '#/components/schemas/DateTime' }
-        revision: { type: integer, minimum: 1 }
-    AgentSessionChannelSnapshotDto:
-      type: object
-      required: [ id, state, agentIdentifier, adapterKey, capabilities, lastHeartbeatAt, endedAt, endReason ]
-      properties:
-        id: { type: string, format: uuid }
-        state: { $ref: '#/components/schemas/AgentSessionChannelState' }
-        agentIdentifier:
-          oneOf:
-            - type: string
-            - type: 'null'
-        adapterKey:
-          oneOf:
-            - type: string
-            - type: 'null'
-        capabilities: { $ref: '#/components/schemas/JsonValue' }
-        lastHeartbeatAt:
-          oneOf:
-            - { $ref: '#/components/schemas/DateTime' }
-            - type: 'null'
-        endedAt:
-          oneOf:
-            - { $ref: '#/components/schemas/DateTime' }
-            - type: 'null'
-        endReason:
-          oneOf:
-            - type: string
-            - type: 'null'
-    AgentSessionInputListResponse:
-      type: object
-      description: >-
-        `liveChannelId` and `liveChannel` are absent (not null) when the caller has no active workspace
-        membership, which answers `{ inputs: [] }`.
-      required: [ inputs ]
-      properties:
-        liveChannelId:
-          description: The latest channel's id while it is `preparing`, `online` or `degraded`; null otherwise.
-          oneOf:
-            - type: string
-              format: uuid
-            - type: 'null'
-        liveChannel:
-          description: The mission's (or objective's) most recent channel, live or not; null when it never had one.
-          oneOf:
-            - { $ref: '#/components/schemas/AgentSessionChannelSnapshotDto' }
-            - type: 'null'
-        inputs:
-          type: array
-          items: { $ref: '#/components/schemas/AgentSessionInputDto' }
     ChatThreadDto:
       type: object
       required:
@@ -21304,10 +20219,6 @@ components:
         fullName: { type: string }
         defaultBranch: { type: string }
         private: { type: boolean }
-    GitHubRepoSummaryList:
-      type: array
-      maxItems: 100
-      items: { $ref: '#/components/schemas/GitHubRepoSummaryDto' }
     ProjectGitHubLinkDto:
       type: object
       required: [ projectId, repo ]

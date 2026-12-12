@@ -8,34 +8,30 @@ import { setupSecondaryWorkspaceFixture } from './secondary-workspace-fixture.ts
  * Mission-scoped agent-session readers against a mission in a secondary workspace
  * (refactor review 2026-11-29, F1).
  *
- * `GET /api/agent-requests?missionId|objectiveId` and `GET /api/agent-session-inputs`
- * resolve the addressed mission across the caller's memberships and authorize in the
+ * `GET /api/agent-requests?missionId|objectiveId`
+ * resolves the addressed mission across the caller's memberships and authorize in the
  * mission's own workspace, never the active one. These tests pin the wire behaviour of
  * that resolution: a UUID, a mission display id and an objective display id each reach
  * workspace B while A is active; a workspace the caller left reads as 404
- * `mission_not_found`; and the input reader answers an empty list to a caller with no
- * memberships at all.
+ * `mission_not_found`.
  */
 
 const fixture = await setupSecondaryWorkspaceFixture({ namePrefix: 'Agent Session Scope' });
 const dbModule = await import('./db.ts');
 const client = dbModule.requireDatabaseClient();
 const { createAgentRequestHumanRouter } = await import('./agent-request-routes.ts');
-const { createAgentSessionInputHumanRouter } = await import('./agent-session-routes.ts');
 const { createSessionChannel } = await import('../packages/core/service/agent-session/channels.ts');
 const { createRequest } = await import('../packages/core/service/agent-session/requests.ts');
 
 let server: TestServer;
 let baseUrl = '';
 let objectiveDisplayId = '';
-let channelId = '';
 let requestId = '';
 
 before(async () => {
   const app = routerTestApp(
     app => {
       app.use('/api/agent-requests', createAgentRequestHumanRouter());
-      app.use('/api/agent-session-inputs', createAgentSessionInputHumanRouter());
     },
     { json: false }
   );
@@ -73,7 +69,6 @@ before(async () => {
       projectId: fixture.project.id,
       adapterKey: 'claude'
     });
-    channelId = channel.channel.id;
     const request = await createRequest({
       ctx,
       channel: channel.channel,
@@ -100,10 +95,6 @@ async function getJson(
 
 function requestIds(body: Record<string, unknown>): string[] {
   return (body.requests as Array<{ id: string }>).map(request => request.id);
-}
-
-function liveChannelId(body: Record<string, unknown>): string | null {
-  return (body.liveChannel as { id: string } | null)?.id ?? null;
 }
 
 /** Soft-remove the operator's memberships in `workspaceIds`, run `fn`, then restore them. */
@@ -188,58 +179,10 @@ describe('mission-scoped agent-request reader in a secondary workspace', () => {
   });
 });
 
-describe('mission-scoped agent-session input reader in a secondary workspace', () => {
-  it('resolves a mission UUID', async () => {
-    const { status, body } = await getJson('/api/agent-session-inputs', {
-      missionId: fixture.mission.id
-    });
-    assert.equal(status, 200, JSON.stringify(body));
-    assert.deepEqual(body.inputs, []);
-    assert.equal(liveChannelId(body), channelId);
-  });
-
-  it('resolves a mission display id', async () => {
-    const { status, body } = await getJson('/api/agent-session-inputs', {
-      missionId: fixture.mission.displayId
-    });
-    assert.equal(status, 200, JSON.stringify(body));
-    assert.equal(liveChannelId(body), channelId);
-  });
-
-  it('takes the mission from an objective display id', async () => {
-    const { status, body } = await getJson('/api/agent-session-inputs', {
-      objectiveId: objectiveDisplayId
-    });
-    assert.equal(status, 200, JSON.stringify(body));
-    assert.equal(liveChannelId(body), channelId);
-  });
-
-  it('answers 404 mission_not_found for a mission in a workspace the caller left', async () => {
-    await withoutMemberships([fixture.secondary.id], async () => {
-      for (const missionId of [fixture.mission.id, fixture.mission.displayId]) {
-        const { status, body } = await getJson('/api/agent-session-inputs', { missionId });
-        assert.equal(status, 404, JSON.stringify(body));
-        assert.equal(body.error, 'Mission not found');
-        assert.equal(body.code, 'mission_not_found');
-      }
-    });
-  });
-
-  it('answers 200 with no inputs to a caller with no memberships', async () => {
-    await withoutMemberships([fixture.workspaceAId, fixture.secondary.id], async () => {
-      for (const missionId of [fixture.mission.id, fixture.mission.displayId]) {
-        const { status, body } = await getJson('/api/agent-session-inputs', { missionId });
-        assert.equal(status, 200, JSON.stringify(body));
-        assert.deepEqual(body, { inputs: [] });
-      }
-    });
-  });
-});
-
 describe('mission display id that matches missions in two of the caller workspaces', () => {
   /**
    * Display ids are `<workspace slug>:<n>` and slugs are unique only within an organization,
-   * so the caller's memberships can hold two missions with one display id. Both readers answer
+   * so the caller's memberships can hold two missions with one display id. The reader answers
    * 409, as every other mission route does, rather than reading an arbitrary one of them.
    */
   async function withDuplicateDisplayId(fn: () => Promise<void>): Promise<void> {
@@ -267,21 +210,20 @@ describe('mission display id that matches missions in two of the caller workspac
     }
   }
 
-  it('answers 409 through both readers, while the mission UUID still resolves', async () => {
+  it('answers 409 for an ambiguous display id, while the mission UUID still resolves', async () => {
     await withDuplicateDisplayId(async () => {
-      for (const pathname of ['/api/agent-requests', '/api/agent-session-inputs']) {
-        const displayIdParams: Array<Record<string, string>> = [
-          { missionId: fixture.mission.displayId },
-          { objectiveId: objectiveDisplayId }
-        ];
-        for (const params of displayIdParams) {
-          const { status, body } = await getJson(pathname, params);
-          assert.equal(status, 409, `${pathname} ${JSON.stringify(body)}`);
-          assert.match(String(body.error), /ambiguous/);
-        }
-        const { status, body } = await getJson(pathname, { missionId: fixture.mission.id });
-        assert.equal(status, 200, `${pathname} ${JSON.stringify(body)}`);
+      const pathname = '/api/agent-requests';
+      const displayIdParams: Array<Record<string, string>> = [
+        { missionId: fixture.mission.displayId },
+        { objectiveId: objectiveDisplayId }
+      ];
+      for (const params of displayIdParams) {
+        const { status, body } = await getJson(pathname, params);
+        assert.equal(status, 409, `${pathname} ${JSON.stringify(body)}`);
+        assert.match(String(body.error), /ambiguous/);
       }
+      const { status, body } = await getJson(pathname, { missionId: fixture.mission.id });
+      assert.equal(status, 200, `${pathname} ${JSON.stringify(body)}`);
     });
   });
 });

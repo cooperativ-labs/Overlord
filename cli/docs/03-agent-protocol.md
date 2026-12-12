@@ -96,15 +96,9 @@ Requirements:
   perform entry operations.
 - `connect`: create a lightweight session key without full context. Optional
   `--objective-id` pins the session to that objective.
-- `search`: `--response-version 3` (the default) returns `SearchResponseV3`; version 1
-  (the legacy array) and the `search-missions` alias are retired. `--response-version 2` returns the
-  versioned cross-workspace envelope and accepts stable `--project-id` values,
-  `--resource-key`, `--date-field createdAt|updatedAt|dueDatetime`, inclusive `--from`, and
-  exclusive `--to`. `--response-version 3` returns `SearchResponseV3` with
-  identifiable objective and delivery matches under each mission. The CLI may
-  resolve a human project id/slug/name before it calls the service; REST never
-  resolves project names. V2 and v3 operate only within one selected
-  organization and report applied filters and truncation. Ranked search never
+- `search` returns `SearchResponseV3` with matched objectives and deliveries
+  grouped under each mission. `--response-version 3` is optional. Ranked search
+  spans one selected organization, reports applied filters and truncation, and never
   proves absence. `--reference <token> --project-id <ref>` (contract v155) is a
   separate exhaustive mode: every live mission in that one project whose live
   objective text contains the case-sensitive whole token (for example a
@@ -161,9 +155,9 @@ objectives, with or without an attached session.
   warning saying the texts look swapped, naming both fields; a weaker signal
   (1.5 times longer, or headings, numbered steps or a `Done when:` label over
   short instructions) returns the same code saying they may be swapped. Both
-  texts are always stored as written. The retired names `--objective`,
-  `--objective-description`, `--description` and item keys `objective` /
-  `description` are refused with their replacement.
+  texts are always stored as written. Objective item keys `objective` and
+  `description` are refused with their replacements. Unknown flags return
+  `invalid_input` naming the supplied flags.
 - Agents may write summaries or request them only on `draft` objectives
   (400 `summary_not_editable`). People edit them in any state in the app.
 - While a person's removal is in force, agent text is not stored (warning
@@ -251,12 +245,7 @@ Requirements:
 - `hook-event`: record connector lifecycle events such as `UserPromptSubmit` and future `Stop`. `UserPromptSubmit` records follow-up user activity without requiring a live session and without reopening execution.
 - `resume-follow-up`: explicitly reopen a completed objective for post-delivery implementation follow-up, returning a new session key.
 
-There is no `ovld protocol permission-request` subcommand today. Permission/tool-approval
-requests are the Agent Session Module's **Decide** capability (`ovld agent-session request`),
-not a mission-protocol command — see
-`docs/src/content/docs/docs-for-agents/agent-sessions.mdx`. A shipped Claude connector hook
-script still calls a `permission-request` subcommand that was never implemented; treat that
-script as inert rather than as evidence this subcommand exists.
+The Codex app-server supervisor sends remote tool approvals through its session channel.
 
 ### Shared Context And Attachments
 
@@ -548,6 +537,6 @@ The exact submission format is documented in the shared connector reference at
 - Agents can complete the full lifecycle using only `ovld protocol`.
 - `attach` gives enough context for a new agent session to continue work without reading prior chat.
 - Follow-up messages from hooks are preserved as events.
-- Delivery with only a summary succeeds; retired rationale and changed-file inputs fail with a useful error.
+- Delivery with only a summary succeeds; unknown flags fail with `invalid_input` naming them.
 - Protocol payloads can be sent via stdin to avoid shell quoting failures.
 - Local MVP command names remain compatible with future HTTP/MCP surfaces.

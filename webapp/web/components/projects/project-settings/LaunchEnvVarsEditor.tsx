@@ -22,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { errorMessage } from '@/lib/error-message.ts';
 
 export type LaunchEnvVarsEditorHandle = {
   insertToken: (token: string) => void;
@@ -82,11 +83,7 @@ export const LaunchEnvVarsEditor = forwardRef<LaunchEnvVarsEditorHandle, LaunchE
         setSaveState('success');
       } catch (saveError) {
         setSaveState('error');
-        setError(
-          saveError instanceof Error
-            ? saveError.message
-            : 'Failed to update launch environment variables.'
-        );
+        setError(errorMessage(saveError, 'Failed to update launch environment variables.'));
       }
     }
 

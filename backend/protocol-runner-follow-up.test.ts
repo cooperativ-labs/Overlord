@@ -92,7 +92,7 @@ test('a runner-launched harness delivers, explicitly resumes and delivers again'
     }
   });
   const backend = createBackendClient();
-  const runtime = { backend, close: () => {} };
+  const runtime = { backend };
   const plan = await buildLaunchPlan({
     runtime,
     options: {
@@ -175,8 +175,6 @@ test('a runner-launched harness delivers, explicitly resumes and delivers again'
   );
   assert.equal((await getMissionDetail(mission.displayId)).objectives[0]?.state, 'complete');
 
-  // Simulate a pre-fix delivery that removed the inherited directory.
-  rmSync(plan.env.TMPDIR!, { recursive: true });
   const resumed = await run('resume-follow-up', ['--summary', 'Begin follow-up']);
   assert.notEqual(resumed.sessionKey, attached.sessionKey);
   assert.equal(resumed.objective.id, objective.id);

@@ -13,7 +13,6 @@ export type {
   GitHubRepositoryOwnerDto,
   GitHubRepositoryOwnerList,
   GitHubRepoSummaryDto,
-  GitHubRepoSummaryList,
   LinkProjectGitHubBody,
   ProjectGitHubLinkDto
 } from '../generated/api.js';

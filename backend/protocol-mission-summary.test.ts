@@ -17,7 +17,8 @@ const { bootstrapIntegrationTestDb } = await import('./test-helpers.ts');
 await bootstrapIntegrationTestDb({ sqlitePath: path.join(tempDir, 'webapp.sqlite') });
 
 const { requireDatabaseClient } = await import('./db.ts');
-const { createMission, createObjective, createProject } = await import('./repository.ts');
+const { createMission, createObjective, createProject, getProject, updateProfile, updateProject } =
+  await import('./repository.ts');
 const { runProtocolSubcommand } = await import('./protocol.ts');
 const { getMissionSummary } = await import('./mission-summary.ts');
 const { ServiceError } = await import('../packages/core/service/errors.ts');
@@ -74,6 +75,7 @@ async function missionFixture(name: string) {
     state: 'draft'
   });
   return {
+    project,
     mission,
     first: mission.objectives[0]!,
     second: { id: second.id, displayId: `${mission.displayId}.${second.displayKey}` }
@@ -159,6 +161,77 @@ test('attach --connection-method mcp returns MCP wording first; other values are
     (error: { status?: number; code?: string }) =>
       error.status === 400 && error.code === 'invalid_input'
   );
+});
+
+test('attach and follow-up resume use the current project instructions', async () => {
+  const { project, mission, first, second } = await missionFixture('Project Instructions');
+  const other = await missionFixture('Unconfigured Project');
+  const heading = '## Project Attach Instructions';
+  const guidance = 'Run the affected tests.\n\n- Keep unrelated edits.';
+  assert.equal((await getProject(project.id)).attachInstructions, null);
+
+  const updated = await updateProject(project.id, {
+    attachInstructions: `  ${guidance}\n`,
+    defaultBranch: 'develop'
+  });
+  assert.equal(updated.attachInstructions, guidance);
+  assert.equal(updated.defaultBranch, 'develop');
+  assert.ok(!(await attach(other.first.displayId)).agentInstructions.includes(heading));
+  await updateProject(project.id, { description: 'Unrelated edit' });
+  assert.equal((await getProject(project.id)).attachInstructions, guidance);
+  const readContext = (await runProtocolSubcommand('load-context', {
+    flags: { '--objective-id': first.displayId }
+  })) as AttachResult;
+  assert.ok(!readContext.agentInstructions.includes(heading));
+
+  await updateProfile({ agentInstructions: 'Personal test guidance.' });
+  try {
+    const cli = await attach(first.displayId);
+    const mcp = (await runProtocolSubcommand('attach', {
+      flags: { '--objective-id': second.displayId, '--connection-method': 'mcp' }
+    })) as AttachResult;
+    for (const attached of [cli, mcp]) {
+      assert.equal(Object.keys(attached)[0], 'agentInstructions');
+      assert.ok(attached.agentInstructions.endsWith(guidance));
+      assert.ok(attached.agentInstructions.includes('Personal test guidance.'));
+      assert.ok(
+        attached.agentInstructions.indexOf('Personal test guidance.') <
+          attached.agentInstructions.indexOf(heading)
+      );
+    }
+
+    await assert.rejects(updateProject(project.id, { attachInstructions: 'x'.repeat(4001) }), {
+      status: 400
+    });
+    const replacement = 'Run the full test suite.';
+    await updateProject(project.id, { attachInstructions: replacement });
+    const reattached = (await runProtocolSubcommand('attach', {
+      flags: { '--objective-id': first.displayId, '--session-key': cli.sessionKey }
+    })) as AttachResult;
+    assert.ok(reattached.agentInstructions.endsWith(replacement));
+    assert.ok(!reattached.agentInstructions.includes(guidance));
+    await deliver(second.displayId, mcp.sessionKey, {});
+    await deliver(first.displayId, cli.sessionKey, {});
+
+    const resumed = (await runProtocolSubcommand('resume-follow-up', {
+      flags: {
+        '--mission-id': mission.displayId,
+        '--objective-id': first.displayId,
+        '--connection-method': 'mcp'
+      }
+    })) as AttachResult;
+    assert.ok(resumed.agentInstructions.endsWith(replacement));
+
+    const cleared = await updateProject(project.id, { attachInstructions: ' \n ' });
+    assert.equal(cleared.attachInstructions, null);
+    assert.equal(cleared.defaultBranch, 'develop');
+    const clearedContext = (await runProtocolSubcommand('attach', {
+      flags: { '--objective-id': first.displayId, '--session-key': resumed.sessionKey }
+    })) as AttachResult;
+    assert.ok(!clearedContext.agentInstructions.includes(heading));
+  } finally {
+    await updateProfile({ agentInstructions: null });
+  }
 });
 
 test('objective-changes and deliver return their own instruction by connection method (coo:1294.s9m6)', async () => {

@@ -1,3 +1,4 @@
+import { semverAtLeast } from '@overlord/core/service/semver';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
@@ -5,7 +6,6 @@ import { parse } from 'smol-toml';
 import { setTomlScalar } from './connectors.js';
 import { writeFileAtomicallyPreservingMode } from './local-file-storage.js';
 import { asRecordOrNull } from './records.js';
-import { compareSemver } from './semver.js';
 
 /**
  * Opt-in Codex status line (`ovld agent-setup codex --status-line`), `terminal.statusSurface`.
@@ -104,7 +104,7 @@ export function mergeCodexStatusLineConfig(
 }
 
 function versionNote(codexVersion: string | null): string {
-  if (!codexVersion || compareSemver(codexVersion, CODEX_STATUS_LINE_MIN_VERSION) >= 0) return '';
+  if (!codexVersion || semverAtLeast(codexVersion, CODEX_STATUS_LINE_MIN_VERSION)) return '';
   return (
     ` Codex ${codexVersion} cannot show it yet: custom status lines need Codex ` +
     `${CODEX_STATUS_LINE_MIN_VERSION} or later, and take effect after you upgrade.`

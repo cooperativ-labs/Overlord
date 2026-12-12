@@ -1,4 +1,4 @@
-contractVersion: "182.38.0"
+contractVersion: "184.1.6"
 componentType: connector
 componentKey: codex
 label: "Codex Connector"
@@ -10,11 +10,11 @@ connector:
   # Projected from connectors/adapters/codex/harness-capabilities.yaml by `yarn connectors:capabilities`.
   # The harness descriptor and its executable fixtures are the only capability source.
   integrationShape: callback
-  capabilityTier: 1
+  capabilityTier: 0
   harnessCapabilities:
     path: connectors/adapters/codex/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "d25b74422bdd917eca9ea334cbff581cf5855a0b779d3937a2a65d2f93c6319a"
+    digest: "cfc632a40ee6cb88a0f4fc94312677a7892f5c0fff90d4ff68e1e26c79585deb"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.codex/plugins/overlord"
   managedFiles:
@@ -29,7 +29,6 @@ connector:
     - "assets/screenshot.svg"
     - "prompt-wrapper.md"
     - "scripts/overlord-mcp.mjs"
-    - "scripts/permission-hook.sh"
     - "scripts/post-tool-use-hook.sh"
     - "scripts/user-prompt-submit-hook.sh"
     - "skills/overlord-mission/SKILL.md"

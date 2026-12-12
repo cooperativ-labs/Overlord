@@ -3,8 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
 
-import { canonicalMissionBranch, previewMissionBranch } from '../../../cli/src/branch-planning.ts';
-
+import { canonicalMissionBranch, previewMissionBranch } from './branch-planning.js';
 import type { ServiceContext } from './context.js';
 import { createExecutionRequest } from './execution-requests.js';
 import { ensureCallerDeviceTarget } from './execution-targets.js';

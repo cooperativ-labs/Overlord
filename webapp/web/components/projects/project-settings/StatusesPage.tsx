@@ -38,6 +38,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   useCreateProjectStatus,
   useDeleteProjectStatus,
@@ -221,7 +222,7 @@ export function StatusesPage({ projectId }: { projectId: string }) {
     try {
       await updateStatus.mutateAsync({ statusId: status.id, body: { name: trimmed } });
     } catch (error) {
-      setRowError(error instanceof Error ? error.message : 'Failed to rename status.');
+      setRowError(errorMessage(error, 'Failed to rename status.'));
     }
   }
 
@@ -232,7 +233,7 @@ export function StatusesPage({ projectId }: { projectId: string }) {
     try {
       await updateStatus.mutateAsync({ statusId: status.id, body: { isDefault: true } });
     } catch (error) {
-      setRowError(error instanceof Error ? error.message : 'Failed to set default status.');
+      setRowError(errorMessage(error, 'Failed to set default status.'));
     }
   }
 
@@ -253,7 +254,7 @@ export function StatusesPage({ projectId }: { projectId: string }) {
       {
         onError: error => {
           setStatusOrder(ordered.map(status => status.id));
-          setRowError(error instanceof Error ? error.message : 'Failed to reorder statuses.');
+          setRowError(errorMessage(error, 'Failed to reorder statuses.'));
         }
       }
     );
@@ -272,7 +273,7 @@ export function StatusesPage({ projectId }: { projectId: string }) {
       setNewName('');
       setNewType('draft');
     } catch (error) {
-      setAddError(error instanceof Error ? error.message : 'Failed to add status.');
+      setAddError(errorMessage(error, 'Failed to add status.'));
     }
   }
 
@@ -284,7 +285,7 @@ export function StatusesPage({ projectId }: { projectId: string }) {
       await deleteStatus.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Failed to delete status.');
+      setDeleteError(errorMessage(error, 'Failed to delete status.'));
     }
   }
 

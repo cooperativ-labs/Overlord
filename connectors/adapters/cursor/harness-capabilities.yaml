@@ -10,7 +10,6 @@ schemaVersion: 1
 adapter: cursor
 codec: cursor
 codecSpec: codec/cursor.codec.yaml
-decisionCodecSpec: codec/cursor.decision-codec.yaml
 
 harness:
   name: Cursor Agent CLI
@@ -34,18 +33,6 @@ binding:
     neither identifier grants mission scope. A local authenticated resume probe was unavailable,
     so `session_id` remains a secondary correlation alias rather than a competing primary identity.
 
-decisionHold:
-  status: supported
-  timeoutField: timeout
-  timeoutUnit: seconds
-  defaultTimeoutSeconds: 60
-  maxTimeoutSeconds: null
-  fixture: fixtures/permission-request.json
-  notes: >-
-    The 60-second per-script default is an order of magnitude below any window sized for a
-    human who is away from the keyboard. The adapter must always set `timeout` explicitly
-    and must never rely on the default.
-
 mutationHooks:
   classification: post-only
   fixture: fixtures/mutation-window-evidence.json
@@ -63,6 +50,11 @@ savedChatResume:
   reason: 'Latch observes Cursor in locally launched terminals. The paired gateway does not currently launch Cursor for freeform chat.'
   native: 'agent --resume=<chat-id>'
 
+decisionHold:
+  status: not-implemented
+  trackedAs: latch-engine
+  notes: Tool decisions remain in the native harness.
+
 capabilities:
   observe.prompt:
     status: supported
@@ -76,9 +68,10 @@ capabilities:
       Native Cursor permission prompts own approvals. Overlord needs a native Conversation Hub
       client before this observation can become a live path.
   observe.toolResult:
-    status: supported
+    status: not-implemented
     native: postToolUse
-    fixtures: [fixtures/normalize-post-tool-use-write.json]
+    trackedAs: latch-engine
+    notes: The post-tool hook records file changes through Protocol.
   observe.fileEdit:
     status: supported
     native: postToolUse
@@ -137,26 +130,6 @@ capabilities:
     status: unsupported
     reason: Hook responses are per-call; there is no "always" reply that persists a rule.
     evidenceRef: connector-harness-taxonomy.md#42-what-is-verified
-  inject.midTurn:
-    status: unsupported
-    reason: No mechanism exists to insert a message into a running turn.
-    evidenceRef: connector-harness-taxonomy.md#43-unique-challenges
-  inject.turnBoundary:
-    status: supported
-    native: stop
-    fixtures:
-      - fixtures/inject-followup-message.json
-    notes: >-
-      `stop` returns `followup_message` for the protocol delivery reminder. Session-input
-      injection is not a live Overlord path.
-  inject.nextTurn:
-    status: supported
-    native: stop
-    fixtures:
-      - fixtures/inject-followup-message.json
-    notes: >-
-      Cursor's followup_message is scheduled for the next turn; the same path covers
-      turn-boundary and next-turn naming.
   terminal.concurrentAnswer:
     status: unsupported
     reason: >-
@@ -178,8 +151,7 @@ hazards:
       Cursor sessions with Cursor-shaped payloads. Verified from Cursor's third-party hooks
       docs and forum (t/166558). Mitigated in coo:1323: the Claude plugin now ships only
       fail-open `mcp_tool` hooks, and Cursor's importer copies only `command` hooks, so no
-      Overlord script runs in Cursor. The fail-closed decision hook is registered per Claude
-      launch and never lives in the plugin, and the plugin registers no PreToolUse. How Cursor
+      Overlord script runs in Cursor through that importer. How Cursor
       treats an `mcp_tool` entry is undocumented and was not observed in a live Cursor run.
     verification: verified
     mitigation: implemented
@@ -201,17 +173,4 @@ hazards:
     verification: verified
     mitigation: implemented
     fixture: fixtures/fail-closed-unset.json
-decisionShape:
-  codec: cursor
-  allowFixture: fixtures/decision-codec.json
-  denyFixture: fixtures/decision-codec.json
-  deferFixture: fixtures/decision-codec.json
-  neverSend: [hookSpecificOutput, permissionDecision, decision]
-  notes: >-
-    Cursor's own dialect is flat — `{ permission, user_message, agent_message }`. Claude's
-    nested `hookSpecificOutput` must never be emitted here even though Cursor would accept it
-    when its cross-vendor nested-output setting is enabled. Depending on another vendor's
-    dialect fallback for the primary path is unnecessary.
-    The decision-codec fixture executes the shared interpreter and pins all three outcomes.
-
 unboundSessionFixture: fixtures/unbound-session.json

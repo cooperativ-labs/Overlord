@@ -4,13 +4,13 @@
  * local connector shim (`connectors/core/scripts/overlord-mcp.mjs`).
  *
  * The shim is a standalone script installed into agent harness plugin directories, so it
- * cannot import `@overlord/contract` at runtime. Its `tools` array is therefore generated
- * between the BEGIN/END markers below and must never be edited by hand.
+ * cannot import `@overlord/contract` at runtime. The generated block contains the public
+ * tool list, private bindings, and the bundled interpreter and objective reference parser.
  *
  * The local projection omits `outputSchema`: the shim forwards Protocol output unchanged
  * (some subcommands return bare arrays), and a declared object output schema would make
  * strict MCP clients reject those results. The hosted server wraps non-object results
- * instead (see `jsonText` in mcp/server.ts).
+ * instead (see `jsonText` in mcp/dispatch.ts).
  *
  * Usage:
  *   node --import tsx scripts/generate-mcp-tool-catalog.mts            # write
@@ -20,9 +20,13 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { build } from 'esbuild';
 import { format, resolveConfig } from 'prettier';
 
-import { overlordMcpToolDefinitions } from '../packages/contract/src/mcp-tools.ts';
+import {
+  overlordMcpToolCatalog,
+  overlordMcpToolDefinitions
+} from '../packages/contract/src/mcp-tools.ts';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const shimPath = path.join(repoRoot, 'connectors/core/scripts/overlord-mcp.mjs');
@@ -48,7 +52,21 @@ async function render(source: string): Promise<string> {
   if (begin === -1 || end === -1 || end < begin) {
     throw new Error(`${shimPath} is missing the ${BEGIN} / ${END} markers.`);
   }
-  const block = `${BEGIN}\n${BANNER}\nconst tools = ${JSON.stringify(localMcpToolDefinitions(), null, 2)};\n`;
+  const catalog = overlordMcpToolCatalog({ defaultAgent: ADAPTER_KEY_PLACEHOLDER });
+  const bindings = catalog.flatMap(({ name, protocol }) => (protocol ? [[name, protocol]] : []));
+  const { outputFiles } = await build({
+    stdin: {
+      contents: "export { bindMcpProtocol } from './packages/contract/src/mcp-protocol.ts';",
+      resolveDir: repoRoot
+    },
+    bundle: true,
+    format: 'iife',
+    globalName: 'mcpProtocol',
+    platform: 'node',
+    write: false
+  });
+  const interpreter = outputFiles[0]!.text;
+  const block = `${BEGIN}\n${BANNER}\nconst tools = ${JSON.stringify(localMcpToolDefinitions(), null, 2)};\nconst protocolBindings = new Map(${JSON.stringify(bindings, null, 2)});\n${interpreter}`;
   const next = source.slice(0, begin) + block + source.slice(end);
   const config = await resolveConfig(shimPath);
   return format(next, { ...config, filepath: shimPath });

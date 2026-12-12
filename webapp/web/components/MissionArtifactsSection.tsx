@@ -32,6 +32,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
+import { errorMessage } from '@/lib/error-message.ts';
 
 import { formatTimestamp } from '../lib/format-date.ts';
 import {
@@ -66,10 +67,6 @@ const CREATABLE_TYPES: readonly ArtifactType[] = [
   'url',
   'migration'
 ];
-
-function errorMessage(error: unknown, fallback: string): string {
-  return (error as Error | null)?.message || fallback;
-}
 
 function DeleteArtifactDialog({
   artifact,

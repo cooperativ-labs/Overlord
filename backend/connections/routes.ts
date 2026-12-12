@@ -205,22 +205,11 @@ function profileCallbackTarget(
   outcome: ProfileCallbackOutcome,
   webReturnOrigin: string | null
 ): URL | null {
-  const returnUrl = outcome.returnUrl;
-  if (returnUrl && !returnUrl.startsWith('/')) {
-    // An absolute target a legacy alias validated when the sign-in started.
-    try {
-      const target = new URL(returnUrl);
-      target.searchParams.set(`${provider}Connection`, outcome.status);
-      return target;
-    } catch {
-      return null;
-    }
-  }
   const target =
     outcome.returnTo === 'mobile'
       ? new URL(MOBILE_RETURN_URL)
       : outcome.returnTo === 'web' && webReturnOrigin
-        ? new URL(returnUrl ?? WEB_RETURN_PATH, webReturnOrigin)
+        ? new URL(outcome.returnUrl ?? WEB_RETURN_PATH, webReturnOrigin)
         : null;
   if (!target) return null;
   target.searchParams.set('provider', provider);

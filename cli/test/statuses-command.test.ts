@@ -38,9 +38,7 @@ function fakeRuntime(handlers: {
     patch: async <T>(): Promise<T> => ({}) as T,
     delete: async <T>(): Promise<T> => ({}) as T
   };
-  return { backend, close: () => {} } as unknown as Parameters<
-    typeof runManagementCommand
-  >[0]['runtime'];
+  return { backend } as unknown as Parameters<typeof runManagementCommand>[0]['runtime'];
 }
 
 const STATUSES = [

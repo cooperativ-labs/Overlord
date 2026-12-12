@@ -3,6 +3,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { clearTimeout, setTimeout } from 'node:timers';
@@ -10,7 +11,7 @@ import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const OVLD_BIN = process.env.OVLD_BIN?.trim() || 'ovld';
-const PROTOCOL_VERSION = '2025-06-18';
+const PROTOCOL_VERSION = '2025-11-25';
 const DEFAULT_AGENT = '__OVERLORD_ADAPTER_KEY__';
 /**
  * `--hooks` serves only the harness hook tools (see "Hook tools" below) and lists no tools, so
@@ -18,59 +19,26 @@ const DEFAULT_AGENT = '__OVERLORD_ADAPTER_KEY__';
  */
 const HOOKS_MODE = process.argv.slice(2).includes('--hooks');
 let buffer = Buffer.alloc(0);
-/**
- * stdio framing, detected from the first byte the client sends and used for every reply.
- * The MCP stdio transport (and Claude Code) is newline-delimited JSON (`{`); older clients
- * send `Content-Length` headers (`C`).
- */
-let framing = null;
 
+/** The MCP stdio transport: one JSON-RPC message per line. */
 function send(message) {
-  const json = JSON.stringify(message);
-  if (framing === 'ndjson') {
-    process.stdout.write(`${json}\n`);
-    return;
-  }
-  const body = Buffer.from(json, 'utf8');
-  const header = Buffer.from(`Content-Length: ${body.length}\r\n\r\n`, 'utf8');
-  process.stdout.write(Buffer.concat([header, body]));
+  process.stdout.write(`${JSON.stringify(message)}\n`);
 }
 
 function parseMessages(chunk) {
   buffer = Buffer.concat([buffer, chunk]);
   const messages = [];
-  if (framing === null) {
-    const start = buffer.toString('utf8').trimStart();
-    if (!start) return messages;
-    framing = start.startsWith('{') ? 'ndjson' : 'content-length';
-  }
-  if (framing === 'ndjson') {
-    while (true) {
-      const newline = buffer.indexOf(0x0a);
-      if (newline === -1) break;
-      const line = buffer.subarray(0, newline).toString('utf8').trim();
-      buffer = buffer.subarray(newline + 1);
-      if (!line) continue;
-      try {
-        messages.push(JSON.parse(line));
-      } catch {
-        // A malformed line has no id to answer; skip it and keep the stream usable.
-      }
-    }
-    return messages;
-  }
   while (true) {
-    const headerEnd = buffer.indexOf('\r\n\r\n');
-    if (headerEnd === -1) break;
-    const headerText = buffer.subarray(0, headerEnd).toString('utf8');
-    const lengthMatch = headerText.match(/Content-Length:\s*(\d+)/i);
-    if (!lengthMatch) throw new Error('Missing Content-Length header');
-    const contentLength = Number(lengthMatch[1]);
-    const totalLength = headerEnd + 4 + contentLength;
-    if (buffer.length < totalLength) break;
-    const body = buffer.subarray(headerEnd + 4, totalLength).toString('utf8');
-    buffer = buffer.subarray(totalLength);
-    messages.push(JSON.parse(body));
+    const newline = buffer.indexOf(0x0a);
+    if (newline === -1) break;
+    const line = buffer.subarray(0, newline).toString('utf8').trim();
+    buffer = buffer.subarray(newline + 1);
+    if (!line) continue;
+    try {
+      messages.push(JSON.parse(line));
+    } catch {
+      // A malformed line has no id to answer; skip it and keep the stream usable.
+    }
   }
   return messages;
 }
@@ -103,7 +71,11 @@ async function runProtocol(subcommand, args = {}, stdin) {
       },
       maxBuffer: 20 * 1024 * 1024
     });
-    if (stdin !== undefined) pending.child.stdin.end(stdin);
+    if (stdin !== undefined) {
+      // The CLI can reject flags or fail to start before it reads the pipe.
+      pending.child.stdin.on('error', () => {});
+      pending.child.stdin.end(stdin);
+    }
     const { stdout } = await pending;
     const data = stdout.trim() ? JSON.parse(stdout) : {};
     return jsonToolResult(data);
@@ -3039,14 +3011,1453 @@ const tools = [
     }
   }
 ];
-// END GENERATED MCP TOOL CATALOG
+const protocolBindings = new Map([
+  [
+    'overlord_resolve_project',
+    {
+      subcommand: 'discover-project',
+      args: {
+        projectId: '--project-id',
+        workspaceId: '--workspace-id',
+        directory: '--directory'
+      }
+    }
+  ],
+  [
+    'overlord_create_project',
+    {
+      subcommand: 'create-project',
+      args: {
+        name: {
+          flag: '--name',
+          required: true
+        },
+        workspaceId: '--workspace-id',
+        description: '--description',
+        slug: '--slug'
+      }
+    }
+  ],
+  [
+    'overlord_list_project_statuses',
+    {
+      subcommand: 'statuses',
+      args: {
+        projectId: {
+          flag: '--project-id',
+          required: true
+        },
+        workspaceId: '--workspace-id'
+      }
+    }
+  ],
+  [
+    'overlord_search_missions',
+    {
+      subcommand: 'search',
+      detail: 'search',
+      args: {
+        query: '--query',
+        reference: '--reference',
+        cursor: '--cursor',
+        status: '--status',
+        projectId: '--project-id',
+        workspaceId: '--workspace-id',
+        resourceKey: '--resource-key',
+        dateField: '--date-field',
+        from: '--from',
+        to: '--to',
+        limit: {
+          flag: '--limit',
+          kind: 'truncate'
+        },
+        entityTypes: '--entity-types',
+        objectiveStates: '--objective-states',
+        matchesPerResult: {
+          flag: '--matches-per-result',
+          kind: 'truncate'
+        }
+      },
+      rules: [
+        {
+          fields: ['cursor'],
+          max: 0,
+          unless: 'reference',
+          error: 'cursor applies only to an exact reference search'
+        }
+      ]
+    }
+  ],
+  [
+    'overlord_list_agent_catalog',
+    {
+      subcommand: 'agent-catalog',
+      args: {
+        workspaceId: '--workspace-id',
+        projectId: '--project-id'
+      }
+    }
+  ],
+  [
+    'overlord_create_mission',
+    {
+      subcommand: 'create',
+      args: {
+        projectId: '--project-id',
+        unassignedToProject: {
+          flag: '--unassigned-to-project',
+          kind: 'boolean'
+        },
+        objectiveInstructions: {
+          flag: '--objective-instructions',
+          required: true
+        },
+        objectiveSummary: {
+          flag: '--objective-summary',
+          kind: 'rawText'
+        },
+        title: '--title',
+        resourceKey: '--resource',
+        agent: '--objective-agent',
+        model: '--objective-model',
+        reasoningEffort: '--objective-reasoning-effort',
+        assignedTo: '--assigned-to',
+        autoAdvance: {
+          flag: '--auto-advance',
+          kind: 'boolean',
+          falseFlag: '--no-auto-advance'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_create_inbox_item',
+    {
+      subcommand: 'create',
+      flags: {
+        '--unassigned-to-project': true
+      },
+      args: {
+        title: {
+          flag: '--title',
+          required: true
+        },
+        objective: {
+          flag: '--objective-instructions',
+          required: true
+        }
+      }
+    }
+  ],
+  [
+    'overlord_load_mission_context',
+    {
+      subcommand: 'load-context',
+      missionScope: 'required',
+      args: {
+        executionTargetId: '--execution-target-id'
+      }
+    }
+  ],
+  [
+    'overlord_list_deliveries',
+    {
+      subcommand: 'list-deliveries',
+      missionScope: 'required'
+    }
+  ],
+  [
+    'overlord_delivery_receipt',
+    {
+      subcommand: 'delivery-receipt',
+      args: {
+        missionId: '--mission-id',
+        deliveryId: '--delivery-id',
+        operationId: '--operation-id',
+        operationKind: '--operation-kind'
+      }
+    }
+  ],
+  [
+    'overlord_report_draft',
+    {
+      subcommand: 'report-draft',
+      missionScope: 'required',
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          required: true
+        },
+        draftId: '--draft-id',
+        includeWithdrawn: {
+          flag: '--include-withdrawn',
+          kind: 'boolean'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_delivery_summary_context',
+    {
+      subcommand: 'delivery-summary-context',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        missionId: {
+          flag: '--mission-id',
+          required: true
+        },
+        deliveryId: '--delivery-id',
+        publicationId: '--publication-id',
+        sessionKey: '--session-key'
+      }
+    }
+  ],
+  [
+    'overlord_publish_delivery_summary',
+    {
+      subcommand: 'publish-delivery-summary',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        missionId: {
+          flag: '--mission-id',
+          required: true
+        },
+        deliveryId: '--delivery-id',
+        publicationId: '--publication-id',
+        sessionKey: '--session-key',
+        operationId: {
+          flag: '--operation-id',
+          required: true
+        }
+      },
+      payload: {
+        flag: '--payload-json',
+        encoding: 'json',
+        fields: {
+          baseContentRevision: {
+            kind: 'verbatim'
+          },
+          baseEvidenceRevision: {
+            kind: 'verbatim'
+          },
+          headline: {
+            required: true
+          },
+          summary: {
+            required: true
+          }
+        }
+      }
+    }
+  ],
+  [
+    'overlord_project_items',
+    {
+      subcommand: 'project-items',
+      missionScope: 'required',
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          required: true
+        },
+        kinds: {
+          flag: '--kind',
+          kind: 'array',
+          encoding: 'csv',
+          error: 'kinds must be an array'
+        },
+        paths: {
+          flag: '--path',
+          kind: 'array',
+          encoding: 'csv',
+          error: 'paths must be an array'
+        },
+        query: {
+          flag: '--query',
+          error: 'Missing required argument: query'
+        },
+        includeOwnMission: {
+          flag: '--include-own-mission',
+          kind: 'boolean'
+        },
+        limit: {
+          flag: '--limit',
+          kind: 'scalar'
+        },
+        offset: {
+          flag: '--offset',
+          kind: 'scalar'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_announcement_list',
+    {
+      subcommand: 'announcement-list',
+      missionScope: 'optional',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          kind: 'nonBlankText',
+          required: true
+        },
+        targetBranch: {
+          flag: '--target-branch',
+          kind: 'nonBlankText',
+          required: true
+        },
+        resourceKey: {
+          flag: '--resource-key',
+          kind: 'rawText'
+        },
+        limit: {
+          flag: '--limit',
+          kind: 'scalar'
+        },
+        offset: {
+          flag: '--offset',
+          kind: 'scalar'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_announcement_show',
+    {
+      subcommand: 'announcement-show',
+      missionScope: 'optional',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          kind: 'nonBlankText',
+          required: true
+        },
+        announcementId: {
+          flag: '--announcement-id',
+          kind: 'nonBlankText',
+          required: true
+        },
+        limit: {
+          flag: '--limit',
+          kind: 'scalar'
+        },
+        offset: {
+          flag: '--offset',
+          kind: 'scalar'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_announcement_post',
+    {
+      subcommand: 'announcement-post',
+      missionScope: 'optional',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          kind: 'nonBlankText',
+          required: true
+        },
+        targetBranch: {
+          flag: '--target-branch',
+          kind: 'nonBlankText',
+          required: true
+        },
+        resourceKey: {
+          flag: '--resource-key',
+          kind: 'rawText'
+        },
+        versionClaims: {
+          flag: '--version-claims-file',
+          kind: 'nonNull',
+          encoding: 'json-file'
+        },
+        adrClaims: {
+          flag: '--adr-claims-file',
+          kind: 'nonNull',
+          encoding: 'json-file'
+        },
+        rule: {
+          flag: '--rule',
+          kind: 'nonBlankText',
+          required: true
+        },
+        expectedChange: {
+          flag: '--expected-change',
+          kind: 'nonBlankText',
+          required: true
+        },
+        expectedDecision: {
+          flag: '--expected-decision',
+          kind: 'rawText'
+        },
+        clientRequestId: {
+          flag: '--client-request-id',
+          kind: 'rawText'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_announcement_update',
+    {
+      subcommand: 'announcement-update',
+      missionScope: 'optional',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          kind: 'nonBlankText',
+          required: true
+        },
+        announcementId: {
+          flag: '--announcement-id',
+          kind: 'nonBlankText',
+          required: true
+        },
+        versionClaims: {
+          flag: '--version-claims-file',
+          kind: 'nonNull',
+          encoding: 'json-file'
+        },
+        adrClaims: {
+          flag: '--adr-claims-file',
+          kind: 'nonNull',
+          encoding: 'json-file'
+        },
+        expectedRevision: {
+          flag: '--expected-revision',
+          kind: 'scalar',
+          required: true
+        },
+        rule: {
+          flag: '--rule',
+          kind: 'rawText'
+        },
+        expectedChange: {
+          flag: '--expected-change',
+          kind: 'rawText'
+        },
+        expectedDecision: {
+          flag: '--expected-decision',
+          kind: 'rawText'
+        },
+        clearExpectedDecision: {
+          flag: '--clear-expected-decision',
+          kind: 'boolean'
+        },
+        claimUpdates: {
+          flag: '--claim-updates-file',
+          kind: 'nonNull',
+          encoding: 'json-file'
+        },
+        close: {
+          flag: '--close',
+          kind: 'boolean'
+        },
+        closeNote: {
+          flag: '--close-note',
+          kind: 'rawText'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_announcement_flag_claim',
+    {
+      subcommand: 'announcement-flag-claim',
+      missionScope: 'optional',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          kind: 'nonBlankText',
+          required: true
+        },
+        claimId: {
+          flag: '--claim-id',
+          kind: 'nonBlankText',
+          required: true
+        },
+        expectedRevision: {
+          flag: '--expected-revision',
+          kind: 'scalar',
+          required: true
+        },
+        targetCommit: {
+          flag: '--target-commit',
+          kind: 'nonBlankText',
+          required: true
+        },
+        reason: {
+          flag: '--reason',
+          kind: 'nonBlankText',
+          required: true
+        },
+        evidencePath: {
+          flag: '--evidence-path',
+          kind: 'nonBlankText',
+          required: true
+        },
+        evidenceField: {
+          flag: '--evidence-field',
+          kind: 'rawText'
+        },
+        observedVersion: {
+          flag: '--observed-version',
+          kind: 'rawText'
+        },
+        convention: {
+          flag: '--convention',
+          kind: 'rawText'
+        },
+        repositoryRule: {
+          flag: '--repository-rule',
+          kind: 'rawText'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_announcement_reply',
+    {
+      subcommand: 'announcement-reply',
+      missionScope: 'optional',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          kind: 'nonBlankText',
+          required: true
+        },
+        announcementId: {
+          flag: '--announcement-id',
+          kind: 'nonBlankText',
+          required: true
+        },
+        body: {
+          flag: '--body',
+          kind: 'nonBlankText',
+          required: true
+        },
+        claimId: {
+          flag: '--claim-id',
+          kind: 'rawText'
+        },
+        replyingToReplyId: {
+          flag: '--replying-to-reply-id',
+          kind: 'rawText'
+        },
+        clientRequestId: {
+          flag: '--client-request-id',
+          kind: 'rawText'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_mission_run',
+    {
+      subcommand: 'mission-run',
+      args: {
+        missionId: {
+          flag: '--mission-id',
+          required: true
+        },
+        action: {
+          flag: '--action',
+          required: true
+        },
+        objectiveIds: {
+          flag: '--objectives-file',
+          kind: 'verbatim',
+          encoding: 'json-file'
+        },
+        reviewAfter: {
+          flag: '--reviews-file',
+          kind: 'verbatim',
+          encoding: 'json-file'
+        },
+        parallelism: {
+          flag: '--parallelism',
+          kind: 'scalar'
+        },
+        runId: {
+          flag: '--run-id',
+          error: 'Missing required argument: runId'
+        },
+        approveReview: {
+          flag: '--approve-review',
+          error: 'Missing required argument: approveReview'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_mission_status',
+    {
+      subcommand: 'mission-status',
+      args: {
+        missionId: {
+          flag: '--mission-id',
+          required: true
+        },
+        cursor: {
+          flag: '--cursor',
+          error: 'Missing required argument: cursor'
+        },
+        waitMs: {
+          flag: '--wait-ms',
+          kind: 'scalar'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_mission_items',
+    {
+      subcommand: 'mission-items',
+      missionScope: 'required',
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          required: true
+        },
+        limit: {
+          flag: '--limit',
+          kind: 'scalar'
+        },
+        offset: {
+          flag: '--offset',
+          kind: 'scalar'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_close_items',
+    {
+      subcommand: 'close-items',
+      missionScope: 'required',
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          required: true
+        },
+        closeItems: {
+          flag: '--close-items-file',
+          kind: 'array',
+          encoding: 'json-file',
+          error: 'closeItems must be an array',
+          required: true
+        }
+      }
+    }
+  ],
+  [
+    'overlord_list_items',
+    {
+      subcommand: 'list-items',
+      missionScope: 'optional',
+      args: {
+        projectId: '--project-id',
+        workspaceId: '--workspace-id',
+        kinds: {
+          flag: '--kind',
+          kind: 'array',
+          encoding: 'csv',
+          error: 'kinds must be an array'
+        },
+        query: {
+          flag: '--query',
+          kind: 'scalar'
+        },
+        limit: {
+          flag: '--limit',
+          kind: 'scalar'
+        },
+        offset: {
+          flag: '--offset',
+          kind: 'scalar'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_resolve_items',
+    {
+      subcommand: 'resolve-items',
+      args: {
+        closeItems: {
+          flag: '--close-items-file',
+          kind: 'array',
+          encoding: 'json-file',
+          error: 'closeItems must be an array',
+          required: true
+        }
+      }
+    }
+  ],
+  [
+    'overlord_restore_items',
+    {
+      subcommand: 'restore-items',
+      args: {
+        itemIds: {
+          flag: '--item-ids-file',
+          kind: 'array',
+          encoding: 'json-file',
+          error: 'itemIds must be an array',
+          required: true
+        }
+      }
+    }
+  ],
+  [
+    'overlord_answer_request',
+    {
+      subcommand: 'answer-request',
+      args: {
+        requestId: {
+          flag: '--request-id',
+          required: true
+        },
+        expectedRevision: {
+          flag: '--expected-revision',
+          kind: 'integer',
+          required: true,
+          error: 'expectedRevision must be an integer'
+        },
+        optionId: '--option-id',
+        text: '--text'
+      },
+      rules: [
+        {
+          fields: ['optionId', 'text'],
+          min: 1,
+          error: 'Provide optionId or text'
+        }
+      ]
+    }
+  ],
+  [
+    'overlord_changes',
+    {
+      subcommand: 'objective-changes',
+      missionScope: 'required',
+      flags: {
+        '--connection-method': 'mcp'
+      }
+    }
+  ],
+  [
+    'overlord_launch_objective',
+    {
+      subcommand: 'launch-objective',
+      args: {
+        objectiveId: {
+          flag: '--objective-id',
+          required: true
+        },
+        agent: {
+          flag: '--agent',
+          required: true
+        },
+        model: '--model',
+        reasoningEffort: '--reasoning-effort',
+        executionTargetId: '--execution-target-id'
+      }
+    }
+  ],
+  [
+    'overlord_reorder_objectives',
+    {
+      subcommand: 'reorder-objectives',
+      args: {
+        missionId: {
+          flag: '--mission-id',
+          required: true
+        },
+        orderedObjectiveIds: {
+          flag: '--ordered-objective-ids-file',
+          kind: 'array',
+          encoding: 'json-file',
+          error: 'orderedObjectiveIds must be an array',
+          required: true
+        }
+      }
+    }
+  ],
+  [
+    'overlord_add_objectives',
+    {
+      subcommand: 'add-objectives',
+      missionScope: 'required',
+      args: {
+        objectives: {
+          flag: '--objectives-file',
+          kind: 'array',
+          encoding: 'json-file',
+          error: 'objectives must be an array',
+          required: true
+        }
+      }
+    }
+  ],
+  [
+    'overlord_update_mission_due_date',
+    {
+      subcommand: 'update-mission-due-date',
+      args: {
+        missionId: {
+          flag: '--mission-id',
+          required: true
+        },
+        dueDatetime: {
+          flag: '--due-datetime',
+          error: 'Missing required argument: dueDatetime'
+        },
+        clearDueDate: {
+          flag: '--clear-due-date',
+          kind: 'boolean'
+        }
+      },
+      rules: [
+        {
+          fields: ['dueDatetime', 'clearDueDate'],
+          min: 1,
+          max: 1,
+          error: 'Provide exactly one of dueDatetime or clearDueDate: true'
+        }
+      ]
+    }
+  ],
+  [
+    'overlord_update_objective',
+    {
+      subcommand: 'update-objective',
+      args: {
+        objectiveId: {
+          flag: '--objective-id',
+          required: true
+        },
+        title: {
+          flag: '--title',
+          kind: 'rawText'
+        },
+        autoAdvance: {
+          flag: '--auto-advance',
+          kind: 'boolean',
+          falseFlag: '--no-auto-advance'
+        },
+        instructionText: {
+          flag: '--instruction-text',
+          error: 'Missing required argument: instructionText'
+        },
+        summary: {
+          flag: '--summary',
+          kind: 'rawText'
+        },
+        summaryRequest: {
+          flag: '--summary-request',
+          kind: 'rawText'
+        },
+        agent: {
+          flag: '--objective-agent',
+          kind: 'rawText'
+        },
+        model: {
+          flag: '--objective-model',
+          kind: 'rawText'
+        },
+        reasoningEffort: {
+          flag: '--objective-reasoning-effort',
+          kind: 'rawText'
+        },
+        expectedRevision: {
+          flag: '--expected-revision',
+          kind: 'positiveInteger',
+          error: 'expectedRevision must be a positive integer'
+        }
+      },
+      rules: [
+        {
+          fields: ['title', 'summary', 'summaryRequest', 'autoAdvance', 'instructionText', 'agent'],
+          min: 1,
+          error:
+            'Provide title, summary, summaryRequest, autoAdvance, instructionText, and/or agent'
+        }
+      ]
+    }
+  ],
+  [
+    'overlord_delete_missions',
+    {
+      subcommand: 'delete-missions',
+      args: {
+        missionIds: {
+          flag: '--mission-ids-file',
+          kind: 'strings',
+          encoding: 'json-file',
+          error: 'missionIds must be an array of strings',
+          required: true
+        },
+        confirm: {
+          flag: '--confirm',
+          kind: 'boolean',
+          required: true,
+          error: 'confirm must be true after the user has affirmatively approved deletion'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_delete_objectives',
+    {
+      subcommand: 'delete-objectives',
+      args: {
+        objectiveIds: {
+          flag: '--objective-ids-file',
+          kind: 'strings',
+          encoding: 'json-file',
+          error: 'objectiveIds must be an array of strings',
+          required: true
+        },
+        confirm: {
+          flag: '--confirm',
+          kind: 'boolean',
+          required: true,
+          error: 'confirm must be true after the user has affirmatively approved deletion'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_list_run_queues',
+    {
+      subcommand: 'run-queue',
+      detail: 'run-queue',
+      args: {
+        projectId: '--project-id',
+        objectiveId: '--objective-id',
+        missionId: '--mission-id',
+        queue: '--queue'
+      }
+    }
+  ],
+  [
+    'overlord_reorder_run_queue',
+    {
+      subcommand: 'reorder-run-queue',
+      args: {
+        queue: {
+          flag: '--queue',
+          required: true
+        },
+        orderedObjectives: {
+          flag: '--ordered-entries-file',
+          kind: 'strings',
+          encoding: 'json-file',
+          error: 'orderedObjectives must be an array of strings',
+          required: true
+        },
+        projectId: '--project-id'
+      }
+    }
+  ],
+  [
+    'overlord_queue_objective',
+    {
+      subcommand: 'queue-objective',
+      args: {
+        objectiveId: {
+          flag: '--objective-id',
+          required: true
+        },
+        queue: '--queue',
+        after: '--after',
+        front: {
+          flag: '--front',
+          kind: 'boolean'
+        },
+        position: {
+          flag: '--position',
+          kind: 'positiveInteger',
+          error: 'position must be a positive integer'
+        },
+        remove: {
+          kind: 'boolean'
+        }
+      },
+      rules: [
+        {
+          fields: ['after', 'front', 'position'],
+          max: 1,
+          error: 'Choose only one placement option: after, front, or position'
+        }
+      ],
+      alternative: {
+        when: 'remove',
+        subcommand: 'dequeue-objective',
+        keep: ['objectiveId']
+      }
+    }
+  ],
+  [
+    'overlord_attach_session',
+    {
+      subcommand: 'attach',
+      missionScope: 'required',
+      flags: {
+        '--connection-method': 'mcp'
+      },
+      args: {
+        agent: {
+          flag: '--agent',
+          default: '__OVERLORD_ADAPTER_KEY__'
+        },
+        model: '--model',
+        executionTargetId: '--execution-target-id'
+      }
+    }
+  ],
+  [
+    'overlord_update_session',
+    {
+      subcommand: 'update',
+      missionScope: 'required',
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          required: true
+        },
+        summary: '--summary',
+        phase: '--phase',
+        eventType: '--event-type',
+        declaredPaths: {
+          flag: '--declared-paths-file',
+          kind: 'array',
+          encoding: 'json-file'
+        },
+        reportDraft: {
+          flag: '--report-draft-file',
+          kind: 'object',
+          encoding: 'json-file'
+        }
+      }
+    }
+  ],
+  [
+    'overlord_deliver_session',
+    {
+      subcommand: 'deliver',
+      missionScope: 'required',
+      args: {
+        sessionKey: {
+          flag: '--session-key',
+          required: true
+        },
+        summary: {
+          flag: '--summary',
+          required: true
+        },
+        operationId: '--operation-id',
+        artifacts: {
+          flag: '--artifacts-file',
+          kind: 'array',
+          encoding: 'json-file'
+        },
+        declaredPaths: {
+          flag: '--declared-paths-file',
+          kind: 'array',
+          encoding: 'json-file'
+        },
+        missionSummary: {
+          flag: '--mission-summary-file',
+          kind: 'object',
+          encoding: 'json-file'
+        },
+        reportDraft: {
+          flag: '--report-draft-file',
+          kind: 'object',
+          encoding: 'json-file'
+        }
+      },
+      payload: {
+        flag: '--payload-file',
+        encoding: 'json-file',
+        deliveryReport: true,
+        fields: {
+          humanActions: {
+            kind: 'array'
+          },
+          tradeoffsMade: {
+            kind: 'array'
+          },
+          knownRisks: {
+            kind: 'array'
+          },
+          deferredWork: {
+            kind: 'array'
+          },
+          assumptions: {
+            kind: 'array'
+          }
+        }
+      }
+    }
+  ],
+  [
+    'overlord_add_artifact',
+    {
+      subcommand: 'add-artifact',
+      missionScope: 'required',
+      args: {
+        type: {
+          flag: '--type',
+          required: true
+        },
+        label: {
+          flag: '--label',
+          required: true
+        },
+        contentText: {
+          flag: '--content-text-file',
+          kind: 'nonBlankText',
+          encoding: 'file'
+        },
+        externalUrl: {
+          flag: '--external-url',
+          kind: 'nonBlankText'
+        },
+        sessionKey: '--session-key'
+      },
+      rules: [
+        {
+          fields: ['contentText', 'externalUrl'],
+          min: 1,
+          error: 'Provide at least one of contentText or externalUrl'
+        }
+      ]
+    }
+  ],
+  [
+    'overlord_update_artifact',
+    {
+      subcommand: 'update-artifact',
+      missionScope: 'required',
+      args: {
+        artifactId: {
+          flag: '--artifact-id',
+          required: true
+        },
+        expectedRevision: {
+          flag: '--expected-revision',
+          kind: 'integer',
+          required: true,
+          error: 'expectedRevision must be an integer'
+        },
+        label: {
+          flag: '--label',
+          kind: 'rawText'
+        },
+        contentText: {
+          flag: '--content-text-file',
+          kind: 'rawText',
+          encoding: 'file'
+        },
+        externalUrl: {
+          flag: '--external-url',
+          kind: 'rawText'
+        }
+      },
+      rules: [
+        {
+          fields: ['label', 'contentText', 'externalUrl'],
+          min: 1,
+          error: 'Provide at least one of label, contentText, or externalUrl'
+        }
+      ]
+    }
+  ],
+  [
+    'overlord_record_work',
+    {
+      subcommand: 'record-work',
+      args: {
+        projectId: {
+          flag: '--project-id',
+          required: true
+        },
+        operationId: '--operation-id',
+        missionSummary: {
+          flag: '--mission-summary-file',
+          kind: 'object',
+          encoding: 'json-file'
+        }
+      },
+      cliFlagWhenMissing: {
+        argument: 'operationId',
+        flag: '--new-operation'
+      },
+      payload: {
+        flag: '--payload-file',
+        encoding: 'json-file',
+        fields: {
+          objective: {
+            required: true
+          },
+          summary: {
+            required: true
+          },
+          title: {},
+          declaredPaths: {
+            kind: 'array'
+          },
+          artifacts: {
+            kind: 'array'
+          }
+        }
+      }
+    }
+  ]
+]);
+var mcpProtocol = (() => {
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __export = (target, all) => {
+    for (var name in all) __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if ((from && typeof from === 'object') || typeof from === 'function') {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, {
+            get: () => from[key],
+            enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable
+          });
+    }
+    return to;
+  };
+  var __toCommonJS = mod => __copyProps(__defProp({}, '__esModule', { value: true }), mod);
 
-function positiveInteger(value, name) {
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 1) {
-    throw new Error(`${name} must be a positive integer`);
+  // <stdin>
+  var stdin_exports = {};
+  __export(stdin_exports, {
+    bindMcpProtocol: () => bindMcpProtocol
+  });
+
+  // packages/contract/src/objective-ref.ts
+  var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  var KEY_BODY = '[0-9a-hjkmnp-tv-z]{4,5}';
+  var DISPLAY_ID_RE = new RegExp(`^(.+):(\\d+)\\.(${KEY_BODY})$`, 'i');
+  var MISSION_DISPLAY_ID_RE = /^([a-z0-9-]+):(\d+)$/i;
+  var WRONG_SEPARATOR_COLON_RE = new RegExp(`^(.+):(\\d+):(${KEY_BODY})$`, 'i');
+  var WRONG_SEPARATOR_PIPE_RE = new RegExp(`^(.+):(\\d+)\\|(${KEY_BODY})$`, 'i');
+  var WRONG_SEPARATOR_HYPHEN_RE = new RegExp(`^(.+):(\\d+)-(${KEY_BODY})$`, 'i');
+  var BARE_KEY_RE = new RegExp(`^${KEY_BODY}$`, 'i');
+  function parseObjectiveRef(ref) {
+    const trimmed = ref.trim();
+    if (trimmed.length === 0) return { kind: 'unknown', ref: trimmed };
+    if (UUID_RE.test(trimmed)) return { kind: 'uuid', id: trimmed.toLowerCase() };
+    const display = DISPLAY_ID_RE.exec(trimmed);
+    if (display) {
+      return {
+        kind: 'display_id',
+        missionDisplayId: `${display[1]}:${display[2]}`,
+        displayKey: display[3].toLowerCase()
+      };
+    }
+    if (WRONG_SEPARATOR_COLON_RE.test(trimmed)) {
+      return { kind: 'wrong_separator', separator: ':', ref: trimmed };
+    }
+    if (WRONG_SEPARATOR_PIPE_RE.test(trimmed)) {
+      return { kind: 'wrong_separator', separator: '|', ref: trimmed };
+    }
+    if (WRONG_SEPARATOR_HYPHEN_RE.test(trimmed)) {
+      return { kind: 'wrong_separator', separator: '-', ref: trimmed };
+    }
+    if (MISSION_DISPLAY_ID_RE.test(trimmed)) {
+      return { kind: 'mission_id', missionDisplayId: trimmed };
+    }
+    if (BARE_KEY_RE.test(trimmed)) {
+      return { kind: 'display_key', displayKey: trimmed.toLowerCase() };
+    }
+    return { kind: 'unknown', ref: trimmed };
   }
-  return value;
-}
+  function missionDisplayIdFromObjectiveRef(ref) {
+    if (typeof ref !== 'string' || ref.trim() === '') return null;
+    const parsed = parseObjectiveRef(ref);
+    return parsed.kind === 'display_id' ? parsed.missionDisplayId : null;
+  }
+
+  // packages/contract/src/mcp-protocol.ts
+  function readArgument(key, value, argument) {
+    let normalized;
+    switch (argument.kind ?? 'text') {
+      case 'text':
+        normalized = typeof value === 'string' ? value.trim() || void 0 : void 0;
+        break;
+      case 'rawText':
+        normalized = typeof value === 'string' ? value : void 0;
+        break;
+      case 'nonBlankText':
+        normalized = typeof value === 'string' && value.trim() ? value : void 0;
+        break;
+      case 'boolean':
+        normalized =
+          value === true || (value === false && argument.falseFlag !== void 0) ? value : void 0;
+        break;
+      case 'integer':
+        normalized = Number.isInteger(value) ? value : void 0;
+        break;
+      case 'positiveInteger':
+        normalized =
+          typeof value === 'number' && Number.isInteger(value) && value >= 1 ? value : void 0;
+        break;
+      case 'truncate':
+        normalized =
+          typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : void 0;
+        break;
+      case 'array':
+        normalized = Array.isArray(value) ? value : void 0;
+        break;
+      case 'strings':
+        normalized =
+          Array.isArray(value) && value.every(item => typeof item === 'string') ? value : void 0;
+        break;
+      case 'object':
+        normalized =
+          typeof value === 'object' && value !== null && !Array.isArray(value) ? value : void 0;
+        break;
+      case 'scalar':
+        normalized = value === void 0 ? void 0 : String(value);
+        break;
+      case 'verbatim':
+        normalized = value;
+        break;
+      case 'nonNull':
+        normalized = value ?? void 0;
+        break;
+    }
+    if (normalized !== void 0) return normalized;
+    if (argument.default !== void 0) return argument.default;
+    if (argument.required || (argument.error && value !== void 0)) {
+      throw new Error(argument.error ?? `Missing required argument: ${key}`);
+    }
+    return void 0;
+  }
+  function bindMcpProtocol(binding, args) {
+    const values = /* @__PURE__ */ new Map();
+    const flags = { ...binding.flags };
+    const fileInputs = {};
+    const writeFlag = (flag, value, encoding) => {
+      const text =
+        encoding === 'csv'
+          ? value.join(',')
+          : encoding === 'json' || encoding === 'json-file'
+            ? JSON.stringify(value)
+            : String(value);
+      if (encoding === 'file' || encoding === 'json-file') {
+        flags[flag] = true;
+        fileInputs[flag] = text;
+      } else {
+        flags[flag] = value === true && encoding === void 0 ? true : text;
+      }
+    };
+    if (binding.missionScope) {
+      const objectiveId = readArgument('objectiveId', args.objectiveId, {});
+      const missionId = readArgument('missionId', args.missionId, {});
+      if (binding.missionScope === 'required' || missionId || objectiveId) {
+        const resolved = missionId ?? missionDisplayIdFromObjectiveRef(objectiveId);
+        if (!resolved) {
+          throw new Error(
+            'Missing required argument: missionId (pass it, or an objective display id such as coo:756.k7xm as objectiveId)'
+          );
+        }
+        flags['--mission-id'] = resolved;
+        if (objectiveId) flags['--objective-id'] = objectiveId;
+      }
+    }
+    for (const [key, spec] of Object.entries(binding.args ?? {})) {
+      const argument = typeof spec === 'string' ? { flag: spec } : spec;
+      const value = readArgument(key, args[key], argument);
+      if (value !== void 0) values.set(key, value);
+    }
+    for (const { fields, min = 0, max = fields.length, unless, error } of binding.rules ?? []) {
+      if (unless && values.has(unless)) continue;
+      const count = fields.filter(key => values.has(key)).length;
+      if (count < min || count > max) throw new Error(error);
+    }
+    const alternative =
+      binding.alternative && args[binding.alternative.when] === true ? binding.alternative : void 0;
+    for (const [key, spec] of Object.entries(binding.args ?? {})) {
+      if (!values.has(key) || (alternative && !alternative.keep.includes(key))) continue;
+      const argument = typeof spec === 'string' ? { flag: spec } : spec;
+      const value = values.get(key);
+      if (value === false && argument.falseFlag !== void 0) {
+        flags[argument.falseFlag] = true;
+      } else if (argument.flag) {
+        writeFlag(argument.flag, value, argument.encoding);
+      }
+    }
+    if (binding.payload) {
+      const { flag, encoding, fields, deliveryReport } = binding.payload;
+      const payload = Object.fromEntries(
+        Object.entries(fields).flatMap(([key, argument]) => {
+          const value = readArgument(key, args[key], argument);
+          return value === void 0 ? [] : [[key, value]];
+        })
+      );
+      if (Object.keys(payload).length > 0) {
+        writeFlag(
+          flag,
+          deliveryReport ? { deliveryReport: { schemaVersion: 1, agentReport: payload } } : payload,
+          encoding
+        );
+      }
+    }
+    let compact;
+    if (binding.detail && !values.has('reference')) {
+      const detail = readArgument('detail', args.detail, { default: 'compact' });
+      if (detail !== 'compact' && detail !== 'full')
+        throw new Error("detail must be 'compact' or 'full'");
+      if (detail === 'compact') compact = binding.detail;
+    }
+    const cliOnly = binding.cliFlagWhenMissing;
+    return {
+      subcommand: alternative?.subcommand ?? binding.subcommand,
+      body: Object.keys(fileInputs).length > 0 ? { flags, fileInputs } : { flags },
+      ...(cliOnly && !values.has(cliOnly.argument) ? { cliFlags: { [cliOnly.flag]: true } } : {}),
+      ...(compact ? { compact } : {})
+    };
+  }
+  return __toCommonJS(stdin_exports);
+})();
+// END GENERATED MCP TOOL CATALOG
 
 function optionalString(args, name) {
   const value = args?.[name];
@@ -3057,333 +4468,51 @@ function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-/**
- * The deliver `--payload-json` envelope: the structured delivery report and the
- * agent-authored mission summary write, when either is present.
- */
-function deliverPayload(args) {
-  const reportKeys = ['humanActions', 'tradeoffsMade', 'knownRisks', 'deferredWork', 'assumptions'];
-  const agentReport = Object.fromEntries(
-    reportKeys.filter(key => Array.isArray(args[key])).map(key => [key, args[key]])
-  );
-  const payload = {
-    ...(Object.keys(agentReport).length > 0
-      ? { deliveryReport: { schemaVersion: 1, agentReport } }
-      : {}),
-    ...(isPlainObject(args.missionSummary) ? { missionSummary: args.missionSummary } : {})
-  };
-  return Object.keys(payload).length > 0 ? { payload } : {};
-}
-
 function requiredString(args, name) {
   const value = optionalString(args, name);
   if (!value) throw new Error(`Missing required argument: ${name}`);
   return value;
 }
 
-/**
- * Forward mission/objective addressing to the CLI. The CLI owns the shared
- * `@overlord/contract` parser and derives a mission from a display id before it
- * performs local bookkeeping or calls the backend, so this standalone shim
- * does not carry a second copy of the public-id regex.
- */
-function missionScopeFlags(args) {
-  const objectiveId = optionalString(args, 'objectiveId');
-  const missionId = optionalString(args, 'missionId');
-  if (!missionId && !objectiveId) {
-    throw new Error(
-      'Missing required argument: missionId (pass it, or an objective display id such as coo:756.k7xm as objectiveId)'
-    );
-  }
-  return {
-    ...(missionId ? { 'mission-id': missionId } : {}),
-    ...(objectiveId ? { 'objective-id': objectiveId } : {})
-  };
-}
-
-/**
- * The six announcement tools are the Protocol commands of the same name. The
- * catalog schema is the mapping: each input is the command's flag in kebab-case.
- */
-function callAnnouncementTool(tool, args) {
-  const { properties, required } = tool.inputSchema;
-  const flags = {
-    ...(optionalString(args, 'missionId') || optionalString(args, 'objectiveId')
-      ? missionScopeFlags(args)
-      : {}),
-    'connection-method': 'mcp'
-  };
-  const arrays = [];
-  for (const [key, { type }] of Object.entries(properties)) {
-    if (key === 'missionId' || key === 'objectiveId') continue;
-    const value = args[key];
-    const missing =
-      value === undefined || value === null || (typeof value === 'string' && !value.trim());
-    if (required.includes(key) && missing) throw new Error(`Missing required argument: ${key}`);
-    if (value === undefined || value === null) continue;
-    const flag = key.replace(/[A-Z]/g, letter => `-${letter.toLowerCase()}`);
-    if (type === 'boolean') flags[flag] = value === true;
-    else if (type === 'array') arrays.push({ flag, json: JSON.stringify(value) });
-    else flags[flag] = String(value);
-  }
-  // One argument has an operating-system size limit, so the largest array goes on stdin.
-  arrays.sort((a, b) => b.json.length - a.json.length);
-  const [largest, ...rest] = arrays;
-  if (largest) flags[`${largest.flag}-file`] = '-';
-  for (const { flag, json } of rest) flags[`${flag}-json`] = json;
-  return runProtocol(
-    tool.name.replace(/^overlord_/, '').replaceAll('_', '-'),
-    flags,
-    largest?.json
+// The CLI can read one flag from stdin. Give each additional input a private
+// file, so even a multi-file tool call never has to put its payload on argv.
+async function runBoundProtocol({ subcommand, body, cliFlags }) {
+  const flags = Object.fromEntries(
+    Object.entries({ ...body.flags, ...cliFlags }).map(([flag, value]) => [flag.slice(2), value])
   );
+  const [first, ...rest] = Object.entries(body.fileInputs ?? {}).sort(
+    (a, b) => b[1].length - a[1].length
+  );
+  let directory;
+  try {
+    if (first) flags[first[0].slice(2)] = '-';
+    if (rest.length) {
+      const scratch = process.env.OVERLORD_TMPDIR;
+      const root = scratch && existsSync(scratch) ? scratch : os.tmpdir();
+      directory = await mkdtemp(path.join(root, 'ovld-mcp-'));
+      for (const [flag, contents] of rest) {
+        const file = path.join(directory, flag.slice(2));
+        await writeFile(file, contents, { mode: 0o600 });
+        flags[flag.slice(2)] = file;
+      }
+    }
+    return await runProtocol(subcommand, flags, first?.[1]);
+  } finally {
+    if (directory) {
+      // A cleanup failure cannot change the outcome of an already accepted write.
+      await rm(directory, { recursive: true, force: true }).catch(() => {});
+    }
+  }
 }
 
 async function callOverlordTool(name, args) {
-  if (name.startsWith('overlord_announcement_')) {
-    const tool = tools.find(candidate => candidate.name === name);
-    if (tool) return callAnnouncementTool(tool, args);
-  }
-  if (name === 'overlord_resolve_project') {
-    return runProtocol('discover-project', {
-      ...(optionalString(args, 'projectId')
-        ? { 'project-id': requiredString(args, 'projectId') }
-        : {}),
-      ...(optionalString(args, 'workspaceId')
-        ? { 'workspace-id': requiredString(args, 'workspaceId') }
-        : {}),
-      ...(optionalString(args, 'directory') ? { directory: requiredString(args, 'directory') } : {})
-    });
-  }
-  if (name === 'overlord_create_project') {
-    return runProtocol('create-project', {
-      name: requiredString(args, 'name'),
-      ...(optionalString(args, 'workspaceId')
-        ? { 'workspace-id': requiredString(args, 'workspaceId') }
-        : {}),
-      ...(optionalString(args, 'description')
-        ? { description: requiredString(args, 'description') }
-        : {}),
-      ...(optionalString(args, 'slug') ? { slug: requiredString(args, 'slug') } : {})
-    });
-  }
-  if (name === 'overlord_list_project_statuses') {
-    return runProtocol('statuses', {
-      'project-id': requiredString(args, 'projectId'),
-      ...(optionalString(args, 'workspaceId')
-        ? { 'workspace-id': requiredString(args, 'workspaceId') }
-        : {})
-    });
-  }
-  if (name === 'overlord_search_missions') {
-    const reference = optionalString(args, 'reference');
-    if (reference) {
-      // Exact-reference mode: ranked filters are forwarded so Protocol rejects them.
-      const ranked = {};
-      for (const [key, flag] of [
-        ['query', 'query'],
-        ['status', 'status'],
-        ['resourceKey', 'resource-key'],
-        ['dateField', 'date-field'],
-        ['from', 'from'],
-        ['to', 'to'],
-        ['entityTypes', 'entity-types'],
-        ['objectiveStates', 'objective-states']
-      ]) {
-        if (optionalString(args, key)) ranked[flag] = requiredString(args, key);
-      }
-      if (typeof args.matchesPerResult === 'number') {
-        ranked['matches-per-result'] = String(args.matchesPerResult);
-      }
-      return runProtocol('search', {
-        reference,
-        ...(optionalString(args, 'projectId')
-          ? { 'project-id': requiredString(args, 'projectId') }
-          : {}),
-        ...(optionalString(args, 'workspaceId')
-          ? { 'workspace-id': requiredString(args, 'workspaceId') }
-          : {}),
-        ...(optionalString(args, 'cursor') ? { cursor: requiredString(args, 'cursor') } : {}),
-        ...(typeof args.limit === 'number' && Number.isFinite(args.limit)
-          ? { limit: String(Math.trunc(args.limit)) }
-          : {}),
-        ...ranked
-      });
-    }
-    if (optionalString(args, 'cursor')) {
-      throw new Error('cursor applies only to an exact reference search');
-    }
-    const detail = optionalString(args, 'detail') || 'compact';
-    if (detail !== 'compact' && detail !== 'full') {
-      throw new Error("detail must be 'compact' or 'full'");
-    }
-    const response = await runProtocol('search', {
-      'response-version': '3',
-      ...(optionalString(args, 'query') ? { query: requiredString(args, 'query') } : {}),
-      ...(optionalString(args, 'status') ? { status: requiredString(args, 'status') } : {}),
-      ...(optionalString(args, 'projectId')
-        ? { 'project-id': requiredString(args, 'projectId') }
-        : {}),
-      ...(optionalString(args, 'workspaceId')
-        ? { 'workspace-id': requiredString(args, 'workspaceId') }
-        : {}),
-      ...(optionalString(args, 'resourceKey')
-        ? { 'resource-key': requiredString(args, 'resourceKey') }
-        : {}),
-      ...(optionalString(args, 'dateField')
-        ? { 'date-field': requiredString(args, 'dateField') }
-        : {}),
-      ...(optionalString(args, 'from') ? { from: requiredString(args, 'from') } : {}),
-      ...(optionalString(args, 'to') ? { to: requiredString(args, 'to') } : {}),
-      ...(typeof args.limit === 'number' && Number.isFinite(args.limit)
-        ? { limit: String(Math.trunc(args.limit)) }
-        : {}),
-      ...(optionalString(args, 'entityTypes')
-        ? { 'entity-types': requiredString(args, 'entityTypes') }
-        : {}),
-      ...(optionalString(args, 'objectiveStates')
-        ? { 'objective-states': requiredString(args, 'objectiveStates') }
-        : {}),
-      ...(typeof args.matchesPerResult === 'number' && Number.isFinite(args.matchesPerResult)
-        ? { 'matches-per-result': String(Math.trunc(args.matchesPerResult)) }
-        : {})
-    });
-    return detail === 'compact' ? compactSearchResponse(response) : response;
-  }
-  if (name === 'overlord_list_agent_catalog') {
-    return runProtocol('agent-catalog', {
-      ...(optionalString(args, 'workspaceId')
-        ? { 'workspace-id': requiredString(args, 'workspaceId') }
-        : {}),
-      ...(optionalString(args, 'projectId')
-        ? { 'project-id': requiredString(args, 'projectId') }
-        : {})
-    });
-  }
-  if (name === 'overlord_create_mission') {
-    return runProtocol('create', {
-      ...(optionalString(args, 'projectId')
-        ? { 'project-id': requiredString(args, 'projectId') }
-        : {}),
-      ...(args.unassignedToProject === true ? { 'unassigned-to-project': true } : {}),
-      'objective-instructions': requiredString(args, 'objectiveInstructions'),
-      ...(typeof args.objectiveSummary === 'string'
-        ? { 'objective-summary': args.objectiveSummary }
-        : {}),
-      ...(optionalString(args, 'title') ? { title: requiredString(args, 'title') } : {}),
-      ...(optionalString(args, 'resourceKey')
-        ? { resource: requiredString(args, 'resourceKey') }
-        : {}),
-      ...(optionalString(args, 'agent')
-        ? { 'objective-agent': requiredString(args, 'agent') }
-        : {}),
-      ...(optionalString(args, 'model')
-        ? { 'objective-model': requiredString(args, 'model') }
-        : {}),
-      ...(optionalString(args, 'reasoningEffort')
-        ? { 'objective-reasoning-effort': requiredString(args, 'reasoningEffort') }
-        : {}),
-      ...(optionalString(args, 'assignedTo')
-        ? { 'assigned-to': requiredString(args, 'assignedTo') }
-        : {}),
-      ...(args.autoAdvance === true ? { 'auto-advance': true } : {}),
-      ...(args.autoAdvance === false ? { 'no-auto-advance': true } : {})
-    });
-  }
-  if (name === 'overlord_create_inbox_item') {
-    return runProtocol('create', {
-      'unassigned-to-project': true,
-      title: requiredString(args, 'title'),
-      'objective-instructions': requiredString(args, 'objective')
-    });
-  }
-  if (name === 'overlord_load_mission_context') {
-    return runProtocol('load-context', {
-      ...missionScopeFlags(args),
-      ...(optionalString(args, 'executionTargetId')
-        ? { 'execution-target-id': requiredString(args, 'executionTargetId') }
-        : {})
-    });
-  }
-  if (name === 'overlord_list_deliveries') {
-    return runProtocol('list-deliveries', missionScopeFlags(args));
-  }
-  if (name === 'overlord_project_items') {
-    return runProtocol('project-items', {
-      ...missionScopeFlags(args),
-      'session-key': requiredString(args, 'sessionKey'),
-      ...(args.kinds !== undefined ? { kind: args.kinds.join(',') } : {}),
-      ...(args.query !== undefined ? { query: args.query } : {}),
-      ...(args.paths !== undefined ? { path: args.paths.join(',') } : {}),
-      ...(args.includeOwnMission === true ? { 'include-own-mission': true } : {}),
-      ...(args.limit !== undefined ? { limit: String(args.limit) } : {}),
-      ...(args.offset !== undefined ? { offset: String(args.offset) } : {})
-    });
-  }
-  if (name === 'overlord_mission_run')
-    return runProtocol('mission-run', {
-      'mission-id': requiredString(args, 'missionId'),
-      action: requiredString(args, 'action'),
-      ...(args.objectiveIds !== undefined
-        ? { 'objectives-json': JSON.stringify(args.objectiveIds) }
-        : {}),
-      ...(args.reviewAfter !== undefined
-        ? { 'reviews-json': JSON.stringify(args.reviewAfter) }
-        : {}),
-      ...(args.parallelism !== undefined ? { parallelism: String(args.parallelism) } : {}),
-      ...(args.runId !== undefined ? { 'run-id': requiredString(args, 'runId') } : {}),
-      ...(args.approveReview !== undefined
-        ? { 'approve-review': requiredString(args, 'approveReview') }
-        : {})
-    });
-  if (name === 'overlord_mission_status') {
-    return runProtocol('mission-status', {
-      'mission-id': requiredString(args, 'missionId'),
-      ...(args.cursor !== undefined ? { cursor: requiredString(args, 'cursor') } : {}),
-      ...(args.waitMs !== undefined ? { 'wait-ms': String(args.waitMs) } : {})
-    });
-  }
-  if (name === 'overlord_mission_items') {
-    return runProtocol('mission-items', {
-      ...missionScopeFlags(args),
-      'session-key': requiredString(args, 'sessionKey'),
-      ...(args.limit !== undefined ? { limit: String(args.limit) } : {}),
-      ...(args.offset !== undefined ? { offset: String(args.offset) } : {})
-    });
-  }
-  if (name === 'overlord_close_items') {
-    return runProtocol(
-      'close-items',
-      {
-        ...missionScopeFlags(args),
-        'session-key': requiredString(args, 'sessionKey'),
-        'close-items-file': '-'
-      },
-      JSON.stringify(args.closeItems)
-    );
-  }
-  if (name === 'overlord_list_items') {
-    return runProtocol('list-items', {
-      ...(optionalString(args, 'projectId')
-        ? { 'project-id': requiredString(args, 'projectId') }
-        : {}),
-      ...(optionalString(args, 'workspaceId')
-        ? { 'workspace-id': requiredString(args, 'workspaceId') }
-        : {}),
-      ...(optionalString(args, 'missionId') || optionalString(args, 'objectiveId')
-        ? missionScopeFlags(args)
-        : {}),
-      ...(args.kinds !== undefined ? { kind: args.kinds.join(',') } : {}),
-      ...(args.query !== undefined ? { query: String(args.query) } : {}),
-      ...(args.limit !== undefined ? { limit: String(args.limit) } : {}),
-      ...(args.offset !== undefined ? { offset: String(args.offset) } : {})
-    });
-  }
-  if (name === 'overlord_resolve_items') {
-    return runProtocol(
-      'resolve-items',
-      { 'close-items-file': '-' },
-      JSON.stringify(args.closeItems)
-    );
+  const binding = protocolBindings.get(name);
+  if (binding) {
+    const call = mcpProtocol.bindMcpProtocol(binding, args);
+    const response = await runBoundProtocol(call);
+    if (call.compact === 'search') return compactSearchResponse(response);
+    if (call.compact === 'run-queue') return compactRunQueueResponse(response);
+    return response;
   }
   if (name === 'overlord_render_mission_cards') {
     const query = optionalString(args, 'query');
@@ -3407,7 +4536,6 @@ async function callOverlordTool(name, args) {
         throw new Error('limit must be an integer from 1 to 25');
       }
       const search = await runProtocol('search', {
-        'response-version': '3',
         query,
         limit,
         'project-id': optionalString(args, 'projectId'),
@@ -3477,142 +4605,6 @@ async function callOverlordTool(name, args) {
       ...(args.offset !== undefined ? { offset: String(args.offset) } : {})
     });
   }
-  if (name === 'overlord_restore_items') {
-    if (!Array.isArray(args.itemIds)) throw new Error('itemIds must be an array');
-    return runProtocol('restore-items', { 'item-ids-file': '-' }, JSON.stringify(args.itemIds));
-  }
-  if (name === 'overlord_answer_request') {
-    if (typeof args.expectedRevision !== 'number' || !Number.isInteger(args.expectedRevision)) {
-      throw new Error('expectedRevision must be an integer');
-    }
-    const optionId = optionalString(args, 'optionId');
-    const text = optionalString(args, 'text');
-    if (!optionId && !text) throw new Error('Provide optionId or text');
-    return runProtocol('answer-request', {
-      'request-id': requiredString(args, 'requestId'),
-      'expected-revision': String(args.expectedRevision),
-      ...(optionId ? { 'option-id': optionId } : {}),
-      ...(text ? { text } : {})
-    });
-  }
-  if (name === 'overlord_changes') {
-    return runProtocol('objective-changes', {
-      ...missionScopeFlags(args),
-      'connection-method': 'mcp'
-    });
-  }
-  if (name === 'overlord_launch_objective') {
-    return runProtocol('launch-objective', {
-      'objective-id': requiredString(args, 'objectiveId'),
-      agent: requiredString(args, 'agent'),
-      ...(optionalString(args, 'model') ? { model: requiredString(args, 'model') } : {}),
-      ...(optionalString(args, 'reasoningEffort')
-        ? { 'reasoning-effort': requiredString(args, 'reasoningEffort') }
-        : {}),
-      ...(optionalString(args, 'executionTargetId')
-        ? { 'execution-target-id': requiredString(args, 'executionTargetId') }
-        : {})
-    });
-  }
-  if (name === 'overlord_reorder_objectives') {
-    if (!Array.isArray(args.orderedObjectiveIds)) {
-      throw new Error('orderedObjectiveIds must be an array');
-    }
-    return runProtocol('reorder-objectives', {
-      'mission-id': requiredString(args, 'missionId'),
-      'ordered-objective-ids-json': args.orderedObjectiveIds
-    });
-  }
-  if (name === 'overlord_add_objectives') {
-    if (!Array.isArray(args.objectives)) throw new Error('objectives must be an array');
-    return runProtocol('add-objectives', {
-      ...missionScopeFlags(args),
-      'objectives-json': args.objectives
-    });
-  }
-  if (name === 'overlord_update_objective') {
-    const hasTitle = typeof args.title === 'string';
-    const hasAutoAdvance = typeof args.autoAdvance === 'boolean';
-    const hasInstructionText = typeof args.instructionText === 'string';
-    const hasAgent = typeof args.agent === 'string';
-    const hasSummary = typeof args.summary === 'string';
-    const hasSummaryRequest = typeof args.summaryRequest === 'string';
-    if (
-      !hasTitle &&
-      !hasAutoAdvance &&
-      !hasInstructionText &&
-      !hasAgent &&
-      !hasSummary &&
-      !hasSummaryRequest
-    ) {
-      throw new Error(
-        'Provide title, summary, summaryRequest, autoAdvance, instructionText, and/or agent'
-      );
-    }
-    return runProtocol('update-objective', {
-      'objective-id': requiredString(args, 'objectiveId'),
-      ...(hasTitle ? { title: args.title } : {}),
-      ...(hasAutoAdvance
-        ? args.autoAdvance
-          ? { 'auto-advance': true }
-          : { 'no-auto-advance': true }
-        : {}),
-      ...(hasInstructionText
-        ? { 'instruction-text': requiredString(args, 'instructionText') }
-        : {}),
-      // An empty summary is Remove; pass it through verbatim.
-      ...(hasSummary ? { summary: args.summary } : {}),
-      ...(hasSummaryRequest ? { 'summary-request': args.summaryRequest } : {}),
-      // Validated by the protocol handler (model requires agent; manual takes none).
-      ...(hasAgent ? { 'objective-agent': args.agent } : {}),
-      ...(typeof args.model === 'string' ? { 'objective-model': args.model } : {}),
-      ...(typeof args.reasoningEffort === 'string'
-        ? { 'objective-reasoning-effort': args.reasoningEffort }
-        : {}),
-      ...(args.expectedRevision !== undefined
-        ? {
-            'expected-revision': String(positiveInteger(args.expectedRevision, 'expectedRevision'))
-          }
-        : {})
-    });
-  }
-  if (name === 'overlord_update_mission_due_date') {
-    const hasDueDatetime = typeof args.dueDatetime === 'string';
-    if (hasDueDatetime === (args.clearDueDate === true)) {
-      throw new Error('Provide exactly one of dueDatetime or clearDueDate: true');
-    }
-    return runProtocol('update-mission-due-date', {
-      'mission-id': requiredString(args, 'missionId'),
-      ...(hasDueDatetime ? { 'due-datetime': args.dueDatetime } : { 'clear-due-date': true })
-    });
-  }
-  if (name === 'overlord_delete_missions') {
-    if (!Array.isArray(args.missionIds) || !args.missionIds.every(id => typeof id === 'string')) {
-      throw new Error('missionIds must be an array of strings');
-    }
-    if (args.confirm !== true) {
-      throw new Error('confirm must be true after the user has affirmatively approved deletion');
-    }
-    return runProtocol('delete-missions', {
-      'mission-ids-json': args.missionIds,
-      confirm: true
-    });
-  }
-  if (name === 'overlord_delete_objectives') {
-    if (
-      !Array.isArray(args.objectiveIds) ||
-      !args.objectiveIds.every(id => typeof id === 'string')
-    ) {
-      throw new Error('objectiveIds must be an array of strings');
-    }
-    if (args.confirm !== true) {
-      throw new Error('confirm must be true after the user has affirmatively approved deletion');
-    }
-    return runProtocol('delete-objectives', {
-      'objective-ids-json': args.objectiveIds,
-      confirm: true
-    });
-  }
   if (name === 'overlord_render_queue') {
     // No widgets in the local shim: the Protocol view's JSON is the complete answer.
     return runProtocol('objective-queue', {
@@ -3622,62 +4614,6 @@ async function callOverlordTool(name, args) {
       ...(optionalString(args, 'workspaceId')
         ? { 'workspace-id': requiredString(args, 'workspaceId') }
         : {})
-    });
-  }
-  if (name === 'overlord_list_run_queues') {
-    const detail = optionalString(args, 'detail') || 'compact';
-    if (detail !== 'compact' && detail !== 'full') {
-      throw new Error("detail must be 'compact' or 'full'");
-    }
-    const response = await runProtocol('run-queue', {
-      ...(optionalString(args, 'projectId')
-        ? { 'project-id': requiredString(args, 'projectId') }
-        : {}),
-      ...(optionalString(args, 'objectiveId')
-        ? { 'objective-id': requiredString(args, 'objectiveId') }
-        : {}),
-      ...(optionalString(args, 'missionId')
-        ? { 'mission-id': requiredString(args, 'missionId') }
-        : {}),
-      ...(optionalString(args, 'queue') ? { queue: requiredString(args, 'queue') } : {})
-    });
-    return detail === 'compact' ? compactRunQueueResponse(response) : response;
-  }
-  if (name === 'overlord_reorder_run_queue') {
-    if (
-      !Array.isArray(args.orderedObjectives) ||
-      !args.orderedObjectives.every(item => typeof item === 'string')
-    ) {
-      throw new Error('orderedObjectives must be an array of strings');
-    }
-    return runProtocol('reorder-run-queue', {
-      queue: requiredString(args, 'queue'),
-      'ordered-entries-json': args.orderedObjectives,
-      ...(optionalString(args, 'projectId')
-        ? { 'project-id': requiredString(args, 'projectId') }
-        : {})
-    });
-  }
-  if (name === 'overlord_queue_objective') {
-    const hasAfter = optionalString(args, 'after') !== null;
-    const hasFront = args.front === true;
-    const hasPosition = args.position !== undefined;
-    if (Number(hasAfter) + Number(hasFront) + Number(hasPosition) > 1) {
-      throw new Error('Choose only one placement option: after, front, or position');
-    }
-    if (hasPosition && (!Number.isInteger(args.position) || args.position < 1)) {
-      throw new Error('position must be a positive integer');
-    }
-    return runProtocol(args.remove === true ? 'dequeue-objective' : 'queue-objective', {
-      'objective-id': requiredString(args, 'objectiveId'),
-      ...(args.remove === true
-        ? {}
-        : {
-            ...(optionalString(args, 'queue') ? { queue: requiredString(args, 'queue') } : {}),
-            ...(hasAfter ? { after: requiredString(args, 'after') } : {}),
-            ...(hasFront ? { front: true } : {}),
-            ...(hasPosition ? { position: String(args.position) } : {})
-          })
     });
   }
   if (name === 'overlord_manage_run_queue') {
@@ -3751,160 +4687,6 @@ async function callOverlordTool(name, args) {
 
     throw new Error(`Unsupported Run Queue action: ${action}`);
   }
-  if (name === 'overlord_attach_session') {
-    return runProtocol('attach', {
-      ...missionScopeFlags(args),
-      // Attach rules then name MCP tools and payload fields, not CLI flags.
-      'connection-method': 'mcp',
-      agent: optionalString(args, 'agent') ?? DEFAULT_AGENT,
-      ...(optionalString(args, 'model') ? { model: requiredString(args, 'model') } : {}),
-      ...(optionalString(args, 'executionTargetId')
-        ? { 'execution-target-id': requiredString(args, 'executionTargetId') }
-        : {})
-    });
-  }
-  if (name === 'overlord_update_session') {
-    return runProtocol('update', {
-      ...missionScopeFlags(args),
-      'session-key': requiredString(args, 'sessionKey'),
-      // Optional with a report draft batch (ADR 0078).
-      ...(optionalString(args, 'summary') ? { summary: requiredString(args, 'summary') } : {}),
-      // The batch operationId is caller-retained inside reportDraft; never minted here.
-      ...(isPlainObject(args.reportDraft) ? { 'report-draft': args.reportDraft } : {}),
-      ...(optionalString(args, 'phase') ? { phase: requiredString(args, 'phase') } : {}),
-      ...(optionalString(args, 'eventType')
-        ? { 'event-type': requiredString(args, 'eventType') }
-        : {}),
-      ...(Array.isArray(args.declaredPaths) ? { 'declared-paths-json': args.declaredPaths } : {})
-    });
-  }
-  if (name === 'overlord_deliver_session') {
-    return runProtocol('deliver', {
-      ...missionScopeFlags(args),
-      'session-key': requiredString(args, 'sessionKey'),
-      summary: requiredString(args, 'summary'),
-      ...(Array.isArray(args.artifacts) ? { 'artifacts-json': args.artifacts } : {}),
-      ...(Array.isArray(args.declaredPaths) ? { 'declared-paths-json': args.declaredPaths } : {}),
-      // Caller-retained retry identity (ADR 0075); never minted here.
-      ...(optionalString(args, 'operationId')
-        ? { 'operation-id': requiredString(args, 'operationId') }
-        : {}),
-      ...(isPlainObject(args.reportDraft) ? { 'report-draft': args.reportDraft } : {}),
-      ...deliverPayload(args)
-    });
-  }
-  if (name === 'overlord_report_draft') {
-    return runProtocol('report-draft', {
-      ...missionScopeFlags(args),
-      'session-key': requiredString(args, 'sessionKey'),
-      ...(optionalString(args, 'draftId') ? { 'draft-id': requiredString(args, 'draftId') } : {}),
-      ...(args.includeWithdrawn === true ? { 'include-withdrawn': true } : {})
-    });
-  }
-  if (
-    name === 'overlord_delivery_summary_context' ||
-    name === 'overlord_publish_delivery_summary'
-  ) {
-    const flags = {
-      'mission-id': requiredString(args, 'missionId'),
-      'connection-method': 'mcp',
-      ...(optionalString(args, 'deliveryId')
-        ? { 'delivery-id': requiredString(args, 'deliveryId') }
-        : {}),
-      ...(optionalString(args, 'publicationId')
-        ? { 'publication-id': requiredString(args, 'publicationId') }
-        : {}),
-      ...(optionalString(args, 'sessionKey')
-        ? { 'session-key': requiredString(args, 'sessionKey') }
-        : {})
-    };
-    if (name === 'overlord_delivery_summary_context') {
-      return runProtocol('delivery-summary-context', flags);
-    }
-    // Caller-retained retry identity (ADR 0076); never minted here.
-    return runProtocol('publish-delivery-summary', {
-      ...flags,
-      'operation-id': requiredString(args, 'operationId'),
-      'payload-json': JSON.stringify({
-        baseContentRevision: args.baseContentRevision,
-        baseEvidenceRevision: args.baseEvidenceRevision,
-        headline: requiredString(args, 'headline'),
-        summary: requiredString(args, 'summary')
-      })
-    });
-  }
-  if (name === 'overlord_delivery_receipt') {
-    return runProtocol('delivery-receipt', {
-      ...(optionalString(args, 'missionId')
-        ? { 'mission-id': requiredString(args, 'missionId') }
-        : {}),
-      ...(optionalString(args, 'deliveryId')
-        ? { 'delivery-id': requiredString(args, 'deliveryId') }
-        : {}),
-      ...(optionalString(args, 'operationId')
-        ? { 'operation-id': requiredString(args, 'operationId') }
-        : {}),
-      ...(optionalString(args, 'operationKind')
-        ? { 'operation-kind': requiredString(args, 'operationKind') }
-        : {})
-    });
-  }
-
-  if (name === 'overlord_add_artifact') {
-    const hasContentText = typeof args.contentText === 'string' && args.contentText.trim() !== '';
-    const hasExternalUrl = typeof args.externalUrl === 'string' && args.externalUrl.trim() !== '';
-    if (!hasContentText && !hasExternalUrl) {
-      throw new Error('Provide at least one of contentText or externalUrl');
-    }
-    return runProtocol('add-artifact', {
-      ...missionScopeFlags(args),
-      type: requiredString(args, 'type'),
-      label: requiredString(args, 'label'),
-      ...(hasContentText ? { 'content-text': args.contentText } : {}),
-      ...(hasExternalUrl ? { 'external-url': args.externalUrl } : {}),
-      ...(optionalString(args, 'sessionKey')
-        ? { 'session-key': requiredString(args, 'sessionKey') }
-        : {})
-    });
-  }
-  if (name === 'overlord_update_artifact') {
-    if (typeof args.expectedRevision !== 'number' || !Number.isInteger(args.expectedRevision)) {
-      throw new Error('expectedRevision must be an integer');
-    }
-    const hasLabel = typeof args.label === 'string';
-    const hasContentText = typeof args.contentText === 'string';
-    const hasExternalUrl = typeof args.externalUrl === 'string';
-    if (!hasLabel && !hasContentText && !hasExternalUrl) {
-      throw new Error('Provide at least one of label, contentText, or externalUrl');
-    }
-    return runProtocol('update-artifact', {
-      ...missionScopeFlags(args),
-      'artifact-id': requiredString(args, 'artifactId'),
-      'expected-revision': String(Math.trunc(args.expectedRevision)),
-      ...(hasLabel ? { label: args.label } : {}),
-      ...(hasContentText ? { 'content-text': args.contentText } : {}),
-      ...(hasExternalUrl ? { 'external-url': args.externalUrl } : {})
-    });
-  }
-  if (name === 'overlord_record_work') {
-    return runProtocol('record-work', {
-      'project-id': requiredString(args, 'projectId'),
-      // With the caller's id the CLI replays that attempt. Without one, each tool
-      // call is separate work (the legacy guarantee): no id is reused or invented
-      // as a retry identity.
-      ...(optionalString(args, 'operationId')
-        ? { 'operation-id': requiredString(args, 'operationId') }
-        : { 'new-operation': true }),
-      payload: {
-        objective: requiredString(args, 'objective'),
-        summary: requiredString(args, 'summary'),
-        ...(optionalString(args, 'title') ? { title: requiredString(args, 'title') } : {}),
-        ...(Array.isArray(args.declaredPaths) ? { declaredPaths: args.declaredPaths } : {}),
-        ...(Array.isArray(args.artifacts) ? { artifacts: args.artifacts } : {}),
-        ...(isPlainObject(args.missionSummary) ? { missionSummary: args.missionSummary } : {})
-      }
-    });
-  }
   throw new Error(`Unknown tool: ${name}`);
 }
 
@@ -3914,13 +4696,10 @@ async function callOverlordTool(name, args) {
 // The harness calls these from `mcp_tool` hooks (Claude Code >= 2.1.328). They hold no business
 // logic: each one gates, rebuilds the native hook payload from the templated hook `input`, spawns
 // the SAME `ovld` command the CLI fallback uses with that payload on stdin, and maps its stdout to
-// the hook answer. The CLI therefore stays the one implementation, and `ovld protocol ...` /
-// `ovld agent-session ...` remain the supported fallback when this server is unavailable.
+// the hook answer. The CLI remains the implementation and the direct fallback.
 //
 // Rules for every hook tool:
-// - Answer with exactly one JSON object as text, `{}` at minimum. Never empty text, never
-//   `isError` for a business outcome: under `onFailure: "block"` an error means "the hook could
-//   not run", which denies.
+// - Answer with exactly one JSON object as text, `{}` at minimum.
 // - Scope gate before any spawn: an unbound session costs one environment read and at most one
 //   `stat`. This duplicates only the cheap part of the CLI's own gate (cli/src/hook-binding.ts).
 // - Each tool answers only its own event name.
@@ -3939,18 +4718,6 @@ const HOOK_TOOLS = {
   overlord_hook_stop: {
     event: 'Stop',
     fields: ['hook_event_name', 'session_id', 'cwd', 'stop_hook_active', 'background_tasks']
-  },
-  overlord_hook_permission_request: {
-    event: 'PermissionRequest',
-    fields: [
-      'hook_event_name',
-      'session_id',
-      'cwd',
-      'permission_mode',
-      'tool_name',
-      'tool_input',
-      'hookTimeoutSeconds'
-    ]
   }
 };
 
@@ -3961,21 +4728,6 @@ const HOOK_PROMPT_BUDGET_MS = 3_000;
 const HOOK_CAPTURE_BUDGET_MS = 10_000;
 /** The Stop delivery-reminder step: one bounded backend read. */
 const HOOK_STOP_STEP_BUDGET_MS = 10_000;
-/**
- * The Stop inbox step: claim, emitted and acknowledged, each bounded at 5 s by the CLI, plus spawn.
- * The CLI must finish inside this budget: an input it marks emitted after the hook already
- * answered `{}` would be reported delivered but never shown.
- */
-const HOOK_STOP_INBOX_BUDGET_MS = 16_000;
-/**
- * Mirrors CLAUDE_HEADLESS_STOP_WAIT_MS in cli/src/agent-session/inbox.ts, which decides the wait;
- * this server only sizes its budget so it never answers before the CLI. Keep the two equal (a
- * test asserts it) and keep the plugin's Stop hook `timeout` above wait + both step budgets.
- */
-const HOOK_HEADLESS_STOP_WAIT_MS = 60_000;
-/** The decision hook answers `{}` (native prompt) this long before the harness would time out. */
-const HOOK_DECISION_MARGIN_MS = 5_000;
-const HOOK_DEFAULT_DECISION_TIMEOUT_SECONDS = 300;
 const HOOK_MAX_STDOUT_CHARS = 1_000_000;
 
 function hookAnswer(output) {
@@ -4010,11 +4762,6 @@ function rebuildHookPayload(toolName, args) {
     }
     if (field === 'stop_hook_active') {
       payload[field] = value === true || value === 'true';
-      continue;
-    }
-    if (field === 'hookTimeoutSeconds') {
-      const seconds = Number(value);
-      if (Number.isFinite(seconds) && seconds > 0) payload[field] = seconds;
       continue;
     }
     payload[field] = value;
@@ -4059,16 +4806,6 @@ function hasLaunchMission() {
   );
 }
 
-function hasSessionChannel() {
-  if (isNestedSession()) return false;
-  return Boolean(envValue('OVERLORD_SESSION_CHANNEL_ID'));
-}
-
-/** `claude -p` and the Agent SDK set `CLAUDE_CODE_ENTRYPOINT` to `sdk-*`; interactive is `cli`. */
-function isHeadlessSession() {
-  return /^sdk-/.test(envValue('CLAUDE_CODE_ENTRYPOINT') ?? '');
-}
-
 /** Same key as cli/src/hook-binding.ts `nativeSessionIndexPath`. */
 function hasIndexedSession(sessionId) {
   if (typeof sessionId !== 'string' || !sessionId) return false;
@@ -4089,13 +4826,9 @@ function hookCwd(payload) {
 /**
  * Spawn one fixed `ovld` command with the payload on stdin. Argv is fixed per tool: no payload
  * value ever reaches it. Resolves at exit or at the budget, whichever is first; past the budget
- * the child keeps running unless `killOnTimeout` is set.
+ * the child keeps running.
  */
-function runOvldHook(
-  argv,
-  payload,
-  { cwd, timeoutMs, killOnTimeout = false, keepLaunchBinding = false }
-) {
+function runOvldHook(argv, payload, { cwd, timeoutMs, keepLaunchBinding = false }) {
   return new Promise(resolve => {
     const env = { ...process.env, AGENT_IDENTIFIER: process.env.AGENT_IDENTIFIER ?? DEFAULT_AGENT };
     // A nested session must not reach the outer launch binding through the CLI either. File
@@ -4123,7 +4856,6 @@ function runOvldHook(
       resolve(result);
     };
     const timer = setTimeout(() => {
-      if (killOnTimeout) child.kill();
       finish({ done: false, code: null, stdout: '' });
     }, timeoutMs);
     child.stdout.setEncoding('utf8');
@@ -4191,25 +4923,6 @@ async function callHookTool(name, args) {
   }
 
   if (spec.event === 'Stop') {
-    // 1. A pending instruction for this session's channel continues the turn with it. The CLI
-    //    decides how long to poll (a final Stop in a headless session waits); this only sizes
-    //    the budget so the hook never answers before the CLI finishes.
-    if (hasSessionChannel()) {
-      const inbox = await runOvldHook(
-        ['agent-session', 'inbox', '--agent', DEFAULT_AGENT, '--payload-file', '-'],
-        payload,
-        {
-          cwd,
-          timeoutMs:
-            HOOK_STOP_INBOX_BUDGET_MS + (isHeadlessSession() ? HOOK_HEADLESS_STOP_WAIT_MS : 0)
-        }
-      );
-      const injected = inbox.done && inbox.code === 0 ? parseHookObject(inbox.stdout) : null;
-      if (injected?.decision === 'block' && typeof injected.reason === 'string') {
-        return hookAnswer({ decision: 'block', reason: injected.reason });
-      }
-    }
-    // 2. Otherwise, the once-per-objective delivery reminder.
     if (!hasLaunchMission() && !hasIndexedSession(payload.session_id)) return hookAnswer({});
     const result = await runOvldHook(
       [
@@ -4227,23 +4940,6 @@ async function callHookTool(name, args) {
     );
     return hookAnswer(hookEventOutput(result));
   }
-
-  // PermissionRequest: only a session with a channel has a remote decision path. Every
-  // no-decision outcome (unbound, unresolved, backend error, internal deadline) is `{}`, which
-  // leaves the native prompt in place. Nothing here can manufacture an approval.
-  if (!hasSessionChannel()) return hookAnswer({});
-  const timeoutSeconds = payload.hookTimeoutSeconds ?? HOOK_DEFAULT_DECISION_TIMEOUT_SECONDS;
-  const result = await runOvldHook(
-    ['agent-session', 'request', '--agent', DEFAULT_AGENT, '--payload-file', '-'],
-    payload,
-    {
-      cwd,
-      timeoutMs: Math.max(1_000, timeoutSeconds * 1_000 - HOOK_DECISION_MARGIN_MS),
-      killOnTimeout: true
-    }
-  );
-  const decision = result.done && result.code === 0 ? parseHookObject(result.stdout) : null;
-  return hookAnswer(decision ?? {});
 }
 
 // ---------------------------------------------------------------- Codex status line
@@ -4464,7 +5160,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.96' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.105' }
       }
     });
     return;

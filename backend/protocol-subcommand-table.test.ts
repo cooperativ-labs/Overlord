@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '@overlord/auth';
+import { PROTOCOL_FLAGS } from '@overlord/contract';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -160,6 +161,33 @@ test('project automation dispatch admits only the contract subcommands', async (
 
 test('every protocol subcommand keeps its permission across the group split', () => {
   assert.deepEqual({ ...SUBCOMMAND_PERMISSIONS }, EXPECTED_PERMISSIONS);
+});
+
+test('every dispatched command has exactly one generated flag allowlist', () => {
+  assert.deepEqual(Object.keys(PROTOCOL_FLAGS).sort(), Object.keys(SUBCOMMAND_PERMISSIONS).sort());
+});
+
+test('protocol rejects unknown keys in flags and fileInputs before running the handler', async () => {
+  for (const [command, body, keys] of [
+    [
+      'update',
+      { flags: { '--summray': false, '--changed-files-json': '[]' } },
+      ['--summray', '--changed-files-json']
+    ],
+    ['search', { flags: { '--summary': 'only allowed on other commands' } }, ['--summary']],
+    ['deliver', { fileInputs: { '--unexpected-file': 'payload' } }, ['--unexpected-file']]
+  ] as const) {
+    await assert.rejects(
+      () => runProtocolSubcommand(command, body),
+      (error: unknown) => {
+        assert.ok(error instanceof ApiError);
+        assert.equal(error.status, 400);
+        assert.equal(error.code, 'invalid_input');
+        for (const key of keys) assert.ok(error.message.includes(key), error.message);
+        return true;
+      }
+    );
+  }
 });
 
 test('an unknown subcommand is a 404 listing the supported names', async () => {

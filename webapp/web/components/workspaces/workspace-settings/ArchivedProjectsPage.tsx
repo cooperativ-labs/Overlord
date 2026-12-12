@@ -2,6 +2,7 @@ import { Archive, Loader2, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useProjects, useUnarchiveProject } from '@/lib/queries';
 
 type ArchivedProjectsPageProps = {
@@ -23,7 +24,7 @@ export function ArchivedProjectsPage({ workspaceId }: ArchivedProjectsPageProps)
     try {
       await unarchiveProject.mutateAsync(projectId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to unarchive project.');
+      setError(errorMessage(err, 'Failed to unarchive project.'));
     } finally {
       setUnarchivingId(null);
     }

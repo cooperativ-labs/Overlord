@@ -182,3 +182,55 @@ describe('useQuickTaskBar inbox attachments', () => {
     assert.equal(uploads[0]?.contentType, 'text/plain');
   });
 });
+
+describe('useQuickTaskBar window sizing', () => {
+  function sizedElement(top: number, height: number, tag = 'div'): HTMLElement {
+    const el = document.createElement(tag);
+    el.getBoundingClientRect = () =>
+      ({ top, height, bottom: top + height, left: 0, right: 0, width: 0 }) as DOMRect;
+    return el;
+  }
+
+  function attach<T>(ref: { current: T | null }, value: T) {
+    ref.current = value;
+  }
+
+  it('sizes the window from the composer card and the open menu, not the container', async () => {
+    const bounds: Array<{ height: number; barOffsetTop: number }> = [];
+    const bridge = {
+      isDesktop: true,
+      quickTask: {
+        close: async () => {},
+        setHeight: async () => {},
+        setBounds: async (args: { height: number; barOffsetTop: number }) => {
+          bounds.push(args);
+        },
+        onShown: () => () => {}
+      }
+    };
+    (window as unknown as { overlord?: unknown }).overlord = bridge;
+
+    try {
+      const { result } = renderQuickTaskBar();
+      await waitFor(() => assert.equal(result.current.isLoadingProjects, false));
+
+      // The container is pinned to a 900px window; it must not drive the size.
+      // The test DOM computes no row gap, so the menu adds only its own height.
+      const container = sizedElement(0, 900);
+      container.appendChild(document.createElement('textarea'));
+      attach(result.current.containerRef, container as HTMLDivElement);
+      attach(result.current.primaryRef, sizedElement(0, 130.4) as HTMLDivElement);
+      attach(result.current.controlBarRef, sizedElement(86, 32) as HTMLDivElement);
+
+      bounds.length = 0;
+      act(() => result.current.autoResize());
+      assert.deepEqual(bounds.at(-1), { height: 131, barOffsetTop: 86 });
+
+      attach(result.current.menuContentRef, sizedElement(138, 300) as HTMLDivElement);
+      act(() => result.current.autoResize());
+      assert.deepEqual(bounds.at(-1), { height: 431, barOffsetTop: 86 });
+    } finally {
+      delete (window as unknown as { overlord?: unknown }).overlord;
+    }
+  });
+});

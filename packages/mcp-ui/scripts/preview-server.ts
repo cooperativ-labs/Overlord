@@ -4,7 +4,7 @@
  *
  * Development only: it listens on 127.0.0.1, has no authentication and serves fixture
  * data, never Overlord data. The hosted server (mcp/server.ts) serves the production
- * widgets. Build first (`yarn workspace @overlord/mcp-ui build`), then:
+ * widgets. The script first builds every widget, including the dev-only placeholder:
  *
  *   yarn workspace @overlord/mcp-ui preview:server          # http://127.0.0.1:3901/mcp
  *   PREVIEW_PORT=4000 yarn workspace @overlord/mcp-ui preview:server

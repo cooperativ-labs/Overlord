@@ -10,7 +10,7 @@ EOF
 
 ## Inline JSON size limits
 
-Oversized inline `--*-json` arguments are **rejected** by the CLI (limit ~8 KB per flag). This includes `--payload-json`, `--artifacts-json`, and `--objectives-json`. Pass large JSON via the paired `--*-file -` flag and a single-quoted heredoc instead:
+Oversized inline JSON arguments are **rejected** by the CLI (limit ~8 KB per flag). This includes `--payload-json`, `--artifacts`, and `--objectives-json`. Pass large JSON via the paired `--*-file -` flag and a single-quoted heredoc instead:
 
 ```bash
 ovld protocol deliver --session-key <sessionKey> --mission-id $MISSION_ID \

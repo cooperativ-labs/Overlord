@@ -1,7 +1,7 @@
 {
   "fixtureVersion": 1,
   "kind": "normalized-event",
-  "description": "A Cursor preToolUse body for a Shell call. Proves observe.toolCall: the event becomes tool.called with the destructive risk marker derived on the machine, and the raw command survives only as a bounded detail. This is the observational path for preToolUse; the decision path for the same native event is proven separately by fixtures/decision-codec.json and reached through a different action script.",
+  "description": "Recorded Cursor preToolUse shell payload for mutation-window evidence. The codec normalizes it to tool.called with a bounded detail.",
   "codec": "codec/cursor.codec.yaml",
   "occurredAt": "2026-01-01T00:00:00.000Z",
   "payload": {

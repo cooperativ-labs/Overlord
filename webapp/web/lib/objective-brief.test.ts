@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import type { ObjectiveBriefFields } from './objective-brief.ts';
 import {
-  instructionLengthLabel,
   mentionBadgeLabel,
   objectiveSummaryView,
   summaryCodeSegments,
@@ -67,28 +67,28 @@ describe('summaryParagraphs and markers', () => {
   });
 });
 
-const LONG = 'x'.repeat(400);
+const emptyBrief: ObjectiveBriefFields = {
+  summary: null,
+  summarySource: null,
+  summaryStale: false,
+  summaryStatus: null,
+  summaryFailureCode: null,
+  summarySuppressed: false,
+  summaryEligible: false,
+  summaryRevision: 0,
+  summaryAuthorWorkspaceUserId: null,
+  summaryAuthorAgent: null
+};
 
 describe('objectiveSummaryView', () => {
-  it('treats an older server DTO with no brief fields as "no summary"', () => {
-    const view = objectiveSummaryView({ instructionText: LONG });
-    assert.equal(view.summary, null);
-    assert.equal(view.canSummarize, false);
-    assert.equal(view.canRemove, false);
-    assert.equal(view.pending, false);
-  });
-
   it('offers Summarize only for eligible text with nothing outstanding', () => {
+    assert.equal(objectiveSummaryView({ ...emptyBrief, summaryEligible: true }).canSummarize, true);
     assert.equal(
-      objectiveSummaryView({ instructionText: LONG, summaryEligible: true }).canSummarize,
-      true
-    );
-    assert.equal(
-      objectiveSummaryView({ instructionText: 'short', summaryEligible: false }).canSummarize,
+      objectiveSummaryView({ ...emptyBrief, summaryEligible: false }).canSummarize,
       false
     );
     const pending = objectiveSummaryView({
-      instructionText: LONG,
+      ...emptyBrief,
       summaryEligible: true,
       summaryStatus: 'pending'
     });
@@ -98,7 +98,7 @@ describe('objectiveSummaryView', () => {
 
   it('keeps a removed summary absent and offers Summarize to re-enable it', () => {
     const view = objectiveSummaryView({
-      instructionText: LONG,
+      ...emptyBrief,
       summary: null,
       summaryEligible: true,
       summarySuppressed: true
@@ -111,7 +111,7 @@ describe('objectiveSummaryView', () => {
 
   it('keeps the prior summary while regeneration is pending or failed', () => {
     const pending = objectiveSummaryView({
-      instructionText: LONG,
+      ...emptyBrief,
       summary: SUMMARY,
       summaryEligible: true,
       summaryStatus: 'pending',
@@ -121,7 +121,7 @@ describe('objectiveSummaryView', () => {
     assert.equal(pending.canRegenerate, false);
     assert.equal(pending.stale, true);
     const failed = objectiveSummaryView({
-      instructionText: LONG,
+      ...emptyBrief,
       summary: SUMMARY,
       summaryEligible: true,
       summaryStatus: 'failed',
@@ -133,7 +133,7 @@ describe('objectiveSummaryView', () => {
   });
 
   it('never reports a stale flag without a summary', () => {
-    assert.equal(objectiveSummaryView({ instructionText: LONG, summaryStale: true }).stale, false);
+    assert.equal(objectiveSummaryView({ ...emptyBrief, summaryStale: true }).stale, false);
   });
 });
 
@@ -142,7 +142,7 @@ describe('summaryProvenanceLabel', () => {
     { workspaceUserId: 'wu-me', displayName: 'Me', handle: null, email: null, isOperator: true },
     { workspaceUserId: 'wu-ana', displayName: 'Ana', handle: 'ana', email: null, isOperator: false }
   ];
-  const base = { instructionText: LONG, summary: SUMMARY };
+  const base = { ...emptyBrief, summary: SUMMARY };
 
   it('labels generated and agent text', () => {
     assert.equal(summaryProvenanceLabel({ ...base, summarySource: 'generated' }, []), 'AI summary');
@@ -180,17 +180,12 @@ describe('summaryProvenanceLabel', () => {
   });
 
   it('has no provenance without a summary', () => {
-    assert.equal(
-      summaryProvenanceLabel({ instructionText: LONG, summarySource: 'generated' }, []),
-      null
-    );
+    assert.equal(summaryProvenanceLabel({ ...emptyBrief, summarySource: 'generated' }, []), null);
   });
 });
 
 describe('labels', () => {
   it('formats counts and failures without provider text', () => {
-    assert.equal(instructionLengthLabel(' abc '), '3 characters');
-    assert.equal(instructionLengthLabel('x'.repeat(1240)), '1,240 characters');
     assert.equal(mentionBadgeLabel('decision', 1), '1 decision');
     assert.equal(mentionBadgeLabel('caution', 2), '2 cautions');
     assert.equal(summaryWordCount('  one two\nthree '), 3);

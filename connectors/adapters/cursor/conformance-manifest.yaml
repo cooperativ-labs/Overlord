@@ -1,4 +1,4 @@
-contractVersion: "182.38.0"
+contractVersion: "184.1.6"
 componentType: connector
 componentKey: cursor
 label: "Cursor Connector"
@@ -10,11 +10,11 @@ connector:
   # Projected from connectors/adapters/cursor/harness-capabilities.yaml by `yarn connectors:capabilities`.
   # The harness descriptor and its executable fixtures are the only capability source.
   integrationShape: callback
-  capabilityTier: 1
+  capabilityTier: 0
   harnessCapabilities:
     path: connectors/adapters/cursor/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "0a6482773fd45f10c8b30ed52da316a00d648df49b51ae066e1e0374b5a044ff"
+    digest: "b41caf5b485ca3ad5af6a0a46cad2efbcbdfede56823a0a0352104cf41595361"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.cursor/plugins/local/overlord"
   managedFiles:

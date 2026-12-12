@@ -3,11 +3,11 @@ import { rmSync } from 'node:fs';
 import test from 'node:test';
 
 const { createIntegrationTestDb } = await import('./test-helpers.ts');
-const { db, tempDir, operatorWorkspaceUserId } = await createIntegrationTestDb('overlord-auth-');
+const { db, tempDir } = await createIntegrationTestDb('overlord-auth-');
 
 const dbModule = await import('./db.ts');
 const { setActiveWorkspaceUser } = dbModule;
-const { ensureWorkspaceUser, resolveAuthorizedWorkspaces } = await import('./auth.ts');
+const { resolveAuthorizedWorkspaces } = await import('./auth.ts');
 const { DEFAULT_TEST_ORGANIZATION_ID } = await import('./test-helpers.ts');
 const { createWorkspace } = await import('./workspaces.ts');
 
@@ -19,13 +19,7 @@ function insertUnaffiliatedProfile(profileId: string): void {
   ).run(profileId, profileId, `${profileId}@overlord.local`, now, now);
 }
 
-test('ensureWorkspaceUser resolves an existing member without change', async () => {
-  const membership = await ensureWorkspaceUser('operator-user');
-  assert.equal(membership?.workspaceUserId, operatorWorkspaceUserId);
-  assert.equal(membership?.workspace.id, 'local-workspace');
-});
-
-test('ensureWorkspaceUser does not auto-join a second signed-up account into any workspace', async () => {
+test('authorized workspace resolution does not auto-join a second signed-up account into any workspace', async () => {
   // Simulate a second workspace already existing, so we can prove the new
   // signup is not folded into *any* of them, not just the active one.
   await createWorkspace({
@@ -35,8 +29,12 @@ test('ensureWorkspaceUser does not auto-join a second signed-up account into any
 
   insertUnaffiliatedProfile('test-user');
 
-  const membership = await ensureWorkspaceUser('test-user');
-  assert.equal(membership, null, 'a non-member session must resolve to no active workspace');
+  const authorized = await resolveAuthorizedWorkspaces('test-user', null);
+  assert.deepEqual(
+    authorized,
+    { organizationId: null, workspaces: [] },
+    'a non-member session must resolve to no workspace'
+  );
 
   const memberships = db
     .prepare(
@@ -49,35 +47,6 @@ test('ensureWorkspaceUser does not auto-join a second signed-up account into any
     [],
     'a freshly signed-up account must not be a member of any existing workspace'
   );
-});
-
-test('ensureWorkspaceUser resolves a member without request transport', async () => {
-  const second = await createWorkspace({
-    organizationId: DEFAULT_TEST_ORGANIZATION_ID,
-    name: 'Explicit Request Workspace'
-  });
-  insertUnaffiliatedProfile('multi-workspace-user');
-  db.prepare(
-    `INSERT INTO workspace_users
-       (id, workspace_id, profile_id, member_key, status, metadata_json, created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`
-  ).run(
-    'multi-workspace-user-membership',
-    second.id,
-    'multi-workspace-user',
-    'auth:multi-workspace-user',
-    new Date().toISOString(),
-    new Date().toISOString()
-  );
-
-  const membership = await ensureWorkspaceUser('multi-workspace-user');
-  assert.equal(membership?.workspaceUserId, 'multi-workspace-user-membership');
-  assert.equal(membership?.workspace.id, second.id);
-});
-
-test('ensureWorkspaceUser uses its compatibility membership without a request preference', async () => {
-  const membership = await ensureWorkspaceUser('operator-user');
-  assert.equal(membership?.workspace.id, 'local-workspace');
 });
 
 test('authorized workspace resolution batches every live membership in one organization', async () => {
@@ -136,8 +105,8 @@ test('a request with no active workspace cleanly 403s through requirePermission 
 
   await withRequestContextAsync(async () => {
     // Mirrors exactly what `requireAuthenticatedSession` sets for a browser
-    // session with no active workspace membership (see `ensureWorkspaceUser`
-    // returning `null`): the RBAC gate must reject with a clean 403, not crash,
+    // session with no active workspace membership: the RBAC gate must reject
+    // with a clean 403, not crash,
     // even though `rbac.ts`'s default parameters would otherwise evaluate
     // `getActiveWorkspaceId()` (which throws in this state).
     setActiveWorkspaceContext(null);

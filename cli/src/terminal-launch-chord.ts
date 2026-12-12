@@ -1,7 +1,5 @@
 import type { TerminalLaunchPlacement } from '@overlord/core/service/terminal-profile-types';
 
-export type { TerminalLaunchPlacement } from '@overlord/core/service/terminal-profile-types';
-
 export type ParsedTerminalChord = {
   modifiers: Array<'command' | 'control' | 'option' | 'shift'>;
   key: string;
@@ -69,35 +67,6 @@ export function parseTerminalLaunchChord(input: string): ParsedTerminalChord | n
 
   if (!key) return null;
   return { modifiers, key };
-}
-
-/** Canonical display form for a parsed chord. */
-export function formatTerminalLaunchChord(chord: ParsedTerminalChord): string {
-  const modifierLabels = chord.modifiers.map(modifier => {
-    switch (modifier) {
-      case 'command':
-        return 'cmd';
-      case 'control':
-        return 'ctrl';
-      case 'option':
-        return 'alt';
-      case 'shift':
-        return 'shift';
-    }
-  });
-
-  const keyLabel =
-    chord.key === '\r'
-      ? 'enter'
-      : chord.key === '\t'
-        ? 'tab'
-        : chord.key === ' '
-          ? 'space'
-          : chord.key.length === 1
-            ? chord.key
-            : 'key';
-
-  return [...modifierLabels, keyLabel].join('+');
 }
 
 /** AppleScript `keystroke` modifier list for System Events. */

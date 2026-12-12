@@ -428,9 +428,7 @@ function ExecutionStatusSection({
 /**
  * Realtime feed of a mission's workflow history (`mission_events`).
  *
- * There are no session-input controls in this feed. Permission and question
- * prompts remain with the native agent harness. Delivery events render under
- * Artifacts instead.
+ * Delivery events render under Artifacts.
  */
 export function LiveActivityFeed({ missionId }: { missionId: string }) {
   const eventsQ = useMissionEvents(missionId);

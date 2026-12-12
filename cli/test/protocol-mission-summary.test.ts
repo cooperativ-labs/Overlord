@@ -28,8 +28,7 @@ function runtimeWithPost(post: CliRuntime['backend']['post']): CliRuntime {
       postRaw: async () => {
         throw new Error('unexpected postRaw');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 }
 

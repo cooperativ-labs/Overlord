@@ -1,10 +1,7 @@
 import { PERMISSIONS } from '@overlord/auth';
+import { ANNOUNCEMENT_PAGE_LIMIT } from '@overlord/contract';
 
 import {
-  ANNOUNCEMENT_LIST_DEFAULT_LIMIT,
-  ANNOUNCEMENT_LIST_MAX_LIMIT,
-  ANNOUNCEMENT_REPLY_DEFAULT_LIMIT,
-  ANNOUNCEMENT_REPLY_MAX_LIMIT,
   type AnnouncementCallerRef,
   flagAnnouncementClaim,
   listAnnouncements,
@@ -99,9 +96,9 @@ export const announcementSubcommands: SubcommandTable = {
         resourceKey: strFlag(body, '--resource-key') ?? null,
         targetBranch: requireFlag(body, '--target-branch'),
         limit: integerFlag(body, '--limit', {
-          min: 1,
-          max: ANNOUNCEMENT_LIST_MAX_LIMIT,
-          fallback: ANNOUNCEMENT_LIST_DEFAULT_LIMIT
+          min: ANNOUNCEMENT_PAGE_LIMIT.min,
+          max: ANNOUNCEMENT_PAGE_LIMIT.max,
+          fallback: ANNOUNCEMENT_PAGE_LIMIT.default
         }),
         offset: integerFlag(body, '--offset', { min: 0, fallback: 0 })
       })
@@ -114,9 +111,9 @@ export const announcementSubcommands: SubcommandTable = {
         ...callerRef(body),
         announcementId: requireFlag(body, '--announcement-id'),
         limit: integerFlag(body, '--limit', {
-          min: 1,
-          max: ANNOUNCEMENT_REPLY_MAX_LIMIT,
-          fallback: ANNOUNCEMENT_REPLY_DEFAULT_LIMIT
+          min: ANNOUNCEMENT_PAGE_LIMIT.min,
+          max: ANNOUNCEMENT_PAGE_LIMIT.max,
+          fallback: ANNOUNCEMENT_PAGE_LIMIT.default
         }),
         offset: integerFlag(body, '--offset', { min: 0, fallback: 0 })
       })

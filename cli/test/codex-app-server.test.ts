@@ -39,10 +39,10 @@ import {
 } from '../dist/agent-session/codex-app-server/events.js';
 import { createFakeChannel } from '../dist/agent-session/codex-app-server/fake-channel.js';
 import { runCodexAppServerSidecar } from '../dist/agent-session/codex-app-server/index.js';
-import { codexAppServerInjectPath } from '../dist/agent-session/codex-app-server/inject.js';
 import {
   buildThreadStartParams,
-  CODEX_APP_SERVER_MIN_VERSION,
+  codexAppServerMinVersion,
+  codexAppServerVerifiedVersion,
   isSupportedVersion,
   OPT_OUT_NOTIFICATION_METHODS,
   parseCliVersion,
@@ -65,7 +65,6 @@ import {
   parseServerFrame
 } from '../dist/agent-session/codex-app-server/transport.js';
 import { findHarnessDescriptor } from '../dist/agent-session/descriptor.js';
-import { resolveInjectPath, runAgentSessionInbox } from '../dist/agent-session/inbox.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..');
 
@@ -82,7 +81,6 @@ test('protocol: the pinned surface is the reviewed list', () => {
       'thread/list',
       'thread/turns/list',
       'turn/start',
-      'turn/steer',
       'turn/interrupt'
     ]
   );
@@ -104,7 +102,9 @@ test('protocol: version parsing and gate', () => {
   );
   assert.equal(parseServerVersion('garbage'), null);
   assert.equal(parseCliVersion('codex-cli 0.171.0\n'), '0.171.0');
-  assert.equal(isSupportedVersion(CODEX_APP_SERVER_MIN_VERSION), true);
+  assert.equal(codexAppServerMinVersion(), '0.170.0');
+  assert.equal(codexAppServerVerifiedVersion(), '0.171.0');
+  assert.equal(isSupportedVersion(codexAppServerMinVersion()), true);
   assert.equal(isSupportedVersion('0.171.0'), true);
   assert.equal(isSupportedVersion('0.169.9'), false);
   assert.equal(isSupportedVersion(null), false);
@@ -292,7 +292,7 @@ test('rpc: overload (-32001) is retried, other errors are not', async () => {
   await tick();
   memory.deliver({ id: 2, result: { ok: true } });
   assert.deepEqual(await pending, { ok: true });
-  const failing = rpc.request('turn/steer', {});
+  const failing = rpc.request('turn/interrupt', {});
   await tick();
   memory.deliver({ id: 3, error: { code: -32600, message: 'no active turn to steer' } });
   await assert.rejects(failing, /no active turn/);
@@ -568,42 +568,6 @@ test('decisions: a released card leaves the approval to the terminal', async () 
 
 // ── inject routing ────────────────────────────────────────────────────────────
 
-test('inject: routing is a closed choice from thread state, shared with resolveInjectPath', () => {
-  assert.equal(codexAppServerInjectPath({ activeTurnId: 'u' }), 'codex-app-server-steer');
-  assert.equal(codexAppServerInjectPath({ activeTurnId: null }), 'codex-app-server-turn-start');
-  assert.equal(
-    resolveInjectPath({ agent: 'codex-app-server', payload: { activeTurnId: 'u' } }),
-    'codex-app-server-steer'
-  );
-  assert.equal(
-    resolveInjectPath({ agent: 'codex-app-server', payload: {} }),
-    'codex-app-server-turn-start'
-  );
-  // The hooks adapter is unchanged.
-  assert.equal(
-    resolveInjectPath({ agent: 'codex', payload: { hook_event_name: 'Stop' } }),
-    'codex-turn-boundary'
-  );
-});
-
-test('inject: the inbox command never claims for the control-plane adapter', async () => {
-  const channel = createFakeChannel();
-  const result = await runAgentSessionInbox({
-    agent: 'codex-app-server',
-    payloadRaw: '{}',
-    env: {
-      OVERLORD_SESSION_CHANNEL_ID: 'ch',
-      OVERLORD_SESSION_CHANNEL_TOKEN: 'tok',
-      OVERLORD_BACKEND_URL: 'http://x'
-    },
-    client: channel
-  });
-  assert.equal(result.report, 'Unsupported');
-  assert.equal(channel.calls.length, 0);
-});
-
-// ── server ────────────────────────────────────────────────────────────────────
-
 test('server: the app server environment is an allowlist plus the surface marker', () => {
   const env = buildServerEnv({
     PATH: '/bin',
@@ -748,7 +712,7 @@ test('supervisor reports only a verified native root with an exact attach receip
     cwd: '/repo',
     clientVersion: 't',
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 5,
     maxReconnects: 0,
     stopSignal: controller.signal,
     conversationCapture: {
@@ -770,7 +734,6 @@ test('supervisor reports only a verified native root with an exact attach receip
   complete('original');
   assert.ok(!memory.sent.some(message => message.method === 'thread/read'));
   attached = 'exact-attached-session';
-  complete('original');
   await respond(memory, 'thread/read', { thread: { id: 'original' } });
   await tick(5);
   complete('original');
@@ -804,7 +767,7 @@ test('supervisor: an abort interrupts the running turn and stops', async () => {
     threadId: 'thr',
     maxReconnects: 0,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     stopSignal: controller.signal
   });
   await respond(memory, 'initialize', INIT);
@@ -841,7 +804,7 @@ test('supervisor: remote control enabled stops the session', async () => {
     threadId: 'thr',
     maxReconnects: 0,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0
+    conversationCaptureIntervalMs: 0
   });
   await respond(memory, 'initialize', INIT);
   await respond(memory, 'thread/resume', { thread: { id: 'thr', turns: [] } });
@@ -862,7 +825,7 @@ test('supervisor: remote control that is not disabled at connect starts no threa
       firstPrompt: 'Run the tests.',
       maxReconnects: 0,
       heartbeatIntervalMs: 0,
-      injectIntervalMs: 0,
+      conversationCaptureIntervalMs: 0,
       remoteControlWaitMs: 5000
     });
     await respond(memory, 'initialize', INIT);
@@ -892,7 +855,7 @@ test('supervisor: reconnect resumes the thread, reuses replayed cards, closes th
     clientVersion: 't',
     maxReconnects: 1,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     reconcileWindowMs: 30,
     sleep: () => tick(1)
   });
@@ -964,12 +927,11 @@ test('entry: an unbound process does nothing; the flag gates a bound one', async
   );
 });
 
-test('descriptor: codex-app-server is compiled as a tier-3 controlPlane adapter', () => {
+test('descriptor: codex-app-server is compiled as a tier-2 controlPlane adapter', () => {
   const descriptor = findHarnessDescriptor('codex-app-server');
   assert.ok(descriptor);
   assert.equal(descriptor.integrationShape, 'controlPlane');
-  assert.equal(descriptor.capabilityTier, 3);
-  assert.equal(descriptor.capabilities['inject.midTurn'].status, 'supported');
+  assert.equal(descriptor.capabilityTier, 2);
   assert.equal(descriptor.capabilities['answer.structuredQuestion'].status, 'unverified');
   assert.equal(
     findHarnessDescriptor('codex')?.integrationShape,
@@ -999,7 +961,7 @@ test('supervisor: an ended objective interrupts the turn and stops (heartbeat li
     threadId: 'thr',
     maxReconnects: 0,
     heartbeatIntervalMs: 15,
-    injectIntervalMs: 0
+    conversationCaptureIntervalMs: 0
   });
   await respond(memory, 'initialize', INIT);
   await respond(memory, 'thread/resume', {
@@ -1028,7 +990,7 @@ test('supervisor: a delivered session stops only after its thread stayed idle', 
     threadId: 'thr',
     maxReconnects: 0,
     heartbeatIntervalMs: 5,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     idleAfterDeliveryMs: 1000,
     now: () => new Date(clock)
   });
@@ -1072,7 +1034,7 @@ test('supervisor: the thread is reported ready once its first turn started', asy
     firstPrompt: 'Run the objective',
     maxReconnects: 0,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     rolloutReadyDelayMs: 0,
     onThreadReady: id => ready.push(id),
     stopSignal: controller.signal
@@ -1114,7 +1076,7 @@ test('supervisor: after a server restart an idle thread gets one continuation tu
     threadId: 'thr',
     maxReconnects: 1,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     reconcileWindowMs: 5,
     sleep: () => tick(1),
     consumeContinuationPrompt: () => (continuations-- > 0 ? 'Continue the objective.' : null)

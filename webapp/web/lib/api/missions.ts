@@ -1,6 +1,7 @@
 import type {
   ActivityFeedDto,
   AgentRequestListResponse,
+  AgentRequestPagedListResponse,
   ArtifactDto,
   BranchActionBody,
   CreateArtifactBody,
@@ -26,7 +27,6 @@ import type {
   ObjectiveAttachmentDto,
   ObjectiveFileChangesDto,
   OkResponse,
-  PreviewScheduleBody,
   PurgeMergedWorktreesBody,
   PurgeWorktreesResultDto,
   RedeliverAgentRequestResultDto,
@@ -34,8 +34,6 @@ import type {
   ReorderBoardColumnBody,
   ResolveAgentRequestResultDto,
   ScheduleInput,
-  SchedulePreviewDto,
-  SearchMissionsResponseV2,
   SearchObjectiveState,
   SearchResponseV3,
   SearchResultEntityType,
@@ -69,26 +67,6 @@ export const missionsApi = {
   },
   reorderBoardColumn: (projectId: string, body: ReorderBoardColumnBody) =>
     request<MissionDto[]>('PATCH', `/api/projects/${projectId}/board/reorder`, body),
-  searchMissionsV2: (
-    query: string,
-    options: {
-      projectIds?: string[];
-      resourceKeys?: string[];
-      dateField?: MissionSearchDateField;
-      from?: string;
-      to?: string;
-      limit?: number;
-    } = {}
-  ) => {
-    const params = new URLSearchParams({ q: query });
-    if (options.projectIds?.length) params.set('projectIds', options.projectIds.join(','));
-    if (options.resourceKeys?.length) params.set('resourceKeys', options.resourceKeys.join(','));
-    if (options.dateField) params.set('dateField', options.dateField);
-    if (options.from) params.set('from', options.from);
-    if (options.to) params.set('to', options.to);
-    if (options.limit !== undefined) params.set('limit', String(options.limit));
-    return request<SearchMissionsResponseV2>('GET', `/api/missions/search/v2?${params.toString()}`);
-  },
   searchMissionsV3: (
     query: string,
     options: {
@@ -162,8 +140,6 @@ export const missionsApi = {
     request<MissionScheduleDto>('PUT', `/api/missions/${id}/schedule`, body),
   clearMissionSchedule: (id: string) =>
     request<OkResponse>('DELETE', `/api/missions/${id}/schedule`),
-  previewMissionSchedule: (body: PreviewScheduleBody) =>
-    request<SchedulePreviewDto>('POST', '/api/missions/schedule/preview', body),
   deleteMission: (id: string) => request<OkResponse>('DELETE', `/api/missions/${id}`),
   generateMissionTitle: (id: string) =>
     request<MissionDetailDto>('POST', `/api/missions/${id}/generate-title`),
@@ -236,7 +212,10 @@ export const missionsApi = {
     if (options.objectiveId) params.set('objectiveId', options.objectiveId);
     if (options.limit !== undefined) params.set('limit', String(options.limit));
     if (options.cursor) params.set('cursor', options.cursor);
-    return request<AgentRequestListResponse>('GET', `/api/agent-requests?${params.toString()}`);
+    return request<AgentRequestPagedListResponse>(
+      'GET',
+      `/api/agent-requests?${params.toString()}`
+    );
   },
   dismissAgentRequest: (requestId: string, body: AgentRequestDismissalBody) =>
     request<AgentRequestDismissalResultDto>(

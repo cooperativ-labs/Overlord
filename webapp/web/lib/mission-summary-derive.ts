@@ -17,7 +17,7 @@
  *
  * Since contract v175 (ADR 0076) only agents write the headline and summary.
  * The server's `narrative` envelope says whether that prose is absent, current,
- * outdated or legacy; nothing generates it, so no state here waits for prose.
+ * outdated; nothing generates it, so no state here waits for prose.
  *
  * The iOS port (`OverlordCore/MissionSummaryDerive.swift`) mirrors these rules
  * and is tested against the same fixture,
@@ -46,35 +46,6 @@ export interface SummaryObjective {
   displayId: string;
   title: string | null;
   state: ObjectiveState;
-}
-
-// ---- Status chip ----
-
-export type SummaryStatusTone = 'review' | 'execute' | 'blocked' | 'complete' | 'neutral';
-
-export interface SummaryStatusChip {
-  label: string;
-  tone: SummaryStatusTone;
-}
-
-/** Status chip from `mission.statusType`. Colour is always paired with this text. */
-export function missionSummaryStatusChip(statusType: StatusType): SummaryStatusChip {
-  switch (statusType) {
-    case 'review':
-      return { label: 'In review', tone: 'review' };
-    case 'execute':
-      return { label: 'Executing', tone: 'execute' };
-    case 'blocked':
-      return { label: 'Blocked', tone: 'blocked' };
-    case 'complete':
-      return { label: 'Complete', tone: 'complete' };
-    case 'draft':
-      return { label: 'Draft', tone: 'neutral' };
-    case 'next':
-      return { label: 'Next', tone: 'neutral' };
-    case 'cancelled':
-      return { label: 'Cancelled', tone: 'neutral' };
-  }
 }
 
 // ---- Shared helpers ----
@@ -282,47 +253,6 @@ function groupOf(
     });
   }
   return { itemIds: records.map(record => record.id), count: records.length, sources };
-}
-
-/** Plain-text note on what resolving a grouped row does; null for a single record. */
-export function summaryGroupResolveNote(group: Pick<SummaryItemGroup, 'count'>): string | null {
-  return group.count > 1
-    ? `Resolving closes all ${group.count} matching records, one per objective report.`
-    : null;
-}
-
-// ---- Sources line ----
-
-export interface SummarySource {
-  deliveryId: string;
-  objectiveId: string;
-  /** Display id of the live objective; null for a deleted objective (the `Delivery` row). */
-  objectiveKey: string | null;
-  label: string;
-  /** The objective is executing now. */
-  live: boolean;
-  deliveredAt: string;
-}
-
-/** Objective keys of current-run deliveries, newest first, `live` on executing ones. */
-export function missionSummarySources(
-  evidence: MissionSummaryEvidenceDto,
-  objectives: readonly SummaryObjective[]
-): SummarySource[] {
-  const live = liveObjectiveMap(objectives);
-  return [...evidence.sources]
-    .sort((a, b) => timeOf(b.deliveredAt) - timeOf(a.deliveredAt))
-    .map(source => {
-      const objective = live.get(source.objectiveId);
-      return {
-        deliveryId: source.deliveryId,
-        objectiveId: source.objectiveId,
-        objectiveKey: objective?.displayId ?? null,
-        label: objective?.displayId ?? 'Delivery',
-        live: objective?.state === 'executing',
-        deliveredAt: source.deliveredAt
-      };
-    });
 }
 
 // ---- Your actions ----
@@ -617,38 +547,12 @@ export interface SummaryMember {
   isOperator: boolean;
 }
 
-/** Who wrote the headline and summary: the recorded author, never inferred from freshness. */
-export type SummaryProvenance =
-  /** An agent wrote it. `objectiveKey` is null once that objective is deleted or unknown. */
-  | { kind: 'agent'; objectiveKey: string | null }
-  /** The retired automatic composer (model or deterministic) wrote it. */
-  | { kind: 'automatic' };
-
-/** The recorded author of the summary row's prose. */
-export function missionSummaryProvenance(
-  summary: MissionSummaryDto,
-  objectives: readonly SummaryObjective[]
-): SummaryProvenance {
-  if (summary.author.kind !== 'agent') return { kind: 'automatic' };
-  const objectiveId = summary.author.objectiveId;
-  const objective = objectiveId ? liveObjectiveMap(objectives).get(objectiveId) : undefined;
-  return { kind: 'agent', objectiveKey: objective?.displayId ?? null };
-}
-
 // ---- Narrative freshness (contract v175, ADR 0076) ----
-
-/**
- * The server's `narrative.state`, or `unknown` when an older server sent no envelope: then no
- * freshness is claimed either way.
- */
-export type SummaryNarrativeFreshness = MissionNarrativeDto['state'] | 'unknown';
 
 /** Shown with existing prose when a later delivery, follow-up or reopen changed the basis. */
 export const NARRATIVE_OUTDATED_NOTICE = 'Summary not updated for the latest delivery';
 /** Shown when accepted work exists but no prose does. */
 export const NARRATIVE_ABSENT_NOTICE = 'Summary not yet provided';
-/** Label of retained prose that predates recorded coverage. */
-export const NARRATIVE_LEGACY_LABEL = 'Earlier summary';
 
 /** The newest accepted work, for the link beside a missing or outdated summary. */
 export interface SummaryLatestWork {
@@ -660,53 +564,31 @@ export interface SummaryLatestWork {
 }
 
 export interface SummaryNarrativeView {
-  freshness: SummaryNarrativeFreshness;
+  freshness: MissionNarrativeDto['state'];
   /** Trimmed prose; empty strings when there is none. */
   headline: string;
   summary: string;
   hasProse: boolean;
   /** The recorded author of the prose; null without prose. */
-  provenance: SummaryProvenance | null;
+  provenance: { kind: 'agent'; objectiveKey: string | null } | null;
   /** `Summary not updated…` or `Summary not yet provided`; null when neither applies. */
   notice: string | null;
-  /** Retained prose without recorded coverage: labelled `Earlier summary`. */
-  legacy: boolean;
-  /**
-   * When the prose was written: the publication time for prose published through the delivery
-   * boundary, otherwise the row's historical `generatedAt`. Null without prose.
-   */
+  /** When the displayed prose was published. */
   writtenAt: string | null;
   /** The accepted work the notice links to; null when there is no live accepted delivery. */
   latestWork: SummaryLatestWork | null;
 }
 
-/** The narrative envelope of an eligible response, or null from an older server. */
-export function responseNarrative(
-  response: MissionSummaryResponse | undefined
-): MissionNarrativeDto | null {
-  if (!response?.eligible) return null;
-  // Older servers omit the field entirely; never invent an envelope for them.
-  return (response as { narrative?: MissionNarrativeDto | null }).narrative ?? null;
-}
-
-/** The response's `narrativeWatermark`, or null from an older server. */
-export function responseNarrativeWatermark(
-  response: MissionSummaryResponse | undefined
-): string | null {
-  if (!response?.eligible) return null;
-  return (response as { narrativeWatermark?: string | null }).narrativeWatermark ?? null;
-}
-
 function latestAcceptedWork(
   evidence: MissionSummaryEvidenceDto,
-  narrative: MissionNarrativeDto | null,
+  narrative: MissionNarrativeDto,
   live: Map<string, SummaryObjective>
 ): SummaryLatestWork | null {
   const sources = [...evidence.sources].sort(
     (a, b) => timeOf(b.deliveredAt) - timeOf(a.deliveredAt)
   );
   // The delivery whose publication opportunity is still open is the newest accepted work.
-  const outstanding = narrative?.outstandingDeliveryId
+  const outstanding = narrative.outstandingDeliveryId
     ? sources.find(source => source.deliveryId === narrative.outstandingDeliveryId)
     : undefined;
   const source = outstanding ?? sources[0];
@@ -719,12 +601,7 @@ function latestAcceptedWork(
   };
 }
 
-/**
- * What the summary header shows (plan §5.4). Prose keeps its recorded author; `legacy` prose is
- * labelled as earlier text and never called agent-authored on the strength of the envelope;
- * `outdated` prose says a later delivery is not covered; with accepted work and no prose the
- * header says so instead of waiting. Live status, questions and items never depend on this.
- */
+/** Show published prose or the notice that accepted work has no summary. */
 export function missionNarrativeView({
   response,
   objectives
@@ -733,51 +610,28 @@ export function missionNarrativeView({
   objectives: readonly SummaryObjective[];
 }): SummaryNarrativeView | null {
   if (!response?.eligible) return null;
+  const { narrative, summary } = response;
   const live = liveObjectiveMap(objectives);
-  const narrative = responseNarrative(response);
-  const summary = response.summary;
   const headline = summary?.headline.trim() ?? '';
-  const body = summary?.summary.trim() ?? '';
-  const hasProse = headline.length > 0 || body.length > 0;
-  const freshness: SummaryNarrativeFreshness = narrative?.state ?? 'unknown';
+  const body = summary?.summary ?? '';
+  const hasProse = headline.length > 0 || body.trim().length > 0;
   const latestWork = latestAcceptedWork(response.evidence, narrative, live);
   const acceptedWork =
-    latestWork !== null ||
-    (narrative?.evidenceRevision ?? 0) > 0 ||
-    responseNarrativeWatermark(response) !== null;
-
-  let provenance: SummaryProvenance | null = null;
-  if (hasProse && summary) {
-    if (freshness === 'current' || freshness === 'outdated') {
-      // Published through the delivery boundary: always agent prose, named by its delivery.
-      const objectiveId = narrative?.objectiveId ?? summary.author.objectiveId;
-      provenance = {
-        kind: 'agent',
-        objectiveKey: (objectiveId ? live.get(objectiveId)?.displayId : undefined) ?? null
-      };
-    } else {
-      provenance = missionSummaryProvenance(summary, objectives);
-    }
-  }
-  const legacy = hasProse && freshness === 'legacy';
+    latestWork !== null || narrative.evidenceRevision > 0 || response.narrativeWatermark !== null;
+  const objectiveId = narrative.objectiveId ?? summary?.author.objectiveId;
+  const objectiveKey = (objectiveId ? live.get(objectiveId)?.displayId : undefined) ?? null;
   let notice: string | null = null;
-  if (hasProse && freshness === 'outdated') notice = NARRATIVE_OUTDATED_NOTICE;
+  if (hasProse && narrative.state === 'outdated') notice = NARRATIVE_OUTDATED_NOTICE;
   else if (!hasProse && acceptedWork) notice = NARRATIVE_ABSENT_NOTICE;
-  const writtenAt = hasProse
-    ? ((freshness === 'current' || freshness === 'outdated' ? narrative?.publishedAt : null) ??
-      summary?.generatedAt ??
-      null)
-    : null;
   return {
-    freshness,
+    freshness: narrative.state,
     headline,
-    summary: hasProse ? (summary?.summary ?? '') : '',
+    summary: body,
     hasProse,
-    provenance,
+    provenance: hasProse ? { kind: 'agent', objectiveKey } : null,
     notice,
-    legacy,
-    writtenAt,
-    latestWork: notice !== null || legacy ? latestWork : null
+    writtenAt: hasProse ? narrative.publishedAt : null,
+    latestWork: notice !== null ? latestWork : null
   };
 }
 
@@ -1020,8 +874,7 @@ export type MissionSummarySectionState =
   /** Eligible, with neither prose nor accepted work yet. `running` holds any running sentences. */
   | { kind: 'awaiting'; running: string[] }
   /**
-   * The header has something true to show: prose (current, outdated, legacy or from an older
-   * server) or a notice that accepted work has no summary. Never a waiting or updating state:
+   * The header has something true to show: published prose or a notice that accepted work has no summary. Never a waiting or updating state:
    * no automatic writer exists (ADR 0076).
    */
   | { kind: 'summary'; summary: MissionSummaryDto | null; narrative: SummaryNarrativeView };
@@ -1106,14 +959,14 @@ export function summaryNarrativeSignature(
   view: SummaryNarrativeView | null
 ): string | null {
   if (!response?.eligible || !view || (!view.hasProse && view.notice === null)) return null;
-  const narrative = responseNarrative(response);
+  const { narrative } = response;
   return [
     `state=${view.freshness}`,
     `notice=${view.notice ?? ''}`,
     `content=${response.summary?.contentRevision ?? ''}`,
-    `evidence=${narrative?.evidenceRevision ?? ''}`,
-    `published=${narrative?.publishedEvidenceRevision ?? ''}`,
-    `changed=${narrative?.changedAt ?? response.summary?.generatedAt ?? ''}`
+    `evidence=${narrative.evidenceRevision}`,
+    `published=${narrative.publishedEvidenceRevision ?? ''}`,
+    `changed=${narrative.changedAt ?? ''}`
   ].join('|');
 }
 

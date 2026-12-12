@@ -1,6 +1,6 @@
 {
   "contractVersion": 105,
-  "description": "Normative vectors for the organization-bounded authorization and SearchMissionsResponseV2 contract.",
+  "description": "Normative vectors for organization-bounded authorization and grouped mission search.",
   "vectors": [
     {
       "name": "explicit-token-consent-is-narrowed-by-live-membership",
@@ -49,14 +49,6 @@
       "excludedAt": ["2026-07-31T23:59:59Z", "2026-09-01T00:00:00Z"]
     },
     {
-      "name": "v2-response-and-project-addressing",
-      "request": { "route": "/api/missions/search/v2", "projectIds": ["project-uuid-a"] },
-      "expectedResponseKeys": ["version", "results", "appliedFilters", "totalMatchedBeforeLimit", "workspaceCounts"],
-      "expectedVersion": 2,
-      "rejectsProjectName": true,
-      "v1RouteRemainsArray": true
-    },
-    {
       "name": "v3-grouped-response-and-project-addressing",
       "request": { "route": "/api/search/v3", "projectIds": ["project-uuid-a"] },
       "expectedResponseKeys": [
@@ -72,8 +64,7 @@
       "rejectsProjectName": true,
       "limitAllocatesMissionGroups": true,
       "matchesPerResultIsPerGroup": true,
-      "v1RouteRemainsArray": true,
-      "v2RouteUnchanged": true
+      "v1RouteRemainsArray": true
     }
   ]
 }

@@ -8,6 +8,7 @@
 
 import path from 'node:path';
 
+import { semverAtLeast } from '../semver.ts';
 import { trimmedOrNull } from '../strings.ts';
 import type { TerminalViewerKind, ViewerOpenAs } from '../terminal-profile-types.ts';
 import { parseViewerOpenAs } from '../terminal-profile-types.ts';
@@ -410,30 +411,6 @@ export function latchViewerFlagForKind(
 export const LATCH_OPEN_AS_MIN_PRODUCT_VERSION = '0.2608140931.0';
 
 /**
- * Compare two dotted-numeric Latch product versions (`0.2608140931.0`).
- * Returns <0, 0, or >0. Non-numeric or missing segments compare as 0, so a
- * version string Overlord cannot read never falsely satisfies a minimum.
- */
-export function compareLatchProductVersions(a: string, b: string): number {
-  const parts = (value: string) =>
-    value
-      .trim()
-      .split('.')
-      .map(segment => {
-        const parsed = Number.parseInt(segment, 10);
-        return Number.isFinite(parsed) ? parsed : 0;
-      });
-  const left = parts(a);
-  const right = parts(b);
-  const length = Math.max(left.length, right.length);
-  for (let index = 0; index < length; index += 1) {
-    const diff = (left[index] ?? 0) - (right[index] ?? 0);
-    if (diff !== 0) return diff;
-  }
-  return 0;
-}
-
-/**
  * Whether this Latch build understands `latch open --as`. Unknown / unparseable
  * versions answer `false`: omitting the flag opens a window, which is the same
  * thing an older Latch would have done anyway.
@@ -441,7 +418,7 @@ export function compareLatchProductVersions(a: string, b: string): number {
 export function latchSupportsOpenAs(productVersion: string | null | undefined): boolean {
   const version = trimmedOrNull(productVersion);
   if (!version) return false;
-  return compareLatchProductVersions(version, LATCH_OPEN_AS_MIN_PRODUCT_VERSION) >= 0;
+  return semverAtLeast(version, LATCH_OPEN_AS_MIN_PRODUCT_VERSION);
 }
 
 /** First Latch product version whose `latch open` accepts `--background` / `--foreground`. */
@@ -455,7 +432,7 @@ export const LATCH_OPEN_BACKGROUND_MIN_PRODUCT_VERSION = '0.2609181007.0';
 export function latchSupportsOpenBackground(productVersion: string | null | undefined): boolean {
   const version = trimmedOrNull(productVersion);
   if (!version) return false;
-  return compareLatchProductVersions(version, LATCH_OPEN_BACKGROUND_MIN_PRODUCT_VERSION) >= 0;
+  return semverAtLeast(version, LATCH_OPEN_BACKGROUND_MIN_PRODUCT_VERSION);
 }
 
 /**

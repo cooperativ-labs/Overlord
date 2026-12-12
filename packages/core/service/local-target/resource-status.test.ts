@@ -6,7 +6,6 @@ import { fileURLToPath } from 'node:url';
 import { FakeLocalTargetProvider } from './fake-provider.ts';
 import { InProcessProvider } from './in-process-provider.ts';
 import { deriveResourceStatus, resolveBackendResourceProvider } from './resource-status.ts';
-import { isOk } from './result.ts';
 import type { TargetMetadata } from './types.ts';
 
 const META: TargetMetadata = {
@@ -21,14 +20,14 @@ const MISSING = path.join(HERE, 'definitely-does-not-exist-xyz');
 describe('InProcessProvider.observeResource', () => {
   it('reports available for an existing path', async () => {
     const r = await new InProcessProvider(META).observeResource({ resourceId: 'r', path: HERE });
-    assert.ok(isOk(r));
+    assert.ok(r.ok);
     assert.equal(r.value.state, 'available');
     assert.equal(r.target.transport, 'in_process');
   });
 
   it('reports missing for a non-existent path', async () => {
     const r = await new InProcessProvider(META).observeResource({ resourceId: 'r', path: MISSING });
-    assert.ok(isOk(r));
+    assert.ok(r.ok);
     assert.equal(r.value.state, 'missing');
   });
 
@@ -44,7 +43,7 @@ describe('InProcessProvider.observeResource', () => {
 
   it('runs portable doctor checks', async () => {
     const r = await new InProcessProvider(META).doctor();
-    assert.ok(isOk(r));
+    assert.ok(r.ok);
     assert.ok(r.value.checks.length >= 2);
   });
 });

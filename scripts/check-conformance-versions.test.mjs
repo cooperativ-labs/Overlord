@@ -66,6 +66,31 @@ describe('manifest version rule', () => {
 });
 
 describe('checkConformanceVersions', () => {
+  it('skips stale manifests under .overlord/tmp but still fails incompatible source manifests', () => {
+    const root = repository('168.2.0', {
+      'connectors/a': '"168.2.0"',
+      '.overlord/tmp/archive/connectors/old': '"153.0.0"'
+    });
+    const clean = checkConformanceVersions(root);
+    assert.equal(clean.manifestCount, 1);
+    assert.deepEqual(clean.errors, []);
+
+    mkdirSync(path.join(root, 'backend/ext/bad'), { recursive: true });
+    writeFileSync(
+      path.join(root, 'backend/ext/bad/conformance-manifest.yaml'),
+      'contractVersion: "153.0.0"\n'
+    );
+    mkdirSync(path.join(root, 'nested/.overlord/tmp/x'), { recursive: true });
+    writeFileSync(
+      path.join(root, 'nested/.overlord/tmp/x/conformance-manifest.yaml'),
+      'contractVersion: "153.0.0"\n'
+    );
+    const result = checkConformanceVersions(root);
+    assert.equal(result.errors.length, 2);
+    assert.match(result.errors.join('\n'), /backend\/ext\/bad/);
+    assert.match(result.errors.join('\n'), /nested\/\.overlord\/tmp/);
+  });
+
   it('reports errors and earlier same-major manifests separately', () => {
     const root = repository('168.2.0', {
       'connectors/adapters/a': '"168.2.0"',

@@ -1,75 +1,20 @@
 import { flagBoolean, flagValue, parseArgs } from './args.js';
+import { type BackendConfigResult, configureBackend } from './backend-config.js';
 import { CliError } from './errors.js';
 import { printJson } from './output.js';
-import { promptLine as promptLineShared } from './prompt.js';
 
-type BackendConfigResult = {
-  configPath: string;
-  mode: 'local' | 'cloud';
-  url: string;
-};
-
-export function isHttpUrl(value: string): boolean {
-  return /^https?:\/\//i.test(value.trim());
-}
-
-const NON_INTERACTIVE_MESSAGE =
-  'Interactive backend configuration requires a TTY. Run `ovld config set local [url]` or `ovld config set cloud <url>`.';
-
-function promptLine(options: { message: string; defaultValue?: string }): Promise<string> {
-  return promptLineShared({ ...options, nonInteractiveMessage: NON_INTERACTIVE_MESSAGE });
-}
-
-async function configureBackendInteractive(): Promise<BackendConfigResult> {
-  const { DEFAULT_LOCAL_BACKEND_URL, loadConfig, resolveConfigWritePath, writeConfig } =
-    await import('./config.js');
-
+const BACKEND_INTRO = () => {
   console.log('Choose an Overlord backend before continuing.');
   console.log(
     'Use local for a Desktop/local backend on this machine, or cloud for a hosted Overlord backend.'
   );
+};
 
-  const type = (
-    await promptLine({
-      message: 'Backend type (local/cloud)',
-      defaultValue: 'local'
-    })
-  ).toLowerCase();
-  const targetPath = resolveConfigWritePath();
-  const current = loadConfig(targetPath);
-
-  if (type === 'cloud') {
-    const cloudUrl = await promptLine({ message: 'Cloud backend URL' });
-    if (!cloudUrl) throw new CliError({ message: 'Cloud backend URL is required.' });
-    if (!isHttpUrl(cloudUrl)) {
-      throw new CliError({
-        message: 'Cloud backend must be an http:// or https:// URL.'
-      });
-    }
-    writeConfig({
-      targetPath,
-      config: { ...current, backendMode: 'cloud', backendUrl: cloudUrl }
-    });
-    return { configPath: targetPath, mode: 'cloud', url: cloudUrl };
-  }
-
-  if (type !== 'local') {
-    throw new CliError({ message: 'Backend type must be `local` or `cloud`.' });
-  }
-
-  const localUrl = await promptLine({
-    message: 'Local backend URL',
-    defaultValue: DEFAULT_LOCAL_BACKEND_URL
-  });
-  if (!isHttpUrl(localUrl)) {
-    throw new CliError({ message: 'Local backend must be an http:// or https:// URL.' });
-  }
-  writeConfig({
-    targetPath,
-    config: { ...current, backendMode: 'local', backendUrl: localUrl }
-  });
-  return { configPath: targetPath, mode: 'local', url: localUrl };
-}
+const MANAGEMENT_PRESENTATION = {
+  intro: BACKEND_INTRO,
+  nonInteractiveMessage:
+    'Interactive backend configuration requires a TTY. Run `ovld config set local [url]` or `ovld config set cloud <url>`.'
+};
 
 async function configureBackendFromArgs({
   parsed,
@@ -83,8 +28,7 @@ async function configureBackendFromArgs({
     findEffectiveConfigPath,
     loadConfig,
     resolveConfigWritePath,
-    resolveBackendUrl,
-    writeConfig
+    resolveBackendUrl
   } = await import('./config.js');
 
   const sub = parsed.positional[0] ?? 'list';
@@ -134,45 +78,16 @@ async function configureBackendFromArgs({
 
   if (sub !== 'set') {
     throw new CliError({
-      message:
-        'Usage: ovld config list|get <key>|set [local <path>|cloud <postgres-url>|database_path <path>|database_url <postgres-url>]'
+      message: 'Usage: ovld config list|get <key>|set [local [url]|cloud <url>]'
     });
   }
 
   const target = parsed.positional[1];
-  const value =
-    parsed.positional[2] ?? flagValue(parsed.flags, '--path') ?? flagValue(parsed.flags, '--url');
+  const value = parsed.positional[2] ?? flagValue(parsed.flags, '--url');
 
-  let result: BackendConfigResult;
-  if (!target) {
-    result = await configureBackendInteractive();
-  } else if (target === 'local' || target === 'backend_url') {
-    const backendUrl = value?.trim() || DEFAULT_LOCAL_BACKEND_URL;
-    if (!isHttpUrl(backendUrl)) {
-      throw new CliError({ message: 'Local backend must be an http:// or https:// URL.' });
-    }
-    writeConfig({
-      targetPath,
-      config: { ...current, backendMode: 'local', backendUrl }
-    });
-    result = { configPath: targetPath, mode: 'local', url: backendUrl };
-  } else if (target === 'cloud') {
-    if (!value) throw new CliError({ message: 'Cloud backend URL is required.' });
-    if (!isHttpUrl(value)) {
-      throw new CliError({
-        message: 'Cloud backend must be an http:// or https:// URL.'
-      });
-    }
-    writeConfig({
-      targetPath,
-      config: { ...current, backendMode: 'cloud', backendUrl: value }
-    });
-    result = { configPath: targetPath, mode: 'cloud', url: value };
-  } else {
-    throw new CliError({
-      message: 'Usage: ovld config set [local <url>|cloud <url>]'
-    });
-  }
+  const result = target
+    ? await configureBackend({ interactive: false, args: { target, url: value } })
+    : await configureBackend({ interactive: true, presentation: MANAGEMENT_PRESENTATION });
 
   if (json) printJson(result);
   else {
@@ -314,7 +229,7 @@ async function runAuthLoginFlow({
   let setup: BackendConfigResult | null = null;
 
   if (!configured) {
-    setup = await configureBackendInteractive();
+    setup = await configureBackend({ interactive: true, presentation: MANAGEMENT_PRESENTATION });
     config = loadConfig(setup.configPath);
     configPath = setup.configPath;
     configured = hasExplicitBackendConfig(config);
@@ -602,30 +517,6 @@ export async function runLocalCommand({
               ? `${credentialsDir} is not inside a known cloud-sync folder`
               : `${credentialsDir} is inside ${syncMatch.provider} (${syncMatch.matchedSegment}); the plaintext token is replicated to cloud storage. Relocate it with OVLD_HOME or exclude this folder from sync.`
         });
-      }
-
-      if (health.ok) {
-        const { isLoopbackBackendUrl } = await import('./config.js');
-        const { readStoredAuthCredentials } = await import('./auth-credentials.js');
-        const { buildExecutionTargetMigrationDoctorCheck } =
-          await import('./execution-target-migration-doctor.js');
-        const hasAuth =
-          Boolean(
-            process.env.OVERLORD_USER_TOKEN?.trim() ||
-            process.env.OVLD_USER_TOKEN?.trim() ||
-            process.env.USER_TOKEN?.trim()
-          ) || readStoredAuthCredentials() !== null;
-        if (hasAuth && !isLoopbackBackendUrl(backend.baseUrl)) {
-          try {
-            const diagnostics = await backend.get<
-              import('./execution-target-migration-doctor.js').ExecutionTargetMigrationDiagnostics
-            >('/api/diagnostics/execution-target-migration');
-            const migrationCheck = buildExecutionTargetMigrationDoctorCheck({ diagnostics });
-            if (migrationCheck) checks.push(migrationCheck);
-          } catch {
-            // Older backends may not expose migration diagnostics yet.
-          }
-        }
       }
 
       const allOk = checks.every(check => !check.required || check.ok);

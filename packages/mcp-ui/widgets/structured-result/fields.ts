@@ -1,3 +1,5 @@
+import { isRecord } from '../../src/is-record.ts';
+
 /** One labelled field of a structured tool result, ready to render. */
 export type ResultField =
   | { key: string; label: string; kind: 'text'; text: string }
@@ -15,10 +17,6 @@ export const LIST_LIMIT = 25;
 
 const PRIMARY_KEYS = ['title', 'name', 'label', 'text', 'path', 'summary', 'id'] as const;
 const SECONDARY_KEYS = ['displayId', 'key', 'state', 'status', 'type', 'kind'] as const;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** `missionDisplayId` → "Mission display id". */
 export function labelFor(key: string): string {

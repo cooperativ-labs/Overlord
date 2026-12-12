@@ -28,7 +28,8 @@
   },
   "dependencies": {
     "@overlord/contract": "workspace:*",
-    "better-sqlite3": "^13.0.3"
+    "better-sqlite3": "^13.0.3",
+    "smol-toml": "^1.6.1"
   },
   "license": "MIT",
   "devDependencies": {

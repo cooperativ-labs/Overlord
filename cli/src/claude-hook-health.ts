@@ -1,11 +1,12 @@
+import { semverAtLeast, semverGreaterThan } from '@overlord/core/service/semver';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { findHarnessDescriptor } from './agent-session/catalog.generated.js';
 import { spawnSyncWithoutSecrets } from './argv-secrets.js';
-import { compareSemver, parseSemver as parseClaudeVersion } from './semver.js';
+import { harnessVersionFromResult, harnessVersionGates } from './harness-version.js';
+import { parseSemver as parseClaudeVersion } from './semver.js';
 
-export { compareSemver, parseClaudeVersion };
+export { parseClaudeVersion };
 
 /**
  * Health of the Overlord Claude Code hooks (`ovld agent-setup claude` and `ovld doctor`).
@@ -13,9 +14,8 @@ export { compareSemver, parseClaudeVersion };
  * The Claude plugin registers `mcp_tool` hooks that call the plugin-bundled local server
  * `overlord-hooks` (the rendered connector shim in `--hooks` mode). Claude Code has no
  * automatic fallback from a failed `mcp_tool` hook, so when that server is missing or not
- * connected, follow-up capture, file-change capture, the Stop delivery reminder and the
- * remote permission decision are all off. This check finds that state and names both the fix
- * and the supported fallback: the `ovld protocol` CLI, which stays fully supported.
+ * connected, follow-up capture, file-change capture, and the Stop delivery reminder are off.
+ * Doctor reports the failed connection and points to the `ovld protocol` CLI fallback.
  */
 
 export const CLAUDE_MARKETPLACE_NAME = 'overlord-local';
@@ -25,8 +25,8 @@ export const CLAUDE_HOOKS_SERVER = 'plugin:overlord:overlord-hooks';
 
 /** What still works, and how, while the hooks server is unavailable. */
 export const CLAUDE_HOOKS_CLI_FALLBACK =
-  'Until this is fixed, Overlord follow-up capture, file-change capture, the Stop delivery ' +
-  'reminder and remote permission decisions are off in Claude Code. The `ovld protocol` CLI ' +
+  'Until this is fixed, Overlord follow-up capture, file-change capture, and the Stop delivery ' +
+  'reminder are off in Claude Code. The `ovld protocol` CLI ' +
   'still works: attach, update, ask and deliver with `ovld protocol ...`, and declare changed ' +
   'files with `--paths` on `update` or `deliver`.';
 
@@ -48,16 +48,9 @@ export type ClaudeHookHealth = {
   warnings: string[];
 };
 
-function descriptorVersions(): { minimum: string | null; verified: string | null } {
-  const harness = findHarnessDescriptor('claude')?.harness;
-  const floor = /^>=\s*(\d+\.\d+\.\d+)$/.exec(harness?.versionRange?.trim() ?? '');
-  const verified = /^(\d+\.\d+\.\d+)$/.exec(harness?.verifiedVersion?.trim() ?? '');
-  return { minimum: floor?.[1] ?? null, verified: verified?.[1] ?? null };
-}
-
 /** Minimum Claude Code version, from the adapter descriptor's `versionRange` floor. */
 export function claudeMinimumVersion(): string | null {
-  return descriptorVersions().minimum;
+  return harnessVersionGates('claude').minimum;
 }
 
 export function defaultClaudeRunner({
@@ -121,22 +114,19 @@ export function inspectClaudeHookHealth({
 }): ClaudeHookHealth {
   const problems: string[] = [];
   const warnings: string[] = [];
-  const { minimum, verified } = descriptorVersions();
+  const { minimum, verified } = harnessVersionGates('claude');
 
   const versionResult = run(['--version']);
-  const version =
-    versionResult.error || versionResult.status !== 0
-      ? null
-      : parseClaudeVersion(versionResult.stdout);
+  const version = harnessVersionFromResult(versionResult);
   if (!version) {
     warnings.push('Could not read the Claude Code version from `claude --version`.');
-  } else if (minimum && compareSemver(version, minimum) < 0) {
+  } else if (minimum && !semverAtLeast(version, minimum)) {
     problems.push(
       `Claude Code ${version} is older than ${minimum}, the minimum the Overlord plugin needs ` +
         `for its mcp_tool hooks. Update Claude Code (\`claude update\`), then re-run ` +
         `\`ovld agent-setup claude\`. ${CLAUDE_HOOKS_CLI_FALLBACK}`
     );
-  } else if (verified && compareSemver(version, verified) > 0) {
+  } else if (verified && semverGreaterThan(version, verified)) {
     warnings.push(
       `Claude Code ${version} is newer than ${verified}, the last version the Overlord hooks ` +
         'were verified against. If hooks stop recording activity, run `ovld doctor` and use ' +

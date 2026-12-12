@@ -36,6 +36,7 @@ import {
   SheetTitle
 } from '@/components/ui/sheet';
 import { Switch } from '@/components/ui/switch';
+import { errorMessage } from '@/lib/error-message.ts';
 import { formatDateTime } from '@/lib/format-date';
 import {
   useAllProjects,
@@ -115,7 +116,7 @@ export function WebhooksPage({ open }: { open: boolean }) {
       await deleteSubscription.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
     } catch (err) {
-      setDeleteError(err instanceof Error ? err.message : 'Failed to delete webhook.');
+      setDeleteError(errorMessage(err, 'Failed to delete webhook.'));
     }
   }
 
@@ -269,7 +270,7 @@ function WebhookSubscriptionRow({
       setTestState('success');
     } catch (err) {
       setTestState('error');
-      setTestError(err instanceof Error ? err.message : 'Test delivery failed.');
+      setTestError(errorMessage(err, 'Test delivery failed.'));
     }
   }
 

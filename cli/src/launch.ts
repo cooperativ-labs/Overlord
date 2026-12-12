@@ -34,17 +34,10 @@ import {
 import { resolveAgentBinary } from './agent-binaries.js';
 import { partitionSecretEnv } from './argv-secrets.js';
 import {
-  claudeConfigDir,
-  claudeDecisionHookAvailability,
-  claudeDecisionHookSettings,
-  claudeDecisionHookSkippedWarning
-} from './claude-decision-hook.js';
-import {
   checkCodexLaunchSelection,
   type CodexLiveModels,
   loadCodexLiveModels
 } from './codex-models.js';
-import { resolveHome } from './connectors.js';
 import { CliError } from './errors.js';
 import {
   buildPreLaunchVariables,
@@ -99,16 +92,6 @@ export type LaunchOptions = {
   executionTargetId?: string | null;
   /** UUID or display id of the objective this launch should pin to. */
   objectiveId?: string | null;
-  /**
-   * The session channel prepared for this launch. Only the **id** is exported into the launch
-   * environment; the credential is staged in the owner-only global credential cache by
-   * `writeChannelCredential` and never written into the launch script, because that script
-   * lives in `<checkout>/.overlord/tmp` and a checkout-local secret is a secret you have
-   * already lost. See `cli/src/agent-session/channel.ts`.
-   */
-  sessionChannelId?: string | null;
-  sessionChannelToken?: string | null;
-  sessionChannelLaunchKind?: string | null;
   /**
    * Open the agent in a new terminal window. A built-in name (`iTerm2`,
    * `Terminal`) or a raw prefix command (e.g. `open -a Ghostty --args`).
@@ -277,11 +260,6 @@ type LaunchPlan = {
   missionDisplayId?: string | null;
   objectiveDisplayId?: string | null;
   objectiveTitle?: string | null;
-  /**
-   * Set when a channel-bound Claude launch could not register the fail-closed decision hook,
-   * so the session falls back to Claude's native permission prompts.
-   */
-  decisionHookWarning?: string | null;
   /** Set when the launch runs through the Codex app-server control plane (ADR 0092). */
   controlPlane?: CodexControlPlanePlan | null;
   /** Non-fatal notes about the harness mode: a fallback to hooks, or ignored settings. */
@@ -314,7 +292,6 @@ function overlordLaunchEnv({
   objectiveId,
   executionRequestId,
   sessionChannelId,
-  sessionChannelLaunchKind,
   projectResources
 }: {
   backendUrl: string;
@@ -322,7 +299,6 @@ function overlordLaunchEnv({
   objectiveId?: string | null;
   executionRequestId?: string | null;
   sessionChannelId?: string | null;
-  sessionChannelLaunchKind?: string | null;
   projectResources?: unknown[] | null;
 }): Record<string, string> {
   return {
@@ -334,9 +310,7 @@ function overlordLaunchEnv({
     // The id, never the token. Everything in this map may be written into the terminal launch
     // script under `<checkout>/.overlord/tmp`, so nothing secret may enter it.
     ...(sessionChannelId ? { OVERLORD_SESSION_CHANNEL_ID: sessionChannelId } : {}),
-    ...(sessionChannelId
-      ? { OVERLORD_SESSION_LAUNCH_KIND: sessionChannelLaunchKind || 'unknown' }
-      : {}),
+    ...(sessionChannelId ? { OVERLORD_SESSION_LAUNCH_KIND: 'control_plane' } : {}),
     ...(projectResources && projectResources.length > 0
       ? { OVERLORD_PROJECT_RESOURCES: JSON.stringify(projectResources) }
       : {})
@@ -519,8 +493,7 @@ function buildAgentCommand({
   flags = [],
   prompt,
   contextFile,
-  launchMessage,
-  claudeSettings
+  launchMessage
 }: {
   agent: string;
   model?: string | null;
@@ -529,8 +502,6 @@ function buildAgentCommand({
   prompt: string;
   contextFile: string;
   launchMessage: string;
-  /** Extra `claude --settings` JSON (the per-launch decision hook); never holds a secret. */
-  claudeSettings?: string | null;
 }): { command: string; args: string[] } {
   const flagArgs = agentLaunchFlagsToArgv(flags);
   if (agent === 'codex') {
@@ -543,7 +514,6 @@ function buildAgentCommand({
 
   if (agent === 'claude') {
     const args = ['--append-system-prompt-file', contextFile];
-    if (claudeSettings) args.push('--settings', claudeSettings);
     if (model) args.push('--model', model);
     if (thinking) args.push('--effort', thinking);
     args.push(...flagArgs, launchMessage);
@@ -632,9 +602,8 @@ export async function buildLaunchPlan({
   // failure here (Codex missing or too old, no objective, a backend without the route) falls
   // back to the terminal launch with a warning rather than failing the objective.
   const harnessWarnings: string[] = [];
-  let sessionChannelId = options.sessionChannelId ?? null;
-  let sessionChannelToken = options.sessionChannelToken ?? null;
-  let sessionChannelLaunchKind = options.sessionChannelLaunchKind ?? null;
+  let sessionChannelId: string | null = null;
+  let sessionChannelToken: string | null = null;
   let codexBin: string | null = null;
   let controlPlaneChannelId: string | null | undefined;
   if (options.agent === 'codex' && options.harnessMode === 'appServer') {
@@ -662,7 +631,6 @@ export async function buildLaunchPlan({
         controlPlaneChannelId = minted.channelId;
         sessionChannelId = minted.channelId;
         sessionChannelToken = minted.token;
-        sessionChannelLaunchKind = 'control_plane';
       } catch (error) {
         harnessWarnings.push(
           `Could not mint the session channel for Codex app-server mode (${
@@ -687,7 +655,6 @@ export async function buildLaunchPlan({
     objectiveId: context.objectiveDisplayId,
     executionRequestId: options.executionRequestId,
     sessionChannelId,
-    sessionChannelLaunchKind,
     projectResources
   });
 
@@ -729,23 +696,6 @@ export async function buildLaunchPlan({
     launchContext.length > 4000
       ? `Read the Overlord context file at ${contextFile}, attach to mission ${context.displayId}${context.objectiveDisplayId ? ` --objective-id ${context.objectiveDisplayId}` : ''}, then immediately execute its current objective. Do not wait for more instructions.`
       : launchContext;
-
-  // The fail-closed decision hook is registered only for sessions launched with a session
-  // channel (the only sessions with a remote decision path), and only when the hooks server it
-  // calls is installed. Otherwise the session keeps Claude's native prompts.
-  let claudeSettings: string | null = null;
-  let decisionHookWarning: string | null = null;
-  if (options.agent === 'claude' && options.sessionChannelId) {
-    const availability = claudeDecisionHookAvailability({
-      configDir: claudeConfigDir({ env: { ...process.env, ...exportedEnv } }),
-      ovldHome: resolveHome()
-    });
-    if (availability.available) {
-      claudeSettings = JSON.stringify(claudeDecisionHookSettings());
-    } else {
-      decisionHookWarning = claudeDecisionHookSkippedWarning(availability.reason);
-    }
-  }
 
   let controlPlane: CodexControlPlanePlan | null = null;
   let terminalPreCommand = options.preCommand;
@@ -803,7 +753,6 @@ export async function buildLaunchPlan({
       flags: options.flags,
       prompt,
       contextFile,
-      claudeSettings,
       launchMessage: `Attach to ovld mission ${context.displayId}${context.objectiveDisplayId ? ` objective ${context.objectiveDisplayId}` : ''}, then immediately execute ${context.objectiveTitle ?? context.title}. Do not wait for more instructions.`
     });
   }
@@ -875,7 +824,6 @@ export async function buildLaunchPlan({
     missionDisplayId: options.missionDisplayId ?? context.displayId,
     objectiveDisplayId: context.objectiveDisplayId,
     objectiveTitle: context.objectiveTitle,
-    decisionHookWarning,
     controlPlane,
     harnessWarnings
   };

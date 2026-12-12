@@ -333,9 +333,10 @@ for (const adapter of conformanceAdapters()) {
         const provider = fakeProvider({
           onCall: async call => {
             if (call === 1) {
-              await t.service.removeObjectiveSummary({
+              await t.service.setObjectiveSummary({
                 ctx: t.humanCtx,
-                objectiveId: objective.id
+                objectiveId: objective.id,
+                summary: null
               });
             }
           }

@@ -68,8 +68,7 @@ the agent until someone answers:
 - **In the attached TUI**: answer the prompt as usual.
 
 The first answer wins; the other side's card or prompt closes. Allow is always *once*: standing
-grants are never sent. Follow-ups, steering and interrupts are typed in the TUI: Overlord's
-session-input route is still closed for every agent.
+grants are never sent. Follow-ups, steering and interrupts are typed in the attached TUI.
 
 ## Watching and answering in a terminal
 
@@ -194,8 +193,6 @@ owner-only credential) and `OVERLORD_BACKEND_URL`. Without a channel it does not
 - **Lets the terminal answer too.** Codex sends an approval to every subscriber and takes the
   first answer. A person attached with `codex --remote unix://<socket> resume <thread>` can
   answer while Overlord holds the card; the card then closes as resolved elsewhere.
-- **Injects.** A claimed inbox instruction is `turn/steer` (with the active turn as a
-  precondition) while a turn runs, and `turn/start` otherwise. Both are reported Delivered.
 - **Stops.** When the channel ends or the sidecar is signalled, the running turn is interrupted
   (`turn/interrupt`) and the server is stopped.
 - **Reconnects.** A dropped connection is retried with backoff; the thread is resumed, Codex
@@ -239,9 +236,7 @@ The output contains local paths; redact it before turning it into fixtures.
 
 ## Known limits
 
-- Overlord cannot send instructions, steering or interrupts to the session yet (the session-input
-  route is closed for every agent); type them in the attached TUI. The mobile app shows approval
-  cards read-only.
+- The mobile app shows approval cards read-only.
 - Commands run under Codex's sandbox. A `workspace-write` sandbox without network access can block
   the agent's own `ovld` calls, which then arrive as approval requests.
 - `answer.structuredQuestion` and `decide.mcp` are unverified: no live server raised

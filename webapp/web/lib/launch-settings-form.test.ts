@@ -5,27 +5,13 @@ import {
   createEnvVarRow,
   envVarsEqual,
   envVarsFromRows,
-  envVarsToText,
   mergeEnvVarPasteIntoRows,
-  parseEnvVarLines,
   parseEnvVarPaste,
   parsePreLaunchLines,
   rowsFromEnvVars
 } from '../components/projects/project-settings/launch-settings-form.ts';
 
 describe('launch-settings-form', () => {
-  it('parses valid env var lines', () => {
-    assert.deepEqual(
-      parseEnvVarLines('AGENT_POD_EXTRA_ALLOWED_PATHS={OVERLORD_PROJECT_RESOURCES_PATHS_CSV}'),
-      { AGENT_POD_EXTRA_ALLOWED_PATHS: '{OVERLORD_PROJECT_RESOURCES_PATHS_CSV}' }
-    );
-  });
-
-  it('round-trips env vars through text', () => {
-    const vars = { FOO: 'bar', BAZ: '{MISSION_ID}' };
-    assert.deepEqual(parseEnvVarLines(envVarsToText(vars)), vars);
-  });
-
   it('builds rows from env vars and back', () => {
     const rows = rowsFromEnvVars({
       B: 'two',

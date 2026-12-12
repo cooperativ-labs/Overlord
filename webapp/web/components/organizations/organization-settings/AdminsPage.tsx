@@ -21,6 +21,7 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   keys,
   useAddOrganizationAdmin,
@@ -79,7 +80,7 @@ export function AdminsPage({
       await addAdmin.mutateAsync({ userId: selectedUserId });
       setSelectedUserId('');
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : 'Failed to add organization admin.');
+      setActionError(errorMessage(error, 'Failed to add organization admin.'));
     }
   }
 
@@ -90,9 +91,7 @@ export function AdminsPage({
       await removeAdmin.mutateAsync(pendingRemoveUserId);
       setPendingRemoveUserId(null);
     } catch (error) {
-      setActionError(
-        error instanceof Error ? error.message : 'Failed to remove organization admin.'
-      );
+      setActionError(errorMessage(error, 'Failed to remove organization admin.'));
     }
   }
 

@@ -1,59 +1,46 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { runManagementCommand } from '../src/commands.ts';
-import type { CliRuntime } from '../src/runtime.ts';
+import { runCli } from '../src/index.ts';
 
-test('ovld create --auto-advance sends autoAdvance on the REST payload', async () => {
-  const posts: Array<{ path: string; body: unknown }> = [];
-  const runtime = {
-    backend: {
-      baseUrl: 'http://example.test',
-      health: async () => ({ ok: true }),
-      get: async () => {
-        throw new Error('unexpected GET');
-      },
-      post: async ({ path, body }: { path: string; body?: unknown }) => {
-        posts.push({ path, body });
-        return {
-          id: 'mission-1',
-          displayId: 'local:1',
-          objectives: [{ id: 'objective-1', objective: 'First objective', autoAdvance: true }]
-        };
-      },
-      patch: async () => {
-        throw new Error('unexpected PATCH');
-      },
-      delete: async () => {
-        throw new Error('unexpected DELETE');
-      }
-    },
-    close: () => {}
-  } satisfies CliRuntime;
-
-  const originalLog = console.log;
-  console.log = () => {};
-  try {
-    await runManagementCommand({
-      runtime,
-      command: 'create',
-      rest: [
-        '--project-id',
-        'project-1',
-        '--objective-instructions',
-        'First objective',
-        '--auto-advance'
-      ]
+test('ovld create discovers a project and forwards auto-advance and a stdin batch', async t => {
+  const calls: string[] = [];
+  const stdin = JSON.stringify([{ instructions: 'First objective' }]);
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    const route = new URL(url).pathname;
+    calls.push(route);
+    if (route === '/api/workspaces') return Response.json([{ id: 'workspace-1' }]);
+    if (route === '/api/workspaces/workspace-1/projects') {
+      return Response.json([{ id: 'project-1' }, { id: 'project-2' }]);
+    }
+    assert.equal(route, '/api/protocol/create');
+    assert.equal(init.method, 'POST');
+    const { flags, fileInputs } = JSON.parse(String(init.body));
+    assert.deepEqual(flags, {
+      '--project-id': 'project-1',
+      '--objectives-file': '-',
+      '--auto-advance': true
     });
-  } finally {
-    console.log = originalLog;
-  }
-
-  assert.equal(posts.length, 1);
-  assert.equal(posts[0]?.path, '/api/missions');
-  assert.deepEqual(posts[0]?.body, {
-    projectId: 'project-1',
-    title: 'First objective',
-    objectives: [{ instructions: 'First objective', title: null, autoAdvance: true }]
+    assert.deepEqual(fileInputs, { '--objectives-file': stdin });
+    return Response.json({
+      mission: { displayId: 'local:1' },
+      objectives: [{ autoAdvance: true }]
+    });
   });
+  const stdout: string[] = [];
+  t.mock.method(process.stdout, 'write', (line: string) => {
+    stdout.push(line);
+    return true;
+  });
+  await runCli({
+    primaryCommand: 'ovld',
+    argv: ['create', '--objectives-file', '-', '--auto-advance'],
+    stdin
+  });
+  assert.deepEqual(calls, [
+    '/api/workspaces',
+    '/api/workspaces/workspace-1/projects',
+    '/api/protocol/create'
+  ]);
+  assert.equal(JSON.parse(stdout.join('')).objectives[0].autoAdvance, true);
 });

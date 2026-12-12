@@ -1,7 +1,7 @@
 # Agent Connectors Module
 
 How Overlord plugs into AI coding harnesses (Claude Code, Codex, Cursor,
-OpenCode, Antigravity, and others). A connector is what lets an agent speak the
+Antigravity, and others). A connector is what lets an agent speak the
 `ovld protocol` and inherit mission context inside its native harness.
 
 ## Table of Contents
@@ -25,7 +25,7 @@ OpenCode, Antigravity, and others). A connector is what lets an agent speak the
 Install or refresh a connector with:
 
 ```bash
-ovld agent-setup <agent>    # claude | codex | codex-app-server | cursor | pi | antigravity | opencode | all
+ovld agent-setup <agent>    # claude | codex | codex-app-server | cursor | pi | antigravity | all
 ovld doctor                 # verify managed files and permissions
 ```
 
@@ -40,7 +40,6 @@ connector contract version changes.
 - [Cursor](adapters/cursor/README.md): Cursor plugin with slash commands, hooks, rules, and MCP bridge.
 - [PI](adapters/pi/README.md): PI Agent skill and extension with follow-up capture and native-session resume.
 - [Antigravity](adapters/antigravity/README.md): Antigravity plugin exposing the local mission workflow to Antigravity CLI/IDE sessions.
-- [OpenCode](adapters/opencode/README.md): control-plane connector (Shape C) driven by `ovld agent-session sidecar` — no hook scripts.
 - [Codex app server](adapters/codex-app-server/README.md): experimental control-plane connector for Codex driven by `ovld agent-session sidecar --agent codex-app-server` against a private `codex app-server` — no hook scripts; behind `OVERLORD_CODEX_APP_SERVER=1`.
 
 ### Plugin marketplace
@@ -53,8 +52,8 @@ also supports MCP-only use; its onboarding changes are tracked in per:214.
 
 Continue to install and refresh Overlord itself with `ovld agent-setup <agent>`.
 That setup owns its existing hooks and, for Codex, rules and permission profile.
-The new marketplace's v1 scope does not include Overlord or Scribe and does not
-migrate existing installations.
+The new marketplace's v1 scope does not include Overlord and does not migrate
+existing installations.
 
 ### Extension point
 
@@ -88,7 +87,7 @@ or the harness extension catalog (→ Extension System, see [Database module](..
 ### Adapter capability matrix
 
 > **Agent-session interaction capabilities are not documented here.** What a harness can
-> observe, decide, and inject — and whether a gap is a hard limit, unbuilt work, or simply
+> observe and answer requests — and whether a gap is a hard limit, unbuilt work, or simply
 > unknown — lives in the generated, fixture-backed [harness capability
 > matrix](HARNESS-MATRIX.md) and each adapter's `CAPABILITIES.md`. Prose maintained by hand
 > alongside code drifts, and a matrix that is 60% accurate is worse than none because it is
@@ -109,18 +108,11 @@ contributor adding an adapter can tell signal from neglect. Source of truth for 
 | `cursor`      | `commands/`   | `hooks/*.sh` (4 types)                                | rendered       | `mcp.json`        | `rules/` | —             |
 | `antigravity` | `skills/*.md` | `hooks.json` + `hooks/*.sh` (3 types)                 | rendered       | `mcp_config.json` | —        | —             |
 | `pi`          | —             | `extensions/overlord.ts` (input/tool/session events)  | —              | —                 | —        | yes           |
-| `opencode`    | —             | none — control plane, see below                       | —              | —                 | —        | —             |
 | `codex-app-server` | —         | none — control plane, see below                       | —              | —                 | —        | —             |
 
 Intentional omissions:
 
-- **`opencode` ships no hooks, and never will.** It is a control-plane harness (Shape C): it
-  runs a local HTTP server and publishes an event stream, so integration means subscribing
-  rather than being invoked. Overlord drives it with `ovld agent-session sidecar`, started
-  alongside the harness. The sidecar implements event reconciliation, concurrent permission
-  observation, and `prompt_async` instruction delivery, but the bundled agent catalog does not
-  yet start it automatically. A supervised execution target must supply that launch integration.
-- **`codex-app-server` ships no hooks either.** It drives Codex through `codex app-server`
+- **`codex-app-server` ships no hooks.** It drives Codex through `codex app-server`
   instead of the plugin hooks, and the private server's environment silences the `codex`
   plugin's hooks inside it (`OVERLORD_CONTROL_PLANE_SURFACE`), so one Codex session is never
   reported through both. It is experimental and opt-in: a Codex launch in app-server mode (per-machine
@@ -149,8 +141,7 @@ work as its own mission rather than folding it into a docs change:
 
 - `codex` ships no `commands/` while `claude` and `cursor` do, and `antigravity`
   achieves the same surface through `skills/*.md`. No harness constraint is recorded.
-- `antigravity` registers no `PreToolUse` decision hook: its decision codec is pinned, but the
-  remote decision path needs a session channel that no launch creates yet (ADR 0090).
+- Antigravity handles tool approvals through its native permission flow.
 
 ### Generated files
 

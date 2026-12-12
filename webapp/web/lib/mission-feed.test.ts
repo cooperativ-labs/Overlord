@@ -1,8 +1,4 @@
-import type {
-  AgentSessionChannelSnapshotDto,
-  HumanAgentRequestDto,
-  MissionEventDto
-} from '@overlord/contract';
+import type { HumanAgentRequestDto, MissionEventDto } from '@overlord/contract';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
@@ -10,8 +6,6 @@ import {
   type AgentSessionFeedItem,
   formatCountdown,
   groupMissionFeedItems,
-  isChannelLive,
-  isRequestAnswerable,
   resolveFollowUpPresentation
 } from './mission-feed.ts';
 
@@ -28,19 +22,6 @@ function event(overrides: Partial<MissionEventDto> & { id: string }): MissionEve
     externalUrl: null,
     createdAt: '2026-08-01T00:00:00.000Z',
     ...overrides
-  };
-}
-
-function channel(state: AgentSessionChannelSnapshotDto['state']): AgentSessionChannelSnapshotDto {
-  return {
-    id: 'channel-1',
-    state,
-    agentIdentifier: 'claude-code',
-    adapterKey: 'claude',
-    capabilities: {},
-    lastHeartbeatAt: null,
-    endedAt: null,
-    endReason: null
   };
 }
 
@@ -64,7 +45,8 @@ function request(overrides: Partial<HumanAgentRequestDto> = {}): HumanAgentReque
       mode: 'read_only',
       reason: 'no_latch_session',
       state: null,
-      observedAt: null
+      observedAt: null,
+      stage: null
     },
     resolvedAt: null,
     createdAt: '2026-08-01T00:00:00.000Z',
@@ -160,42 +142,6 @@ describe('groupMissionFeedItems', () => {
       midFeed.map(item => item.id),
       ['e2', 'agent-request-r1', 'e1']
     );
-  });
-});
-
-describe('isRequestAnswerable', () => {
-  const now = Date.parse('2026-08-01T00:00:00.000Z');
-
-  it('allows an open request on a live channel with no window', () => {
-    assert.equal(isRequestAnswerable(request(), channel('online'), now), true);
-    assert.equal(isRequestAnswerable(request(), channel('degraded'), now), true);
-  });
-
-  it('refuses once the request left the open state', () => {
-    for (const status of ['resolved', 'released_to_terminal', 'expired', 'cancelled'] as const) {
-      assert.equal(isRequestAnswerable(request({ status }), channel('online'), now), false);
-    }
-  });
-
-  it('refuses when the channel is gone, so no control outlives its session', () => {
-    assert.equal(isRequestAnswerable(request(), channel('ended'), now), false);
-    assert.equal(isRequestAnswerable(request(), channel('lost'), now), false);
-    assert.equal(isRequestAnswerable(request(), null, now), false);
-  });
-
-  it('refuses once the remote decision window has closed', () => {
-    const expired = request({ windowExpiresAt: '2026-07-31T23:59:59.000Z' });
-    const open = request({ windowExpiresAt: '2026-08-01T00:00:30.000Z' });
-    assert.equal(isRequestAnswerable(expired, channel('online'), now), false);
-    assert.equal(isRequestAnswerable(open, channel('online'), now), true);
-  });
-});
-
-describe('isChannelLive', () => {
-  it('treats only preparing/online/degraded as addressable', () => {
-    assert.equal(isChannelLive(channel('preparing')), true);
-    assert.equal(isChannelLive(channel('ended')), false);
-    assert.equal(isChannelLive(null), false);
   });
 });
 

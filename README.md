@@ -27,7 +27,7 @@ To sign up for a hosted account, visit [Overlord | AI Agent Management](https://
 
 ### What it is
 
-Overlord is a project management layer for AI coding agents (Claude Code, Codex, Cursor, OpenCode, Antigravity, and others). Instead of treating each agent session as a one-shot, throwaway interaction, Overlord persists work as **missions** with structured **objectives**, accumulates **shared context** as work progresses, and routes execution to the right **device** for the job — your laptop, a remote workstation, or a cloud runner.
+Overlord is a project management layer for AI coding agents (Claude Code, Codex, Cursor, Antigravity, and others). Instead of treating each agent session as a one-shot, throwaway interaction, Overlord persists work as **missions** with structured **objectives**, accumulates **shared context** as work progresses, and routes execution to the right **device** for the job — your laptop, a remote workstation, or a cloud runner.
 
 The result is a Kanban-style workflow where humans plan and agents execute, with every session producing a delivery summary, artifacts, a changed-file list, and history that the next session inherits.
 

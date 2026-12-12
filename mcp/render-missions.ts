@@ -9,6 +9,18 @@ import {
 import type { ProtocolRequestBody } from '../backend/protocol.ts';
 
 import { isRecord } from './records.ts';
+import {
+  absoluteUrl,
+  integerArg,
+  isRenderedToolResult,
+  rendered,
+  type RenderedToolResult,
+  selectionResult,
+  size,
+  stringArg
+} from './render-common.ts';
+
+export { isRenderedToolResult, type RenderedToolResult };
 
 /**
  * The two mission render tools (ADR 0130): `overlord_render_mission_cards` and
@@ -27,17 +39,6 @@ export type RenderContext = {
   now?: () => Date;
 };
 
-/** A render tool's answer: text for every client, structured content for the widget. */
-export type RenderedToolResult = {
-  readonly renderedToolResult: true;
-  text: string;
-  structuredContent: Record<string, unknown>;
-};
-
-export function isRenderedToolResult(value: unknown): value is RenderedToolResult {
-  return isRecord(value) && value.renderedToolResult === true;
-}
-
 /**
  * Upper bound for the structured content, in characters of JSON. Claude drops tool results
  * over roughly 150,000 characters before they reach the view; the text is far smaller, so
@@ -47,70 +48,15 @@ export const STRUCTURED_CONTENT_BUDGET = 110_000;
 export const MAX_RENDERED_CARDS = 25;
 const DEFAULT_QUERY_LIMIT = 10;
 
-function rendered(text: string, structuredContent: Record<string, unknown>): RenderedToolResult {
-  return { renderedToolResult: true, text, structuredContent };
-}
-
 function body(flags: Record<string, string>): ProtocolRequestBody {
   return { flags };
-}
-
-function stringArg(args: Record<string, unknown>, name: string): string | null {
-  const value = args[name];
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-}
-
-function integerArg(
-  args: Record<string, unknown>,
-  name: string,
-  min: number,
-  max: number
-): number | null {
-  const value = args[name];
-  if (value === undefined || value === null) return null;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max) {
-    throw new Error(`${name} must be an integer from ${min} to ${max}`);
-  }
-  return value;
-}
-
-function absoluteUrl(base: string | null, route: string): string | null {
-  return base ? `${base.replace(/\/+$/, '')}${route}` : null;
 }
 
 function withUrl(card: MissionCard, base: string | null): MissionCard {
   return { ...card, url: absoluteUrl(base, card.route) };
 }
 
-function size(value: unknown): number {
-  return JSON.stringify(value).length;
-}
-
-/** A `project_selection_required` (or similar) answer from Protocol, passed through. */
-function selectionResult(value: unknown): RenderedToolResult | null {
-  if (!isRecord(value) || value.status !== 'project_selection_required') return null;
-  const projects = Array.isArray(value.projects) ? value.projects : [];
-  const lines = projects
-    .filter(isRecord)
-    .map(
-      project =>
-        `  - ${String(project.name ?? project.projectName ?? project.id)} (workspace ${String(
-          project.workspaceName ?? project.workspaceSlug ?? project.workspaceId ?? '?'
-        )})`
-    );
-  const message =
-    typeof value.message === 'string'
-      ? value.message
-      : 'More than one project matches. Ask which one, then retry with workspaceId.';
-  return rendered([message, ...lines].join('\n'), value);
-}
-
 // ---- Text fallback -----------------------------------------------------------
-
-/** The compact row's context, in words (shared with the widget). */
-export function missionContextText(card: MissionCard, now: Date): string {
-  return missionCardContextText(card, now);
-}
 
 function cardLine(card: MissionCard, now: Date): string {
   const parts = [
@@ -118,7 +64,7 @@ function cardLine(card: MissionCard, now: Date): string {
     card.title,
     `[${card.status.name}]`,
     `${card.progress.completed}/${card.progress.total}`,
-    missionContextText(card, now)
+    missionCardContextText(card, now)
   ];
   if ((card.forYou ?? 0) > 0) parts.push(`${card.forYou} for you`);
   return `  ${parts.join('  ')}`;
@@ -317,7 +263,6 @@ export async function renderMissionCards(
     const found = await run(
       'search',
       body({
-        '--response-version': '3',
         '--query': query,
         '--limit': String(limit),
         ...(projectId ? { '--project-id': projectId } : {}),

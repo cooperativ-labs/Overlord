@@ -26,7 +26,7 @@ test('extension example manifest conforms to the schema', () => {
 });
 
 test('rest-consumer example manifest conforms to the schema', () => {
-  const errors = validateManifest(loadExample('rest-consumer-racecar-conformance-manifest.yaml'));
+  const errors = validateManifest(loadExample('rest-consumer-conformance-manifest.yaml'));
   assert.deepEqual(errors, []);
 });
 

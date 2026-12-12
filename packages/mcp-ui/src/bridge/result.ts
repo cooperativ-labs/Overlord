@@ -1,5 +1,7 @@
 import type { CallToolResult } from '@modelcontextprotocol/client';
 
+import { isRecord } from '../is-record.ts';
+
 /** A tool result reduced to what a widget renders. */
 export type ToolOutcome<T = Record<string, unknown>> =
   | { ok: true; structuredContent: T | null; text: string }
@@ -14,10 +16,6 @@ export type WidgetError = {
   code: string | null;
   details: unknown;
 };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function resultText(result: Pick<CallToolResult, 'content'>): string {
   const parts: string[] = [];

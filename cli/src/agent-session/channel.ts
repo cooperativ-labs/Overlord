@@ -1,16 +1,9 @@
 import { createHash } from 'node:crypto';
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  renameSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { resolveGlobalDataDir } from '../config.js';
+import { writeOwnerOnlyFileAtomically } from '../local-file-storage.js';
 
 /**
  * The channel bootstrap: where the scoped credential lives locally, and where it must not.
@@ -69,20 +62,11 @@ export function writeChannelCredential({
   token: string;
   expiresAt?: string | null;
 }): void {
-  const dir = credentialDir();
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  try {
-    chmodSync(dir, 0o700);
-  } catch {
-    // A pre-existing directory with wider permissions on a platform that refuses chmod is
-    // reported by `ovld doctor`, not repaired by force here.
-  }
-  const filePath = credentialPath(channelId);
-  // Write-then-rename so a reader never observes a half-written credential, and create the
-  // temp file with 0600 from the start rather than widening and then narrowing it.
-  const tempPath = `${filePath}.${process.pid}.tmp`;
-  writeFileSync(tempPath, JSON.stringify({ channelId, token, expiresAt }), { mode: 0o600 });
-  renameSync(tempPath, filePath);
+  // Write-then-rename so a reader never observes a half-written credential.
+  writeOwnerOnlyFileAtomically(
+    credentialPath(channelId),
+    JSON.stringify({ channelId, token, expiresAt })
+  );
 }
 
 export function readChannelCredential(channelId: string): string | null {

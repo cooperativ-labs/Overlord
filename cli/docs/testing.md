@@ -4,7 +4,7 @@ Part of the [master test plan](../../TEST_PLAN.md). Covers three contract
 components that all ship inside the `ovld` binary:
 
 - **`cli`** — management commands, project linking, config files, output format
-  ([02-cli-first-product-surface.md](02-cli-first-product-surface.md))
+  ([01-command-reference.md](01-command-reference.md))
 - **`protocol`** — agent session lifecycle ([03-agent-protocol.md](03-agent-protocol.md))
 - **`runner`** — execution queue + launch ([04-runner-and-launch-execution.md](04-runner-and-launch-execution.md))
 

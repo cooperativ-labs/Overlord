@@ -1,4 +1,4 @@
-contractVersion: "182.38.0"
+contractVersion: "184.1.6"
 componentType: connector
 componentKey: pi
 label: "PI Connector"
@@ -10,11 +10,11 @@ connector:
   # Projected from connectors/adapters/pi/harness-capabilities.yaml by `yarn connectors:capabilities`.
   # The harness descriptor and its executable fixtures are the only capability source.
   integrationShape: extension
-  capabilityTier: 1
+  capabilityTier: 0
   harnessCapabilities:
     path: connectors/adapters/pi/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "fcbc037fcb1d5f878dd3fafd69d36fe1e715f5787c5bc5aed181d72839ae400d"
+    digest: "ee073c3083a3fa9c240baff22b767185b03fc57f1e9b4bf1f615d06f714bdfdc"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.pi/agent"
   managedFiles:

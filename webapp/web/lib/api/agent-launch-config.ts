@@ -59,69 +59,49 @@ export const agentLaunchConfigApi = {
     );
   },
 
-  // A `workspaceId` targets the workspace-scoped agent-catalog routes (any
-  // workspace the caller is a member of); omit it for the active-workspace
-  // legacy routes.
-  getAgentCatalog: (workspaceId?: string | null) =>
+  getAgentCatalog: (workspaceId: string) =>
     request<AgentCatalogDto>(
       'GET',
-      workspaceId ? `/api/workspaces/${workspaceId}/agent-catalog` : '/api/agent-catalog'
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/agent-catalog`
     ),
-  updateAgentCatalog: (body: UpdateAgentCatalogBody, workspaceId?: string | null) =>
+  updateAgentCatalog: (body: UpdateAgentCatalogBody, workspaceId: string) =>
     request<AgentCatalogDto>(
       'PUT',
-      workspaceId ? `/api/workspaces/${workspaceId}/agent-catalog` : '/api/agent-catalog',
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/agent-catalog`,
       body
     ),
-  refreshAgentCatalog: (workspaceId?: string | null) =>
+  refreshAgentCatalog: (workspaceId: string) =>
     request<AgentCatalogDto>(
       'POST',
-      workspaceId
-        ? `/api/workspaces/${workspaceId}/agent-catalog/refresh`
-        : '/api/agent-catalog/refresh'
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/agent-catalog/refresh`
     ),
-  // A `workspaceId` targets the workspace-scoped launch-settings routes (the
-  // config for a mission in any workspace the caller belongs to); omit it for
-  // the active-workspace legacy routes. Scoping the write to the resource's
-  // workspace is what makes a secondary-workspace mission launch with its own
-  // pre-command/flags (coo:331 Phase 0).
-  getLaunchSettings: (workspaceId?: string | null) =>
+  getLaunchSettings: (workspaceId: string) =>
     request<LaunchSettingsDto>(
       'GET',
-      workspaceId ? `/api/workspaces/${workspaceId}/launch-settings` : '/api/launch-settings'
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/launch-settings`
     ),
   updateAgentLaunchConfig: (
     agentKey: string,
     body: UpdateAgentLaunchConfigBody,
-    workspaceId?: string | null
+    workspaceId: string
   ) =>
     request<LaunchSettingsDto>(
       'PATCH',
-      workspaceId
-        ? `/api/workspaces/${workspaceId}/launch-settings/agents/${encodeURIComponent(agentKey)}`
-        : `/api/launch-settings/agents/${encodeURIComponent(agentKey)}`,
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/launch-settings/agents/${encodeURIComponent(agentKey)}`,
       body
     ),
-  updateTerminalProfile: (body: UpdateTerminalProfileBody, workspaceId?: string | null) =>
+  updateTerminalProfile: (body: UpdateTerminalProfileBody, workspaceId: string) =>
     request<LaunchSettingsDto>(
       'PATCH',
-      workspaceId
-        ? `/api/workspaces/${workspaceId}/launch-settings/terminal-profile`
-        : '/api/launch-settings/terminal-profile',
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/launch-settings/terminal-profile`,
       body
     ),
-  // The user-level provider/viewer default a new execution target inherits. It is
-  // stored on the profile, not the target, so this works on a machine that has
-  // not declared one.
-  updateLaunchSessionDefaults: (
-    body: UpdateLaunchSessionDefaultsBody,
-    workspaceId?: string | null
-  ) =>
+  // The user-level provider/viewer default a new execution target inherits is
+  // stored on the profile and can be set before the machine declares a target.
+  updateLaunchSessionDefaults: (body: UpdateLaunchSessionDefaultsBody, workspaceId: string) =>
     request<LaunchSettingsDto>(
       'PATCH',
-      workspaceId
-        ? `/api/workspaces/${workspaceId}/launch-settings/session-defaults`
-        : '/api/launch-settings/session-defaults',
+      `/api/workspaces/${encodeURIComponent(workspaceId)}/launch-settings/session-defaults`,
       body
     ),
   getLaunchPreference: (projectId: string) =>

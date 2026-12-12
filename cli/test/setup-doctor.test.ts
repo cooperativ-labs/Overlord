@@ -257,6 +257,27 @@ test('PI setup installs its extension and rendered skill without modifying other
   }
 });
 
+test("codex setup leaves the user's global AGENTS.md untouched", () => {
+  const home = tempHome();
+  try {
+    const agentsPath = path.join(home, '.codex', 'AGENTS.md');
+    const instructions = '# My global Codex instructions\n';
+    mkdirSync(path.dirname(agentsPath), { recursive: true });
+    writeFileSync(agentsPath, instructions);
+
+    for (const dryRun of [true, false, false]) {
+      const result = setupConnector({ agentKey: 'codex', home, dryRun });
+      assert.equal(readFileSync(agentsPath, 'utf8'), instructions);
+      assert.ok(
+        result.warnings.every(warning => !warning.includes(agentsPath)),
+        result.warnings.join('; ')
+      );
+    }
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
 test('codex setup merges marketplace and rules without corrupting managed hook commands', () => {
   const home = tempHome();
   try {
@@ -459,85 +480,6 @@ test('antigravity connector installs to the Antigravity global plugin directory'
   const pluginJson = JSON.parse(readFileSync(path.join(sourceDir, 'plugin.json'), 'utf8'));
   assert.equal(pluginJson.displayName, 'Overlord');
   assert.ok(manifest.connector.managedFiles.includes(pluginJson.logo));
-});
-
-/** Simulate an install an earlier connector version made at the old Antigravity CLI path. */
-function seedLegacyAntigravityInstall(home: string): {
-  legacyRoot: string;
-  statePath: string;
-  state: { installPath: string; files: Array<{ path: string; sha256: string }> };
-} {
-  const first = setupConnector({ agentKey: 'antigravity', home });
-  const legacyRoot = path.join(home, '.gemini', 'antigravity-cli', 'plugins', 'overlord');
-  const statePath = path.join(home, '.ovld', 'connectors', 'antigravity.json');
-  const state = JSON.parse(readFileSync(statePath, 'utf8'));
-  for (const file of state.files as Array<{ path: string }>) {
-    const target = path.join(legacyRoot, file.path);
-    mkdirSync(path.dirname(target), { recursive: true });
-    writeFileSync(target, readFileSync(path.join(first.installPath, file.path)));
-  }
-  rmSync(first.installPath, { recursive: true, force: true });
-  state.installPath = legacyRoot;
-  writeFileSync(statePath, `${JSON.stringify(state, null, 2)}\n`);
-  return { legacyRoot, statePath, state };
-}
-
-test('antigravity setup migrates an install from the legacy path and keeps edited files', () => {
-  const home = tempHome();
-  try {
-    const { legacyRoot } = seedLegacyAntigravityInstall(home);
-    const editedPath = 'skills/attach.md';
-    writeFileSync(
-      path.join(legacyRoot, editedPath),
-      `${readFileSync(path.join(legacyRoot, editedPath), 'utf8')}\n<!-- user edit -->\n`
-    );
-
-    const legacyReport = inspectConnector({ agentKey: 'antigravity', home });
-    assert.equal(legacyReport.healthy, false);
-    assert.ok(
-      legacyReport.problems.some(problem => problem.includes('.gemini/config/plugins/overlord')),
-      legacyReport.problems.join('; ')
-    );
-
-    const dryRun = setupConnector({ agentKey: 'antigravity', home, dryRun: true });
-    assert.ok(
-      dryRun.files.some(file => file.action === 'would-remove' && file.root === legacyRoot)
-    );
-    assert.ok(existsSync(path.join(legacyRoot, 'plugin.json')), 'dry run must not remove files');
-
-    const migrated = setupConnector({ agentKey: 'antigravity', home });
-    assert.equal(migrated.installPath, path.join(home, '.gemini', 'config', 'plugins', 'overlord'));
-    const removed = migrated.files.filter(file => file.action === 'removed');
-    assert.ok(removed.length > 0);
-    assert.ok(removed.every(file => file.root === legacyRoot));
-    assert.equal(existsSync(path.join(legacyRoot, 'plugin.json')), false);
-    assert.equal(existsSync(path.join(legacyRoot, 'scripts')), false, 'emptied dirs are pruned');
-    assert.ok(existsSync(path.join(legacyRoot, editedPath)), 'edited file is preserved');
-    assert.ok(
-      migrated.warnings.some(warning => warning.includes(editedPath)),
-      migrated.warnings.join('; ')
-    );
-    assert.ok(existsSync(path.join(migrated.installPath, 'plugin.json')));
-    assert.ok(existsSync(path.join(migrated.installPath, 'assets', 'logo.png')));
-
-    const report = inspectConnector({ agentKey: 'antigravity', home });
-    assert.ok(report.healthy, report.problems.join('; '));
-    assert.equal(report.installPath, migrated.installPath);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-});
-
-test('antigravity setup removes an unedited legacy install entirely', () => {
-  const home = tempHome();
-  try {
-    const { legacyRoot } = seedLegacyAntigravityInstall(home);
-    setupConnector({ agentKey: 'antigravity', home });
-    assert.equal(existsSync(legacyRoot), false);
-    assert.ok(existsSync(path.join(home, '.gemini', 'antigravity-cli', 'plugins')));
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
 });
 
 test('antigravity setup and doctor name unmanaged files in the plugin directory', () => {

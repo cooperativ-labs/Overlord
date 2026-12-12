@@ -1,22 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  Bot,
-  Cable,
-  Check,
-  Cloud,
-  CloudOff,
-  Copy,
-  ExternalLink,
-  KeyRound,
-  Sparkles
-} from 'lucide-react';
+import { Bot, Cable, Cloud, CloudOff, ExternalLink, KeyRound, Sparkles } from 'lucide-react';
 import type { ReactNode } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { CopyableCode } from '@/components/ui/copyable-code';
 import { getApiBaseUrl, getAuthBaseUrl, isRemoteBackend } from '@/lib/api-base.ts';
 import { getDesktopChrome } from '@/lib/desktop-chrome';
-import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
 import { readHostedMcpConnection } from '@/lib/hosted-mcp-connection.ts';
 import { useMeta } from '@/lib/queries';
 
@@ -45,8 +35,7 @@ const MCP_CLI_CONNECTORS = [
   { label: 'Claude Code CLI', agent: 'claude-code' },
   { label: 'Codex CLI', agent: 'codex' },
   { label: 'Cursor Agent CLI', agent: 'cursor' },
-  { label: 'Antigravity CLI', agent: 'antigravity' },
-  { label: 'OpenCode CLI', agent: 'opencode' }
+  { label: 'Antigravity CLI', agent: 'antigravity' }
 ] as const;
 
 function buildMcpConnectCommand({ mcpUrl, agent }: { mcpUrl: string; agent: string }): string {
@@ -82,29 +71,15 @@ function CopyValueRow({
   description?: string;
   disabled?: boolean;
 }) {
-  const { copied, copy } = useCopyToClipboard();
-
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-medium">{label}</p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-7 shrink-0 gap-1.5 px-2 text-xs"
-          onClick={() => void copy(value)}
-          disabled={disabled}
-        >
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copied ? 'Copied' : 'Copy'}
-        </Button>
-      </div>
-      <code className="block truncate rounded-md border bg-muted/60 px-3 py-2 font-mono text-xs">
-        {value}
-      </code>
-      {description ? <p className="text-xs text-muted-foreground">{description}</p> : null}
-    </div>
+    <CopyableCode
+      label={label}
+      labelPosition="header"
+      size="comfortable"
+      value={value}
+      description={description}
+      disabled={disabled}
+    />
   );
 }
 

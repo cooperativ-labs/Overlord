@@ -19,7 +19,7 @@ import { lockMissionSummaryRow, recordMissionSummaryChange } from './worker-jobs
  */
 
 /** Server-derived narrative freshness. Not an objective status. */
-export type NarrativeState = 'absent' | 'current' | 'outdated' | 'legacy';
+export type NarrativeState = 'absent' | 'current' | 'outdated';
 
 /** Why inline prose of an accepted delivery was not published. */
 export type NarrativeWithheldReason =
@@ -42,12 +42,12 @@ export type NarrativeEvidenceReason = 'delivery' | 'follow_up' | 'reopened' | 's
 export type MissionNarrative = {
   state: NarrativeState;
   evidenceRevision: number;
-  /** The basis the current prose was published against; null for absent or legacy prose. */
+  /** The basis the current prose was published against; null without prose. */
   publishedEvidenceRevision: number | null;
   /** The delivery whose author wrote the current prose; null when unknown. */
   deliveryId: string | null;
   objectiveId: string | null;
-  /** When the current prose was published through this boundary; null for legacy prose. */
+  /** When the current prose was published through this boundary; null without prose. */
   publishedAt: string | null;
   /** Last narrative text or basis change; the `narrativeWatermark`. */
   changedAt: string | null;
@@ -350,7 +350,7 @@ export const ABSENT_NARRATIVE: MissionNarrative = {
 /**
  * The narrative envelope of one mission. `current` requires agent prose
  * published through this boundary against the present basis, from a delivery
- * that still exists; prose without a recorded basis is `legacy`.
+ * that still exists.
  */
 export async function readMissionNarrative(
   db: DatabaseClient,
@@ -379,7 +379,6 @@ export async function readMissionNarrative(
   const hasProse = Boolean(row.headline.trim() || row.summary_markdown.trim());
   let state: NarrativeState;
   if (!hasProse) state = 'absent';
-  else if (published === null) state = 'legacy';
   else if (published === evidenceRevision) state = 'current';
   else state = 'outdated';
   if (state === 'current' && row.narrative_delivery_id) {

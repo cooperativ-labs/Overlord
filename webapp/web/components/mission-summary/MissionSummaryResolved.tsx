@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router';
 import { Check, ChevronDown, ChevronRight, RotateCcw, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { ApiRequestError } from '../../lib/api.ts';
 import { relativeTime } from '../../lib/format-date.ts';
 import {
@@ -72,7 +74,7 @@ function restoreError(cause: unknown): string {
   if (cause instanceof ApiRequestError && cause.code === 'mission_item_superseded') {
     return 'A later delivery replaced this item, so it cannot be restored.';
   }
-  return cause instanceof Error ? cause.message : 'Something went wrong.';
+  return errorMessage(cause, 'Something went wrong.');
 }
 
 function ResolvedRow({

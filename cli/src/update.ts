@@ -1,3 +1,4 @@
+import { compareSemanticVersions } from '@overlord/core/service/semver';
 import { spawn } from 'node:child_process';
 
 import { flagBoolean, parseArgs } from './args.js';
@@ -73,20 +74,6 @@ function normalizeVersion(raw: string): string {
   }
 
   return trimmed.replace(/^"+|"+$/g, '');
-}
-
-function compareVersions(left: string, right: string): number {
-  const leftParts = left.split('.').map(part => Number.parseInt(part, 10));
-  const rightParts = right.split('.').map(part => Number.parseInt(part, 10));
-  const length = Math.max(leftParts.length, rightParts.length);
-
-  for (let index = 0; index < length; index += 1) {
-    const leftPart = Number.isFinite(leftParts[index]) ? leftParts[index]! : 0;
-    const rightPart = Number.isFinite(rightParts[index]) ? rightParts[index]! : 0;
-    if (leftPart !== rightPart) return leftPart - rightPart;
-  }
-
-  return 0;
 }
 
 async function runCapturedCommand({
@@ -181,7 +168,7 @@ export async function runUpdateCommand({ rest }: { rest: string[] }): Promise<vo
   const currentVersion = getCliVersion();
   const packageManager = resolvePackageManager();
   const latestVersion = await readLatestVersion(packageManager);
-  const updateAvailable = compareVersions(currentVersion, latestVersion) < 0;
+  const updateAvailable = (compareSemanticVersions(currentVersion, latestVersion) ?? 0) < 0;
 
   if (check || (!updateAvailable && !force)) {
     printStatus(

@@ -48,6 +48,8 @@ Connectors:
                                                  Codex models and efforts this machine supports
                                                  (live from codex app-server); --sync offers them
                                                  in the workspace model picker
+  ${primaryCommand} models catalog [--project-id <id|slug|name>] [--workspace-id <id|slug|name>]
+                                                 Effective agent and model catalog as JSON
   ${primaryCommand} agent-session capabilities [<agent>] [--json]
                                                  What a harness can really do on the agent-session
                                                  surfaces — fixture-backed, offline, authoritative
@@ -77,9 +79,9 @@ Execution targets:
                                                  (announce this machine as an execution target)
 
 Missions:
-  ${primaryCommand} create "<instructions>" [--objective-agent <id> --objective-model <id> --objective-reasoning-effort <level>] [--objectives-json '[{"instructions":"..."}]'] [--auto-advance|--no-auto-advance] [--json]
+  ${primaryCommand} create "<instructions>" [--objective-agent <id> --objective-model <id> --objective-reasoning-effort <level>] [--objectives-json '[{"instructions":"..."}]' | --objectives-file <path|->] [--auto-advance|--no-auto-advance] [--json]
   ${primaryCommand} inbox create --title "<title>" --objective "<objective>" [--json]
-  ${primaryCommand} prompt "<objective>" [--json]
+  ${primaryCommand} prompt "<instructions>" [--json]  Create and attach a session
   ${primaryCommand} attach <missionId> [agent] [--json]
   ${primaryCommand} missions list [--status <csv>] [--project-id <id>] [--json]
                                                --status filters status TYPES
@@ -93,7 +95,6 @@ Missions:
   ${primaryCommand} requests [--mission-id <id>] [--objective-id <id>] [--json]
                                                List open and recent agent decisions
   ${primaryCommand} requests resolve <id> --revision <n> --decision allow|deny|ask [--text <text>]
-  ${primaryCommand} inputs list [--mission-id <id>] [--objective-id <id>] [--json]
                                                List instructions for one mission or objective
 
 Launch and runner:
@@ -104,7 +105,7 @@ Changes:
   ${primaryCommand} changes status --mission-id <id> [--objective-id <id>] [--json]
 
 Agents:
-  Built-in agents (claude, codex, cursor, pi, antigravity, opencode) need an
+  Built-in agents (claude, codex, cursor, pi, antigravity) need an
   installed connector (${primaryCommand} agent-setup <agent>). Launch with:
   ${primaryCommand} launch <agent> --mission-id <missionId>
   Use ${primaryCommand} protocol help for the full mission lifecycle reference.

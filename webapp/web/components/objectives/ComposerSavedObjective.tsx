@@ -9,6 +9,8 @@ import {
   useState
 } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { useProjectResources, useUpdateObjective } from '../../lib/queries.ts';
 import { useRepositoryMentionOptions } from '../../lib/useRepositoryMentionOptions.ts';
 import { cn } from '../../lib/utils.ts';
@@ -126,7 +128,7 @@ export function ComposerSavedObjective({
         return true;
       })
       .catch((err: unknown) => {
-        setSaveError(err instanceof Error ? err.message : 'Failed to save the objective.');
+        setSaveError(errorMessage(err, 'Failed to save the objective.'));
         return false;
       })
       .finally(() => {

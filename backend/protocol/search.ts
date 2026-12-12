@@ -6,7 +6,6 @@ import { ApiError } from '../errors.ts';
 import {
   callerMembershipsInActiveOrganization,
   searchMissionReferences,
-  searchMissionsAcrossWorkspacesV2,
   searchMissionsAcrossWorkspacesV3
 } from '../repository.ts';
 
@@ -21,14 +20,14 @@ import {
 import { ProjectSelectionRequiredError, resolveProjectRefChoices } from './project-refs.ts';
 
 /**
- * Resolve the `--project-id` filter for a V2 search.
+ * Resolve the `--project-id` filter for an organization-wide search.
  *
- * V2 is an organization-bounded aggregate read, so the reference resolves
+ * The reference resolves
  * against every membership in the active organization rather than one anchor
  * workspace. A name matching in two workspaces raises the selection flow
  * instead of guessing which board the user meant.
  */
-async function resolveV2SearchProjectId(
+async function resolveSearchProjectId(
   projectRef: string | null,
   workspaceHint?: string | null
 ): Promise<string[] | null> {
@@ -71,7 +70,7 @@ async function searchExactReference(body: ProtocolRequestBody, reference: string
   if (!projectRef) throw new ApiError(400, '--reference requires --project-id');
   const limit = integerFlag(body, '--limit') ?? null;
   return searchMissionReferences({
-    projectIds: await resolveV2SearchProjectId(projectRef, workspaceHint),
+    projectIds: await resolveSearchProjectId(projectRef, workspaceHint),
     reference,
     cursor: strFlag(body, '--cursor') ?? null,
     limit
@@ -80,7 +79,7 @@ async function searchExactReference(body: ProtocolRequestBody, reference: string
 
 export const searchSubcommands: SubcommandTable = {
   search: {
-    // Not enforced at dispatch: v2/v3 and --reference authorize per workspace or project.
+    // Not enforced at dispatch: ranked and exact reference searches authorize per workspace or project.
     permission: PERMISSIONS.MISSION_READ,
     projectAutomation: 'admitted',
     dispatchGate: 'handler',
@@ -93,19 +92,13 @@ export const searchSubcommands: SubcommandTable = {
       if (hasFlag(body, '--cursor')) {
         throw new ApiError(400, '--cursor applies only to an exact --reference lookup');
       }
-      // Version 1 (the legacy array) is retired (ADR 0054); omitted means v3.
+      // Ranked Protocol search always returns the v3 envelope.
       const responseVersion = hasFlag(body, '--response-version')
         ? integerFlag(body, '--response-version')
         : 3;
-      if (responseVersion !== 2 && responseVersion !== 3) {
-        throw new ApiError(
-          400,
-          '--response-version must be 2 or 3 (version 1 is retired)',
-          undefined,
-          'invalid_input'
-        );
+      if (responseVersion !== 3) {
+        throw new ApiError(400, '--response-version must be 3', undefined, 'invalid_input');
       }
-      const version: 2 | 3 = responseVersion;
       // Flags map onto the REST query names so every surface shares one parser
       // and its validation. `--project-id` is a human project reference resolved
       // below, so it never reaches the UUID-only `projectIds` check.
@@ -122,21 +115,19 @@ export const searchSubcommands: SubcommandTable = {
           objectiveStates: strFlag(body, '--objective-states'),
           matchesPerResult: strFlag(body, '--matches-per-result')
         },
-        { version }
+        { version: 3 }
       );
       const { projectRef, workspaceHint } = readProtocolAddress(body);
       const limit = options.limit ?? 25;
 
-      // V2/V3 are organization-bounded aggregate reads. They must not inherit the
+      // Ranked search spans the organization. It must not inherit the
       // one workspace selected for ordinary protocol entity operations.
       const search = {
         ...options,
-        projectIds: await resolveV2SearchProjectId(projectRef, workspaceHint),
+        projectIds: await resolveSearchProjectId(projectRef, workspaceHint),
         limit
       };
-      return version === 3
-        ? searchMissionsAcrossWorkspacesV3(search)
-        : searchMissionsAcrossWorkspacesV2(search);
+      return searchMissionsAcrossWorkspacesV3(search);
     }
   }
 };

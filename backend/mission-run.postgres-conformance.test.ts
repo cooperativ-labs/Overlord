@@ -106,7 +106,6 @@ for (const adapter of conformanceAdapters()) {
       assert.deepEqual(JSON.parse(String(output.mock.calls.at(-1)!.arguments[0])), a);
     } finally {
       output.mock.restore();
-      runtime.close();
     }
     await assert.rejects(
       protocol('inspect', { ...flags, '--mission-id': unrelated.id }),

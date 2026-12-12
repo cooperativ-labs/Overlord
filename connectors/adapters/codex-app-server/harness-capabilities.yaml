@@ -79,9 +79,6 @@ capabilities:
       - fixtures/normalize-user-message.json
       - fixtures/normalize-steer-message.json
       - fixtures/replay-history-import.json
-    notes: >-
-      Overlord's own steering input also arrives as a userMessage item, which is how an injected
-      instruction is observed as received.
   observe.toolCall:
     status: supported
     native: item/started:commandExecution
@@ -171,19 +168,7 @@ capabilities:
     trackedAs: agent-session-phase-2
     notes: >-
       `acceptForSession` and execpolicy amendments exist and are never sent. Product policy hides
-      standing grants from remote surfaces, as for OpenCode.
-  inject.midTurn:
-    status: supported
-    native: turn/steer
-    fixtures: [fixtures/replay-inject-steer.json]
-  inject.turnBoundary:
-    status: supported
-    native: turn/start
-    fixtures: [fixtures/replay-inject-turn-boundary.json]
-  inject.nextTurn:
-    status: supported
-    native: turn/start
-    fixtures: [fixtures/replay-inject-turn-boundary.json]
+      standing grants from remote surfaces.
   terminal.concurrentAnswer:
     status: supported
     native: serverRequest/resolved
@@ -272,17 +257,6 @@ hazards:
     verification: verified
     mitigation: implemented
     fixture: fixtures/launch-mints-control-plane-channel.json
-  - id: human-session-controls-closed
-    severity: low
-    summary: >-
-      This adapter's approval, question and choice cards are answered from Overlord (delivery
-      mode `control_plane`, ADR 0094); an approval only by the member who launched the session.
-      Session inputs are still refused for every adapter (`POST /api/agent-session-inputs`
-      answers 410), so a follow-up, steer or interrupt is typed in the attached TUI
-      (`ovld agent-session attach`), not sent from web or mobile.
-    verification: verified
-    mitigation: required
-    trackedAs: coo-1325-control-plane-human-controls
   - id: question-answer-double-delivery
     severity: medium
     summary: >-

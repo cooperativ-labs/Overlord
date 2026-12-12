@@ -87,18 +87,18 @@ describe('human project references on the protocol surface', () => {
   it('resolves a unique project name without requiring a UUID', async () => {
     const result = (await asCaller(() =>
       runProtocolSubcommand('search', {
-        flags: { '--response-version': '2', '--project-id': 'Project Reference Project' }
+        flags: { '--response-version': '3', '--project-id': 'Project Reference Project' }
       })
     )) as { version: number; appliedFilters: { projectIds: string[] } };
 
-    assert.equal(result.version, 2);
+    assert.equal(result.version, 3);
     assert.deepEqual(result.appliedFilters.projectIds, [fixture.project.id]);
   });
 
   it('matches a project name case-insensitively', async () => {
     const result = (await asCaller(() =>
       runProtocolSubcommand('search', {
-        flags: { '--response-version': '2', '--project-id': 'project reference project' }
+        flags: { '--response-version': '3', '--project-id': 'project reference project' }
       })
     )) as { appliedFilters: { projectIds: string[] } };
 
@@ -108,7 +108,7 @@ describe('human project references on the protocol surface', () => {
   it('asks which workspace when a name matches in more than one', async () => {
     const result = (await asCaller(() =>
       runProtocolSubcommand('search', {
-        flags: { '--response-version': '2', '--project-id': SHARED_NAME }
+        flags: { '--response-version': '3', '--project-id': SHARED_NAME }
       })
     )) as {
       status: string;
@@ -136,7 +136,7 @@ describe('human project references on the protocol surface', () => {
       const result = (await asCaller(() =>
         runProtocolSubcommand('search', {
           flags: {
-            '--response-version': '2',
+            '--response-version': '3',
             '--project-id': SHARED_NAME,
             '--workspace-id': workspace.workspace.slug
           }
@@ -168,7 +168,7 @@ describe('human project references on the protocol surface', () => {
     await assert.rejects(
       asCaller(() =>
         runProtocolSubcommand('search', {
-          flags: { '--response-version': '2', '--project-id': 'No Such Project' }
+          flags: { '--response-version': '3', '--project-id': 'No Such Project' }
         })
       ),
       /Project not found/

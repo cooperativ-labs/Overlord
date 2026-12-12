@@ -740,17 +740,6 @@ describe('reads inside the selected project', () => {
       'protocol search v3'
     );
     assertNoLeak(JSON.stringify(protocolSearch), 'protocol search');
-    for (const version of ['2']) {
-      const legacy = await protocol(automationSecret, 'search', {
-        '--query': 'feedback',
-        '--response-version': version
-      });
-      assert.ok(
-        legacy.status === 404 || !JSON.stringify(legacy.json).includes(Q.missionId),
-        `protocol search v${version} leaked Q`
-      );
-      assertNoLeak(legacy.text, `protocol search v${version}`);
-    }
     const searchDefault = await protocol(automationSecret, 'search', { '--query': 'feedback' });
     assertNoLeak(searchDefault.text, 'protocol search default version');
     const retired = await protocol(automationSecret, 'search-missions', { '--query': 'feedback' });
@@ -867,7 +856,7 @@ describe('reads inside the selected project', () => {
 describe('realtime', () => {
   it('filters SSE catch-up and live broadcast to the selected project', async () => {
     const stream = new SseReader();
-    await stream.open(automationSecret, '/api/stream?after=0');
+    await stream.open(automationSecret, '/realtime?after=0');
     await stream.waitFor(() => stream.events.some(entry => entry.event === 'hello'));
     await stream.waitFor(() => stream.changes().length > 0);
     await new Promise(resolve => setTimeout(resolve, 700));
@@ -1179,7 +1168,6 @@ describe('denied surfaces', () => {
       ['DELETE', `/api/missions/${P.missionId}`],
       ['POST', `/api/missions/${P.missionId}/artifacts`, { type: 'note', label: 'Denied' }],
       ['PUT', `/api/missions/${P.missionId}/context`, { entries: [] }],
-      ['POST', `/api/missions/${P.missionId}/session-channel`, {}],
       [
         'POST',
         `/api/missions`,
@@ -1197,7 +1185,6 @@ describe('denied surfaces', () => {
       ['DELETE', `/api/inbox/denied-item/attachments/denied-attachment`],
       ['GET', `/api/activity-feed`],
       ['GET', `/api/missions/search?q=feedback`],
-      ['GET', `/api/missions/search/v2?q=feedback`],
       ['POST', `/api/projects`, { name: 'Denied', workspaceId: WS_A }],
       ['PATCH', `/api/projects/${P.projectId}`, { name: 'Denied' }],
       ['DELETE', `/api/projects/${P.projectId}`],

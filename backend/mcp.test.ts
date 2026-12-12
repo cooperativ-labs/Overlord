@@ -1,3 +1,8 @@
+import {
+  PROTOCOL_CLI_ONLY_FLAGS,
+  PROTOCOL_FLAGS,
+  type ProtocolRequestBody
+} from '@overlord/contract';
 import type {
   ActionItem,
   ActionItemsView,
@@ -6,34 +11,39 @@ import type {
   ProjectMissionsView,
   QueueEntry
 } from '@overlord/contract/mcp-render';
-import { overlordMcpToolDefinitions } from '@overlord/contract/mcp-tools';
+import {
+  bindMcpProtocol,
+  overlordMcpToolCatalog,
+  overlordMcpToolDefinitions
+} from '@overlord/contract/mcp-tools';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { runInNewContext } from 'node:vm';
 
+import { manageRunQueueProtocolCall } from '../mcp/dispatch.ts';
 import { renderHumanActionItems } from '../mcp/render-action-items.ts';
 import { renderMissionCards, renderProjectMissions } from '../mcp/render-missions.ts';
 import { renderObjectiveQueue } from '../mcp/render-queue.ts';
 import { compactRunQueueResponse } from '../mcp/run-queue-detail.ts';
 import { compactSearchResponse } from '../mcp/search-detail.ts';
-import {
-  deliverSessionProtocolBody,
-  dispatchMcpRequest,
-  recordWorkProtocolBody,
-  referenceSearchProtocolBody,
-  runQueueMcpProtocolCall,
-  toolErrorText,
-  updateObjectiveProtocolBody
-} from '../mcp/server.ts';
-import { hostedMcpToolDefinitions } from '../mcp/tool-catalog.ts';
+import { dispatchMcpRequest, toolErrorText } from '../mcp/server.ts';
+import { hostedMcpProtocolBindings, hostedMcpToolDefinitions } from '../mcp/tool-catalog.ts';
 import { hostedMcpWidgetResources, readHostedMcpWidget } from '../mcp/widgets.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
 
+import { stubWidgetDist } from './mcp-widget-fixture.ts';
+
 const repoRoot = path.resolve(import.meta.dirname, '..');
+
+function protocolCall(name: string, args: Record<string, unknown>) {
+  const binding = hostedMcpProtocolBindings.get(name);
+  assert.ok(binding, name);
+  return bindMcpProtocol(binding, args);
+}
 
 type ToolContract = {
   name: string;
@@ -59,27 +69,15 @@ function hostedToolContracts(): ToolContract[] {
 }
 
 function encodeMcpMessage(message: Record<string, unknown>): string {
-  const body = JSON.stringify(message);
-  return `Content-Length: ${Buffer.byteLength(body, 'utf8')}\r\n\r\n${body}`;
+  return `${JSON.stringify(message)}\n`;
 }
 
 function parseMcpMessages(buffer: Buffer): Array<Record<string, any>> {
-  const messages: Array<Record<string, any>> = [];
-  let remaining = buffer;
-  while (remaining.length > 0) {
-    const headerEnd = remaining.indexOf('\r\n\r\n');
-    if (headerEnd === -1) break;
-    const header = remaining.subarray(0, headerEnd).toString('utf8');
-    const match = header.match(/Content-Length:\s*(\d+)/i);
-    assert.ok(match, `missing Content-Length in ${header}`);
-    const length = Number(match[1]);
-    const bodyStart = headerEnd + 4;
-    const bodyEnd = bodyStart + length;
-    if (remaining.length < bodyEnd) break;
-    messages.push(JSON.parse(remaining.subarray(bodyStart, bodyEnd).toString('utf8')));
-    remaining = remaining.subarray(bodyEnd);
-  }
-  return messages;
+  return buffer
+    .toString('utf8')
+    .split('\n')
+    .filter(line => line.trim())
+    .map(line => JSON.parse(line));
 }
 
 async function localToolDefinitions(scriptPath: string): Promise<Array<Record<string, any>>> {
@@ -162,7 +160,7 @@ async function callLocalShimTool(
         ? `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(JSON.stringify(stubResponse))});\n`
         : conflict
           ? `#!/usr/bin/env node\nprocess.stdout.write(JSON.stringify({ code: 'mission_summary_conflict', missionSummary: { contentRevision: 9 } }));\nprocess.exit(1);\n`
-          : `#!/usr/bin/env node\nconst argv = process.argv.slice(2); if (argv.includes('--close-items-file')) { let stdin = ''; process.stdin.on('data', d => stdin += d); process.stdin.on('end', () => process.stdout.write(JSON.stringify({ argv, stdin }))); } else process.stdout.write(JSON.stringify({ argv }));\n`
+          : `#!/usr/bin/env node\nconst { readFileSync } = process.getBuiltinModule('node:fs');\nconst argv = process.argv.slice(2);\nconst fileInputs = Object.fromEntries(argv.flatMap((flag, index) => flag.startsWith('--') && flag.endsWith('-file') ? [[flag, readFileSync(argv[index + 1] === '-' ? 0 : argv[index + 1], 'utf8')]] : []));\nprocess.stdout.write(JSON.stringify({ argv, fileInputs }));\n`
     );
     await chmod(fakeBin, 0o755);
     const child = spawn(
@@ -186,6 +184,20 @@ async function callLocalShimTool(
       message => message.id === 1
     );
     assert.ok(response, `${name} returned no response`);
+    if (!conflict) assert.ok(!response.result?.isError, response.result?.content?.[0]?.text);
+    const argv = response.result?.structuredContent?.argv as string[] | undefined;
+    if (argv?.[0] === 'protocol') {
+      const command = argv[1]!;
+      const allowed = PROTOCOL_FLAGS[command];
+      assert.ok(allowed, `MCP shim called undeclared command ${command}`);
+      for (const flag of argv.slice(2).filter(arg => arg.startsWith('--'))) {
+        const key = flag.split('=')[0]!;
+        assert.ok(
+          allowed.includes(key) || PROTOCOL_CLI_ONLY_FLAGS[command]?.includes(key),
+          `MCP shim sent ${command} ${flag}`
+        );
+      }
+    }
     return response.result;
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -253,12 +265,21 @@ test('local MCP shim forwards missionSummary on deliver with the delivery report
     sessionKey: 'sess_x',
     summary: 'Done.',
     knownRisks: ['Risk'],
+    artifacts: [{ type: 'text', label: 'Notes', content: 'x'.repeat(10_000) }],
+    declaredPaths: Array.from({ length: 60 }, (_, i) => `src/${'x'.repeat(150)}${i}.ts`),
     missionSummary: MISSION_SUMMARY_ARG
   });
   const argv = result.structuredContent.argv as string[];
   assert.equal(argv[1], 'deliver');
-  const payload = JSON.parse(flagValue(argv, '--payload-json') ?? '{}');
-  assert.deepEqual(payload.missionSummary, MISSION_SUMMARY_ARG);
+  const artifacts = JSON.parse(result.structuredContent.fileInputs['--artifacts-file']);
+  assert.deepEqual(artifacts, [{ type: 'text', label: 'Notes', content: 'x'.repeat(10_000) }]);
+  assert.equal(JSON.parse(result.structuredContent.fileInputs['--declared-paths-file']).length, 60);
+  assert.equal(argv.filter(value => value === '-').length, 1);
+  assert.ok(!existsSync(flagValue(argv, '--declared-paths-file')!), 'private file was removed');
+  const files = result.structuredContent.fileInputs;
+  const payload = JSON.parse(files['--payload-file']);
+  assert.deepEqual(JSON.parse(files['--mission-summary-file']), MISSION_SUMMARY_ARG);
+  assert.equal(payload.missionSummary, undefined);
   assert.deepEqual(payload.deliveryReport.agentReport, { knownRisks: ['Risk'] });
 });
 
@@ -268,7 +289,7 @@ test('local MCP shim sends no payload on a summary-only deliver', async () => {
     sessionKey: 'sess_x',
     summary: 'Done.'
   });
-  assert.equal(flagValue(result.structuredContent.argv, '--payload-json'), undefined);
+  assert.deepEqual(result.structuredContent.fileInputs, {});
 });
 
 test('local MCP shim forwards missionSummary on record-work', async () => {
@@ -282,8 +303,9 @@ test('local MCP shim forwards missionSummary on record-work', async () => {
     summary: 'Done.',
     missionSummary: recordSummary
   });
-  const payload = JSON.parse(flagValue(result.structuredContent.argv, '--payload-json') ?? '{}');
-  assert.deepEqual(payload.missionSummary, recordSummary);
+  const files = result.structuredContent.fileInputs;
+  assert.deepEqual(JSON.parse(files['--mission-summary-file']), recordSummary);
+  assert.deepEqual(JSON.parse(files['--payload-file']), { objective: 'Did it.', summary: 'Done.' });
 });
 
 test('local MCP shim returns the conflict baseline the CLI prints on stdout', async () => {
@@ -358,6 +380,144 @@ test('hosted MCP tool metadata is publication-ready', () => {
   }
 });
 
+test('every MCP binding accounts for its published inputs and uses declared Protocol flags', () => {
+  const special = [];
+  for (const { name, protocol, inputSchema } of overlordMcpToolCatalog({ defaultAgent: 'test' })) {
+    if (!protocol) {
+      special.push(name);
+      continue;
+    }
+    const {
+      subcommand,
+      args = {},
+      missionScope,
+      flags,
+      alternative,
+      payload,
+      detail,
+      cliFlagWhenMissing
+    } = protocol;
+    const inputs = [
+      ...Object.keys(args),
+      ...Object.keys(payload?.fields ?? {}),
+      ...(missionScope ? ['missionId', 'objectiveId'] : []),
+      ...(detail ? ['detail'] : [])
+    ].sort();
+    assert.deepEqual(inputs, Object.keys(inputSchema.properties as object).sort(), name);
+    const argFlags = Object.values(args).flatMap(spec =>
+      typeof spec === 'string' ? [spec] : [spec.flag, spec.falseFlag].filter(Boolean)
+    );
+    for (const flag of [
+      ...Object.keys(flags ?? {}),
+      ...argFlags,
+      ...(missionScope ? ['--mission-id', '--objective-id'] : []),
+      ...(payload ? [payload.flag] : [])
+    ]) {
+      assert.ok(
+        flag && PROTOCOL_FLAGS[subcommand]?.includes(flag),
+        `${name} maps to ${subcommand} ${flag}`
+      );
+    }
+    if (cliFlagWhenMissing) {
+      assert.ok(PROTOCOL_CLI_ONLY_FLAGS[subcommand]?.includes(cliFlagWhenMissing.flag), name);
+    }
+    if (alternative) {
+      for (const key of alternative.keep) {
+        const flag = args[key];
+        assert.ok(
+          PROTOCOL_FLAGS[alternative.subcommand]?.includes(
+            typeof flag === 'string' ? flag : (flag?.flag ?? '')
+          ),
+          name
+        );
+      }
+    }
+  }
+  assert.deepEqual(special.sort(), [
+    'overlord_manage_run_queue',
+    'overlord_render_human_action_items',
+    'overlord_render_mission_cards',
+    'overlord_render_project_missions',
+    'overlord_render_queue'
+  ]);
+});
+
+test('both MCP transports omit false switches and emit declared negated flags', async () => {
+  const args = { objectiveId: 'coo:1.abcd', autoAdvance: false, summary: '' };
+  const expected = {
+    '--objective-id': args.objectiveId,
+    '--no-auto-advance': true,
+    '--summary': ''
+  };
+  assert.deepEqual(protocolCall('overlord_update_objective', args).body.flags, expected);
+  const local = await callLocalShimTool('overlord_update_objective', args);
+  assert.deepEqual(local.structuredContent.argv, [
+    'protocol',
+    'update-objective',
+    '--objective-id',
+    args.objectiveId,
+    '--no-auto-advance',
+    '--summary',
+    ''
+  ]);
+
+  const reportArgs = { objectiveId: args.objectiveId, sessionKey: 'key', includeWithdrawn: false };
+  assert.equal(
+    '--include-withdrawn' in protocolCall('overlord_report_draft', reportArgs).body.flags,
+    false
+  );
+  const report = await callLocalShimTool('overlord_report_draft', reportArgs);
+  assert.equal(report.structuredContent.argv.includes('--include-withdrawn'), false);
+});
+
+test('hosted MCP request builders use declared Protocol flags and file inputs', () => {
+  const cases: Array<[string, ProtocolRequestBody]> = [
+    [
+      'deliver',
+      protocolCall('overlord_deliver_session', {
+        objectiveId: 'coo:1.abcd',
+        sessionKey: 'sess_x',
+        summary: 'Complete',
+        artifacts: [{ type: 'text', label: 'Notes', content: 'Done' }],
+        declaredPaths: ['src/notes.md'],
+        missionSummary: { headline: 'Complete', summary: 'Reviewed' }
+      }).body
+    ],
+    [
+      'record-work',
+      protocolCall('overlord_record_work', {
+        projectId: 'project',
+        objective: 'Work',
+        summary: 'Done'
+      }).body
+    ],
+    [
+      'search',
+      protocolCall('overlord_search_missions', {
+        reference: 'kb-feature:example',
+        projectId: 'project',
+        workspaceId: 'workspace',
+        limit: 50,
+        cursor: 'next'
+      }).body
+    ],
+    [
+      'update-objective',
+      protocolCall('overlord_update_objective', {
+        objectiveId: 'coo:1.abcd',
+        agent: 'codex',
+        title: 'Updated',
+        expectedRevision: 1
+      }).body
+    ]
+  ];
+  for (const [command, body] of cases) {
+    for (const key of [...Object.keys(body.flags ?? {}), ...Object.keys(body.fileInputs ?? {})]) {
+      assert.ok(PROTOCOL_FLAGS[command]?.includes(key), `Hosted MCP sent ${command} ${key}`);
+    }
+  }
+});
+
 test('MCP mission creation requires explicit project or unassigned-project intent', () => {
   const create = hostedMcpToolDefinitions.find(
     definition => definition.name === 'overlord_create_mission'
@@ -412,7 +572,7 @@ test('MCP search compact and full detail modes preserve navigation semantics', (
     for (const match of result.matches) assert.ok('snippet' in match);
 });
 
-test('hosted MCP widget resources are self-contained and readable', () => {
+test('a missing widget build fails resources/read loudly', () => {
   assert.deepEqual(hostedMcpWidgetResources.map(resource => resource.uri).sort(), [
     'ui://overlord/action-items.html',
     'ui://overlord/file-changes.html',
@@ -422,22 +582,21 @@ test('hosted MCP widget resources are self-contained and readable', () => {
     'ui://overlord/project-selector.html'
   ]);
   for (const resource of hostedMcpWidgetResources) {
-    // The inline fallback, served when the @overlord/mcp-ui build is absent.
-    const loaded = readHostedMcpWidget(resource.uri, { distDirs: [] });
-    assert.ok(loaded);
-    assert.equal(loaded.source, 'fallback');
-    assert.equal(loaded.mimeType, 'text/html;profile=mcp-app');
-    assert.match(loaded.text, /ui\/notifications\/tool-result/);
-    assert.doesNotMatch(loaded.text, /<iframe/i);
+    assert.throws(
+      () => readHostedMcpWidget(resource.uri, { distDirs: [] }),
+      /widgets are not built/
+    );
   }
 });
 
 test('built hosted MCP widgets are single self-contained files', t => {
-  const built = readHostedMcpWidget('ui://overlord/mission-cards.html');
-  if (built?.source !== 'built') {
+  const dist = path.join(repoRoot, 'packages', 'mcp-ui', 'dist');
+  if (!existsSync(path.join(dist, 'manifest.json'))) {
     t.skip('packages/mcp-ui is not built (yarn workspace @overlord/mcp-ui build)');
     return;
   }
+  const built = readHostedMcpWidget('ui://overlord/mission-cards.html', { distDirs: [dist] });
+  assert.ok(built);
   assert.match(built.text, /^<!doctype html>/i);
   assert.doesNotMatch(built.text, /<script\b[^>]*\bsrc\s*=/i, 'no external script');
   assert.doesNotMatch(
@@ -447,80 +606,6 @@ test('built hosted MCP widgets are single self-contained files', t => {
   );
   assert.doesNotMatch(built.text, /<iframe/i);
   assert.match(built.text, /ui\/initialize/, 'speaks the MCP Apps handshake');
-});
-
-test('hosted MCP widgets initialize with the parent before rendering tool results', () => {
-  for (const resource of hostedMcpWidgetResources) {
-    const script = readHostedMcpWidget(resource.uri, { distDirs: [] })?.text.match(
-      /<script>([\s\S]*?)<\/script>/
-    )?.[1];
-    assert.ok(script, resource.uri);
-
-    const sent: Array<Record<string, unknown>> = [];
-    const parent = {
-      postMessage(message: Record<string, unknown>) {
-        sent.push(structuredClone(message));
-      }
-    };
-    const status = { textContent: 'Waiting for Overlord data…' };
-    const content = { replaceChildren() {}, append() {} };
-    let receive: (event: { source: object; data: object }) => void = () => {
-      assert.fail('Widget did not register a message listener');
-    };
-    runInNewContext(script, {
-      window: {
-        parent,
-        addEventListener(type: string, listener: typeof receive) {
-          assert.equal(type, 'message');
-          receive = listener;
-        }
-      },
-      document: {
-        getElementById: (id: string) => (id === 'status' ? status : content),
-        createElement: () => ({ append() {} })
-      }
-    });
-
-    assert.equal(sent.length, 1, resource.uri);
-    const [initialize] = sent;
-    assert.deepEqual(initialize, {
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'ui/initialize',
-      params: {
-        appInfo: { name: 'Overlord', version: '1.0.0' },
-        appCapabilities: {},
-        protocolVersion: '2026-01-26'
-      }
-    });
-    const result = {
-      jsonrpc: '2.0',
-      id: initialize.id,
-      result: {
-        protocolVersion: '2026-01-26',
-        hostInfo: { name: 'Test host', version: '1.0.0' },
-        hostCapabilities: {},
-        hostContext: {}
-      }
-    };
-    const toolResult = {
-      jsonrpc: '2.0',
-      method: 'ui/notifications/tool-result',
-      params: { structuredContent: { project: 'Overlord' } }
-    };
-    receive({ source: {}, data: result });
-    receive({ source: parent, data: { ...result, id: 'unrelated' } });
-    receive({ source: parent, data: toolResult });
-    assert.equal(sent.length, 1);
-    assert.equal(status.textContent, 'Waiting for Overlord data…');
-
-    receive({ source: parent, data: result });
-    receive({ source: parent, data: result });
-    assert.deepEqual(sent.slice(1), [{ jsonrpc: '2.0', method: 'ui/notifications/initialized' }]);
-
-    receive({ source: parent, data: toolResult });
-    assert.equal(status.textContent, 'Overlord result');
-  }
 });
 
 test('overlord_list_project_statuses is a read-only project-scoped discovery tool', () => {
@@ -652,7 +737,7 @@ test('PM-management MCP tools preserve the protocol contracts', () => {
 });
 
 test('Run Queue MCP tools map arguments to Protocol flags and retain the compact read shape', () => {
-  const list = runQueueMcpProtocolCall('overlord_list_run_queues', {
+  const list = protocolCall('overlord_list_run_queues', {
     projectId: 'project-ref',
     objectiveId: 'coo:802.rjay',
     missionId: 'coo:802',
@@ -668,7 +753,7 @@ test('Run Queue MCP tools map arguments to Protocol flags and retain the compact
     }
   });
 
-  const reorder = runQueueMcpProtocolCall('overlord_reorder_run_queue', {
+  const reorder = protocolCall('overlord_reorder_run_queue', {
     queue: 'Priority',
     orderedObjectives: ['entry-id', 'objective-id', 'coo:802.rjay'],
     projectId: 'project-ref'
@@ -677,12 +762,15 @@ test('Run Queue MCP tools map arguments to Protocol flags and retain the compact
   assert.deepEqual(reorder.body, {
     flags: {
       '--queue': 'Priority',
-      '--ordered-entries-json': JSON.stringify(['entry-id', 'objective-id', 'coo:802.rjay']),
+      '--ordered-entries-file': true,
       '--project-id': 'project-ref'
+    },
+    fileInputs: {
+      '--ordered-entries-file': JSON.stringify(['entry-id', 'objective-id', 'coo:802.rjay'])
     }
   });
 
-  const front = runQueueMcpProtocolCall('overlord_queue_objective', {
+  const front = protocolCall('overlord_queue_objective', {
     objectiveId: 'coo:802.rjay',
     queue: 'Priority',
     front: true
@@ -696,7 +784,7 @@ test('Run Queue MCP tools map arguments to Protocol flags and retain the compact
     }
   });
 
-  const positioned = runQueueMcpProtocolCall('overlord_queue_objective', {
+  const positioned = protocolCall('overlord_queue_objective', {
     objectiveId: 'coo:802.rjay',
     position: 2
   });
@@ -706,7 +794,7 @@ test('Run Queue MCP tools map arguments to Protocol flags and retain the compact
 
   assert.throws(
     () =>
-      runQueueMcpProtocolCall('overlord_queue_objective', {
+      protocolCall('overlord_queue_objective', {
         objectiveId: 'coo:802.rjay',
         after: 'coo:802.qe54',
         front: true
@@ -800,7 +888,7 @@ test('Run Queue MCP catalog entries are readable and use the expected arguments'
 });
 
 test('overlord_manage_run_queue dispatches each action to its Protocol subcommand', () => {
-  const created = runQueueMcpProtocolCall('overlord_manage_run_queue', {
+  const created = manageRunQueueProtocolCall({
     action: 'create',
     projectId: 'project-ref',
     name: 'Priority'
@@ -810,7 +898,7 @@ test('overlord_manage_run_queue dispatches each action to its Protocol subcomman
     flags: { '--project-id': 'project-ref', '--name': 'Priority' }
   });
 
-  const renamed = runQueueMcpProtocolCall('overlord_manage_run_queue', {
+  const renamed = manageRunQueueProtocolCall({
     action: 'update',
     queue: 'Priority',
     projectId: 'project-ref',
@@ -821,21 +909,21 @@ test('overlord_manage_run_queue dispatches each action to its Protocol subcomman
     flags: { '--queue': 'Priority', '--project-id': 'project-ref', '--name': 'Hot path' }
   });
 
-  const paused = runQueueMcpProtocolCall('overlord_manage_run_queue', {
+  const paused = manageRunQueueProtocolCall({
     action: 'update',
     queue: 'Priority',
     paused: true
   });
   assert.deepEqual(paused.body, { flags: { '--queue': 'Priority', '--pause': true } });
 
-  const resumed = runQueueMcpProtocolCall('overlord_manage_run_queue', {
+  const resumed = manageRunQueueProtocolCall({
     action: 'update',
     queue: 'Priority',
     paused: false
   });
   assert.deepEqual(resumed.body, { flags: { '--queue': 'Priority', '--resume': true } });
 
-  const deleted = runQueueMcpProtocolCall('overlord_manage_run_queue', {
+  const deleted = manageRunQueueProtocolCall({
     action: 'delete',
     queue: 'Priority',
     moveEntriesTo: 'Run Queue'
@@ -845,7 +933,7 @@ test('overlord_manage_run_queue dispatches each action to its Protocol subcomman
     flags: { '--queue': 'Priority', '--move-entries-to': 'Run Queue' }
   });
 
-  const reordered = runQueueMcpProtocolCall('overlord_manage_run_queue', {
+  const reordered = manageRunQueueProtocolCall({
     action: 'reorder_queues',
     projectId: 'project-ref',
     orderedQueues: ['Run Queue', 'Priority']
@@ -860,42 +948,38 @@ test('overlord_manage_run_queue dispatches each action to its Protocol subcomman
 });
 
 test('overlord_manage_run_queue rejects missing arguments before calling Protocol', () => {
+  assert.throws(() => manageRunQueueProtocolCall({}), /action is required/);
   assert.throws(
-    () => runQueueMcpProtocolCall('overlord_manage_run_queue', {}),
-    /action is required/
-  );
-  assert.throws(
-    () => runQueueMcpProtocolCall('overlord_manage_run_queue', { action: 'create' }),
+    () => manageRunQueueProtocolCall({ action: 'create' }),
     /action 'create' requires projectId/
   );
   assert.throws(
     () =>
-      runQueueMcpProtocolCall('overlord_manage_run_queue', {
+      manageRunQueueProtocolCall({
         action: 'create',
         projectId: 'project-ref'
       }),
     /action 'create' requires name/
   );
   assert.throws(
-    () => runQueueMcpProtocolCall('overlord_manage_run_queue', { action: 'update' }),
+    () => manageRunQueueProtocolCall({ action: 'update' }),
     /action 'update' requires queue/
   );
   assert.throws(
-    () =>
-      runQueueMcpProtocolCall('overlord_manage_run_queue', { action: 'update', queue: 'Priority' }),
+    () => manageRunQueueProtocolCall({ action: 'update', queue: 'Priority' }),
     /action 'update' requires name or paused/
   );
   assert.throws(
-    () => runQueueMcpProtocolCall('overlord_manage_run_queue', { action: 'delete' }),
+    () => manageRunQueueProtocolCall({ action: 'delete' }),
     /action 'delete' requires queue/
   );
   assert.throws(
-    () => runQueueMcpProtocolCall('overlord_manage_run_queue', { action: 'reorder_queues' }),
+    () => manageRunQueueProtocolCall({ action: 'reorder_queues' }),
     /action 'reorder_queues' requires projectId/
   );
   assert.throws(
     () =>
-      runQueueMcpProtocolCall('overlord_manage_run_queue', {
+      manageRunQueueProtocolCall({
         action: 'reorder_queues',
         projectId: 'project-ref'
       }),
@@ -904,17 +988,17 @@ test('overlord_manage_run_queue rejects missing arguments before calling Protoco
   // retry_entry is an entry-level recovery action on the same tool: it needs an
   // address, and either an entry ref or an objective ref is enough.
   assert.throws(
-    () => runQueueMcpProtocolCall('overlord_manage_run_queue', { action: 'retry_entry' }),
+    () => manageRunQueueProtocolCall({ action: 'retry_entry' }),
     /action 'retry_entry' requires entry or objectiveId/
   );
-  const retried = runQueueMcpProtocolCall('overlord_manage_run_queue', {
+  const retried = manageRunQueueProtocolCall({
     action: 'retry_entry',
     objectiveId: 'coo:854.ycde'
   });
   assert.equal(retried.subcommand, 'retry-queue-entry');
   assert.equal(retried.body.flags?.['--objective-id'], 'coo:854.ycde');
   assert.throws(
-    () => runQueueMcpProtocolCall('overlord_manage_run_queue', { action: 'archive' }),
+    () => manageRunQueueProtocolCall({ action: 'archive' }),
     /Unsupported Run Queue action: archive/
   );
 });
@@ -941,16 +1025,19 @@ test('overlord_manage_run_queue is catalogued as an administrative write tool', 
 });
 
 test('overlord_search_missions maps exact-reference mode to Protocol search --reference', () => {
-  assert.equal(referenceSearchProtocolBody({ query: 'offline sync' }), null);
+  assert.equal(
+    protocolCall('overlord_search_missions', { query: 'offline sync' }).compact,
+    'search'
+  );
   assert.deepEqual(
-    referenceSearchProtocolBody({
+    protocolCall('overlord_search_missions', {
       reference: 'kb-feature:https://kb.test/main/0b9e7c1e-8f2a-4c4b-9a7e-2f1d3c4b5a69',
       projectId: 'Clear Comply',
       workspaceId: 'acme',
       cursor: 'abc',
       limit: 20.7,
       detail: 'full'
-    })?.flags,
+    }).body.flags,
     {
       '--reference': 'kb-feature:https://kb.test/main/0b9e7c1e-8f2a-4c4b-9a7e-2f1d3c4b5a69',
       '--project-id': 'Clear Comply',
@@ -961,13 +1048,13 @@ test('overlord_search_missions maps exact-reference mode to Protocol search --re
   );
   // Ranked filters are forwarded so Protocol rejects the combination, never dropped.
   assert.deepEqual(
-    referenceSearchProtocolBody({
+    protocolCall('overlord_search_missions', {
       reference: 'kb-feature:x',
       projectId: 'p',
       query: 'q',
       status: 'draft',
       matchesPerResult: 2
-    })?.flags,
+    }).body.flags,
     {
       '--reference': 'kb-feature:x',
       '--project-id': 'p',
@@ -985,30 +1072,30 @@ test('MCP deliver and record-work pass missionSummary through to Protocol', () =
     summary: 'Tested, not deployed.',
     closeItems: [{ id: 'item-1', status: 'done', reason: 'Fixed here.' }]
   };
-  const deliver = deliverSessionProtocolBody({
+  const deliver = protocolCall('overlord_deliver_session', {
     objectiveId: 'coo:1.abcd',
     sessionKey: 'sess_x',
     summary: 'Delivered.',
     missionSummary
-  });
+  }).body;
   assert.equal(deliver.flags?.['--mission-summary-file'], true);
   assert.deepEqual(JSON.parse(deliver.fileInputs!['--mission-summary-file']!), missionSummary);
 
-  const without = deliverSessionProtocolBody({
+  const without = protocolCall('overlord_deliver_session', {
     objectiveId: 'coo:1.abcd',
     sessionKey: 'sess_x',
     summary: 'Delivered.'
-  });
+  }).body;
   assert.equal('--mission-summary-file' in (without.flags ?? {}), false);
   assert.equal(without.fileInputs, undefined);
 
-  const recorded = recordWorkProtocolBody({
+  const recorded = protocolCall('overlord_record_work', {
     projectId: 'project',
     objective: 'Fixed it.',
     summary: 'Fixed it.',
     missionSummary: { headline: 'Fixed.', summary: 'Tested.' }
-  });
-  assert.deepEqual(JSON.parse(recorded.fileInputs!['--payload-file']!).missionSummary, {
+  }).body;
+  assert.deepEqual(JSON.parse(recorded.fileInputs!['--mission-summary-file']!), {
     headline: 'Fixed.',
     summary: 'Tested.'
   });
@@ -1063,7 +1150,10 @@ test('local MCP item tools forward paging and closure payloads', async () => {
   const closeArgv = close.structuredContent.argv as string[];
   assert.equal(closeArgv[1], 'close-items');
   assert.equal(flagValue(closeArgv, '--close-items-file'), '-');
-  assert.deepEqual(JSON.parse(close.structuredContent.stdin), closeItems);
+  assert.deepEqual(
+    JSON.parse(close.structuredContent.fileInputs['--close-items-file']),
+    closeItems
+  );
   for (const name of ['overlord_mission_items', 'overlord_close_items']) {
     const tool = hostedMcpToolDefinitions.find(tool => tool.name === name)!;
     assert.ok(tool);
@@ -1073,43 +1163,40 @@ test('local MCP item tools forward paging and closure payloads', async () => {
 
 test('MCP finalization tools carry only a caller-retained operationId (ADR 0075)', async () => {
   // Hosted: the caller's id travels unchanged; without one the handler invents none.
-  const deliver = deliverSessionProtocolBody({
+  const deliver = protocolCall('overlord_deliver_session', {
     objectiveId: 'coo:1.abcd',
     sessionKey: 'sess_x',
     summary: 'Delivered.',
     operationId: 'caller-op-0001'
-  });
+  }).body;
   assert.equal(deliver.flags?.['--operation-id'], 'caller-op-0001');
-  const deliverAgain = deliverSessionProtocolBody({
+  const deliverAgain = protocolCall('overlord_deliver_session', {
     objectiveId: 'coo:1.abcd',
     sessionKey: 'sess_x',
     summary: 'Delivered.',
     operationId: 'caller-op-0001'
-  });
+  }).body;
   assert.deepEqual(deliverAgain, deliver, 'a repeated invocation sends the same retry identity');
-  const anonymous = deliverSessionProtocolBody({
+  const anonymous = protocolCall('overlord_deliver_session', {
     objectiveId: 'coo:1.abcd',
     sessionKey: 'sess_x',
     summary: 'Delivered.'
-  });
+  }).body;
   assert.equal('--operation-id' in (anonymous.flags ?? {}), false);
 
-  const recorded = recordWorkProtocolBody({
+  const recorded = protocolCall('overlord_record_work', {
     projectId: 'project',
     objective: 'Fixed it.',
     summary: 'Fixed it.',
     operationId: 'caller-op-0002'
-  });
-  assert.equal(JSON.parse(recorded.fileInputs!['--payload-file']!).operationId, 'caller-op-0002');
-  const recordedAnonymous = recordWorkProtocolBody({
+  }).body;
+  assert.equal(recorded.flags['--operation-id'], 'caller-op-0002');
+  const recordedAnonymous = protocolCall('overlord_record_work', {
     projectId: 'project',
     objective: 'Fixed it.',
     summary: 'Fixed it.'
-  });
-  assert.equal(
-    'operationId' in JSON.parse(recordedAnonymous.fileInputs!['--payload-file']!),
-    false
-  );
+  }).body;
+  assert.equal('--operation-id' in recordedAnonymous.flags, false);
 
   for (const name of ['overlord_deliver_session', 'overlord_record_work']) {
     const tool = hostedMcpToolDefinitions.find(definition => definition.name === name)!;
@@ -1229,13 +1316,13 @@ test('MCP draft evidence tools carry a caller-retained batch id and never mint o
   assert.ok(read);
   assert.equal(read.annotations?.readOnlyHint, true);
 
-  const hosted = deliverSessionProtocolBody({
+  const hosted = protocolCall('overlord_deliver_session', {
     objectiveId: 'coo:1.abcd',
     sessionKey: 'session-key',
     summary: 'Delivered.',
     reportDraft: { expectedRevision: 3 }
-  });
-  assert.deepEqual(JSON.parse(String(hosted.flags?.['--report-draft-json'])), {
+  }).body;
+  assert.deepEqual(JSON.parse(hosted.fileInputs!['--report-draft-file']!), {
     expectedRevision: 3
   });
 
@@ -1244,14 +1331,17 @@ test('MCP draft evidence tools carry a caller-retained batch id and never mint o
     expectedRevision: 0,
     operations: [{ op: 'upsert', entryId: 'r1', kind: 'known_risk', content: { text: 'x' } }]
   };
-  const localUpdate = await callLocalShimTool('overlord_update_session', {
-    objectiveId: 'coo:1.abcd',
-    sessionKey: 'session-key',
-    reportDraft: batch
-  });
+  const updateArgs = { objectiveId: 'coo:1.abcd', sessionKey: 'session-key', reportDraft: batch };
+  const updateBody = protocolCall('overlord_update_session', updateArgs).body;
+  assert.equal('--summary' in updateBody.flags, false);
+  assert.deepEqual(JSON.parse(updateBody.fileInputs!['--report-draft-file']!), batch);
+  const localUpdate = await callLocalShimTool('overlord_update_session', updateArgs);
   const updateArgv = localUpdate.structuredContent.argv as string[];
   assert.equal(updateArgv[1], 'update');
-  assert.deepEqual(JSON.parse(flagValue(updateArgv, '--report-draft-json')!), batch);
+  assert.deepEqual(
+    JSON.parse(localUpdate.structuredContent.fileInputs['--report-draft-file']),
+    batch
+  );
   assert.equal(updateArgv.includes('--summary'), false);
   const localRead = await callLocalShimTool('overlord_report_draft', {
     objectiveId: 'coo:1.abcd',
@@ -1317,11 +1407,10 @@ test('local connector preserves bounded-run selection and saved run identity', a
     reviewAfter: ['first'],
     parallelism: 2
   });
-  assert.equal(
-    flagValue(preview.structuredContent.argv, '--objectives-json'),
-    '["first","second"]'
-  );
-  assert.equal(flagValue(preview.structuredContent.argv, '--reviews-json'), '["first"]');
+  assert.deepEqual(preview.structuredContent.fileInputs, {
+    '--objectives-file': '["first","second"]',
+    '--reviews-file': '["first"]'
+  });
   const resume = await callLocalShimTool('overlord_mission_run', {
     action: 'resume',
     missionId: 'coo:42',
@@ -1342,8 +1431,12 @@ test('agent catalog tool is read-only and supports workspace and project selecti
 });
 
 test('local MCP forwards catalog scope and creation reasoning', async () => {
-  const catalog = await callLocalShimTool('overlord_list_agent_catalog', { workspaceId: 'ws-1' });
+  const catalog = await callLocalShimTool('overlord_list_agent_catalog', {
+    workspaceId: 'ws-1',
+    projectId: 'project'
+  });
   assert.equal(flagValue(catalog.structuredContent.argv, '--workspace-id'), 'ws-1');
+  assert.equal(flagValue(catalog.structuredContent.argv, '--project-id'), 'project');
   const created = await callLocalShimTool('overlord_create_mission', {
     projectId: 'project',
     objectiveInstructions: 'Work',
@@ -1355,13 +1448,13 @@ test('local MCP forwards catalog scope and creation reasoning', async () => {
 });
 
 test('overlord_update_objective passes expectedRevision through as a Protocol flag', () => {
-  const body = updateObjectiveProtocolBody({
+  const body = protocolCall('overlord_update_objective', {
     objectiveId: 'cc:412.a',
     agent: 'codex',
     model: 'sol',
     reasoningEffort: 'high',
     expectedRevision: 4
-  });
+  }).body;
   assert.deepEqual(body.flags, {
     '--objective-id': 'cc:412.a',
     '--objective-agent': 'codex',
@@ -1370,7 +1463,12 @@ test('overlord_update_objective passes expectedRevision through as a Protocol fl
     '--expected-revision': '4'
   });
   assert.throws(
-    () => updateObjectiveProtocolBody({ objectiveId: 'x', agent: 'codex', expectedRevision: 0 }),
+    () =>
+      protocolCall('overlord_update_objective', {
+        objectiveId: 'x',
+        agent: 'codex',
+        expectedRevision: 0
+      }).body,
     /expectedRevision must be a positive integer/
   );
 });
@@ -1401,15 +1499,21 @@ async function rpcResult(
   return (response as { result: Record<string, any> }).result;
 }
 
-test('MCP Apps render tools: read-only, one MCP App resource each, empty CSP and a border', async () => {
+test('MCP Apps render tools: read-only, one MCP App resource each, empty CSP and a border', async t => {
+  const previousDist = process.env.OVERLORD_MCP_UI_DIST;
+  process.env.OVERLORD_MCP_UI_DIST = stubWidgetDist();
+  t.after(() => {
+    if (previousDist === undefined) delete process.env.OVERLORD_MCP_UI_DIST;
+    else process.env.OVERLORD_MCP_UI_DIST = previousDist;
+  });
   const { tools } = await rpcResult('tools/list', undefined, 'supported');
   const { resources } = await rpcResult('resources/list', undefined, 'supported');
   for (const [name, uri] of Object.entries(RENDER_TOOL_RESOURCES)) {
     const tool = tools.find((candidate: { name: string }) => candidate.name === name);
     assert.ok(tool, `${name} is listed`);
     assert.equal(tool._meta.ui.resourceUri, uri, `${name} links its widget`);
-    // The legacy ChatGPT alias names the same resource.
-    assert.equal(tool._meta['openai/outputTemplate'], uri);
+    // Only the standard key: ChatGPT reads `_meta.ui.resourceUri`.
+    assert.equal(tool._meta['openai/outputTemplate'], undefined, `${name}: no legacy alias`);
     // ChatGPT requires the three hints as explicit booleans; render tools change nothing.
     assert.deepEqual(
       {

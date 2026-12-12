@@ -35,6 +35,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useAgentCatalog, useRefreshAgentCatalog, useUpdateAgentCatalog } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
@@ -525,7 +526,7 @@ export function ModelsPage({ open, workspaceId }: ModelsPageProps) {
       setSaveState('success');
     } catch (error) {
       setSaveState('error');
-      setSaveError(error instanceof Error ? error.message : 'Failed to save model catalog.');
+      setSaveError(errorMessage(error, 'Failed to save model catalog.'));
     }
   }
 
@@ -578,8 +579,7 @@ export function ModelsPage({ open, workspaceId }: ModelsPageProps) {
     } catch (error) {
       setModelsErrors(previous => ({
         ...previous,
-        [agentKey]:
-          error instanceof Error ? error.message : 'Failed to save this agent\u2019s models.'
+        [agentKey]: errorMessage(error, 'Failed to save this agent\u2019s models.')
       }));
     } finally {
       setSavingModelsFor(null);
@@ -613,7 +613,7 @@ export function ModelsPage({ open, workspaceId }: ModelsPageProps) {
     } catch (error) {
       setAgentErrors(previous => ({
         ...previous,
-        [agentKey]: error instanceof Error ? error.message : 'Failed to save this agent.'
+        [agentKey]: errorMessage(error, 'Failed to save this agent.')
       }));
     } finally {
       setSavingAgentFor(null);
@@ -629,7 +629,7 @@ export function ModelsPage({ open, workspaceId }: ModelsPageProps) {
       }
       setDraftAgents(parsed.agents);
     } catch (error) {
-      setJsonError(error instanceof Error ? error.message : 'Invalid JSON.');
+      setJsonError(errorMessage(error, 'Invalid JSON.'));
     }
   }
 

@@ -20,7 +20,6 @@ import {
 
 export {
   answerOutcome,
-  deliveryStateText,
   isQuestionDeliveryAnswerable,
   questionAllowsFreeText,
   questionReadOnlyReason

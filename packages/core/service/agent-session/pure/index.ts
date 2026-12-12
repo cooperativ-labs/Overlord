@@ -11,10 +11,8 @@
  */
 
 export * from './codec.js';
-export * from './decision.js';
 export * from './describe/index.js';
 export * from './envelope.js';
-export * from './inject.js';
 export * from './redact.js';
 export * from './text.js';
 export * from './tool-normalize.js';

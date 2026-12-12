@@ -22,7 +22,7 @@ Opens as a full route (deep-linkable, reload-safe), never a modal.
 What `webapp/web/pages/MissionPage.tsx` renders today: a single full-route screen
 (`/projects/:projectId/missions/:missionId`) with a **header** and a centred,
 single-column **objective list** — no rail, no tabs, no activity timeline. Every
-text field is inline click-to-edit (`EditableText`); every change is a REST
+text field is inline click-to-edit (`InlineEditField`); every change is a REST
 mutation that the global realtime feed reconciles. There is no execution, review,
 context, artifacts, or changes surface yet — those stay CLI-only for this slice.
 
@@ -51,7 +51,7 @@ context, artifacts, or changes surface yet — those stay CLI-only for this slic
 | Element | Source DTO | Behaviour |
 | --- | --- | --- |
 | Breadcrumb | route params | Projects / board (→ `/projects/:projectId`) / `displayId` (mono) |
-| Title | `title` | inline `EditableText` → `PATCH /api/missions/:id { title }` |
+| Title | `title` | inline `InlineEditField` → `PATCH /api/missions/:id { title }` |
 | Status badge | `statusType` → `statusClasses` | read-only colour chip of the current status |
 | Delete | — | `confirm()` → `DELETE /api/missions/:id` (soft-deletes mission + objectives) → navigate to board |
 | Status field | `statusId` + project `statuses` | `Select` → `PATCH … { statusId }` |
@@ -65,10 +65,10 @@ affordance below. Each card:
 | Element | Source | Behaviour |
 | --- | --- | --- |
 | Position | `position` | `#{position + 1}` mono pill |
-| Title | `title` | inline `EditableText` → `PATCH /api/objectives/:id { title }` |
+| Title | `title` | inline `InlineEditField` → `PATCH /api/objectives/:id { title }` |
 | State | `state` | `Select` over all seven `ObjectiveState`s → `PATCH … { state }` **directly** |
 | Delete | — | `confirm()` → `DELETE /api/objectives/:id` |
-| Instruction | `instructionText` | multiline `EditableText` → `PATCH … { instructionText }` |
+| Instruction | `instructionText` | multiline `InlineEditField` → `PATCH … { instructionText }` |
 
 **Add objective** is a button that expands into a textarea; submitting issues
 `POST /api/objectives { missionId, instructionText }`. New objectives take the
@@ -80,7 +80,7 @@ controls in the UI yet.
 - The page reads `GET /api/missions/:id` → `MissionDetailDto` (mission + `objectives`
   + project `statuses`) under the `['mission', id]` query key.
 - Realtime is **not** mission-scoped. The app holds one global SSE connection
-  (`GET /realtime`, with `GET /api/stream` as a compatibility alias); reconnect
+  (`GET /realtime`); reconnect
   catch-up reads `GET /sync/changes?after=<seq>` before trusting the stream
   cursor. `entity_changes` deltas are routed to targeted TanStack Query
   invalidations for mission detail, mission events, project mission lists, My

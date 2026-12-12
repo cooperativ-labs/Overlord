@@ -111,7 +111,7 @@ export function createThreadTracker(threadId: string | null = null): ThreadTrack
 /**
  * Update the tracker from one notification. Returns nothing; pure state transition.
  *
- * Turn and status state is the root thread's: inbox input is steered into the root, and a child
+ * Turn and status state belongs to the root thread. A child
  * thread's turns run inside the root's. Pre-mutation file changes are kept for every thread,
  * because a subagent's patch approval reaches this connection too and its card is joined to the
  * child's `item/started` by item id.

@@ -23,6 +23,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { acceleratorToTerminalChord, terminalChordToAccelerator } from '@/lib/accelerator';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   DEFAULT_EDITOR_SCHEME,
   EDITOR_SCHEME_OPTIONS,
@@ -151,9 +152,6 @@ export function IdePage({ open }: IdePageProps) {
     defaultWorkspaceId: meta.data?.workspace?.id,
     workspaces: launchWorkspaces
   });
-  // The cross-workspace UI deliberately has no implicit active workspace. Wait
-  // for an explicit scope instead of calling the legacy unscoped routes, which
-  // correctly reject multi-workspace requests with `workspaceId is required`.
   const launchWorkspaceReady = meta.isSuccess && launchWorkspaceId !== null;
   const catalog = useAgentCatalog(launchWorkspaceId, { enabled: launchWorkspaceReady });
   const launchSettings = useLaunchSettings(launchWorkspaceId, { enabled: launchWorkspaceReady });
@@ -267,9 +265,7 @@ export function IdePage({ open }: IdePageProps) {
       mutation
         .mutateAsync(pending)
         .catch((error: unknown) => {
-          setTerminalError(
-            error instanceof Error ? error.message : 'Failed to save the terminal profile.'
-          );
+          setTerminalError(errorMessage(error, 'Failed to save the terminal profile.'));
         })
         .finally(() => setTerminalSaving(false));
     }, 500);
@@ -315,7 +311,7 @@ export function IdePage({ open }: IdePageProps) {
       await updateProfile.mutateAsync({ editorScheme: next });
     } catch (err) {
       setEditorScheme(profile.data?.editorScheme ?? DEFAULT_EDITOR_SCHEME);
-      setSchemeError(err instanceof Error ? err.message : 'Failed to save your IDE preference.');
+      setSchemeError(errorMessage(err, 'Failed to save your IDE preference.'));
     }
   }
 
@@ -326,9 +322,7 @@ export function IdePage({ open }: IdePageProps) {
         executionProvider: { kind, executable: latchExecutable }
       });
     } catch (error) {
-      setDefaultsError(
-        error instanceof Error ? error.message : 'Failed to save your session default.'
-      );
+      setDefaultsError(errorMessage(error, 'Failed to save your session default.'));
     }
   }
 
@@ -340,9 +334,7 @@ export function IdePage({ open }: IdePageProps) {
     try {
       await updateAgentLaunchConfig.mutateAsync({ agentKey, body: config });
     } catch (error) {
-      setAgentError(
-        error instanceof Error ? error.message : 'Failed to save the agent launch defaults.'
-      );
+      setAgentError(errorMessage(error, 'Failed to save the agent launch defaults.'));
     }
   }
 

@@ -1,4 +1,4 @@
-contractVersion: "182.38.0"
+contractVersion: "184.1.6"
 componentType: connector
 componentKey: antigravity
 label: "Antigravity Connector"
@@ -10,11 +10,11 @@ connector:
   # Projected from connectors/adapters/antigravity/harness-capabilities.yaml by `yarn connectors:capabilities`.
   # The harness descriptor and its executable fixtures are the only capability source.
   integrationShape: callback
-  capabilityTier: 1
+  capabilityTier: 0
   harnessCapabilities:
     path: connectors/adapters/antigravity/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "de365807648036c961169528d2235bf6d51a04bf0bf540152f9149b67edbfea6"
+    digest: "1b6f608358e2b440342d5364b24a43ebfde8e28cbc72a3caad0906be667b876b"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.gemini/config/plugins/overlord"
   managedFiles:

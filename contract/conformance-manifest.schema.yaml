@@ -116,10 +116,9 @@ properties:
       capabilityTier:
         type: integer
         minimum: 0
-        maximum: 3
+        maximum: 2
         description: >
-          Derived agent-session conformance tier (0 Unsupported, 1 Observational, 2 Answerable,
-          3 Conversational). Generated from passing fixtures — never authored. A connector that
+          Derived agent-session conformance tier (0 Unsupported, 1 Observational, 2 Answerable). Generated from passing fixtures — never authored. A connector that
           claims more than its fixtures prove fails conformance.
 
       managedFiles:

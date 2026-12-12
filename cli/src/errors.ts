@@ -52,7 +52,7 @@ export function missionSummaryConflictOutput(error: unknown): Record<string, unk
   };
 }
 
-const REPORT_DRAFT_ERROR_CODES = new Set([
+const REPORT_DRAFT_ERROR_CODES: ReadonlySet<string> = new Set([
   'report_draft_conflict',
   'report_draft_operation_conflict',
   'report_draft_sealed',
@@ -61,41 +61,7 @@ const REPORT_DRAFT_ERROR_CODES = new Set([
   'report_draft_forbidden'
 ]);
 
-/**
- * A report-draft refusal (ADR 0078), printed to stdout with its details (for
- * a conflict: the current revision and the fresh draft) so the agent can
- * rebase its batch or delivery.
- */
-export function reportDraftErrorOutput(error: unknown): Record<string, unknown> | null {
-  if (!(error instanceof CliError) || !error.payload || typeof error.payload !== 'object') {
-    return null;
-  }
-  const record = error.payload as Record<string, unknown>;
-  if (typeof record.code !== 'string' || !REPORT_DRAFT_ERROR_CODES.has(record.code)) return null;
-  return {
-    error: record.error ?? null,
-    code: record.code,
-    ...(record.details && typeof record.details === 'object'
-      ? { details: record.details as Record<string, unknown> }
-      : {})
-  };
-}
-
-/**
- * An announcement board refusal that carries details (ADR 0138), such as who
- * holds a claimed number or the current revision, printed to stdout so the agent
- * (and the local MCP shim) can act on it.
- */
-export function announcementErrorOutput(error: unknown): Record<string, unknown> | null {
-  if (!(error instanceof CliError) || !error.payload || typeof error.payload !== 'object') {
-    return null;
-  }
-  const record = error.payload as Record<string, unknown>;
-  if (typeof record.code !== 'string' || record.details === undefined) return null;
-  return { error: record.error ?? null, code: record.code, details: record.details };
-}
-
-const FINALIZATION_ERROR_CODES = new Set([
+const FINALIZATION_ERROR_CODES: ReadonlySet<string> = new Set([
   'delivery_already_accepted',
   'delivery_operation_conflict',
   'delivery_receipt_not_found',
@@ -104,22 +70,48 @@ const FINALIZATION_ERROR_CODES = new Set([
   'mission_summary_publication_not_found'
 ]);
 
+/** Decides, from a refusal's `{ error, code, details }` payload, whether it is one to print. */
+export type RefusalPredicate = (record: { code: string; details: unknown }) => boolean;
+
+const codeIn =
+  (codes: ReadonlySet<string>): RefusalPredicate =>
+  ({ code }) =>
+    codes.has(code);
+
 /**
- * A finalization refusal (ADR 0075), printed to stdout so the agent sees the
- * already accepted delivery id instead of delivering again.
+ * Which refusals each family of subcommands prints to stdout (ADR 0138):
+ *  - `reportDraft` (ADR 0078): a draft conflict carries the current revision and fresh draft, so
+ *    the agent can rebase its batch or delivery.
+ *  - `finalization` (ADR 0075): the already accepted delivery id, so the agent does not deliver
+ *    again.
+ *  - `announcement`: any announcement board refusal that carries details, such as who holds a
+ *    claimed number or the current revision, so the agent (and the local MCP shim) can act.
  */
-export function finalizationErrorOutput(error: unknown): Record<string, unknown> | null {
+export const REFUSAL_PREDICATES = {
+  reportDraft: codeIn(REPORT_DRAFT_ERROR_CODES),
+  finalization: codeIn(FINALIZATION_ERROR_CODES),
+  announcement: ({ details }) => details !== undefined
+} satisfies Record<string, RefusalPredicate>;
+
+/**
+ * A refusal that should be printed to stdout beside the thrown error: `{ error, code }` plus its
+ * `details` when it carries any. Null when `error` is not a coded `CliError` payload or the
+ * `predicate` declines it.
+ */
+export function refusalOutput(
+  error: unknown,
+  predicate: RefusalPredicate
+): Record<string, unknown> | null {
   if (!(error instanceof CliError) || !error.payload || typeof error.payload !== 'object') {
     return null;
   }
   const record = error.payload as Record<string, unknown>;
-  if (typeof record.code !== 'string' || !FINALIZATION_ERROR_CODES.has(record.code)) return null;
+  if (typeof record.code !== 'string') return null;
+  if (!predicate({ code: record.code, details: record.details })) return null;
   return {
     error: record.error ?? null,
     code: record.code,
-    ...(record.details && typeof record.details === 'object'
-      ? { details: record.details as Record<string, unknown> }
-      : {})
+    ...(record.details !== undefined ? { details: record.details } : {})
   };
 }
 

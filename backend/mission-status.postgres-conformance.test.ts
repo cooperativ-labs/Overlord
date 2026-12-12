@@ -137,6 +137,8 @@ for (const adapter of conformanceAdapters()) {
     const actor = await bindWebappDatabaseClient({ client: db });
     const { createMission, createObjective, createProject, updateMission } =
       await import('./repository.ts');
+    const { getLaunchSettings } = await import('./execution/launch-settings.ts');
+    const { listWorkspaces } = await import('./workspaces.ts');
     const { runProtocolSubcommand } = await import('./protocol.ts');
     const { handleMcpPost } = await import('../mcp/server.ts');
     const { buildWebappServiceContextForWorkspace, setActiveTokenAuth, withRequestContextAsync } =
@@ -207,6 +209,14 @@ for (const adapter of conformanceAdapters()) {
     );
     const server = await listenForTest(
       routerTestApp((app, handle) => {
+        app.get(
+          '/api/workspaces',
+          handle(() => listWorkspaces())
+        );
+        app.get(
+          '/api/workspaces/:id/launch-settings',
+          handle(req => getLaunchSettings(req.params.id))
+        );
         app.post(
           '/api/protocol/:subcommand',
           handle(req => runProtocolSubcommand(req.params.subcommand, req.body))
@@ -290,13 +300,12 @@ process.exit(result.status ?? 1);
         child.stdout.on('data', chunk => stdout.push(Buffer.from(chunk)));
         child.stderr.on('data', chunk => stderr.push(Buffer.from(chunk)));
         const body = JSON.stringify(call);
-        child.stdin.end(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
+        child.stdin.end(`${body}\n`);
         const code = await new Promise(resolve => child.on('close', resolve));
         assert.equal(code, 0, Buffer.concat(stderr).toString());
-        const framed = Buffer.concat(stdout).toString();
-        const offset = framed.indexOf('\r\n\r\n');
-        assert.ok(offset >= 0, Buffer.concat(stderr).toString());
-        response = JSON.parse(framed.slice(offset + 4));
+        const line = Buffer.concat(stdout).toString().trim();
+        assert.ok(line, Buffer.concat(stderr).toString());
+        response = JSON.parse(line);
       }
       const result = response.result;
       assert.ok(result && !result.isError, JSON.stringify(response));

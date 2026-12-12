@@ -10,6 +10,8 @@ import {
   useState
 } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { getAgentIcon } from '../../lib/helpers/agent-icons.ts';
 import { buildAgentResumeCommand } from '../../lib/helpers/agent-resume-command.ts';
 import { useCopyToClipboard } from '../../lib/hooks/use-copy-to-clipboard.ts';
@@ -444,8 +446,7 @@ function NotStartedRowTail({
             updateObjective.mutate(
               { id: objective.id, body: { resourceKey } },
               {
-                onError: err =>
-                  onRowError(err instanceof Error ? err.message : 'Failed to change the resource')
+                onError: err => onRowError(errorMessage(err, 'Failed to change the resource'))
               }
             );
           }

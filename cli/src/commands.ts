@@ -3,7 +3,8 @@ import {
   missionDisplayIdFromObjectiveRef,
   normalizeAgentLaunchFlags,
   parseAgentLaunchFlagText,
-  parseObjectiveRef
+  parseObjectiveRef,
+  PROTOCOL_COMMANDS
 } from '@overlord/contract';
 import {
   readProjectJsonLinks,
@@ -13,7 +14,6 @@ import {
   executeLocalTargetMutation,
   parseMutationFromMetadata
 } from '@overlord/core/service/local-target-mutation-runner';
-import { assessObjectiveSummaryPlacement } from '@overlord/core/service/objective-summary-placement';
 import { launchSessionSnapshotFromMetadata } from '@overlord/core/service/terminal-profile-types';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -36,7 +36,6 @@ import {
 } from './active-objective-sessions.js';
 import {
   flagBoolean,
-  flagOptionalBoolean,
   flagValue,
   parseArgs,
   rejectOversizedInlineJson,
@@ -66,12 +65,11 @@ import {
   resolveProjectByIdOrName
 } from './discover-project-local.js';
 import {
-  announcementErrorOutput,
   CliError,
-  finalizationErrorOutput,
   isUnlinkableExecutionRequestError,
   missionSummaryConflictOutput,
-  reportDraftErrorOutput
+  REFUSAL_PREDICATES,
+  refusalOutput
 } from './errors.js';
 import {
   harnessNativeSession,
@@ -81,7 +79,7 @@ import {
 import { runNativeHookEvent } from './hook-event.js';
 import { launchAgent, type LaunchAgentResult } from './launch.js';
 import { recoverLaunchBootstrapFromProjectTmp } from './launch-bootstrap.js';
-import { fetchAgentHarnessMode, fetchLaunchSettings } from './launch-settings.js';
+import { fetchAgentHarnessMode } from './launch-settings.js';
 import { buildLocalObjectiveChanges } from './local-objective-changes.js';
 import { resolveNativeSessionId } from './native-session.js';
 import {
@@ -93,7 +91,6 @@ import {
 import { runOrgSetupCommand } from './org-setup.js';
 import { printJson, printKeyValue } from './output.js';
 import {
-  ensureHarnessScratchDir,
   isSessionScratchDir,
   projectTmpDir,
   pruneStaleProjectTmp,
@@ -417,10 +414,6 @@ async function syncObjectiveLedger({
   }
 }
 
-type LaunchSettingsShape = {
-  worktreeBranchAutomationEnabled?: unknown;
-};
-
 function repeatedLaunchFlags(args: string[], name: string): AgentLaunchFlagDto[] {
   const flags: AgentLaunchFlagDto[] = [];
   for (let index = 0; index < args.length; index += 1) {
@@ -495,7 +488,7 @@ function asRecord(value: unknown): JsonRecord {
   return value && typeof value === 'object' ? (value as JsonRecord) : {};
 }
 
-/** Unwrap `{ items, total, limit }` mission evidence pages; keep a legacy bare array. */
+/** Rows of a mission evidence response: a bare array or an `{ items, total, limit }` page. */
 function missionEvidenceItems(value: unknown): unknown[] | null {
   if (Array.isArray(value)) return value;
   if (value && typeof value === 'object' && 'items' in value) {
@@ -522,37 +515,6 @@ function parseLaunchEnvVarsValue(value: unknown): Record<string, string> {
   return vars;
 }
 
-/**
- * Whether the acting user's worktree/branch automation default is on. It is a
- * user preference is resolved through the launch settings for the mission or
- * claim's workspace. Read failures are reported rather than silently disabling
- * automation, which
- * previously made a runner prepare no branch at all and launch straight into
- * the main checkout.
- */
-export async function readWorktreeBranchAutomationEnabled({
-  runtime,
-  workspaceId
-}: {
-  runtime: CliRuntime;
-  workspaceId: string | null;
-}): Promise<boolean> {
-  try {
-    const settings = await fetchLaunchSettings<LaunchSettingsShape>({
-      backend: runtime.backend,
-      workspaceId
-    });
-    return settings.worktreeBranchAutomationEnabled === true;
-  } catch (error) {
-    console.error(
-      `[overlord] Could not read launch settings (${
-        error instanceof Error ? error.message : String(error)
-      }); continuing with worktree branch automation disabled.`
-    );
-    return false;
-  }
-}
-
 async function recordBranchPrepared({
   runtime,
   missionId,
@@ -569,14 +531,6 @@ async function recordBranchPrepared({
     path: `/api/missions/${encodeURIComponent(missionId)}/branch-prepared`,
     body: { requestId: requestId ?? null, branchAutomation }
   });
-}
-
-export function firstObjectiveId(mission: unknown): string | undefined {
-  const objectives = asRecord(mission).objectives;
-  if (!Array.isArray(objectives)) return undefined;
-  const first = objectives[0];
-  const id = asRecord(first).id;
-  return typeof id === 'string' ? id : undefined;
 }
 
 /** Match server `resolveActiveObjective` for local spawn / mission-launch. */
@@ -657,80 +611,9 @@ function missionDisplayId(mission: unknown): string {
       : 'unknown';
 }
 
-function createdObjectiveLines(mission: unknown): string[] {
-  const objectives = asRecord(mission).objectives;
-  if (!Array.isArray(objectives)) return [];
-  return objectives.map((entry, index) => {
-    const objective = asRecord(entry);
-    const identifier =
-      (typeof objective.displayId === 'string' && objective.displayId) ||
-      (typeof objective.id === 'string' && objective.id) ||
-      `#${index + 1}`;
-    const assignedAgent =
-      typeof objective.assignedAgent === 'string' ? objective.assignedAgent : 'project default';
-    const model = typeof objective.model === 'string' ? objective.model : 'project default';
-    const resource =
-      typeof objective.resourceKey === 'string' ? objective.resourceKey : 'project default';
-    const fields = [
-      `agent=${assignedAgent}`,
-      `model=${model}`,
-      `reasoningEffort=${typeof objective.reasoningEffort === 'string' ? objective.reasoningEffort : 'default'}`,
-      `resource=${resource}`,
-      `autoAdvance=${objective.autoAdvance === true}`
-    ];
-    const title = typeof objective.title === 'string' && objective.title.trim();
-    return `  Objective ${identifier}${title ? ` (${title})` : ''}: ${fields.join(', ')}`;
-  });
-}
-
-/** One `objectives[]` entry in the REST `POST /api/missions` body. */
-type CreateObjectiveInput = {
-  /** The complete brief the executing agent receives. */
-  instructions: string;
-  title?: string | null;
-  /** Short overview for people; null or blank removes it (never sent to the agent). */
-  summary?: string | null;
-  autoAdvance?: boolean;
-  agent?: string | null;
-  model?: string | null;
-  reasoningEffort?: string | null;
-  resourceKey?: string | null;
-};
-
 const PROTOCOL_FILE_FLAGS = [
-  '--summary-file',
-  '--question-file',
-  '--options-file',
-  '--payload-file',
-  '--artifacts-file',
-  '--objectives-file',
-  '--reviews-file',
-  '--changes-file',
-  '--declared-paths-file',
-  '--mission-summary-file',
-  '--report-draft-file',
-  '--close-items-file',
-  '--item-ids-file',
-  '--expected-change-file',
-  '--expected-decision-file',
-  '--version-claims-file',
-  '--adr-claims-file',
-  '--claim-updates-file',
-  '--repository-rule-file',
-  '--body-file',
-  '--paths-file',
-  '--value-file',
-  '--content-text-file',
-  '--prompt-file',
-  '--ordered-entries-file',
-  '--ordered-queues-file',
-  '--ordered-objective-ids-file',
-  '--mission-ids-file',
-  '--objective-ids-file',
-  '--instruction-text-file',
-  '--objective-instructions-file',
-  '--objective-summary-file'
-] as const;
+  ...new Set(Object.values(PROTOCOL_COMMANDS).flatMap(command => command.fileFlags))
+];
 
 /** Repeatable one-claim flags and the array inputs the Protocol Layer accepts. */
 const ANNOUNCEMENT_CLAIM_FLAGS = [
@@ -773,70 +656,6 @@ function collectAnnouncementClaimFlags({
   }
 }
 
-/** Protocol subcommands that require a session key the cache can auto-inject. */
-const SESSION_KEY_SUBCOMMANDS = new Set([
-  'announcement-list',
-  'announcement-show',
-  'announcement-post',
-  'announcement-update',
-  'announcement-flag-claim',
-  'announcement-reply',
-  'project-items',
-  'mission-items',
-  'report-draft',
-  'close-items',
-  'add-artifact',
-  'update',
-  'heartbeat',
-  'ask',
-  'deliver',
-  'hook-event',
-  'sync-changes'
-]);
-
-/**
- * Subcommands whose `--objective-id` may be auto-filled from the launch
- * environment (`OVERLORD_OBJECTIVE_ID`) or the recovered launch bootstrap.
- *
- * These are the commands that operate on the objective the session is already
- * running, so inheriting it is what the caller meant. Deliberately excluded:
- * `update-objective` (the id names the row being mutated, so guessing it would
- * silently edit the wrong objective), `discuss-objective` (it wants a *draft*,
- * never the executing objective the env points at), and the mission-creation
- * commands, where an objective reference has no meaning.
- */
-const OBJECTIVE_SCOPED_SUBCOMMANDS = new Set([
-  'announcement-list',
-  'announcement-show',
-  'announcement-post',
-  'announcement-update',
-  'announcement-flag-claim',
-  'announcement-reply',
-  'add-artifact',
-  'report-draft',
-  'ask',
-  'attachment-download-url',
-  'attachment-list',
-  'changes',
-  'project-items',
-  'mission-items',
-  'close-items',
-  'connect',
-  'deliver',
-  'heartbeat',
-  'hook-event',
-  'load-context',
-  'objective-changes',
-  'read-context',
-  'capture-change',
-  'resume-follow-up',
-  'sync-changes',
-  'attach',
-  'update',
-  'update-artifact',
-  'write-context'
-]);
-
 // These reads may inspect another mission while execution remains bound to the
 // launch objective. `changes` is intentionally excluded: it drains the attached
 // objective's ledger. `list-deliveries` never inherits an objective at all.
@@ -847,22 +666,6 @@ const READ_ONLY_MISSION_SUBCOMMANDS = new Set([
   'attachment-list',
   'attachment-download-url'
 ]);
-
-const RETIRED_RATIONALE_FLAGS = ['--change-rationales-json', '--change-rationales-file'] as const;
-const RETIRED_CHANGED_FILES_FLAGS = ['--changed-files-json', '--changed-files-file'] as const;
-const RETIRED_CHANGE_TRACKING_FLAGS: Record<string, readonly string[]> = {
-  update: ['--track-changed-files', ...RETIRED_CHANGED_FILES_FLAGS, ...RETIRED_RATIONALE_FLAGS],
-  deliver: [
-    ...RETIRED_CHANGED_FILES_FLAGS,
-    ...RETIRED_RATIONALE_FLAGS,
-    '--observed-dirty-paths-json',
-    '--observed-dirty-paths-file',
-    '--no-file-changes',
-    '--skip-rationale-for-json',
-    '--skip-rationale-for-file'
-  ],
-  'record-work': [...RETIRED_CHANGED_FILES_FLAGS, ...RETIRED_RATIONALE_FLAGS]
-};
 
 const MAX_DECLARED_OUTPUT_PATHS = 512;
 
@@ -1076,8 +879,7 @@ export async function resolveProtocolFileInputs({
   return { fileInputs };
 }
 
-async function discoverProjectId(runtime: CliRuntime, explicit?: string): Promise<string> {
-  if (explicit) return explicit;
+async function discoverProjectId(runtime: CliRuntime): Promise<string> {
   const projects = await listAccessibleProjects({ backend: runtime.backend });
   const first = projects[0];
   const id = asRecord(first).id;
@@ -1085,6 +887,36 @@ async function discoverProjectId(runtime: CliRuntime, explicit?: string): Promis
     throw new CliError({ message: 'No project found. Create one with `ovld create-project`.' });
   }
   return id;
+}
+
+export async function runCreationCommand({
+  runtime,
+  subcommand,
+  args,
+  stdin,
+  primaryCommand
+}: {
+  runtime: CliRuntime;
+  subcommand: 'create' | 'prompt';
+  args: string[];
+  stdin?: string;
+  primaryCommand: string;
+}): Promise<void> {
+  const { flags, positional } = parseArgs(args);
+  const endOfFlags = args.indexOf('--');
+  const helpRequested =
+    flags.has('--help') || (endOfFlags === -1 ? args : args.slice(0, endOfFlags)).includes('-h');
+  if (!helpRequested) {
+    if (!flagValue(flags, '--project-id')) {
+      flags.set('--project-id', await discoverProjectId(runtime));
+    }
+    const instructions = positional.join(' ');
+    if (instructions && !flagValue(flags, '--objective-instructions')?.trim()) {
+      flags.set('--objective-instructions', instructions);
+    }
+    args = [...flags].map(([flag, value]) => (value === true ? flag : `${flag}=${value}`));
+  }
+  await runProtocolCommand({ runtime, subcommand, args, stdin, primaryCommand });
 }
 
 export async function runProtocolCommand({
@@ -1121,10 +953,26 @@ export async function runProtocolCommand({
     return;
   }
 
+  const command = Object.hasOwn(PROTOCOL_COMMANDS, subcommand)
+    ? PROTOCOL_COMMANDS[subcommand]
+    : undefined;
+  const attemptKind = attemptKindFor(subcommand);
+  if (command?.transport === 'protocol') {
+    const unknownFlags = [...parsed.flags.keys()].filter(
+      flag =>
+        flag !== '--json' && !command.flags.includes(flag) && !command.cliOnlyFlags.includes(flag)
+    );
+    if (unknownFlags.length > 0) {
+      throw new CliError({
+        message: `Unknown protocol flag(s) for ${subcommand}: ${unknownFlags.join(', ')}`
+      });
+    }
+  }
   rejectOversizedInlineJson({ flags: parsed.flags });
 
   const workingDirectory = process.cwd();
   const flags = Object.fromEntries(parsed.flags);
+  delete flags['--json'];
   if (subcommand === 'announcement-post' || subcommand === 'announcement-update') {
     collectAnnouncementClaimFlags({ args, flags });
   }
@@ -1160,16 +1008,6 @@ export async function runProtocolCommand({
     !READ_ONLY_MISSION_SUBCOMMANDS.has(subcommand) ||
     explicitMissionId === undefined ||
     missionDisplayIdFromObjectiveRef(objectiveId) === explicitMissionId.trim();
-  const retiredFlags = RETIRED_CHANGE_TRACKING_FLAGS[subcommand] ?? [];
-  const suppliedRetiredFlags = retiredFlags.filter(flag => flag in flags);
-  if (suppliedRetiredFlags.length > 0) {
-    throw new CliError({
-      message:
-        `${suppliedRetiredFlags.join(', ')} ${suppliedRetiredFlags.length === 1 ? 'was' : 'were'} removed. ` +
-        'Explain changes in the summary; file evidence is captured in the objective ledger. ' +
-        'Declare shell/script outputs native capture missed with --paths or --paths-file.'
-    });
-  }
   if (
     subcommand === 'attach' &&
     typeof flags['--execution-request-id'] !== 'string' &&
@@ -1178,7 +1016,7 @@ export async function runProtocolCommand({
     flags['--execution-request-id'] = process.env.OVERLORD_EXECUTION_REQUEST_ID;
   }
   if (
-    OBJECTIVE_SCOPED_SUBCOMMANDS.has(subcommand) &&
+    command?.cliObjectiveScope &&
     typeof flags['--objective-id'] !== 'string' &&
     process.env.OVERLORD_OBJECTIVE_ID &&
     mayInheritObjective(process.env.OVERLORD_OBJECTIVE_ID)
@@ -1197,7 +1035,7 @@ export async function runProtocolCommand({
   // Agent-pod / `agp` launches often strip the Overlord launch exports from the agent process
   // environment even though they remain in `.overlord/tmp/launch-*.sh`. Recover the non-secret
   // channel id (and execution request id) from that script so attach still binds.
-  if (subcommand === 'attach' || OBJECTIVE_SCOPED_SUBCOMMANDS.has(subcommand)) {
+  if (command?.cliObjectiveScope) {
     const needsChannelId =
       subcommand === 'attach' && typeof flags['--session-channel-id'] !== 'string';
     const needsExecutionRequestId =
@@ -1249,7 +1087,11 @@ export async function runProtocolCommand({
     typeof flags['--objective-id'] === 'string' ? flags['--objective-id'] : undefined;
   const missionId =
     explicitMissionId ?? missionDisplayIdFromObjectiveRef(objectiveRef) ?? undefined;
-  if (missionId && typeof flags['--mission-id'] !== 'string') {
+  if (
+    missionId &&
+    typeof flags['--mission-id'] !== 'string' &&
+    command?.flags.includes('--mission-id')
+  ) {
     flags['--mission-id'] = missionId;
   }
 
@@ -1411,7 +1253,7 @@ export async function runProtocolCommand({
   // flag, fall back to the key cached at attach for this (workingDir, mission).
   // An explicit --session-key always wins.
   if (
-    SESSION_KEY_SUBCOMMANDS.has(subcommand) &&
+    (command?.requiresSessionKey || command?.cliCacheOptionalSessionKey) &&
     missionId &&
     objectiveRef &&
     (typeof flags['--session-key'] !== 'string' || flags['--session-key'].trim() === '')
@@ -1466,10 +1308,6 @@ export async function runProtocolCommand({
     scratchDir && isSessionScratchDir(workingDirectory, scratchDir)
       ? path.basename(scratchDir)
       : undefined;
-  // Repair the inherited path for a harness whose first delivery ran an older CLI.
-  if (scratchDir && inheritedScratchName && subcommand === 'resume-follow-up') {
-    ensureHarnessScratchDir(workingDirectory, scratchDir);
-  }
   const isActiveSessionScratch = sessionLivenessCheck(readActiveSessions(workingDirectory));
   pruneStaleProjectTmp({
     workingDirectory,
@@ -1478,7 +1316,6 @@ export async function runProtocolCommand({
 
   // Retry identity is fixed and saved before anything is sent (ADR 0075), from
   // the request as the caller wrote it, before local evidence is appended.
-  const attemptKind = attemptKindFor(subcommand);
   const attempt = attemptKind
     ? prepareOperationAttempt({
         kind: attemptKind,
@@ -1575,7 +1412,7 @@ export async function runProtocolCommand({
   } catch (error) {
     if (attempt) {
       settleFailedAttempt(attempt, error);
-      const refusal = finalizationErrorOutput(error);
+      const refusal = refusalOutput(error, REFUSAL_PREDICATES.finalization);
       if (refusal) printJson(refusal);
     }
     // Agent-pod / `agp` recovers OVERLORD_EXECUTION_REQUEST_ID from the launch
@@ -1598,10 +1435,10 @@ export async function runProtocolCommand({
       if (conflict) printJson(conflict);
       // A draft refusal (ADR 0078) carries the fresh draft and revision; print it
       // so the agent rebases instead of guessing.
-      const draftRefusal = reportDraftErrorOutput(error);
+      const draftRefusal = refusalOutput(error, REFUSAL_PREDICATES.reportDraft);
       if (draftRefusal) printJson(draftRefusal);
       const boardRefusal = subcommand.startsWith('announcement-')
-        ? announcementErrorOutput(error)
+        ? refusalOutput(error, REFUSAL_PREDICATES.announcement)
         : null;
       if (boardRefusal) printJson(boardRefusal);
       throw error;
@@ -1610,6 +1447,22 @@ export async function runProtocolCommand({
 
   if (attempt) markAttemptAccepted(attempt, result);
   const resultRecord = asRecord(result);
+  if (subcommand === 'create' || subcommand === 'prompt') {
+    const objectives = Array.isArray(resultRecord.objectives) ? resultRecord.objectives : [];
+    const warnings = [
+      ...(Array.isArray(resultRecord.warnings) ? resultRecord.warnings : []),
+      ...objectives.flatMap(objective => {
+        const { warnings } = asRecord(objective);
+        return Array.isArray(warnings) ? warnings : [];
+      })
+    ];
+    for (const entry of warnings) {
+      const { code, message } = asRecord(entry);
+      if (code === 'objective_fields_swapped' && typeof message === 'string') {
+        console.error(`Warning (${code}): ${message}`);
+      }
+    }
+  }
   if (exactCodexAttach && flags['--execution-request-id'] === exactCodexAttach.executionRequestId) {
     const attachedSession = asRecord(resultRecord.session);
     const attachedObjective = asRecord(resultRecord.objective);
@@ -2043,164 +1896,17 @@ export async function runManagementCommand({
       }
       return;
     }
-    case 'create':
-    case 'prompt': {
-      const objectivesJson = flagValue(parsed.flags, '--objectives-json');
-      for (const [retired, replacement] of [
-        ['--objective', '--objective-instructions'],
-        ['--objective-description', '--objective-summary']
-      ] as const) {
-        if (flagValue(parsed.flags, retired) !== undefined) {
-          throw new CliError({
-            message: `${retired} is now ${replacement}. --objective-instructions is the complete brief for the executing agent; --objective-summary is a short overview for people.`
-          });
-        }
-      }
-      const objective =
-        parsed.positional.join(' ') ||
-        flagValue(parsed.flags, '--objective-instructions') ||
-        flagValue(parsed.flags, '--prompt');
-      const projectId = await discoverProjectId(runtime, flagValue(parsed.flags, '--project-id'));
-      const autoAdvance = flagOptionalBoolean({
-        flags: parsed.flags,
-        name: '--auto-advance',
-        negatedName: '--no-auto-advance'
-      });
-      // `--agent` already names the launching agent on `ovld prompt`, so the
-      // objective's own launch selection gets an explicit flag pair. It seeds
-      // only items that name no agent of their own.
-      const objectiveAgent = flagValue(parsed.flags, '--objective-agent')?.trim() || undefined;
-      const objectiveModel = flagValue(parsed.flags, '--objective-model')?.trim() || undefined;
-      const objectiveReasoningEffort =
-        flagValue(parsed.flags, '--objective-reasoning-effort')?.trim() || undefined;
-      if ((objectiveModel || objectiveReasoningEffort) && !objectiveAgent) {
-        throw new CliError({
-          message: '--objective-model and --objective-reasoning-effort require --objective-agent'
-        });
-      }
-      // A per-item selection is the more specific statement of intent, so the
-      // flags fill in only what the item left unsaid.
-      const withAgentSelection = (item: CreateObjectiveInput): CreateObjectiveInput =>
-        objectiveAgent && !item.agent
-          ? {
-              ...item,
-              agent: objectiveAgent,
-              model: item.model ?? objectiveModel ?? null,
-              ...((item.reasoningEffort === null || item.reasoningEffort === undefined) &&
-              objectiveReasoningEffort !== undefined
-                ? { reasoningEffort: objectiveReasoningEffort }
-                : {})
-            }
-          : item;
-      const parsedObjectives = objectivesJson
-        ? (JSON.parse(objectivesJson) as CreateObjectiveInput[])
-        : null;
-      const objectives = parsedObjectives
-        ? parsedObjectives.map(item =>
-            withAgentSelection({
-              ...item,
-              ...(item.autoAdvance === undefined && autoAdvance !== undefined
-                ? { autoAdvance }
-                : {})
-            })
-          )
-        : objective
-          ? [
-              withAgentSelection({
-                instructions: objective,
-                title: flagValue(parsed.flags, '--title') ?? null,
-                ...(flagValue(parsed.flags, '--objective-summary') !== undefined
-                  ? { summary: flagValue(parsed.flags, '--objective-summary') }
-                  : {}),
-                ...(autoAdvance !== undefined ? { autoAdvance } : {}),
-                ...(flagValue(parsed.flags, '--resource')
-                  ? { resourceKey: flagValue(parsed.flags, '--resource') }
-                  : {})
-              })
-            ]
-          : [];
-      const first = objectives[0];
-      if (!first) {
-        throw new CliError({
-          message: objectivesJson
-            ? 'objectives-json must contain at least one objective'
-            : 'Missing objective prompt text'
-        });
-      }
-
-      // REST returns no warnings, so flag a likely or possible
-      // instructions/summary swap here (objective_fields_swapped). It never
-      // blocks the create.
-      for (const [index, item] of objectives.entries()) {
-        if (typeof item.summary !== 'string' || typeof item.instructions !== 'string') continue;
-        const placement = assessObjectiveSummaryPlacement({
-          instructions: item.instructions,
-          summary: item.summary
-        });
-        if (placement.verdict === 'warn') {
-          const label = objectives.length > 1 ? `objectives[${index}]` : 'objective';
-          console.error(`Warning (objective_fields_swapped, ${label}): ${placement.message}`);
-        }
-      }
-
-      const title = flagValue(parsed.flags, '--title') ?? first.title ?? first.instructions;
-      const mission = await runtime.backend.post<unknown>({
-        path: '/api/missions',
-        body: {
-          projectId,
-          title,
-          objectives
-        }
-      });
-      if (objectivesJson) {
-        const missionObjectives = asRecord(mission).objectives;
-        if (Array.isArray(missionObjectives) && missionObjectives.length !== objectives.length) {
-          throw new CliError({
-            message: `Backend created ${missionObjectives.length} objective(s), expected ${objectives.length}`
-          });
-        }
-      }
-      if (command === 'prompt') {
-        const objectiveId = firstObjectiveId(mission);
-        if (objectiveId) {
-          const createdObjectives = asRecord(mission).objectives;
-          const created = asRecord(Array.isArray(createdObjectives) ? createdObjectives[0] : null);
-          const launchAgent = flagValue(parsed.flags, '--agent') ?? first.agent ?? 'unknown';
-          const sameSelection =
-            typeof first.agent === 'string' && launchAgent === created.assignedAgent;
-          await runtime.backend.post({
-            path: `/api/objectives/${encodeURIComponent(objectiveId)}/launch`,
-            body: {
-              agent: launchAgent,
-              ...(sameSelection && typeof created.model === 'string'
-                ? { model: created.model }
-                : {}),
-              ...(sameSelection && typeof created.reasoningEffort === 'string'
-                ? { reasoningEffort: created.reasoningEffort }
-                : {})
-            }
-          });
-        }
-      }
-      if (json) printJson(mission);
-      else {
-        console.log(`Created mission ${missionDisplayId(mission)}`);
-        for (const line of createdObjectiveLines(mission)) console.log(line);
-      }
-      return;
-    }
-    case 'attach':
-    case 'execution': {
+    case 'attach': {
       const objectiveRef = flagValue(parsed.flags, '--objective-id');
       const missionId =
-        (command === 'attach'
-          ? (parsed.positional[0] ?? flagValue(parsed.flags, '--mission-id'))
-          : flagValue(parsed.flags, '--mission-id')) ??
+        parsed.positional[0] ??
+        flagValue(parsed.flags, '--mission-id') ??
         missionDisplayIdFromObjectiveRef(objectiveRef);
       const explicitAgent = parsed.positional[1] ?? flagValue(parsed.flags, '--agent');
       if (!missionId) {
         throw new CliError({
-          message: `Usage: ovld ${command} <missionId> [agent] (or --objective-id <mission-display-id>.<key>)`
+          message:
+            'Usage: ovld attach <missionId> [agent] (or --objective-id <mission-display-id>.<key>)'
         });
       }
       const mission = await runtime.backend.get<unknown>(
@@ -2228,17 +1934,8 @@ export async function runManagementCommand({
       else console.log(`Delegated ${agent} for ${missionDisplayId(mission)}`);
       return;
     }
-    case 'launch':
-    case 'restart':
-    case 'run':
-    case 'connect':
-    case 'resume': {
-      const agent =
-        command === 'run' || command === 'connect' || command === 'resume'
-          ? (flagValue(parsed.flags, '--agent') ??
-            parsed.positional[0] ??
-            loadConfig().defaultAgent)
-          : parsed.positional[0];
+    case 'launch': {
+      const agent = parsed.positional[0];
       const objectiveRef = flagValue(parsed.flags, '--objective-id');
       // `--objective-id coo:756.k7xm` is a complete address, so a caller who was
       // handed only the objective (the reconnect case) does not need to restate
@@ -2250,7 +1947,8 @@ export async function runManagementCommand({
         undefined;
       if (!agent || !missionId) {
         throw new CliError({
-          message: `Usage: ovld ${command} <agent> --mission-id <missionId> (or --objective-id <mission-display-id>.<key>)`
+          message:
+            'Usage: ovld launch <agent> --mission-id <missionId> (or --objective-id <mission-display-id>.<key>)'
         });
       }
       const workingDirectory = flagValue(parsed.flags, '--working-directory') ?? process.cwd();
@@ -2302,10 +2000,6 @@ export async function runManagementCommand({
           missionId,
           workingDirectory,
           objectiveId: objectiveId ?? undefined,
-          automationEnabled: await readWorktreeBranchAutomationEnabled({
-            runtime: scopedRuntime,
-            workspaceId: missionWorkspaceId
-          }),
           dryRun,
           overrideBranch: flagValue(parsed.flags, '--branch'),
           noWorktree: flagBoolean(parsed.flags, '--no-worktree')
@@ -2516,63 +2210,6 @@ export async function runManagementCommand({
         );
       }
       return;
-    }
-    case 'inputs': {
-      const sub = parsed.positional[0];
-      if (!sub || sub === 'list') {
-        const missionId =
-          flagValue(parsed.flags, '--mission-id') ??
-          parsed.positional[1] ??
-          missionDisplayIdFromObjectiveRef(flagValue(parsed.flags, '--objective-id'));
-        if (!missionId) {
-          throw new CliError({
-            message:
-              'Usage: ovld inputs list --mission-id <id> [--json] | ovld inputs send --channel-id <id> --body <text> [--json]'
-          });
-        }
-        const objectiveRef = flagValue(parsed.flags, '--objective-id');
-        const params = new URLSearchParams({ missionId });
-        if (objectiveRef) params.set('objectiveId', objectiveRef);
-        const result = await runtime.backend.get<{ inputs: unknown[] }>(
-          `/api/agent-session-inputs?${params.toString()}`
-        );
-        if (json) printJson(result);
-        else {
-          for (const item of result.inputs) {
-            const input = asRecord(item);
-            // deliveryLabel is the honest UI string — Cursor turn-boundary reads
-            // "Queued (turn boundary)", never "Delivered".
-            console.log(
-              `${input.id}\t${input.deliveryLabel ?? input.status}\t${input.kind}\t${String(input.body ?? '').slice(0, 80)}`
-            );
-          }
-        }
-        return;
-      }
-      if (sub === 'send') {
-        const channelId = flagValue(parsed.flags, '--channel-id');
-        const body = flagValue(parsed.flags, '--body');
-        if (!channelId || !body) {
-          throw new CliError({
-            message: 'Usage: ovld inputs send --channel-id <id> --body <text> [--json]'
-          });
-        }
-        const result = await runtime.backend.post<{ input: Record<string, unknown> }>({
-          path: '/api/agent-session-inputs',
-          body: { channelId, body, kind: flagValue(parsed.flags, '--kind') ?? 'instruction' }
-        });
-        if (json) printJson(result);
-        else {
-          console.log(
-            `Queued input ${result.input.id} (${result.input.deliveryLabel ?? result.input.status})`
-          );
-        }
-        return;
-      }
-      throw new CliError({
-        message:
-          'Usage: ovld inputs list --mission-id <id> [--json] | ovld inputs send --channel-id <id> --body <text> [--json]'
-      });
     }
     case 'mission': {
       const sub = parsed.positional[0];
@@ -2897,10 +2534,6 @@ export async function runRunnerOnce({
         missionId,
         workingDirectory: String(requestRecord.workingDirectory ?? process.cwd()),
         objectiveId: String(requestRecord.objectiveId ?? ''),
-        automationEnabled: await readWorktreeBranchAutomationEnabled({
-          runtime,
-          workspaceId: requestWorkspaceId
-        }),
         dryRun,
         overrideBranch: flagValue(parsed.flags, '--branch'),
         noWorktree: flagBoolean(parsed.flags, '--no-worktree')
@@ -2978,9 +2611,6 @@ export async function runRunnerOnce({
     });
     if (result.providerFallbackWarning) {
       console.error(`[overlord] ${result.providerFallbackWarning}`);
-    }
-    if (result.plan.decisionHookWarning) {
-      console.error(`[overlord] ${result.plan.decisionHookWarning}`);
     }
     reportHarnessNotes(result);
     if (result.viewerOpen && result.viewerOpen.ok === false) {

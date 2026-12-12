@@ -78,9 +78,9 @@ This connector is intentionally reviewable against the four connector layers in 
 - `skills/overlord-mission/SKILL.md` — Antigravity adapter template with a `<!-- @connector-core -->` marker; setup interpolates shared core content at install time.
 - `skills/attach.md`, `skills/connect.md`, `skills/load.md`, `skills/create.md`, `skills/prompt.md`, `skills/discuss-objective.md`, `skills/add-objectives.md`, `skills/record-work.md` — one skill per protocol operation; Antigravity auto-registers each as a `/<name>` slash command.
 - `hooks.json` — one `overlord` hook group with three command hooks (see the mapping below). Plugin hooks run with the plugin folder as their working directory, so the commands are relative paths (`./hooks/…`), never `${PLUGIN_ROOT}`.
-- `hooks/overlord-pre-invocation.sh`, `hooks/overlord-stop.sh` — thin shell hooks that gate on the launch environment and hand the native payload to `ovld protocol hook-event` / `ovld agent-session inbox`.
+- `hooks/overlord-pre-invocation.sh`, `hooks/overlord-stop.sh` — thin shell hooks that gate on the launch environment and hand the native payload to `ovld protocol hook-event`.
 - `hooks/overlord-post-tool-use.sh` — **generated**: the core capture callback `connectors/core/scripts/capture-change-hook.sh`, rendered at setup with the adapter key. There is no copy in this directory.
-- `codec/antigravity.codec.yaml`, `codec/antigravity.decision-codec.yaml` — the connector-owned event and PreToolUse decision dialects, compiled into the CLI by `yarn connectors:capabilities`.
+- `codec/antigravity.codec.yaml` — the connector-owned event codec, compiled into the CLI by `yarn connectors:capabilities`.
 - `harness-capabilities.yaml` + `fixtures/` — the fixture-backed capability descriptor; `CAPABILITIES.md` is generated from it.
 - `mcp_config.json` + `scripts/overlord-mcp.mjs` — MCP bridge to common `ovld protocol` operations (requires `ovld` on `PATH` and valid credentials when talking to a live server). Antigravity namespaces the server as `overlord_overlord`. The shim is **generated**: it is rendered from `connectors/core/scripts/overlord-mcp.mjs` at setup time with the adapter key substituted, and there is no copy in this directory to edit.
 - `conformance-manifest.yaml` — connector conformance declaration for the Overlord contract.
@@ -96,7 +96,6 @@ The shared Connector Core source lives at `connectors/core/overlord-mission`. `o
 
 - **No model or effort flag at launch.** Antigravity selects the model internally, so Overlord passes neither. Deliberate.
 - **No `commands/` directory.** Antigravity auto-registers each `skills/*.md` as a `/<name>` slash command, so a separate commands surface would be redundant. Deliberate.
-- **No `PreToolUse` decision hook.** The decision codec pins the exact response bytes, but no launch creates a session channel today, so Antigravity's own permission flow stays the only authority. `decide.*` are `not-implemented`.
 - **No `SessionStart` or `PostInvocation` hooks.** Nothing in Overlord consumes them yet.
 - **No chat-started binding.** Antigravity exports no conversation id to tool processes, so `ovld protocol attach` run by the agent cannot index its conversation; the hooks only act in sessions Overlord launched.
 
@@ -113,10 +112,9 @@ a tool call.
 
 | Antigravity event | Matcher / input | Script | Overlord path | Capability |
 | --- | --- | --- | --- | --- |
-| `PreInvocation` | `lastUserInput`, `conversationId` | `hooks/overlord-pre-invocation.sh` | `ovld protocol hook-event --hook-type UserPromptSubmit` records a follow-up; with a session channel, `ovld agent-session inbox` answers `{"injectSteps":[{"userMessage":…}]}` | `observe.prompt` ✅, `inject.nextTurn` 🚧 (channel not wired) |
+| `PreInvocation` | `lastUserInput`, `conversationId` | `hooks/overlord-pre-invocation.sh` | `ovld protocol hook-event --hook-type UserPromptSubmit` records a follow-up | `observe.prompt` ✅ |
 | `PostToolUse` | `write_to_file\|replace_file_content\|multi_replace_file_content\|run_command` | `hooks/overlord-post-tool-use.sh` (core) | `ovld protocol capture-change --agent antigravity` | `observe.fileEdit` ✅, `observe.toolResult` ✅ |
-| `Stop` | `continuation_active`, `fullyIdle` | `hooks/overlord-stop.sh` | with a session channel, inbox first; otherwise `hook-event --hook-type Stop` answers the delivery reminder `{"decision":"continue","reason":…}` | `inject.turnBoundary` ✅ |
-| `PreToolUse` | — | not registered | decision codec only (`auto_approve` / `deny` / silence) | `decide.*` 🚧 |
+| `Stop` | `continuation_active`, `fullyIdle` | `hooks/overlord-stop.sh` | `hook-event --hook-type Stop` answers the delivery reminder `{"decision":"continue","reason":…}` | Delivery reminder |
 
 Details:
 

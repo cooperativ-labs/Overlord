@@ -6,6 +6,7 @@
 - Supersedes: none
 - Amends: [ADR 0029](0029-deliberate-project-routing.md) (the `--inbox` alias is retired),
   [ADR 0035](0035-account-connections-module.md) (the compatibility aliases are retired)
+- Amended by: [ADR 0149](0149-validate-protocol-flags-and-retire-search-v2.md)
 
 ## Context
 

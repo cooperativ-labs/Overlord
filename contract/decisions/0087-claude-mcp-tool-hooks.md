@@ -4,6 +4,7 @@ Date: 2026-11-20
 Status: accepted
 Contract version: [179.2.0](../CHANGELOG.md#17920---2026-11-20)
 Supersedes: none
+Amended by: ADR 0147
 Contract impact: minor
 
 ## Context

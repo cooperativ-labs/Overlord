@@ -3,6 +3,8 @@
 Status: accepted
 Date: 2026-11-18
 
+Amended by: [ADR 0155](0155-retire-unbased-mission-narrative.md).
+
 Amends ADR 0046 (operator mission summary), ADR 0060 (agent-authored summary),
 ADR 0073 (finalization boundary consumers) and ADR 0075 (finalization receipts).
 Retires the automatic mission summary composer and its worker job type.

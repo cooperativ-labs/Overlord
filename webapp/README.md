@@ -113,8 +113,7 @@ packages/contract/     ← canonical typed DTOs (@overlord/contract)
 Realtime works off the `entity_changes` feed: every mutation appends a row in
 the same transaction, and the server polls that feed (with a `PRAGMA
 data_version` safety net for external table writes) and streams compact deltas
-to the browser over `GET /realtime` (with `GET /api/stream` kept as a
-compatibility alias), including `changedFields` parsed from
+to the browser over `GET /realtime`, including `changedFields` parsed from
 `changed_fields_json`, which the SPA maps to targeted TanStack Query
 invalidations. Reconnects replay `GET /sync/changes?after=<seq>` and fall back
 to full-cache invalidation if catch-up is unavailable.
@@ -131,13 +130,12 @@ camelCase per the [REST API Boundary](../contract/data/README.md#rest-api-bounda
 | `GET/PATCH /api/organizations/:id` | Organization identity and settings, including name and logo |
 | `GET/POST/DELETE /api/organizations/:id/admins` | Derived organization admin management (`ADMIN` in every constituent workspace) |
 | `GET /realtime` | Canonical SSE realtime feed of `entity_changes` deltas |
-| `GET /api/stream` | Compatibility alias for the SSE realtime feed |
 | `GET /sync/changes?after=<seq>` | Reconnect catch-up read backed by `entity_changes` |
-| `GET /api/agent-catalog`, `PUT /api/agent-catalog`, `POST /api/agent-catalog/refresh` | Workspace agent catalog for launch/settings surfaces |
-| `GET /api/launch-settings` | The acting user's local execution-target launch defaults |
-| `PATCH /api/launch-settings/agents/:agentKey` | Persist per-agent pre-command / flags to `user_execution_target_preferences.agent_configs_json` |
-| `PATCH /api/launch-settings/terminal-profile` | Persist the local terminal launcher profile to `user_execution_target_preferences.terminal_profile_json` |
-| `PATCH /api/launch-settings/session-defaults` | Persist the user-level execution-provider / viewer default new execution targets inherit |
+| `GET /api/workspaces/:id/agent-catalog`, `PUT /api/workspaces/:id/agent-catalog`, `POST /api/workspaces/:id/agent-catalog/refresh` | Workspace agent catalog for launch/settings surfaces |
+| `GET /api/workspaces/:id/launch-settings` | The acting user's local execution-target launch defaults |
+| `PATCH /api/workspaces/:id/launch-settings/agents/:agentKey` | Persist per-agent pre-command / flags to `user_execution_target_preferences.agent_configs_json` |
+| `PATCH /api/workspaces/:id/launch-settings/terminal-profile` | Persist the local terminal launcher profile to `user_execution_target_preferences.terminal_profile_json` |
+| `PATCH /api/workspaces/:id/launch-settings/session-defaults` | Persist the user-level execution-provider / viewer default new execution targets inherit |
 | `PATCH /api/projects/:id/resources/:resourceId/sources/:sourceId` | Replace per-agent pre-command / flag defaults on one project resource source |
 | `GET/POST /api/projects`, `GET/PATCH /api/projects/:id` | Projects (PATCH covers rename / describe / archive) |
 | `GET /api/workspaces/:id/project-statuses` | Aggregate project-status read for a workspace |

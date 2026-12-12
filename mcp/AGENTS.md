@@ -21,10 +21,11 @@ branch actions.
 ## Adding a Tool
 
 1. Confirm the tool maps to an existing service/protocol function.
-2. Add the tool definition in `packages/contract/src/mcp-tools.ts` (shared with
-   the local connector shim), the handler in [`server.ts`](server.ts), and the
-   matching shim handler in `connectors/core/scripts/overlord-mcp.mjs`; then run
-   `yarn connectors:mcp-tools` to regenerate the shim's tool list.
+2. Add the tool definition and its private Protocol binding to
+   `packages/contract/src/mcp-tools.ts`. Both surfaces use the interpreter in
+   `packages/contract/src/mcp-protocol.ts`. Run `yarn connectors:mcp-tools` to
+   regenerate the standalone shim's public catalog, bindings, and interpreter.
+   Render tools and the Run Queue manager use dedicated handlers.
 3. Let backend auth resolve the caller first, then rely on the corresponding
    service/protocol RBAC gate.
 4. Do not read or write database tables directly.
@@ -33,6 +34,9 @@ branch actions.
 6. Add focused tests for tool catalog shape and dispatch behavior.
 
 ## Hosted MCP Rules
+
+- [`server.ts`](server.ts) handles HTTP. [`dispatch.ts`](dispatch.ts) handles
+  JSON-RPC, tool execution, client sessions, and tasks.
 
 - Mission creation with `projectId` creates a normal mission in that project.
   Inbox-capable tools may omit it only to create the caller's account-owned

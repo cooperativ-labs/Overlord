@@ -61,7 +61,6 @@ import type {
   RunQueueWaitingReason,
   ScheduleDto,
   ScheduleInput,
-  SearchMissionsResponseV2,
   SearchResponseV3,
   SharedContextEntryDto,
   StatusType,
@@ -99,7 +98,12 @@ import {
   type SqlDialect
 } from '@overlord/database';
 import path from 'node:path';
+import { toUSVString } from 'node:util';
 
+import {
+  missionWorktreePath,
+  previewMissionBranch
+} from '../packages/core/service/branch-planning.ts';
 import { listObjectiveFileChanges } from '../packages/core/service/changes.ts';
 import type { ServiceContext } from '../packages/core/service/context.ts';
 import type { CreationOrigin } from '../packages/core/service/context.ts';
@@ -147,11 +151,9 @@ import {
 } from '../packages/core/service/mission-schedules.ts';
 import {
   allocateWorkspaceSearchLimits,
-  mergeWorkspaceMissionSearches,
   mergeWorkspaceSearchV3,
   searchWorkspaceMissions,
   searchWorkspaceMissionsV3,
-  toSearchMissionsResponseV2,
   toSearchResponseV3
 } from '../packages/core/service/mission-search.ts';
 import {
@@ -192,7 +194,11 @@ import {
 import { resolveProjectExecutionTargetForLaunch } from '../packages/core/service/project-execution-target.ts';
 import { deriveProjectResourceKey } from '../packages/core/service/project-resource-key.ts';
 import { loadProjectResourceLatchHosts } from '../packages/core/service/project-resource-latch-host.ts';
-import { seedDefaultProjectStatuses } from '../packages/core/service/projects.ts';
+import {
+  PROJECT_ATTACH_INSTRUCTIONS_SETTINGS_KEY,
+  readProjectAttachInstructions,
+  seedDefaultProjectStatuses
+} from '../packages/core/service/projects.ts';
 import { parseMetadataJson } from '../packages/core/service/records.ts';
 import {
   enqueueObjectiveAfterLastQueuedSibling,
@@ -207,6 +213,7 @@ import {
 } from '../packages/core/service/target-resource-observations.ts';
 import {
   hashSessionKey,
+  initialTitleFromInstruction,
   isTruthyFlag,
   jsonTextFieldSql,
   slugify,
@@ -225,7 +232,6 @@ import {
 import { generateCommitMessageFromDiff } from './automation/commit-message-automation.ts';
 import {
   generateMissionTitleNow,
-  initialTitleFromInstruction,
   scheduleMissionTitleGeneration
 } from './automation/title-automation.ts';
 import { listMissionTerminalSessions } from './execution/latch-sessions.ts';
@@ -241,7 +247,6 @@ import {
   recordProvisioningFailure,
   recordProvisioningSuccess
 } from './ext/github/service.ts';
-import { missionWorktreePath, previewMissionBranch } from './branch-planning.ts';
 import {
   buildWebappServiceContextForWorkspace,
   DATABASE_DIALECT,
@@ -458,6 +463,7 @@ function mergeProjectSettingsJson(
     defaultBranch?: string | null;
     preLaunchCommands?: string[];
     launchEnvVars?: Record<string, string>;
+    attachInstructions?: string | null;
   }
 ): string {
   let parsed: Record<string, unknown>;
@@ -492,6 +498,13 @@ function mergeProjectSettingsJson(
       parsed[PROJECT_LAUNCH_ENV_VARS_SETTINGS_KEY] = updates.launchEnvVars;
     } else {
       delete parsed[PROJECT_LAUNCH_ENV_VARS_SETTINGS_KEY];
+    }
+  }
+  if (updates.attachInstructions !== undefined) {
+    if (updates.attachInstructions) {
+      parsed[PROJECT_ATTACH_INSTRUCTIONS_SETTINGS_KEY] = updates.attachInstructions;
+    } else {
+      delete parsed[PROJECT_ATTACH_INSTRUCTIONS_SETTINGS_KEY];
     }
   }
   return JSON.stringify(parsed);
@@ -808,7 +821,8 @@ function toProjectDto(r: ProjectRow): ProjectDto {
     missionCount: r.mission_count,
     position: r.position ?? 0,
     preLaunchCommands: readProjectPreLaunchCommands(r.settings_json),
-    launchEnvVars: readProjectLaunchEnvVars(r.settings_json)
+    launchEnvVars: readProjectLaunchEnvVars(r.settings_json),
+    attachInstructions: readProjectAttachInstructions(r.settings_json)
   };
 }
 
@@ -3762,7 +3776,8 @@ export async function updateProject(id: string, body: UpdateProjectBody): Promis
       db: tx
     });
     const existing = (await tx.get(
-      `SELECT * FROM projects WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+      `SELECT * FROM projects
+         WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL${tx.dialect === 'postgres' ? ' FOR UPDATE' : ''}`,
       [id, workspaceId]
     )) as ProjectRow | undefined;
     if (!existing) throw new ApiError(404, 'Project not found');
@@ -3791,14 +3806,14 @@ export async function updateProject(id: string, body: UpdateProjectBody): Promis
       setParams.push(body.status);
       changed.push('status');
     }
-    // `color`, `defaultBranch`, `preLaunchCommands`, and `launchEnvVars` all live
-    // in `settings_json`; merge them into a single update so a request that sets
-    // several doesn't clobber one with the other.
+    // Merge settings into one write. The Postgres row lock serializes concurrent
+    // settings edits; the SQLite adapter serializes transactions on its client.
     const settingsUpdates: {
       color?: string | null;
       defaultBranch?: string | null;
       preLaunchCommands?: string[];
       launchEnvVars?: Record<string, string>;
+      attachInstructions?: string | null;
     } = {};
     if (body.color !== undefined) {
       const color = body.color ? normalizeHexColor(body.color) : null;
@@ -3830,12 +3845,23 @@ export async function updateProject(id: string, body: UpdateProjectBody): Promis
       }
       settingsUpdates.launchEnvVars = normalizeLaunchEnvVars(body.launchEnvVars);
     }
-    if (
-      settingsUpdates.color !== undefined ||
-      settingsUpdates.defaultBranch !== undefined ||
-      settingsUpdates.preLaunchCommands !== undefined ||
-      settingsUpdates.launchEnvVars !== undefined
-    ) {
+    if (body.attachInstructions !== undefined) {
+      if (
+        body.attachInstructions !== null &&
+        (typeof body.attachInstructions !== 'string' || body.attachInstructions.length > 4000)
+      ) {
+        throw new ApiError(400, 'Attach instructions must be text of up to 4,000 characters.');
+      }
+      const text = body.attachInstructions;
+      if (text !== null && (text.includes('\0') || toUSVString(text) !== text)) {
+        throw new ApiError(
+          400,
+          'Attach instructions must be valid Unicode text without null characters.'
+        );
+      }
+      settingsUpdates.attachInstructions = text?.trim() || null;
+    }
+    if (Object.keys(settingsUpdates).length > 0) {
       fields.push('settings_json = ?');
       setParams.push(mergeProjectSettingsJson(existing.settings_json, settingsUpdates));
       changed.push('settings_json');
@@ -4289,73 +4315,6 @@ export async function searchMissions({
     const dto = dtosById.get(hit.id);
     return dto ? [dto] : [];
   });
-}
-
-export async function searchMissionsAcrossWorkspacesV2({
-  query,
-  projectIds,
-  statusTypes,
-  resourceKeys,
-  dateField,
-  from,
-  to,
-  limit = 25
-}: {
-  query?: string | null;
-  projectIds?: string[] | null;
-  statusTypes?: string[] | null;
-  resourceKeys?: string[] | null;
-  dateField?: MissionSearchDateField | null;
-  from?: string | null;
-  to?: string | null;
-  limit?: number;
-}): Promise<SearchMissionsResponseV2> {
-  const client = requireDatabaseClient();
-  const projects =
-    authorizedSearchProjectIds(projectIds?.filter(id => id.trim() !== '') ?? null) ?? [];
-  if (projects.length === 1 && projects[0] !== '__no_project__') {
-    const { workspaceId } = await requireProjectPermission({
-      projectId: projects[0]!,
-      permission: PERMISSIONS.MISSION_READ,
-      db: client
-    });
-    const result = await searchMissionsInWorkspace({
-      query,
-      projectIds: projects,
-      statusTypes,
-      resourceKeys,
-      dateField,
-      from,
-      to,
-      limit,
-      workspaceId,
-      client
-    });
-    return toSearchMissionsResponseV2(result);
-  }
-
-  const scopes = await callerAuthorizedWorkspaceScopes(PERMISSIONS.MISSION_READ, client);
-  const quotas = allocateWorkspaceSearchLimits({
-    workspaceIds: scopes.map(scope => scope.workspaceId),
-    limit
-  });
-  const results = await Promise.all(
-    scopes.map(scope =>
-      searchMissionsInWorkspace({
-        query,
-        projectIds: projects,
-        statusTypes,
-        resourceKeys,
-        dateField,
-        from,
-        to,
-        limit: quotas.get(scope.workspaceId) ?? 0,
-        workspaceId: scope.workspaceId,
-        client
-      })
-    )
-  );
-  return mergeWorkspaceMissionSearches({ results, limit });
 }
 
 export async function searchMissionsAcrossWorkspacesV3({
@@ -8027,41 +7986,32 @@ export async function getDefaultProjectPreference(): Promise<DefaultProjectPrefe
 }
 
 async function updateDefaultProjectPreference(
-  projectId: string | null
+  projectId: string
 ): Promise<DefaultProjectPreferenceDto> {
   return requireDatabaseClient().transaction(async tx => {
     const profileId = await resolveActiveProfileId(tx);
     if (!profileId) throw new ApiError(401, 'Authentication required');
 
-    let selectedScope: { workspaceId: string; workspaceUserId: string } | null = null;
-    if (projectId) {
-      selectedScope = await requireProjectPermission({
-        projectId,
-        permission: PERMISSIONS.PROJECT_READ,
-        db: tx
-      });
-      const activeProject = await tx.get<{ id: string }>(
-        `SELECT id FROM projects
-          WHERE id = ? AND workspace_id = ? AND status = 'active' AND deleted_at IS NULL`,
-        [projectId, selectedScope.workspaceId]
-      );
-      if (!activeProject) throw new ApiError(404, 'Project not found');
-    }
+    const selectedScope = await requireProjectPermission({
+      projectId,
+      permission: PERMISSIONS.PROJECT_READ,
+      db: tx
+    });
+    const activeProject = await tx.get<{ id: string }>(
+      `SELECT id FROM projects
+        WHERE id = ? AND workspace_id = ? AND status = 'active' AND deleted_at IS NULL`,
+      [projectId, selectedScope.workspaceId]
+    );
+    if (!activeProject) throw new ApiError(404, 'Project not found');
 
     const now = nowIso();
     const rows = await listProjectPreferenceRowsForProfile(profileId, tx);
-    let selectedRow = projectId
-      ? rows.find(
-          row =>
-            row.project_id === projectId && row.workspace_user_id === selectedScope?.workspaceUserId
-        )
-      : undefined;
+    const selectedRow = rows.find(
+      row => row.project_id === projectId && row.workspace_user_id === selectedScope.workspaceUserId
+    );
 
     for (const row of rows) {
-      const shouldBeDefault =
-        projectId !== null &&
-        row.project_id === projectId &&
-        row.workspace_user_id === selectedScope?.workspaceUserId;
+      const shouldBeDefault = row.id === selectedRow?.id;
       const preferences = parseMetadataJson(row.preferences_json);
       if (hasDefaultProjectMarker(preferences) === shouldBeDefault) continue;
       await tx.run(
@@ -8077,25 +8027,17 @@ async function updateDefaultProjectPreference(
       );
     }
 
-    if (projectId && selectedScope && !selectedRow) {
-      selectedRow = {
-        id: newId(),
-        workspace_id: selectedScope.workspaceId,
-        project_id: projectId,
-        workspace_user_id: selectedScope.workspaceUserId,
-        preferences_json: '{}',
-        revision: 1
-      };
+    if (!selectedRow) {
       await tx.run(
         `INSERT INTO project_user_preferences
            (id, workspace_id, project_id, workspace_user_id, preferences_json,
             created_at, updated_at, revision)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
-          selectedRow.id,
-          selectedRow.workspace_id,
-          selectedRow.project_id,
-          selectedRow.workspace_user_id,
+          newId(),
+          selectedScope.workspaceId,
+          projectId,
+          selectedScope.workspaceUserId,
           JSON.stringify(withDefaultProjectMarker({}, true)),
           now,
           now,
@@ -8114,10 +8056,6 @@ export async function setDefaultProjectPreference(
   const normalized = projectId.trim();
   if (!normalized) throw new ApiError(400, 'projectId is required');
   return updateDefaultProjectPreference(normalized);
-}
-
-export async function clearDefaultProjectPreference(): Promise<DefaultProjectPreferenceDto> {
-  return updateDefaultProjectPreference(null);
 }
 
 export async function updateProfile(body: UpdateProfileBody): Promise<ProfileDto> {

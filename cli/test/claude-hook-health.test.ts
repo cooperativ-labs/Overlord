@@ -1,3 +1,4 @@
+import { semverAtLeast } from '@overlord/core/service/semver';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +10,6 @@ import {
   CLAUDE_HOOKS_SERVER,
   type ClaudeCommandResult,
   claudeMinimumVersion,
-  compareSemver,
   inspectClaudeHookHealth,
   parseClaudeMcpStatus
 } from '../src/claude-hook-health.ts';
@@ -53,9 +53,9 @@ function configDirWithPlugin(enabled: boolean): string {
 
 test('the version floor comes from the descriptor and is 2.1.328', () => {
   assert.equal(claudeMinimumVersion(), '2.1.328');
-  assert.equal(compareSemver('2.1.327', '2.1.328'), -1);
-  assert.equal(compareSemver('2.1.328', '2.1.328'), 0);
-  assert.equal(compareSemver('2.2.0', '2.1.999'), 1);
+  assert.equal(semverAtLeast('2.1.327', '2.1.328'), false);
+  assert.equal(semverAtLeast('2.1.328', '2.1.328'), true);
+  assert.equal(semverAtLeast('2.2.0', '2.1.999'), true);
 });
 
 test('claude mcp get output is read as connected, not connected, or missing', () => {

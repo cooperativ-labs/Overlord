@@ -19,15 +19,6 @@ import {
   partitionSecretEnv,
   spawnSyncWithoutSecrets
 } from '../src/argv-secrets.ts';
-import {
-  CLAUDE_MCP_ADD_JSON_STDIN_MIN_VERSION,
-  type ClaudeCliResult,
-  type ClaudeCliRunner,
-  mcpConfigCarriesSecrets,
-  parseClaudeVersion,
-  registerClaudeMcpServer,
-  supportsMcpAddJsonStdin
-} from '../src/claude-mcp-registration.ts';
 import { buildLaunchPlan } from '../src/launch.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
@@ -116,182 +107,6 @@ test('partitionSecretEnv keeps secret-looking keys and token values out of the a
     'INNOCENT_NAME',
     'OVERLORD_USER_TOKEN'
   ]);
-});
-
-// ---- Claude MCP registration -------------------------------------------------
-
-type RecordedCall = { args: string[]; input?: string };
-
-function fakeClaude(respond: (args: string[]) => Partial<ClaudeCliResult> = () => ({})): {
-  run: ClaudeCliRunner;
-  calls: RecordedCall[];
-} {
-  const calls: RecordedCall[] = [];
-  const run: ClaudeCliRunner = (args, options) => {
-    calls.push({ args, input: options?.input });
-    return { status: 0, stdout: '', stderr: '', ...respond(args) };
-  };
-  return { run, calls };
-}
-
-const SECRET_STDIO_CONFIG = {
-  command: 'node',
-  args: ['/opt/overlord/overlord-mcp.mjs'],
-  env: { OVERLORD_USER_TOKEN: FAKE_TOKEN }
-};
-const SECRET_HTTP_CONFIG = {
-  type: 'http' as const,
-  url: 'https://www.ovld.ai/mcp',
-  headers: { Authorization: `Bearer ${FAKE_TOKEN}` }
-};
-const PLAIN_CONFIG = { command: 'node', args: ['/opt/overlord/overlord-mcp.mjs'] };
-
-function assertNoTokenInArgv(calls: RecordedCall[]): void {
-  for (const call of calls) {
-    assert.ok(
-      !call.args.some(arg => arg.includes(FAKE_TOKEN)),
-      `token on argv: ${call.args.join(' ')}`
-    );
-  }
-}
-
-test('parseClaudeVersion and the add-json stdin version gate', () => {
-  assert.equal(parseClaudeVersion('2.1.327 (Claude Code)\n'), '2.1.327');
-  assert.equal(parseClaudeVersion('nonsense'), null);
-  assert.equal(CLAUDE_MCP_ADD_JSON_STDIN_MIN_VERSION, '2.1.327');
-  assert.equal(supportsMcpAddJsonStdin('2.1.327'), true);
-  assert.equal(supportsMcpAddJsonStdin('2.2.0'), true);
-  assert.equal(supportsMcpAddJsonStdin('2.1.326'), false);
-  assert.equal(supportsMcpAddJsonStdin(null), false);
-});
-
-test('mcpConfigCarriesSecrets treats any env or header as sensitive', () => {
-  assert.equal(mcpConfigCarriesSecrets(SECRET_STDIO_CONFIG), true);
-  assert.equal(mcpConfigCarriesSecrets(SECRET_HTTP_CONFIG), true);
-  assert.equal(mcpConfigCarriesSecrets(PLAIN_CONFIG), false);
-  assert.equal(mcpConfigCarriesSecrets({ type: 'http', url: 'https://x/mcp?token=abc' }), true);
-});
-
-for (const [label, config] of [
-  ['stdio env', SECRET_STDIO_CONFIG],
-  ['http headers', SECRET_HTTP_CONFIG]
-] as const) {
-  test(`Claude >= 2.1.327 registers a ${label} credential over stdin, never argv`, () => {
-    const { run, calls } = fakeClaude(args =>
-      args[0] === '--version' ? { stdout: '2.1.329 (Claude Code)\n' } : {}
-    );
-    const result = registerClaudeMcpServer({
-      name: 'overlord',
-      config,
-      run,
-      env: { ...SECRET_ENV }
-    });
-
-    assert.equal(result.registered, true);
-    assert.equal(result.method, 'add-json-stdin');
-    assert.equal(result.claudeVersion, '2.1.329');
-    const add = calls.find(call => call.args[1] === 'add-json');
-    assert.deepEqual(add?.args, ['mcp', 'add-json', 'overlord', '-', '--scope', 'user']);
-    assert.deepEqual(JSON.parse(add?.input ?? ''), config);
-    assertNoTokenInArgv(calls);
-  });
-}
-
-test('an existing server is removed and re-added over stdin', () => {
-  let adds = 0;
-  const { run, calls } = fakeClaude(args => {
-    if (args[1] === 'add-json' && adds++ === 0) {
-      return { status: 1, stderr: 'MCP server overlord already exists in user config' };
-    }
-    return {};
-  });
-  const result = registerClaudeMcpServer({
-    name: 'overlord',
-    config: SECRET_STDIO_CONFIG,
-    run,
-    env: { ...SECRET_ENV },
-    claudeVersion: '2.1.327'
-  });
-  assert.equal(result.registered, true);
-  assert.deepEqual(
-    calls.map(call => call.args.slice(0, 2).join(' ')),
-    ['mcp add-json', 'mcp remove', 'mcp add-json']
-  );
-  assertNoTokenInArgv(calls);
-});
-
-test('older Claude refuses a credential-bearing definition instead of using argv', () => {
-  const { run, calls } = fakeClaude();
-  const result = registerClaudeMcpServer({
-    name: 'overlord',
-    config: SECRET_STDIO_CONFIG,
-    run,
-    env: { ...SECRET_ENV },
-    claudeVersion: '2.1.326'
-  });
-  assert.equal(result.registered, false);
-  assert.equal(calls.length, 0);
-  assert.match(result.warnings.join('\n'), /Claude Code 2\.1\.326 cannot read an MCP definition/);
-  assert.ok(!result.warnings.join('\n').includes(FAKE_TOKEN));
-});
-
-test('inside a Claude Code session the stdin form is skipped and secrets are refused', () => {
-  const { run, calls } = fakeClaude();
-  const result = registerClaudeMcpServer({
-    name: 'overlord',
-    config: SECRET_HTTP_CONFIG,
-    run,
-    env: { ...SECRET_ENV, CLAUDECODE: '1' },
-    claudeVersion: '2.1.329'
-  });
-  assert.equal(result.registered, false);
-  assert.equal(calls.length, 0);
-  assert.match(result.warnings.join('\n'), /inside a Claude Code session/);
-});
-
-test('a failed stdin registration does not fall back to argv for a credential', () => {
-  const { run, calls } = fakeClaude(args =>
-    args[1] === 'add-json' ? { status: 1, stderr: 'error: unexpected argument' } : {}
-  );
-  const result = registerClaudeMcpServer({
-    name: 'overlord',
-    config: SECRET_STDIO_CONFIG,
-    run,
-    env: { ...SECRET_ENV },
-    claudeVersion: '2.1.327'
-  });
-  assert.equal(result.registered, false);
-  assert.equal(calls.length, 1);
-  assertNoTokenInArgv(calls);
-});
-
-test('older Claude falls back to argv only for a credential-free definition', () => {
-  const { run, calls } = fakeClaude();
-  const result = registerClaudeMcpServer({
-    name: 'overlord',
-    config: PLAIN_CONFIG,
-    run,
-    env: { ...SECRET_ENV },
-    claudeVersion: '2.1.300'
-  });
-  assert.equal(result.registered, true);
-  assert.equal(result.method, 'add-json-argv');
-  assert.deepEqual(JSON.parse(calls[0]?.args[3] ?? ''), PLAIN_CONFIG);
-  assertNoTokenInArgv(calls);
-});
-
-test('the argv guard still blocks a token smuggled into a credential-free-looking field', () => {
-  const { run, calls } = fakeClaude();
-  const result = registerClaudeMcpServer({
-    name: 'overlord',
-    // A token that is not `out_`-shaped, passed as a plain arg: only the env guard catches it.
-    config: { command: 'node', args: ['--auth', 'env-only-secret-value'] },
-    run,
-    env: { OVERLORD_USER_TOKEN: 'env-only-secret-value' },
-    claudeVersion: '2.1.300'
-  });
-  assert.equal(result.registered, false);
-  assert.equal(calls.length, 0);
 });
 
 // ---- ovld agent-setup, every agent -------------------------------------------
@@ -407,8 +222,7 @@ function launchRuntime(): CliRuntime {
       delete: async () => {
         throw new Error('Unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   };
 }
 

@@ -313,7 +313,7 @@ it('shows first-compose evidence without an empty post and shows all-clear after
   assert.ok(screen.getByText('Objective rows'));
 });
 
-it('names the authoring objective, and keeps automatic provenance on earlier summaries', async () => {
+it('names the authoring objective', async () => {
   await mount();
   selectTab(/Summary/);
   // Risks, resolved items and files live in the Summary tab, not in tabs of their own.
@@ -333,19 +333,6 @@ it('names the authoring objective, and keeps automatic provenance on earlier sum
   assert.ok(
     screen.getByRole('button', { name: 'Open objective coo:900.cccc, which wrote this summary' })
   );
-  cleanup();
-  const fallback = structuredClone(fixture.summaryResponse);
-  fallback.summary.author = { kind: 'gemini', objectiveId: null, deliveryId: null };
-  fallback.summary.generatedBy = 'gemini';
-  fallback.narrative = narrative({ state: 'legacy', changedAt: fallback.summary.generatedAt });
-  fallback.narrativeWatermark = fallback.summary.generatedAt;
-  await mount(fallback);
-  selectTab(/Summary/);
-  // Historical generated text stays visibly earlier and is never called agent-authored.
-  assert.ok(screen.getByText('Earlier summary'));
-  assert.ok(screen.getByText('Written automatically from deliveries'));
-  assert.equal(screen.queryByText('Updated by'), null);
-  assert.equal(screen.queryByText('Written by'), null);
 });
 
 it('lists reported tradeoffs in their own Summary section, and hides it when there are none', async () => {
@@ -777,18 +764,6 @@ it('shows accepted work with no prose as not yet provided, keeping items and liv
   assert.ok(screen.getByRole('heading', { name: /^Risks/ }));
   selectTab(/For you/);
   assert.ok(screen.getByRole('button', { name: /^Show details: Run the migration on staging/ }));
-});
-
-it('renders an older server response without narrative fields and invents no freshness', async () => {
-  const response = structuredClone(fixture.summaryResponse) as Record<string, unknown>;
-  delete response.narrative;
-  delete response.narrativeWatermark;
-  await mount(response as unknown as MissionSummaryResponse);
-  selectTab(/Summary/);
-  assert.ok(screen.getByText(fixture.summaryResponse.summary.headline));
-  assert.equal(screen.queryByText(/Summary not (updated|yet provided)/), null);
-  assert.equal(screen.queryByText('Earlier summary'), null);
-  assert.ok(screen.getByText('Updated by'));
 });
 
 /** Every evidence group of the fixture, displayed for two seconds each. */

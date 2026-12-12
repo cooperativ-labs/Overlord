@@ -9,11 +9,17 @@ import {
 
 import type { ProtocolRequestBody } from '../backend/protocol.ts';
 
-import { isRecord } from './records.ts';
+import {
+  absoluteUrl,
+  rendered,
+  type RenderedToolResult,
+  selectionResult,
+  size,
+  stringArg
+} from './render-common.ts';
 import {
   type ProtocolRunner,
   type RenderContext,
-  type RenderedToolResult,
   STRUCTURED_CONTENT_BUDGET
 } from './render-missions.ts';
 
@@ -23,15 +29,6 @@ import {
  * standalone text for a client without widgets plus the structured content
  * `ui://overlord/objective-queue.html` draws.
  */
-
-function stringArg(args: Record<string, unknown>, name: string): string | null {
-  const value = args[name];
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-}
-
-function rendered(text: string, structuredContent: Record<string, unknown>): RenderedToolResult {
-  return { renderedToolResult: true, text, structuredContent };
-}
 
 const STATE_TEXT: Record<QueueEntry['state'], string> = {
   waiting: 'waiting',
@@ -119,10 +116,6 @@ export function objectiveQueueText(view: ObjectiveQueueView): string {
   return lines.join('\n');
 }
 
-function size(value: unknown): number {
-  return JSON.stringify(value).length;
-}
-
 /**
  * Keeps the view under the result-size budget by dropping trailing entries of the last
  * queues, and says so (`truncated`), so nothing is left out silently. `alongside` measures
@@ -147,23 +140,6 @@ export function fitObjectiveQueue(
   return fitted;
 }
 
-/** A `project_selection_required` answer from Protocol, passed through as text. */
-function selectionResult(value: unknown): RenderedToolResult | null {
-  if (!isRecord(value) || value.status !== 'project_selection_required') return null;
-  const projects = Array.isArray(value.projects) ? value.projects.filter(isRecord) : [];
-  const message =
-    typeof value.message === 'string'
-      ? value.message
-      : 'More than one project matches. Ask which one, then retry with workspaceId.';
-  const lines = projects.map(
-    project =>
-      `  - ${String(project.name ?? project.id)} (workspace ${String(
-        project.workspaceName ?? project.workspaceSlug ?? project.workspaceId ?? '?'
-      )})`
-  );
-  return rendered([message, ...lines].join('\n'), value);
-}
-
 export async function renderObjectiveQueue(
   args: Record<string, unknown>,
   context: RenderContext,
@@ -181,14 +157,13 @@ export async function renderObjectiveQueue(
 
   const raw = result as ObjectiveQueueView & { responseShapeVersion?: number };
   const { responseShapeVersion: _version, ...view } = raw;
-  const base = context.webBaseUrl ? context.webBaseUrl.replace(/\/+$/, '') : null;
   const withUrls: ObjectiveQueueView = {
     ...view,
     queues: view.queues.map(queue => ({
       ...queue,
       entries: queue.entries.map(entry => ({
         ...entry,
-        mission: { ...entry.mission, url: base ? `${base}${entry.mission.route}` : null }
+        mission: { ...entry.mission, url: absoluteUrl(context.webBaseUrl, entry.mission.route) }
       }))
     }))
   };

@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Textarea } from '@/components/ui/textarea';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
 import { useUpdateProject } from '@/lib/queries';
 
@@ -28,6 +29,11 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
   const [savedName, setSavedName] = useState(project.name);
   const [description, setDescription] = useState(project.description ?? '');
   const [savedDescription, setSavedDescription] = useState(project.description ?? '');
+  const savedAttachInstructions = project.attachInstructions ?? '';
+  const [attachInstructions, setAttachInstructions] = useState(savedAttachInstructions);
+  const [attachInstructionsSaveState, setAttachInstructionsSaveState] =
+    useState<ButtonLoadingState>('default');
+  const [attachInstructionsError, setAttachInstructionsError] = useState<string | null>(null);
   const [savedColor, setSavedColor] = useState(project.color ?? DEFAULT_PROJECT_COLOR);
   const [nameSaveState, setNameSaveState] = useState<ButtonLoadingState>('default');
   const [descriptionSaveState, setDescriptionSaveState] = useState<ButtonLoadingState>('default');
@@ -50,6 +56,13 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
     setColorError(null);
   }, [open, project]);
 
+  useEffect(() => {
+    if (!open) return;
+    setAttachInstructions(savedAttachInstructions);
+    setAttachInstructionsSaveState('default');
+    setAttachInstructionsError(null);
+  }, [open, project.id, savedAttachInstructions]);
+
   async function handleSaveName() {
     const trimmed = name.trim();
     if (trimmed === savedName) return;
@@ -63,7 +76,7 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
       setNameSaveState('success');
     } catch (error) {
       setNameSaveState('error');
-      setNameError(error instanceof Error ? error.message : 'Failed to update name.');
+      setNameError(errorMessage(error, 'Failed to update name.'));
     }
   }
 
@@ -82,7 +95,7 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
       setDescriptionSaveState('success');
     } catch (error) {
       setDescriptionSaveState('error');
-      setDescriptionError(error instanceof Error ? error.message : 'Failed to update description.');
+      setDescriptionError(errorMessage(error, 'Failed to update description.'));
     }
   }
 
@@ -95,7 +108,22 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
       await updateProject.mutateAsync({ color: color.toLowerCase() });
       setSavedColor(color.toLowerCase());
     } catch (error) {
-      setColorError(error instanceof Error ? error.message : 'Failed to update color.');
+      setColorError(errorMessage(error, 'Failed to update color.'));
+    }
+  }
+
+  async function handleSaveAttachInstructions() {
+    const trimmed = attachInstructions.trim();
+    if (trimmed === savedAttachInstructions || updateProject.isPending) return;
+
+    setAttachInstructionsSaveState('loading');
+    setAttachInstructionsError(null);
+    try {
+      await updateProject.mutateAsync({ attachInstructions: trimmed || null });
+      setAttachInstructionsSaveState('success');
+    } catch (error) {
+      setAttachInstructionsSaveState('error');
+      setAttachInstructionsError(errorMessage(error, 'Failed to save attach instructions.'));
     }
   }
 
@@ -111,7 +139,6 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
     <div className="space-y-6">
       <div>
         <h2 className="text-base font-medium">General</h2>
-        <p className="text-sm text-muted-foreground">Name, description, and display color.</p>
       </div>
 
       <div className="grid max-w-lg gap-2">
@@ -178,6 +205,46 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
         <Label>Color</Label>
         <ProjectColorSetter value={savedColor} onSelect={handleSelectColor} />
         {colorError ? <p className="text-xs text-destructive">{colorError}</p> : null}
+      </div>
+
+      <div className="grid max-w-lg gap-2">
+        <Label htmlFor="project-settings-attach-instructions">Agent attach instructions</Label>
+        <p id="project-settings-attach-instructions-help" className="text-xs text-muted-foreground">
+          Agents receive these instructions when they attach to any objective in this project. Use
+          up to 4,000 characters. Clear the field and save to remove them.
+        </p>
+        <Textarea
+          id="project-settings-attach-instructions"
+          aria-describedby="project-settings-attach-instructions-help"
+          value={attachInstructions}
+          onChange={e => setAttachInstructions(e.target.value)}
+          placeholder="e.g. Run the affected tests before delivering."
+          rows={6}
+          maxLength={4000}
+          disabled={updateProject.isPending}
+        />
+        <div>
+          <LoadingButton
+            buttonState={attachInstructionsSaveState}
+            setButtonState={setAttachInstructionsSaveState}
+            text="Save instructions"
+            loadingText="Saving…"
+            successText="Saved"
+            errorText="Retry"
+            reset
+            size="sm"
+            variant="outline"
+            disabled={
+              attachInstructions.trim() === savedAttachInstructions || updateProject.isPending
+            }
+            onClick={handleSaveAttachInstructions}
+          />
+        </div>
+        {attachInstructionsError ? (
+          <p role="alert" className="text-xs text-destructive">
+            {attachInstructionsError}
+          </p>
+        ) : null}
       </div>
 
       <div className="max-w-lg rounded-lg border border-border p-4">

@@ -1,7 +1,6 @@
 #!/bin/bash
 # Overlord Cursor stop hook.
-# Prefers a pending session-input injection (Queued turn-boundary via followup_message)
-# when a channel is bound; otherwise checks whether the attached mission still needs
+# Checks whether the attached mission still needs
 # delivery and, at most once, asks Cursor to continue so the agent can deliver.
 # It never delivers itself.
 
@@ -42,9 +41,9 @@ if [ "${LOOP_COUNT:-0}" -gt 0 ]; then
 fi
 
 RESPONSE_FILE=$(mktemp "${TMPDIR:-/tmp}/overlord-cursor-stop.XXXXXX")
-USER_TOKEN="${Overlord_USER_TOKEN:-${OVLD_USER_TOKEN:-}}"
+USER_TOKEN="${OVERLORD_USER_TOKEN:-${OVLD_USER_TOKEN:-}}"
 if [ -n "$USER_TOKEN" ]; then
-  export Overlord_USER_TOKEN="$USER_TOKEN"
+  export OVERLORD_USER_TOKEN="$USER_TOKEN"
 fi
 
 ovld protocol hook-event \

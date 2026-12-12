@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { api } from '@/lib/api';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useAllProjects } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
@@ -124,7 +125,7 @@ export function MissionSearch({ className }: MissionSearchProps) {
       } catch (error) {
         if (isCurrent) {
           console.error(error);
-          setSearchError(error instanceof Error ? error.message : 'Search could not be completed.');
+          setSearchError(errorMessage(error, 'Search could not be completed.'));
           setIsOpen(true);
         }
       } finally {

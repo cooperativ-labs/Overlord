@@ -1,7 +1,8 @@
-import { Check, Cloud, Copy, Loader2, Plus, Server, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Cloud, Loader2, Plus, Server, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { CopyableCode } from '@/components/ui/copyable-code';
 import {
   Dialog,
   DialogContent,
@@ -16,7 +17,8 @@ import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { DEFAULT_CLOUD_BACKEND_URL } from '@/lib/backend-defaults';
 import { getDesktopBridge } from '@/lib/desktop-chrome';
-import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
+import { errorMessage } from '@/lib/error-message.ts';
+import { type BackendProfileRow, useBackendProfiles } from '@/lib/hooks/use-backend-profiles.ts';
 
 function cliConfigCommand({ mode, backendUrl }: { mode: 'local' | 'remote'; backendUrl: string }) {
   const configMode = mode === 'local' ? 'local' : 'cloud';
@@ -24,39 +26,16 @@ function cliConfigCommand({ mode, backendUrl }: { mode: 'local' | 'remote'; back
 }
 
 function CliConfigCopy({ mode, backendUrl }: { mode: 'local' | 'remote'; backendUrl: string }) {
-  const { copied, copy } = useCopyToClipboard();
-  const command = cliConfigCommand({ mode, backendUrl });
-
   return (
-    <div className="space-y-1.5 pt-2">
-      <p className="text-xs text-muted-foreground">
-        {mode === 'local' ? 'Point the CLI at this database:' : 'Point the CLI at this backend:'}
-      </p>
-      <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded bg-muted px-2 py-1.5 font-mono text-xs">
-          {command}
-        </code>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-8 shrink-0"
-          onClick={() => void copy(command)}
-        >
-          {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copied ? 'Copied' : 'Copy'}
-        </Button>
-      </div>
-    </div>
+    <CopyableCode
+      className="space-y-1.5 pt-2"
+      label={
+        mode === 'local' ? 'Point the CLI at this database:' : 'Point the CLI at this backend:'
+      }
+      value={cliConfigCommand({ mode, backendUrl })}
+    />
   );
 }
-
-type BackendProfileRow = {
-  id: string;
-  label: string;
-  mode: 'local' | 'remote';
-  backendUrl: string;
-};
 
 function LocalOpenRouterSetting() {
   const bridge = getDesktopBridge()?.localOpenRouter;
@@ -142,62 +121,32 @@ function LocalOpenRouterSetting() {
 }
 
 export function BackendPage() {
-  const bridge = getDesktopBridge();
-  const [profiles, setProfiles] = useState<BackendProfileRow[]>([]);
-  const [activeId, setActiveId] = useState<string>('local');
-  const [label, setLabel] = useState('Overlord Cloud');
-  const [backendUrl, setBackendUrl] = useState(DEFAULT_CLOUD_BACKEND_URL);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [switchingId, setSwitchingId] = useState<string | null>(null);
+  const {
+    bridge,
+    profiles,
+    activeId,
+    label,
+    setLabel,
+    backendUrl,
+    setBackendUrl,
+    error,
+    setError,
+    busy,
+    switchingId,
+    refresh,
+    switchTo,
+    addBackend
+  } = useBackendProfiles({ afterAdd: 'refresh' });
   const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
   const [backendToRemove, setBackendToRemove] = useState<BackendProfileRow | null>(null);
   const [removeState, setRemoveState] = useState<ButtonLoadingState>('default');
 
-  const refresh = useCallback(async () => {
-    if (!bridge?.listBackends || !bridge.getActiveBackend) return;
-    const [listed, active] = await Promise.all([bridge.listBackends(), bridge.getActiveBackend()]);
-    setProfiles(listed);
-    setActiveId(active.id);
-  }, [bridge]);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
-
-  if (!bridge?.switchBackend) {
+  if (!bridge) {
     return (
       <div className="space-y-2 text-sm text-muted-foreground">
         Backend switching is available in the Overlord desktop app.
       </div>
     );
-  }
-
-  async function handleAddBackend() {
-    if (!bridge?.addBackend) return;
-    setError(null);
-    setBusy(true);
-    try {
-      await bridge.addBackend({ label, backendUrl });
-      setBackendUrl(DEFAULT_CLOUD_BACKEND_URL);
-      await refresh();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not add backend.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleSwitch(id: string) {
-    if (!bridge?.switchBackend || id === activeId) return;
-    setError(null);
-    setSwitchingId(id);
-    try {
-      await bridge.switchBackend(id);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not switch backend.');
-      setSwitchingId(null);
-    }
   }
 
   function handleOpenRemoveDialog(profile: BackendProfileRow) {
@@ -207,7 +156,7 @@ export function BackendPage() {
   }
 
   async function handleRemove() {
-    if (!bridge?.removeBackend || !backendToRemove) return;
+    if (!bridge || !backendToRemove) return;
     setError(null);
     setRemoveState('loading');
     try {
@@ -218,7 +167,7 @@ export function BackendPage() {
       await refresh();
     } catch (err) {
       setRemoveState('error');
-      setError(err instanceof Error ? err.message : 'Could not remove backend.');
+      setError(errorMessage(err, 'Could not remove backend.'));
     }
   }
 
@@ -272,7 +221,7 @@ export function BackendPage() {
                     size="sm"
                     variant="secondary"
                     disabled={Boolean(switchingId) || busy}
-                    onClick={() => void handleSwitch(profile.id)}
+                    onClick={() => void switchTo(profile.id)}
                   >
                     {switching ? <Loader2 className="animate-spin" /> : null}
                     Switch
@@ -322,7 +271,7 @@ export function BackendPage() {
         </div>
         <Button
           disabled={busy || Boolean(switchingId) || backendUrl.trim().length === 0}
-          onClick={() => void handleAddBackend()}
+          onClick={() => void addBackend()}
         >
           {busy ? <Loader2 className="animate-spin" /> : null}
           Add backend

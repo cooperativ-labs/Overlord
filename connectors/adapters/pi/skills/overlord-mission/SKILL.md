@@ -12,7 +12,7 @@ description: Use for chat-started Overlord work, when the user refers to an Over
 - Follow-up capture: the installed PI extension records ordinary user input as `UserPromptSubmit` after the launch-injected turn. Do not manually publish `user_follow_up` unless the extension is unavailable.
 - Native resume: the PI extension reports its native session ID; Overlord review can reopen it with `pi --session <id>`.
 - PI does not expose a native permission-request event. Do not claim permission activity is captured automatically.
-- Authentication: use PI's provider login or API-key configuration for models, and shared `ovld auth` credentials, Overlord-launched environment variables, or `Overlord_USER_TOKEN` / `OVLD_USER_TOKEN` for protocol calls.
+- Authentication: use PI's provider login or API-key configuration for models, and shared `ovld auth` credentials, Overlord-launched environment variables, or `OVERLORD_USER_TOKEN` / `OVLD_USER_TOKEN` for protocol calls.
 
 ## PI Command Mapping
 

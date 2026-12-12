@@ -25,13 +25,7 @@ import { readReportDraft } from '../../packages/core/service/report-draft.ts';
 import { ApiError } from '../errors.ts';
 
 import { readProtocolAddress } from './addressing.ts';
-import {
-  type ArtifactInput,
-  parseDeliveryPayloadEnvelope,
-  rejectRemovedProtocolFlags,
-  rejectRemovedProtocolPayloadFields,
-  RETIRED_CHANGE_TRACKING_FLAGS
-} from './delivery-payload.ts';
+import { type ArtifactInput, parseDeliveryPayloadEnvelope } from './delivery-payload.ts';
 import {
   boolFlag,
   connectionMethodFlag,
@@ -189,14 +183,12 @@ export const sessionSubcommands: SubcommandTable = {
     permission: PERMISSIONS.EVENT_CREATE,
     projectAutomation: 'denied',
     handler: (ctx, body) => {
-      rejectRemovedProtocolFlags(body, RETIRED_CHANGE_TRACKING_FLAGS);
       const payloadJson = parseJsonObjectInput(
         body,
         '--payload-json',
         '--payload-file',
         'update payload'
       );
-      rejectRemovedProtocolPayloadFields(payloadJson, 'update');
       return updateSession({
         ctx,
         missionId: missionRefFlag(body),
@@ -278,9 +270,7 @@ export const sessionSubcommands: SubcommandTable = {
     permission: PERMISSIONS.EVENT_CREATE,
     projectAutomation: 'denied',
     handler: (ctx, body) => {
-      rejectRemovedProtocolFlags(body, RETIRED_CHANGE_TRACKING_FLAGS);
       const envelope = parseDeliveryPayloadEnvelope(body);
-      rejectRemovedProtocolPayloadFields(envelope.payloadJson, 'delivery');
       const artifacts = parseJsonArrayInput<ArtifactInput>(
         body,
         '--artifacts',

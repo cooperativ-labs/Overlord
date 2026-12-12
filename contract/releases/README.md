@@ -109,9 +109,9 @@ Run from a clone of `main` with `origin` reachable.
 ```sh
 # 1. Build what you will publish, and bump the app version if you want to.
 yarn version:update:minor          # optional: root, cli, desktop, webapp package.json
-yarn desktop:package:prod          # desktop artifacts into desktop/release; rebuilds backend/dist-server
+yarn desktop:package:prod          # desktop artifacts into desktop/release; builds backend/dist-server (untracked)
 
-# 2. Commit everything, including files the build changed (backend/dist-server is tracked).
+# 2. Commit everything, including tracked files the build changed.
 git status                         # must end up empty, untracked files included
 git add -A && git commit -m "Release <version>"
 git push origin main
@@ -181,7 +181,7 @@ the gated commands. Fix the cause, commit, and run it again.
 
 | Message | What to do |
 | --- | --- |
-| `The working tree is not clean` | Commit or remove the listed paths. Build outputs that are tracked (for example `backend/dist-server/`) must be committed. |
+| `The working tree is not clean` | Commit or remove the listed paths. Generated files that are tracked (for example `.yarn/install-state.gz`) must be committed. |
 | `HEAD is not a commit` | Commit the release first. |
 | `yarn <check> failed` | Run that command alone and fix what it reports; the checks are the same ones CI runs on every push. |
 | `Declared contract impact X does not match the VERSION delta A -> B, which is Y` | Declare `Y` if the range really is that size. If the range contains a contract change that was never versioned, run `yarn version:contract <level>`, complete the changelog entry and commit. Never edit `contract/VERSION` by hand. |

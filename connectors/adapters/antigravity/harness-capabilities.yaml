@@ -6,13 +6,12 @@
 # Sources: the first-party hook contract (https://antigravity.google/docs/hooks), the plugin
 # build guide (https://antigravity.google/docs/build-plugins), and the agy release notes
 # (`agy changelog`). The plugin ships three fail-open command hooks in its `hooks.json`:
-# PreInvocation (prompt capture, next-invocation inject), PostToolUse (file capture), and Stop
-# (delivery reminder, turn-boundary inject). It registers no PreToolUse decision hook.
+# PreInvocation (prompt capture), PostToolUse (file capture), and Stop
+# (delivery reminder). It registers no PreToolUse decision hook.
 schemaVersion: 1
 adapter: antigravity
 codec: antigravity
 codecSpec: codec/antigravity.codec.yaml
-decisionCodecSpec: codec/antigravity.decision-codec.yaml
 
 harness:
   name: Antigravity CLI
@@ -37,21 +36,6 @@ binding:
     mission scope. Antigravity exports no conversation id to tool processes, so a chat-started
     attach cannot index itself and its hooks stay unbound.
 
-decisionHold:
-  status: unverified
-  trackedAs: latch-engine
-  timeoutField: timeout
-  timeoutUnit: seconds
-  defaultTimeoutSeconds: 30
-  maxTimeoutSeconds: null
-  notes: >-
-    Hook `timeout` is in seconds with a 30-second default; no maximum is documented. The build
-    guide states that a non-zero exit is logged and ignored ("failing open"), and agy 1.4.3 made a
-    failing PostToolUse hook (missing command, error exit, timeout, invalid JSON) leave the tool
-    result unchanged. Whether a PreToolUse hook held past its timeout falls back to the native
-    permission prompt has not been exercised, and no decision hook is registered, so the hold
-    stays unverified.
-
 mutationHooks:
   classification: post-only
   fixture: fixtures/mutation-window-evidence.json
@@ -69,6 +53,11 @@ savedChatResume:
   evidenceRef: 'Latch docs/INTEGRATIONS.md#antigravity'
   reason: 'The paired gateway has no Antigravity launch path or native Conversation Hub observer.'
   native: 'agy --conversation <conversation-id>'
+
+decisionHold:
+  status: not-implemented
+  trackedAs: latch-engine
+  notes: Tool decisions remain in the native harness.
 
 capabilities:
   observe.prompt:
@@ -93,15 +82,10 @@ capabilities:
       The codec normalizes PreToolUse, but no PreToolUse hook is registered: the observation has
       no live path until Overlord has a native Conversation Hub client.
   observe.toolResult:
-    status: supported
+    status: not-implemented
     native: PostToolUse
-    fixtures:
-      - fixtures/normalize-post-tool-use-shell.json
-      - fixtures/normalize-post-tool-use-failed.json
-    notes: >-
-      PostToolUse carries the call and any `error`, never the tool output (build guide). The
-      codec reduces it to a tool card with a decoded `ok`/`error` outcome; the error text is not
-      retained.
+    trackedAs: latch-engine
+    notes: The post-tool hook records file changes through Protocol.
   observe.fileEdit:
     status: supported
     native: PostToolUse
@@ -123,10 +107,6 @@ capabilities:
     status: not-implemented
     native: PreToolUse
     trackedAs: latch-engine
-    notes: >-
-      PreToolUse returns `decision` for `run_command`. The decision codec pins the exact bytes
-      (fixtures/decision-codec.json), but no launch creates a session channel and no PreToolUse
-      hook is registered, so Antigravity's native permission flow stays the only authority.
   decide.mcp:
     status: unverified
     trackedAs: agent-session-verify-antigravity
@@ -155,34 +135,6 @@ capabilities:
     status: not-implemented
     native: PreToolUse.permissionOverrides
     trackedAs: latch-engine
-  inject.midTurn:
-    status: unsupported
-    reason: >-
-      PreInvocation and PostInvocation can inject only at model-invocation boundaries; the hook
-      surface has no path to deliver input while a model or tool call is actively running.
-    evidenceRef: https://antigravity.google/docs/hooks#preinvocation
-  inject.turnBoundary:
-    status: supported
-    native: Stop
-    fixtures:
-      - fixtures/stop-delivery-reminder.json
-      - fixtures/stop-inbox-inject.json
-      - fixtures/stop-hook-failure.json
-      - fixtures/official-stop.json
-    notes: >-
-      Stop `decision: "continue"` keeps the agent from stopping and injects `reason` as a system
-      message. The live path is the once-per-objective delivery reminder from `hook-event`; it is
-      skipped while `continuation_active` is true or `fullyIdle` is false. With a session channel
-      the inbox instruction takes precedence, which is not a live path today.
-  inject.nextTurn:
-    status: not-implemented
-    native: PreInvocation.injectSteps.userMessage
-    trackedAs: latch-engine
-    fixtures: [fixtures/pre-invocation-inject.json]
-    notes: >-
-      The PreInvocation hook and the inbox encoder emit `injectSteps: [{ userMessage }]` before the
-      next model call, proven by the fixture, but only for a session channel, which no launch
-      creates today.
   terminal.concurrentAnswer:
     status: unverified
     trackedAs: agent-session-verify-antigravity
@@ -198,7 +150,7 @@ hazards:
       payload fields, response shapes and failure behavior are now established by the first-party
       hook contract, the build guide ("any non-zero exit code is logged ... and ignored (failing
       open)") and the agy release notes, and every graded capability is fixture-proven against
-      that contract. The connector registers only fail-open observational, reminder and inject
+      that contract. The connector registers only fail-open observational and reminder
       hooks; it registers no decision hook, so no hook failure can block or approve a tool call.
       No live agy session at the 1.5.4 floor has been recorded (the local agy was 1.0.4).
     verification: verified
@@ -212,16 +164,4 @@ hazards:
       before any backend call; unlaunched sessions spawn nothing.
     verification: verified
     mitigation: accepted
-decisionShape:
-  codec: antigravity
-  allowFixture: fixtures/decision-codec.json
-  denyFixture: fixtures/decision-codec.json
-  deferFixture: fixtures/decision-codec.json
-  neverSend: [allow_tool, hookSpecificOutput, permissionDecision, permission, overwrite]
-  notes: >-
-    The PreToolUse response is `{ decision, reason?, overwrite?, permissionOverrides? }`.
-    Antigravity's `allow` only defers to the next hook or default policy, so a remote approval is
-    `auto_approve`; deny is `deny`; ask is silence, leaving the native permission flow. The
-    connector never emits `overwrite`, which would rewrite tool arguments a person approved.
-
 unboundSessionFixture: fixtures/unbound-session.json

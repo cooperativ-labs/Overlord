@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react';
 
 import { InboxMissionCard } from '@/components/InboxMissionCard.tsx';
 import { DueDatePickerButton } from '@/components/scheduling/DueDatePickerButton.tsx';
+import { errorMessage } from '@/lib/error-message.ts';
 import { usePromoteInboxItem, useUpdateInboxItem } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils';
 
@@ -54,7 +55,7 @@ export function InboxTaskRow({
       const mission = await promote.mutateAsync({ id: item.id, projectId });
       onPromoted(mission);
     } catch (error) {
-      setPromoteError(error instanceof Error ? error.message : 'Failed to assign project.');
+      setPromoteError(errorMessage(error, 'Failed to assign project.'));
     }
   }
 

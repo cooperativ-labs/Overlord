@@ -1,4 +1,4 @@
-contractVersion: "182.38.0"
+contractVersion: "184.1.6"
 componentType: connector
 componentKey: codex-app-server
 label: "Codex app-server Connector"
@@ -10,11 +10,11 @@ connector:
   # Projected from connectors/adapters/codex-app-server/harness-capabilities.yaml by `yarn connectors:capabilities`.
   # The harness descriptor and its executable fixtures are the only capability source.
   integrationShape: controlPlane
-  capabilityTier: 3
+  capabilityTier: 2
   harnessCapabilities:
     path: connectors/adapters/codex-app-server/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "acd97be5360cf98463cdea8d7d2522722274c015176b6f1d8d068b98cfdda39a"
+    digest: "972bd1b1843bc66a9d3624dd6e14e65e6b66121138663e739a38f868b23358f7"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.ovld/codex-app-server"
   managedFiles:

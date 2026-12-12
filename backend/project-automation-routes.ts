@@ -21,7 +21,7 @@ const ALLOWED: readonly [string, RegExp][] = [
   ['GET', /^\/api\/search\/v3$/],
   ['GET', /^\/api\/objectives\/[^/]+\/attachments$/],
   ['GET', /^\/api\/storage\/attachments\/[^/]+$/],
-  ['GET', /^\/(?:api\/stream|realtime|sync\/(?:changes|baseline)|mcp)$/],
+  ['GET', /^\/(?:realtime|sync\/(?:changes|baseline))$/],
   ['POST', /^\/mcp$/],
   ['POST', new RegExp(`^/api/protocol/(?:${protocolSubcommandPattern})$`)]
 ];

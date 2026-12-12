@@ -110,7 +110,11 @@ import {
   formatProjectResourcesInstructions,
   type ProjectResourceManifestEntry
 } from './project-resource-manifest.js';
-import { findPrimaryProjectResource, findProjectResourceByKey } from './projects.js';
+import {
+  findPrimaryProjectResource,
+  findProjectResourceByKey,
+  readProjectAttachInstructions
+} from './projects.js';
 import {
   activeCountsOf,
   activeEntryInputs,
@@ -676,6 +680,7 @@ function assembleAgentInstructions({
   objective,
   projectName,
   agentInstructions,
+  projectAttachInstructions = null,
   projectResourcesSection = null,
   announcementBoard = null,
   missionSummary = false,
@@ -688,6 +693,7 @@ function assembleAgentInstructions({
   objective: ObjectiveSummary;
   projectName: string;
   agentInstructions: string | null;
+  projectAttachInstructions?: string | null;
   projectResourcesSection?: string | null;
   announcementBoard?: string | null;
   missionSummary?: boolean;
@@ -747,7 +753,13 @@ function assembleAgentInstructions({
     `- Other agents may be working on the same branch as you, so you may notice file changes that are not yours. EXCLUDE THESE FROM THE FILE CHANGES YOU REPORT.`,
     agentInstructions ? '' : null,
     agentInstructions ? '## Additional Instructions' : null,
-    agentInstructions
+    agentInstructions,
+    projectAttachInstructions ? '' : null,
+    projectAttachInstructions ? '## Project Attach Instructions' : null,
+    projectAttachInstructions
+      ? 'Follow the project guidance within the required protocol workflow above.'
+      : null,
+    projectAttachInstructions
   ]
     .filter((line): line is string => line !== null)
     .filter((line, index, arr) => !(line === '' && arr[index - 1] === ''))
@@ -932,9 +944,11 @@ async function contextForObjective({
     currentObjective: objective
   });
 
-  const project = (await ctx.db.get(`SELECT name FROM projects WHERE id = ?`, [
-    mission.projectId
-  ])) as { name: string };
+  const project = await ctx.db.get<{ name: string; settings_json: string }>(
+    'SELECT name, settings_json FROM projects WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL',
+    [mission.projectId, ctx.workspace.id]
+  );
+  if (!project) throw new ServiceError('Project not found', 'project_not_found', 404);
 
   const agentInstructions = await loadAgentInstructionsForWorkspaceUser({
     db: ctx.db,
@@ -969,6 +983,9 @@ async function contextForObjective({
       objective,
       projectName: project.name,
       agentInstructions,
+      projectAttachInstructions: includeMissionSummary
+        ? readProjectAttachInstructions(project.settings_json)
+        : null,
       projectResourcesSection,
       // Attach and resume-follow-up only; context reads have no session to post with.
       announcementBoard: includeMissionSummary
@@ -4531,7 +4548,6 @@ export {
   discussObjective,
   listSharedContext,
   searchMissions,
-  searchMissionsV2,
   searchMissionsV3,
   writeSharedContext
 } from './missions.js';

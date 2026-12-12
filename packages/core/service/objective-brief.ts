@@ -210,13 +210,6 @@ export function isTitleModelEligibleInstruction(
   return (instructionText ?? '').trim().length >= OBJECTIVE_TITLE_MODEL_MIN_INSTRUCTION_CHARS;
 }
 
-/** Brief work is outstanding for this row: the worker has something to do. */
-export function objectiveBriefHasPendingWork(
-  state: Pick<ObjectiveBriefState, 'title_status' | 'summary_status'>
-): boolean {
-  return state.title_status === 'pending' || state.summary_status === 'pending';
-}
-
 /** A summary is stale when it was written from different instruction text. */
 export function isObjectiveSummaryStale(
   state: Pick<ObjectiveBriefState, 'summary' | 'summary_instruction_hash'>,
@@ -1017,24 +1010,6 @@ export async function setObjectiveSummary({
       warnings: plan.warnings,
       summaryRequested: false
     };
-  });
-}
-
-/** Remove: clear the summary and suppress generation until a person selects Summarize. */
-export async function removeObjectiveSummary({
-  ctx,
-  objectiveId,
-  expectedSummaryRevision
-}: {
-  ctx: ServiceContext;
-  objectiveId: string;
-  expectedSummaryRevision?: number;
-}): Promise<ObjectiveBriefMutationResult> {
-  return setObjectiveSummary({
-    ctx,
-    objectiveId,
-    summary: null,
-    ...(expectedSummaryRevision !== undefined ? { expectedSummaryRevision } : {})
   });
 }
 

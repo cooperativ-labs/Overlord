@@ -12,7 +12,6 @@ import path from 'node:path';
 
 import { findAgentSessionCodec } from './agent-session/codec-registry.generated.js';
 import { parseNativePayload } from './agent-session/event.js';
-import { hasRunningBackgroundTasks } from './agent-session/inbox.js';
 import type { BackendClient } from './backend-client.js';
 import {
   hasStopReminder,
@@ -22,7 +21,7 @@ import {
   recordHookPrompt,
   resolveHookBinding
 } from './hook-binding.js';
-import { asRecord } from './records.js';
+import { asRecord, asRecordOrNull } from './records.js';
 
 /**
  * `ovld protocol hook-event --agent <key> --payload-file -` — the native hook entry point.
@@ -64,6 +63,28 @@ export type NativeHookEventResult = {
   deliveryStatus?: { needed: boolean; reason: string | null };
   hookOutput: Record<string, unknown>;
 };
+
+/**
+ * Whether a Claude Stop payload reports subagents still running in the background.
+ *
+ * Claude Code fires the main `Stop` while background subagents are still working, then wakes the
+ * main agent with a task notification when they finish, which ends in another `Stop`
+ * (fixtures/subagent-stop-background.json). That later Stop is the real end of the work.
+ * `background_tasks` is an array in the native payload and a JSON string when templated into an
+ * `mcp_tool` hook input; both are accepted.
+ */
+function hasRunningBackgroundTasks(payload: unknown): boolean {
+  let tasks = asRecordOrNull(payload)?.background_tasks;
+  if (typeof tasks === 'string') {
+    try {
+      tasks = JSON.parse(tasks) as unknown;
+    } catch {
+      return false;
+    }
+  }
+  if (!Array.isArray(tasks)) return false;
+  return tasks.some(task => asRecordOrNull(task)?.status === 'running');
+}
 
 function isNativeHookType(value: string | null): value is NativeHookType {
   return value !== null && (NATIVE_HOOK_TYPES as readonly string[]).includes(value);

@@ -12,8 +12,7 @@ import { getActiveBackendId } from './api-base.ts';
  * quota error, a test environment) the store keeps working in memory for the session.
  *
  * Pruning is deliberately conservative: an id is forgotten only on an authoritative, complete,
- * successful open-request read for the same scope, or when a terminal-status event names it.
- * Loading, failed, partial or truncated reads and navigation to another mission never prune,
+ * successful open-request read for the same scope. Loading, failed, partial or truncated reads and navigation to another mission never prune,
  * because absence from those is not proof that a request was resolved.
  */
 
@@ -124,16 +123,6 @@ export function pruneDismissedAgentRequests(
   if (current.size === 0) return;
   const open = new Set(openRequestIds);
   const kept = [...current].filter(id => open.has(id));
-  if (kept.length === current.size) return;
-  write(key, new Set(kept));
-}
-
-/** Forget dismissals of requests an explicit terminal-status event (answered, expired) named. */
-export function forgetDismissedAgentRequests(scope: DismissalScope, requestIds: Iterable<string>) {
-  const key = dismissalStorageKey(scope);
-  const current = read(key);
-  const drop = new Set(requestIds);
-  const kept = [...current].filter(id => !drop.has(id));
   if (kept.length === current.size) return;
   write(key, new Set(kept));
 }

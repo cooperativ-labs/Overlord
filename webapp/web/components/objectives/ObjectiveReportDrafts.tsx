@@ -12,8 +12,7 @@ import {
   reportDraftEntryOutcome,
   type ReportDraftState,
   reportDraftStateCopy,
-  shortSessionId,
-  withdrawnEntries
+  shortSessionId
 } from '../../lib/objective-report-drafts.ts';
 import { useObjectiveReportDrafts } from '../../lib/queries.ts';
 import { cn } from '../../lib/utils.ts';
@@ -75,7 +74,7 @@ function DraftEntry({ entry, state }: { entry: ReportDraftEntryDto; state: Repor
 
 function WithdrawnObservations({ draft }: { draft: ReportDraftDto }) {
   const [open, setOpen] = useState(false);
-  const withdrawn = withdrawnEntries(draft);
+  const withdrawn = draft.withdrawn;
   const count = Math.max(withdrawn.length, draft.withdrawnCount);
   if (count === 0) return null;
   return (

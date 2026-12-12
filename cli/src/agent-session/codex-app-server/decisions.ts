@@ -28,7 +28,7 @@ import { NoResponse, type RpcId } from './rpc.js';
  *  - **The decision mapping reads `availableDecisions`.** Under `approvalPolicy: "untrusted"`
  *    Codex may offer `cancel` but not `decline`, so a deny is `decline` only when offered.
  *  - **Never a standing grant.** `acceptForSession` and policy amendments are never sent:
- *    `answer.persistentAllow` is hidden by product policy, as for OpenCode.
+ *    `answer.persistentAllow` is hidden by product policy.
  *  - **Policy may only auto-answer `kind: "command"`.** `writeStdin`, `humanCommand`, file
  *    writes and questions always go to a person.
  *  - **Bounded, redacted cards.** A command goes through the core shell formatter (redaction,

@@ -4,57 +4,23 @@ import { assertKnownFlags } from './flag-registry.js';
 import { printHelp } from './help.js';
 import { runVersionCommand } from './version.js';
 
-const MIN_NODE_MAJOR = 20;
+const MIN_NODE_MAJOR = 24;
 
-const DB_FREE_COMMANDS = new Set([
-  'help',
-  '--help',
-  '-h',
-  'version',
-  '--version',
-  '-v',
-  'update',
-  'init',
-  'doctor',
-  'setup',
-  'agent-setup',
-  'serve',
-  'config',
-  'auth',
-  'user-token',
-  'prune',
-  'contract',
-  'agent-session',
-  'status-line',
-  'models'
-]);
-
-const KNOWN_COMMANDS = new Set([
-  ...DB_FREE_COMMANDS,
-  'protocol',
+/** Commands without their own dispatch case; each needs a CLI runtime. */
+const RUNTIME_COMMANDS = new Set([
   'create-project',
   'org-setup',
   'add-cwd',
   'add-url',
   'add-et',
-  'create',
-  'prompt',
   'attach',
   'launch',
-  'restart',
-  'connect',
-  'run',
-  'resume',
   'runner',
   'missions',
   'statuses',
   'requests',
-  'inputs',
-  'inbox',
   'mission',
-  'changes',
-  'execution',
-  'config'
+  'changes'
 ]);
 
 function assertSupportedNodeVersion(): void {
@@ -132,10 +98,8 @@ async function dispatchCommand({
       return;
     }
     case 'models': {
-      // Asks the Codex installation on this machine for its models (a short-lived app server);
-      // only `--sync` talks to the backend.
       const { runModelsCommand } = await import('./models-command.js');
-      await runModelsCommand({ rest: args });
+      await runModelsCommand({ rest: args, primaryCommand });
       return;
     }
     case 'status-line': {
@@ -161,12 +125,26 @@ async function dispatchCommand({
       }
       const { openCliRuntime } = await import('./runtime.js');
       const { runProtocolCommand } = await import('./commands.js');
-      const runtime = openCliRuntime();
-      try {
-        await runProtocolCommand({ runtime, subcommand, args: rest, stdin, primaryCommand });
-      } finally {
-        runtime.close();
-      }
+      await runProtocolCommand({
+        runtime: openCliRuntime(),
+        subcommand,
+        args: rest,
+        stdin,
+        primaryCommand
+      });
+      return;
+    }
+    case 'create':
+    case 'prompt': {
+      const { openCliRuntime } = await import('./runtime.js');
+      const { runCreationCommand } = await import('./commands.js');
+      await runCreationCommand({
+        runtime: openCliRuntime(),
+        subcommand: command,
+        args,
+        stdin,
+        primaryCommand
+      });
       return;
     }
     case 'inbox': {
@@ -178,45 +156,35 @@ async function dispatchCommand({
       }
       const { openCliRuntime } = await import('./runtime.js');
       const { runProtocolCommand } = await import('./commands.js');
-      const runtime = openCliRuntime();
-      try {
-        await runProtocolCommand({
-          runtime,
-          subcommand: 'create',
-          // An inbox capture has one text and no summary; `--objective` stays
-          // its flag and maps onto the protocol's instructions flag (ADR 0083).
-          args: [
-            '--unassigned-to-project',
-            ...rest.map(arg =>
-              arg === '--objective'
-                ? '--objective-instructions'
-                : arg.startsWith('--objective=')
-                  ? `--objective-instructions=${arg.slice('--objective='.length)}`
-                  : arg
-            )
-          ],
-          stdin,
-          primaryCommand
-        });
-      } finally {
-        runtime.close();
-      }
+      await runProtocolCommand({
+        runtime: openCliRuntime(),
+        subcommand: 'create',
+        // An inbox capture has one text and no summary; `--objective` stays
+        // its flag and maps onto the protocol's instructions flag (ADR 0083).
+        args: [
+          '--unassigned-to-project',
+          ...rest.map(arg =>
+            arg === '--objective'
+              ? '--objective-instructions'
+              : arg.startsWith('--objective=')
+                ? `--objective-instructions=${arg.slice('--objective='.length)}`
+                : arg
+          )
+        ],
+        stdin,
+        primaryCommand
+      });
       return;
     }
     default: {
-      if (!KNOWN_COMMANDS.has(command)) {
+      if (!RUNTIME_COMMANDS.has(command)) {
         throw new CliError({
           message: `Unknown command: ${command}\nRun \`${primaryCommand} help\` for usage.`
         });
       }
       const { openCliRuntime } = await import('./runtime.js');
       const { runManagementCommand } = await import('./commands.js');
-      const runtime = openCliRuntime();
-      try {
-        await runManagementCommand({ runtime, command, rest: args });
-      } finally {
-        runtime.close();
-      }
+      await runManagementCommand({ runtime: openCliRuntime(), command, rest: args });
     }
   }
 }

@@ -60,7 +60,7 @@ for (const group of Object.values(JSON.parse(hooksText).hooks))
 assert.equal(fs.existsSync(path.join(plugin, 'scripts/post-tool-use-hook.sh')), false);
 assert.equal(process.env.MISSION_ID, undefined);
 assert.equal(process.env.OVERLORD_OBJECTIVE_ID, undefined);
-assert.equal(process.env.Overlord_USER_TOKEN, undefined);
+assert.equal(process.env.OVERLORD_USER_TOKEN, undefined);
 assert.equal(process.env.CLAUDE_PLUGIN_OPTION_USER_TOKEN, undefined);
 assert.equal(process.env.CLAUDECODE, undefined);
 assert.ok(fs.existsSync(path.join(plugin, 'evals/inspect-objective/case.yaml')));
@@ -85,7 +85,7 @@ process.exit(args[1] === 'validate' ? ${validateExit} : ${evalExit});
           CLAUDE_PLUGIN_REPORT_DIR: path.join(dir, 'reports'),
           MISSION_ID: 'must-not-inherit',
           OVERLORD_OBJECTIVE_ID: 'must-not-inherit',
-          Overlord_USER_TOKEN: 'must-not-inherit',
+          OVERLORD_USER_TOKEN: 'must-not-inherit',
           CLAUDE_PLUGIN_OPTION_USER_TOKEN: 'must-not-inherit',
           CLAUDECODE: 'must-not-inherit'
         }

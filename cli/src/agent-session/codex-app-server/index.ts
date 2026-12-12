@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { captureChangeFromPayload } from '../../capture-change.js';
 import { removeNativeSessionIndex, writeNativeSessionIndex } from '../../hook-binding.js';
 import { getCliVersion } from '../../version.js';
-import { resolveAgentSessionScope } from '../bind.js';
-import { removeChannelCredential } from '../channel.js';
+import { removeChannelCredential, resolveChannelBootstrap } from '../channel.js';
 import { createChannelClient } from '../client.js';
 import { findAgentSessionCodec } from '../codec-registry.generated.js';
 
@@ -123,7 +122,7 @@ export async function runCodexAppServerSidecar({
   /** Home directory for the socket/state directory (tests). */
   home?: string;
 }): Promise<CodexSidecarResult> {
-  const scope = resolveAgentSessionScope({ agent: CODEX_APP_SERVER_ADAPTER_KEY, env });
+  const scope = resolveChannelBootstrap(env);
   if (!scope) return { reason: 'no-scope' };
   if (env[CODEX_APP_SERVER_FLAG_ENV]?.trim() !== '1') return { reason: 'flag-off' };
   const baseUrl = env.OVERLORD_BACKEND_URL?.trim();

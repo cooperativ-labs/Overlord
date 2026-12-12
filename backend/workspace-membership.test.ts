@@ -25,7 +25,6 @@ const {
   updateWorkspaceMemberRole
 } = await import('./workspaces.ts');
 const { addOrganizationAdmin, removeOrganizationAdmin } = await import('./organizations.ts');
-const { ensureWorkspaceUser } = await import('./auth.ts');
 
 after(() => {
   rmSync(tempDir, { recursive: true, force: true });
@@ -557,31 +556,6 @@ test('updateWorkspaceMemberRole replaces the roles with one, assigned by and att
       return true;
     }
   );
-});
-
-test('a membership with no role is repaired to a self-assigned ADMIN on resolution, without a change row', async () => {
-  const founder = insertProfile();
-  const legacy = insertProfile();
-  const alpha = await onboard(founder, 'legacy-repair');
-  const now = new Date().toISOString();
-  db.prepare(
-    `INSERT INTO workspace_users
-       (id, workspace_id, profile_id, member_key, status, metadata_json,
-        created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, 'active', '{}', ?, ?, 1)`
-  ).run('legacy-membership', alpha.id, legacy, `auth:${legacy}`, now, now);
-
-  const before = currentSeq();
-  const resolved = await ensureWorkspaceUser(legacy, alpha.id);
-  assert.equal(resolved?.workspaceUserId, 'legacy-membership');
-  assert.deepEqual(changesAfter(before), []);
-  assert.deepEqual(roleRows(alpha.id, 'legacy-membership'), [
-    { roleKey: 'ADMIN', assignedBy: 'legacy-membership', deleted: false }
-  ]);
-
-  // Resolution never re-grants once any role exists.
-  await ensureWorkspaceUser(legacy, alpha.id);
-  assert.equal(roleRows(alpha.id, 'legacy-membership').length, 1);
 });
 
 test('creation paths keep their validation order and statuses for invalid input', async () => {

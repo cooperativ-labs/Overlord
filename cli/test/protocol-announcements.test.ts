@@ -354,8 +354,7 @@ test('repeatable claim flags reject bad input before anything is sent', async ()
       get() {
         throw new Error('the backend was called');
       }
-    }),
-    close: () => {}
+    })
   };
   const run = (args: string[]) =>
     runProtocolCommand({ runtime, subcommand: 'announcement-post', args });
@@ -517,17 +516,16 @@ test('three attached objectives coordinate one decision question across CLI and 
     [owner, 'cli'],
     [observer, 'mcp']
   ] as const) {
-    const flags = { '--objective-id': participant.objectiveId, '--connection-method': method };
     await runProtocolSubcommand('deliver', {
       flags: {
-        ...flags,
+        '--objective-id': participant.objectiveId,
         '--session-key': participant.sessionKey,
         '--summary': 'Independent work finished.'
       }
     });
-    const resumed = (await runProtocolSubcommand('resume-follow-up', { flags })) as {
-      agentInstructions: string;
-    };
+    const resumed = (await runProtocolSubcommand('resume-follow-up', {
+      flags: { '--objective-id': participant.objectiveId, '--connection-method': method }
+    })) as { agentInstructions: string };
     for (const instructions of [participant.agentInstructions, resumed.agentInstructions]) {
       for (const action of ['list', 'show', 'post', 'reply', 'update', 'flag-claim']) {
         const name =

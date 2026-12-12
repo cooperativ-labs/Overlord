@@ -33,10 +33,6 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
-export function getSummaryBuffer(objectiveId: string): SummaryEditBuffer | undefined {
-  return buffers.get(objectiveId);
-}
-
 export function setSummaryBuffer(objectiveId: string, buffer: SummaryEditBuffer) {
   buffers.set(objectiveId, buffer);
   emit();

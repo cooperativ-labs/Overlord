@@ -243,13 +243,6 @@ export function registerIpc({
     })
   );
 
-  // Reveal a path in the OS file manager (Finder).
-  ipcMain.handle('overlord:reveal', (_event, targetPath: unknown) => {
-    if (typeof targetPath !== 'string' || targetPath.length === 0) return false;
-    shell.showItemInFolder(targetPath);
-    return true;
-  });
-
   ipcMain.handle('overlord:show-notification', (_event, payload: unknown) => {
     if (!Notification.isSupported()) return false;
     if (!payload || typeof payload !== 'object') return false;

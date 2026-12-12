@@ -14,8 +14,7 @@ import { ServiceError } from './errors.js';
 import {
   listRunnerRegistrations,
   readRunnerLiveness,
-  type RunnerRegistration,
-  type TargetRunnerLiveness
+  type RunnerRegistration
 } from './execution-target-runners.js';
 import {
   declareActingDeviceTarget,
@@ -167,30 +166,6 @@ function isTargetReachable({
 }
 
 /**
- * Honest reachability for a `local` target (contract v40).
- *
- * A target is reachable when one of its runner instances says so. `devices.
- * last_seen_at` only reported that *some* CLI call came from the machine, so a
- * machine with no runner installed read as reachable and queued work sat there
- * forever. It survives here for exactly one case: a target that has never had a
- * runner registration, so an install stays selectable until its upgraded runner
- * publishes a first heartbeat. Once any runner registers for a target, device
- * traffic no longer affects it.
- */
-function isLocalTargetReachable({
-  liveness,
-  lastSeenAt,
-  isCallerDevice
-}: {
-  liveness: TargetRunnerLiveness | undefined;
-  lastSeenAt: string | null;
-  isCallerDevice: boolean;
-}): boolean {
-  if (liveness?.hasRegistration) return liveness.live;
-  return isTargetReachable({ lastSeenAt, isCallerDevice });
-}
-
-/**
  * Safe workspace-wide target projection for settings. The caller must already
  * be authorized as a member of `ctx.workspace`; this function intentionally
  * exposes neither connection metadata nor any target/access mutation.
@@ -202,7 +177,6 @@ export async function listWorkspaceExecutionTargets({
 }): Promise<WorkspaceExecutionTarget[]> {
   await softDeleteOrphanDevices({ ctx });
 
-  const callerExecutionTargetId = await findActingDeviceExecutionTargetId({ ctx });
   const rows = (await ctx.db.all(
     `SELECT et.id, et.type, et.label, et.status,
             owner_profile.display_name AS owner_display_name,
@@ -255,8 +229,7 @@ export async function listWorkspaceExecutionTargets({
     has_current_user_access: number | boolean;
   }>;
 
-  // Virtual liveness stays on the gateway registration; only local liveness moves
-  // to runner instances.
+  // Virtual targets use the gateway registration. Local targets use runner instances.
   const runnerLiveness = await readRunnerLiveness({
     ctx,
     executionTargetIds: rows.filter(row => row.type !== 'virtual').map(row => row.id)
@@ -267,7 +240,6 @@ export async function listWorkspaceExecutionTargets({
   });
 
   return rows.map(row => {
-    const isCallerTarget = row.id === callerExecutionTargetId;
     const liveness = runnerLiveness.get(row.id);
     const lastSeenAt =
       row.type === 'virtual'
@@ -277,16 +249,12 @@ export async function listWorkspaceExecutionTargets({
       row.type === 'virtual'
         ? (row.virtual_health === 'healthy' || row.virtual_health === 'degraded') &&
           isTargetReachable({ lastSeenAt, isCallerDevice: false })
-        : isLocalTargetReachable({
-            liveness,
-            lastSeenAt: row.device_last_seen_at,
-            isCallerDevice: isCallerTarget
-          });
+        : (liveness?.live ?? false);
     const unavailableReason =
       row.status !== 'active'
         ? 'Disabled by a workspace administrator.'
         : !reachable
-          ? row.type === 'local' && !liveness?.hasRegistration
+          ? row.type === 'local' && !liveness
             ? "Awaiting this target's first runner heartbeat."
             : 'No healthy runner is currently available.'
           : null;
@@ -318,9 +286,9 @@ async function resolveProjectId(ctx: ServiceContext, projectId: string): Promise
 }
 
 /**
- * Targets the acting workspace user may select for a project: active access rows
- * joined with execution targets and device heartbeat, filtered to those that can
- * reach a primary resource on the target (or a target-agnostic primary).
+ * Targets the acting workspace user may select for a project: active targets
+ * with active access and a primary resource on that target or a target-agnostic
+ * primary resource. Reachability is reported separately from eligibility.
  */
 export async function listEligibleProjectExecutionTargets({
   ctx,
@@ -401,11 +369,7 @@ export async function listEligibleProjectExecutionTargets({
       reachable:
         row.type === 'virtual'
           ? isTargetReachable({ lastSeenAt: row.last_seen_at, isCallerDevice })
-          : isLocalTargetReachable({
-              liveness: runnerLiveness.get(row.execution_target_id),
-              lastSeenAt: row.last_seen_at,
-              isCallerDevice
-            }),
+          : (runnerLiveness.get(row.execution_target_id)?.live ?? false),
       primaryResourceConnected
     });
   }

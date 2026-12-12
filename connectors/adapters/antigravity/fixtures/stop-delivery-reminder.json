@@ -1,7 +1,7 @@
 {
   "fixtureVersion": 1,
   "kind": "script-io",
-  "description": "A launched Antigravity session's Stop hook asks `ovld protocol hook-event --hook-output` for the delivery reminder and passes its exact Antigravity answer through: `decision: continue` with the reason keeps the agent working so it can deliver. Without a session channel the inbox is not consulted.",
+  "description": "A launched Antigravity session's Stop hook asks `ovld protocol hook-event --hook-output` for the delivery reminder and passes its exact Antigravity answer through: `decision: continue` with the reason keeps the agent working so it can deliver.",
   "script": "connectors/adapters/antigravity/hooks/overlord-stop.sh",
   "stdin": {
     "hookEventName": "Stop",

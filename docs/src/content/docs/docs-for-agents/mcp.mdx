@@ -24,8 +24,9 @@ follows workspace permissions and the mission lifecycle.
 The hosted implementation is mounted by the backend when
 `OVERLORD_MCP_ENABLED=true`:
 
-- `GET /mcp` — server/tool metadata for authenticated callers.
-- `POST /mcp` — JSON-RPC MCP requests.
+- `GET /mcp` returns HTTP 405 with `Allow: POST`.
+- `POST /mcp` accepts one JSON-RPC MCP message per request. Use `initialize`,
+  `tools/list` and `resources/list` to discover server capabilities.
 - `GET /.well-known/oauth-protected-resource`
 - `GET /.well-known/oauth-protected-resource/mcp`
 - `GET /.well-known/oauth-authorization-server`
@@ -43,7 +44,7 @@ third-party network or iframe requests.
 ## Authentication
 
 MCP requests authenticate through the backend Auth Layer before any tool is
-listed or invoked. Unauthenticated `/mcp` calls return a
+listed or invoked. Unauthenticated `POST /mcp` calls return a
 `WWW-Authenticate: Bearer` challenge pointing clients at the protected-resource
 metadata.
 
@@ -56,7 +57,7 @@ bearer access token. **Refresh tokens are not issued.**
 When a client supplies an OAuth `resource` parameter, Overlord binds it to the
 canonical hosted `/mcp` URL at approval and token exchange. A mismatch returns
 `invalid_target`; missing, denied, expired, revoked, or malformed credentials
-receive an OAuth-compatible `401` at `/mcp`.
+receive an OAuth-compatible `401` on `POST /mcp`.
 
 <Aside type="tip">
   When the SPA is deployed separately from the backend, the hosted web build can serve same-domain
@@ -240,8 +241,8 @@ tools, and delivery results:
 - `ui://overlord/objective-queue.html` (`overlord_render_queue`)
 - `ui://overlord/file-changes.html`
 
-A widget is linked through the tool's `_meta.ui.resourceUri` (and the legacy
-`openai/outputTemplate` alias) only for a client whose `initialize` declares the
+A widget is linked through the tool's `_meta.ui.resourceUri` only for a client
+whose `initialize` declares the
 `io.modelcontextprotocol/ui` extension with `text/html;profile=mcp-app`. Any other
 client gets the same tools, schemas and annotations without UI metadata and an
 empty `resources/list`, and reads every render tool's plain text. Each resource is
@@ -338,4 +339,4 @@ local CLI and runner surfaces.
 - [Authentication & troubleshooting](/docs-for-agents/authentication/) — token
   scopes and OAuth errors.
 
-Use `overlord_list_agent_catalog` with a workspace or project to inspect available models, reasoning options and defaults. `overlord_add_objectives` does not expose per-item reasoning effort; set it with `overlord_update_objective` after adding the objective.
+Call `overlord_list_agent_catalog` with `projectId` to inspect the project's workspace catalog before assigning an objective. Use the agent's `key`, an enabled model's `id`, and one of that model's `reasoningOptions`. Supply `workspaceId` if the project name matches in multiple workspaces. For reasoning effort on an added objective, use `overlord_update_objective` after creation.

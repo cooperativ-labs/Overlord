@@ -538,7 +538,7 @@ export async function heartbeatChannel({
  *
  * Open requests are released to the terminal rather than left answerable. A card that stays
  * clickable after its session is gone is worse than no card — it promises an effect that can
- * no longer happen. Queued inputs expire for the same reason.
+ * no longer happen.
  */
 export async function endChannel({
   ctx,
@@ -582,12 +582,6 @@ export async function endChannel({
               updated_at = ?,
               revision = revision + 1
         WHERE channel_id = ? AND status = 'open'`,
-      [state === 'lost' ? 'channel_lost' : 'channel_ended', now, channelId]
-    );
-    await tx.run(
-      `UPDATE agent_session_inputs
-          SET status = 'expired', last_error_code = ?, updated_at = ?, revision = revision + 1
-        WHERE channel_id = ? AND status IN ('queued', 'leased')`,
       [state === 'lost' ? 'channel_lost' : 'channel_ended', now, channelId]
     );
     await recordChange({

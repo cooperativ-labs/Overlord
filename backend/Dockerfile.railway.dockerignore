@@ -36,7 +36,7 @@
 !backend/Dockerfile.railway.dockerignore
 
 !mcp/
-!mcp/server.ts
+!mcp/*.ts
 
 !database/
 !database/package.json
@@ -90,7 +90,6 @@
 !cli/src/env.ts
 !cli/src/errors.ts
 !cli/src/redact-secrets.ts
-!cli/src/terminal-profile-types.ts
 
 !desktop/
 !desktop/package.json

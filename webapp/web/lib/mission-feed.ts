@@ -1,9 +1,4 @@
-import type {
-  AgentSessionChannelSnapshotDto,
-  AgentSessionInputDto,
-  HumanAgentRequestDto,
-  MissionEventDto
-} from '@overlord/contract';
+import type { HumanAgentRequestDto, MissionEventDto } from '@overlord/contract';
 
 import {
   type HarnessNotificationPresentation,
@@ -97,10 +92,13 @@ export function resolveEventPresentation(
   };
 }
 
-/** One Agent Session Module row: an answerable request, or an instruction sent into the session. */
-export type AgentSessionFeedItem =
-  | { kind: 'agent_request'; createdAt: string; id: string; request: HumanAgentRequestDto }
-  | { kind: 'agent_session_input'; createdAt: string; id: string; input: AgentSessionInputDto };
+/** One answerable request in the mission activity feed. */
+export type AgentSessionFeedItem = {
+  kind: 'agent_request';
+  createdAt: string;
+  id: string;
+  request: HumanAgentRequestDto;
+};
 
 /**
  * One mid-feed row. Mission narrative rows and agent-session cards are the same kind of thing to
@@ -217,35 +215,6 @@ export function groupMissionFeedItems(
     (left, right) => timestampValue(right.createdAt) - timestampValue(left.createdAt)
   );
   return { midFeed, executionStatus };
-}
-
-/**
- * A channel that can still carry a decision back to the harness.
- *
- * Gating is on the live channel snapshot, never on the agent identifier: two sessions of the
- * same agent can have different effective capabilities, and one of them may already be gone.
- */
-export function isChannelLive(channel: AgentSessionChannelSnapshotDto | null): boolean {
-  return channel !== null && ['preparing', 'online', 'degraded'].includes(channel.state);
-}
-
-/**
- * Whether remote controls may be offered at all.
- *
- * Three things must hold: the request is still open, its presence-sized remote window has not
- * closed, and the channel is still live. A control that appears to work and silently does
- * nothing is worse than no control.
- */
-export function isRequestAnswerable(
-  request: Pick<HumanAgentRequestDto, 'status' | 'windowExpiresAt'>,
-  channel: AgentSessionChannelSnapshotDto | null,
-  now: number = Date.now()
-): boolean {
-  if (request.status !== 'open') return false;
-  if (!isChannelLive(channel)) return false;
-  if (!request.windowExpiresAt) return true;
-  const expiry = new Date(request.windowExpiresAt).getTime();
-  return Number.isNaN(expiry) || expiry > now;
 }
 
 export function formatCountdown(remainingMs: number): string {

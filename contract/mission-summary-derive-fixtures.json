@@ -1,6 +1,6 @@
 {
   "description": "Shared fixture for the Mission summary client derivations. The web tests (webapp/web/lib/mission-summary-derive.test.ts, webapp/web/components/mission-summary/MissionSummarySection.test.tsx) and the iOS tests (OverlordTests/MissionSummaryDeriveTests.swift) load this file and assert the `expected` block. A review mission with four deliveries across three objectives: objective obj-x was deleted (its delivery renders as the unassigned `Delivery` row), and obj-c has one open question. seenAt sits between the second and third delivery so the new-item dot is exercised. The unstarted objectives form the draft queue (contract v172, ADR 0056): a submitted objective, a blank draft and an authored draft, none of which is running or a source. Since contract v173 (ADR 0060) risks, actions and suggestions are mission_items rows with ids: the envelope holds only open items, already superseded and resolved by the server, and closedItems lists done and dismissed items, newest first. The headline and summary were written by the agent of obj-c (author.kind agent). Closed items cover an agent close with a reason, a close by the viewer (`you`), a person's promotion of a suggestion with its outcome, and a close by an agent whose objective was deleted. The client merges questions, dedupes actions by normalised text, marks new items, and names the author and who closed each item. Since contract v175 (ADR 0076) the narrativeFreshness and seenCoverage sections pin the summary header and seen acknowledgement; `expected.updatingSourceObjectiveKey` is retained only for clients that have not yet dropped their updating strip, and no current client shows one.",
-  "contractVersion": "178.0.0",
+  "contractVersion": "184.1.1",
   "reviewMission": {
     "input": {
       "mission": {
@@ -77,6 +77,17 @@
       ],
       "summaryResponse": {
         "eligible": true,
+        "narrative": {
+          "state": "current",
+          "evidenceRevision": 4,
+          "publishedEvidenceRevision": 4,
+          "deliveryId": "delivery-c4",
+          "objectiveId": "obj-c",
+          "publishedAt": "2026-10-23T10:05:00.000Z",
+          "changedAt": "2026-10-23T10:05:00.000Z",
+          "outstandingDeliveryId": null
+        },
+        "narrativeWatermark": "2026-10-23T10:05:00.000Z",
         "summary": {
           "missionId": "mission-1",
           "revision": 7,
@@ -647,25 +658,8 @@
     }
   },
   "narrativeFreshness": {
-    "description": "Summary header derivation since contract v175 (ADR 0076): only agents write the headline and summary, and the server's `narrative` envelope reports absent, current, outdated or legacy prose. Each case starts from reviewMission.input.summaryResponse and its objectives: `summaryPatch` is merged into `summary` (or `summary` replaces it), `evidenceSources` replaces `evidence.sources`, `narrative` and `narrativeWatermark` are set, and `omitNarrative` removes both fields as an older server would. Clients show the recorded author (legacy model prose stays automatic, never agent-authored), the outdated or absent notice, and the newest accepted delivery (the outstanding publication's delivery when listed, else the newest source) beside a notice or legacy prose. No case has an updating or generating state. `writtenAt` is the publication time for current or outdated prose, else the row's generatedAt.",
+    "description": "The required narrative envelope reports absent, current or outdated prose. Each case starts from reviewMission.input.summaryResponse. summaryPatch merges into summary unless summary is explicitly replaced by null. evidenceSources overrides evidence.sources. narrative and narrativeWatermark override the corresponding base values. Clients show the author of published prose, the outdated or absent notice, and the newest accepted delivery beside a notice.",
     "cases": [
-      {
-        "name": "older server without a narrative envelope claims no freshness",
-        "omitNarrative": true,
-        "expected": {
-          "sectionState": "summary",
-          "freshness": "unknown",
-          "hasProse": true,
-          "notice": null,
-          "legacy": false,
-          "provenance": {
-            "kind": "agent",
-            "objectiveKey": "coo:900.cccc"
-          },
-          "writtenAt": "2026-10-23T10:05:00.000Z",
-          "latestWork": null
-        }
-      },
       {
         "name": "current agent prose",
         "narrative": {
@@ -833,81 +827,6 @@
           "provenance": null,
           "writtenAt": null,
           "latestWork": null
-        }
-      },
-      {
-        "name": "legacy model prose keeps its automatic provenance",
-        "summaryPatch": {
-          "author": {
-            "kind": "gemini",
-            "objectiveId": null,
-            "deliveryId": null
-          },
-          "generatedBy": "gemini",
-          "model": "gemini-2.5-flash"
-        },
-        "narrative": {
-          "state": "legacy",
-          "evidenceRevision": 3,
-          "publishedEvidenceRevision": null,
-          "deliveryId": null,
-          "objectiveId": null,
-          "publishedAt": null,
-          "changedAt": "2026-10-23T10:05:00.000Z",
-          "outstandingDeliveryId": null
-        },
-        "narrativeWatermark": "2026-10-23T10:05:00.000Z",
-        "expected": {
-          "sectionState": "summary",
-          "freshness": "legacy",
-          "hasProse": true,
-          "notice": null,
-          "legacy": true,
-          "provenance": {
-            "kind": "automatic"
-          },
-          "writtenAt": "2026-10-23T10:05:00.000Z",
-          "latestWork": {
-            "deliveryId": "delivery-c4",
-            "objectiveKey": "coo:900.cccc"
-          }
-        }
-      },
-      {
-        "name": "legacy agent prose is an earlier summary by its recorded author",
-        "summaryPatch": {
-          "author": {
-            "kind": "agent",
-            "objectiveId": "obj-a",
-            "deliveryId": "delivery-a2"
-          }
-        },
-        "narrative": {
-          "state": "legacy",
-          "evidenceRevision": 3,
-          "publishedEvidenceRevision": null,
-          "deliveryId": "delivery-a2",
-          "objectiveId": "obj-a",
-          "publishedAt": null,
-          "changedAt": "2026-10-23T10:05:00.000Z",
-          "outstandingDeliveryId": null
-        },
-        "narrativeWatermark": "2026-10-23T10:05:00.000Z",
-        "expected": {
-          "sectionState": "summary",
-          "freshness": "legacy",
-          "hasProse": true,
-          "notice": null,
-          "legacy": true,
-          "provenance": {
-            "kind": "agent",
-            "objectiveKey": "coo:900.aaaa"
-          },
-          "writtenAt": "2026-10-23T10:05:00.000Z",
-          "latestWork": {
-            "deliveryId": "delivery-c4",
-            "objectiveKey": "coo:900.cccc"
-          }
         }
       }
     ]

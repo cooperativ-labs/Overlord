@@ -10,7 +10,7 @@ A connector lets an AI coding harness (Claude Code, Codex, Cursor, etc.) speak t
 
 | Extension type        | Example user request                                  |
 | --------------------- | ----------------------------------------------------- |
-| New agent connector   | "Add a connector for OpenCode / Windsurf / Zed"       |
+| New agent connector   | "Add a connector for Windsurf / Zed"       |
 | New harness event path | "Capture a newly exposed native mutation event"       |
 | Extend connector core | "Add a new canonical instruction to all connectors"   |
 | New capability id     | "Grade a new agent-session behavior"                  |
@@ -162,62 +162,19 @@ What each field feeds:
   sessions, because the activity feed exists to show it. Secret redaction still runs over it.
 
 Control-plane adapters (Shape C) write the same kind of codec and omit `eventNamePath`, because
-the transport rather than the payload names the event. There is no separate control-plane
-codec format, and that is the evidence the waist is in the right place.
+the transport names the event.
 
-### The decision codec
+### Session channels
 
-Callback and extension adapters with fixture-proven `decide.*` capabilities declare
-`codec/<agent>.decision-codec.yaml` and reference it as `decisionCodecSpec`. The declaration
-names native event/request paths and literal allow/deny/defer response bodies; the shared pure
-interpreter owns validation, bounded redacted card construction, and JSON-line emission. Do not
-add an `if (agent === ...)` branch to `cli/src/agent-session/request.ts`.
+Codex app-server launch mints a control-plane channel through
+`POST /api/objectives/{id}/session-channels`. The CLI stages the credential in its
+owner-only cache and exports the channel ID for Protocol attach. The supervisor uses the
+credential to send normalized events, present requests and apply answers. A native session ID
+is a correlation alias. Callback hooks and extensions use `ovld protocol hook-event` for
+mission lifecycle and `ovld protocol capture-change` for local edits.
 
-Every supported callback/extension decision capability must reference a `decision-codec`
-fixture. That fixture executes the shipped interpreter, asserts the complete reduced request
-card, rejects named secret/raw values, and pins exact allow/deny/defer bytes. A
-`native-payload` fixture proves only that upstream fields exist; it cannot prove what the CLI
-emits back to the harness.
-
-### Where the session channel comes from
-
-**As of the Latch v2 cutover, this creation path is not currently wired into either launch
-surface.** `createSessionChannel` (`packages/core/service/agent-session/channels.ts`) has no
-production callers today: `POST /api/missions/:id/session-channel` is a permanent stub that
-throws `410 session_controls_gone` for every caller (`backend/agent-session-routes.ts`,
-`prepareMissionSessionChannel`), and neither `ovld launch`'s call site nor the runner-dispatched
-launch call site passes a `sessionChannelId`/`sessionChannelToken` into `launchAgent`. In
-practice, a launched agent's environment does not carry `OVERLORD_SESSION_CHANNEL_ID` today, so
-`connectors/core/scripts/agent-session-hook.sh` exits before spawning `ovld` on every
-invocation. Treat the table below as the intended design this module retains, not live
-behavior — do not build against it assuming a channel exists at launch.
-
-One channel kind is created today, and it is not for adapters. Since contract 173.6.0
-(ADR 0065), `ovld protocol ask` calls `ensureProtocolChannelForSession`
-(`packages/core/service/agent-session/channels.ts`) when the asking session has no channel. It
-opens a correlation-only channel (`launch_kind = 'protocol'`, state `online`) with **no
-credential and no lease**, so a blocking question has an `agent_requests` row to hang off.
-Nothing can authenticate as it on `/api/agent-session-channels/v1/*`, the lost-channel sweep never
-ends it, and its id is never exported to the harness. Its existence is not evidence that hooks can
-reach Overlord. The answer to that question is delivered by the runner through Latch
-(`sendLatchMessage`), not through any adapter command.
-
-The credential your adapter's CLI call presents is not something the adapter finds or derives:
-
-| Launch                 | Channel created at                       | Credential reaches the process via                  |
-| ---------------------- | ---------------------------------------- | --------------------------------------------------- |
-| Queued (runner)        | the `launching` transition (not wired)   | owner-only local cache, keyed by channel id         |
-| Manual (`ovld launch`) | `POST /api/missions/:id/session-channel` (retired; returns 410) | owner-only local cache, keyed by channel id |
-| Virtual gateway        | the same preparation service             | `OVERLORD_SESSION_CHANNEL_TOKEN` in the environment |
-
-Only `OVERLORD_SESSION_CHANNEL_ID` is exported into the launch environment and the terminal
-launch script. The script lives in `<checkout>/.overlord/tmp`, so nothing secret may enter it —
-a checkout-local secret is one that can be committed, copied into a worktree, or backed up.
-
-`ovld protocol attach` binds the channel to the session and backfills every event published
-before the agent attached. If your adapter learns the harness's session id later, report it with
-`ovld agent-session bind --agent <key> --native-session-id <id>`; it is recorded as an alias and
-grants nothing on its own.
+`ovld protocol ask` can create a correlation-only channel for a blocking question.
+It has no adapter credential or lease. The runner can deliver the answer via Latch.
 
 ### Fixture kinds
 
@@ -227,7 +184,6 @@ grants nothing on its own.
 | `script-io`        | Runs a shipped adapter script in an isolated sandbox — own `HOME`, `TMPDIR`, cwd, and a `PATH` whose only `ovld` is a recording spy — and asserts exit status, stdout, stderr, every sandbox write, and every CLI invocation attempted                                                                           |
 | `source-guard`     | Asserts a repo file does or does not contain declared markers (how "this dangerous harness flag must stay unset" is enforced)                                                                                                                                                                                    |
 | `normalized-event` | Runs the shipped codec and the real core interpreter against a recorded native payload, asserts the exact normalized envelope, and asserts that named raw content (file bodies, transcript paths, credentials) appears nowhere in it. This is how an `observe.*` capability becomes provable rather than merely asserted |
-| `decision-codec`   | Runs the connector-owned request/decision declaration through the real pure interpreter, asserts the bounded redacted request card, and pins exact allow/deny/defer bytes. Required for supported callback/extension `decide.*` capabilities                                                                     |
 | `mutation-window`  | Executes recorded pre/post evidence semantics and derives whether the connector has a strict paired window, post-only evidence, or no post evidence. Declared classifications must match the derived result.                                                                                                  |
 
 Fixtures never reach the network.
@@ -346,8 +302,7 @@ connectors/
       conformance-manifest.yaml
       README.md
       hooks/
-        user-prompt-submit.sh
-        permission-request.sh
+        hooks.json
     codex/               ← Codex adapter
     cursor/              ← Cursor adapter
     <new-agent>/         ← New connector goes here
@@ -356,7 +311,7 @@ connectors/
   README.md              ← architectural overview
 ```
 
-The Claude and Codex adapters are the reference implementations; Cursor, Pi, Antigravity, and OpenCode adapters have also shipped. See `connectors/HARNESS-MATRIX.md` for the current per-adapter capability matrix.
+The Claude and Codex adapters are the reference implementations; Cursor, Pi, and Antigravity adapters have also shipped. See `connectors/HARNESS-MATRIX.md` for the current per-adapter capability matrix.
 
 ---
 

@@ -13,7 +13,10 @@ import {
 } from './execution-target-runners.js';
 import { ensureCallerDeviceTarget, NO_EXECUTION_TARGET_REGISTERED } from './execution-targets.js';
 import { createMissionWithObjectives } from './missions.js';
-import { listEligibleProjectExecutionTargets } from './project-execution-target.js';
+import {
+  listEligibleProjectExecutionTargets,
+  listWorkspaceExecutionTargets
+} from './project-execution-target.js';
 import { addProjectResource, createProject } from './projects.js';
 import { createIsolatedCheckout } from './test-checkout.ts';
 import { createSeededServiceContext } from './test-helpers.js';
@@ -24,7 +27,7 @@ import { newId, nowIso } from './util.js';
  * an execution target the user already declared. These tests pin the four things
  * that makes possible — authorized adoption, several runners on one target,
  * claim attribution, and reachability that reflects a runner rather than any CLI
- * traffic from the machine — plus the compatibility rollout that gets us there.
+ * traffic from the machine.
  */
 
 async function countTargets(db: DatabaseClient): Promise<number> {
@@ -318,7 +321,6 @@ describe('local runner instances and adoption (contract v40)', () => {
     });
     const entry = liveness.get(host.executionTargetId);
     assert.ok(entry);
-    assert.equal(entry.hasRegistration, true);
     assert.equal(entry.live, true);
     assert.equal(entry.nativeCount, 1);
     assert.equal(entry.adoptedCount, 1);
@@ -398,16 +400,19 @@ describe('local runner instances and adoption (contract v40)', () => {
   });
 });
 
-describe('local reachability follows runners, with a compatible rollout (contract v40)', () => {
-  async function eligibleReachable(ctx: ServiceContext, projectId: string): Promise<boolean> {
-    const targets = await listEligibleProjectExecutionTargets({ ctx, projectId });
-    assert.equal(targets.length, 1);
-    return targets[0]!.reachable;
+describe('local reachability follows runner registrations', () => {
+  async function assertReachability(ctx: ServiceContext, projectId: string, reachable: boolean) {
+    const eligible = await listEligibleProjectExecutionTargets({ ctx, projectId });
+    const workspace = await listWorkspaceExecutionTargets({ ctx });
+    assert.equal(eligible.length, 1);
+    assert.equal(workspace.length, 1);
+    assert.equal(eligible[0]!.reachable, reachable);
+    assert.equal(workspace[0]!.reachable, reachable);
   }
 
-  it('honors device traffic until the first runner heartbeat, then only runners', async () => {
+  it('reports the local target online after an empty claim records its first heartbeat', async () => {
     const { db, ctx } = await createSeededServiceContext({ source: 'cli' });
-    const project = await createProject({ ctx, name: 'Reachability rollout' });
+    const project = await createProject({ ctx, name: 'Runner reachability' });
     await addProjectResource({
       ctx,
       projectId: project.id,
@@ -416,29 +421,21 @@ describe('local reachability follows runners, with a compatible rollout (contrac
     });
     const host = await resolveRunnerTarget({ ctx, input: {} });
 
-    // Rollout window: no runner has registered yet, so the pre-v40 device
-    // liveness still decides and an existing install stays selectable.
     await db.run(`UPDATE devices SET last_seen_at = ?`, [nowIso()]);
-    assert.equal(await eligibleReachable(ctx, project.id), true);
+    await assertReachability(ctx, project.id, false);
 
-    // Once a runner registers, device traffic no longer counts: a stale runner
-    // heartbeat means offline even with fresh CLI traffic from the machine.
-    await recordRunnerHeartbeat({
+    const claimed = await claimNextExecutionRequest({
       ctx,
-      executionTargetId: host.executionTargetId,
-      runnerInstanceId: 'host-runner',
-      relation: 'native'
+      runner: { runnerInstanceId: 'host-runner' }
     });
-    await db.run(`UPDATE devices SET last_seen_at = ?`, [nowIso()]);
+    assert.equal(claimed, null);
+    await assertReachability(ctx, project.id, true);
+
     await db.run(
       `UPDATE execution_target_runner_registrations SET last_heartbeat_at = ? WHERE runner_instance_id = 'host-runner'`,
       [new Date(Date.now() - RUNNER_HEARTBEAT_STALE_MS - 1000).toISOString()]
     );
-    assert.equal(
-      await eligibleReachable(ctx, project.id),
-      false,
-      'a machine whose runner stopped is offline however much other CLI traffic it makes'
-    );
+    await assertReachability(ctx, project.id, false);
 
     // A fresh heartbeat brings it back.
     await recordRunnerHeartbeat({
@@ -447,13 +444,13 @@ describe('local reachability follows runners, with a compatible rollout (contrac
       runnerInstanceId: 'host-runner',
       relation: 'native'
     });
-    assert.equal(await eligibleReachable(ctx, project.id), true);
+    await assertReachability(ctx, project.id, true);
 
     // An unhealthy runner is not a live one.
     await db.run(
       `UPDATE execution_target_runner_registrations SET health = 'unreachable' WHERE runner_instance_id = 'host-runner'`
     );
-    assert.equal(await eligibleReachable(ctx, project.id), false);
+    await assertReachability(ctx, project.id, false);
 
     // …but any other healthy runner on the same target — an adopting pod — is.
     await recordRunnerHeartbeat({
@@ -462,7 +459,7 @@ describe('local reachability follows runners, with a compatible rollout (contrac
       runnerInstanceId: 'pod-runner',
       relation: 'adopted'
     });
-    assert.equal(await eligibleReachable(ctx, project.id), true);
+    await assertReachability(ctx, project.id, true);
 
     await db.close();
   });

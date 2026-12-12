@@ -7,6 +7,7 @@ import type {
 import { useState } from 'react';
 
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   useCreateWebhookSubscription,
   useRotateWebhookSecret,
@@ -108,10 +109,6 @@ export function secretFromSaveResult({
 }): string | null {
   if (isEdit) return null;
   return result?.secret ?? null;
-}
-
-export function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof Error ? err.message : fallback;
 }
 
 export function useWebhookDialogForm({

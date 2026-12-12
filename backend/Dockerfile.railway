@@ -68,7 +68,6 @@ COPY cli/src/agent-catalog.ts \
   cli/src/env.ts \
   cli/src/errors.ts \
   cli/src/redact-secrets.ts \
-  cli/src/terminal-profile-types.ts \
   cli/src/
 
 # Prune runtime deps to the bundle's cloud external set under the existing
@@ -99,8 +98,7 @@ ENV NODE_ENV=production \
 # and SQLite migrations are not copied into this hosted Postgres-only image.
 COPY --from=builder /app/backend/dist-server ./backend/dist-server
 COPY --from=builder /app/backend/postgres ./backend/postgres
-# Built MCP Apps widgets, staged beside the bundle by build-server.mjs. Without
-# them mcp/widgets.ts serves its inline text-only fallback page.
+# Built MCP Apps widgets, staged beside the bundle by build-server.mjs (mcp/widgets.ts).
 COPY --from=builder /app/backend/mcp-ui ./backend/mcp-ui
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json

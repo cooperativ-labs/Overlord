@@ -93,7 +93,6 @@ export const keys = {
   missionOpenAgentRequests: (id: string, objectiveId?: string | null) =>
     ['mission', id, 'agent-requests', 'open-collection', objectiveId ?? null] as const,
   /** Inbound instructions queued from Overlord into a mission's live session. */
-  missionAgentSessionInputs: (id: string) => ['mission', id, 'agent-session-inputs'] as const,
   objectiveAttachments: (objectiveId: string) => ['objective', objectiveId, 'attachments'] as const,
   /**
    * Provisional draft evidence for one objective (`GET /api/objectives/:id/report-drafts`).

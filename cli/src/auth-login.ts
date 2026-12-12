@@ -4,6 +4,7 @@ import { hostname } from 'node:os';
 import { writeStoredAuthCredentials } from './auth-credentials.js';
 import { CliError } from './errors.js';
 import { promptLine as promptLineShared } from './prompt.js';
+import { errorMessageFromJson, readResponseJson } from './response-json.js';
 
 export type AuthLoginMethod = 'password' | 'user_token';
 
@@ -124,30 +125,6 @@ async function promptAuthMethod(): Promise<AuthLoginMethod> {
   if (answer === '2' || answer === 'token' || answer === 'user_token') return 'user_token';
   if (answer === '1' || answer === 'password' || answer === 'email') return 'password';
   throw new CliError({ message: 'Selection must be 1 or 2.' });
-}
-
-function errorMessageFromJson(value: unknown): string | null {
-  if (!value || typeof value !== 'object') return null;
-  const record = value as Record<string, unknown>;
-  return typeof record.error === 'string'
-    ? record.error
-    : typeof record.message === 'string'
-      ? record.message
-      : null;
-}
-
-async function readResponseJson(response: Response): Promise<unknown> {
-  const text = await response.text();
-  if (!text) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
-
-export function formatUserTokenLoginCommand(token: string): string {
-  return `ovld auth login --token ${token}`;
 }
 
 export async function loginWithUserToken({

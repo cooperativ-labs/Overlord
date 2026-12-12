@@ -26,6 +26,18 @@ import { assignNewProjectResourceIdentity } from './workspace-resources.js';
 export { deriveProjectResourceKey } from './project-resource-key.js';
 export type { ProjectResourceAccessMode } from '@overlord/contract';
 
+export const PROJECT_ATTACH_INSTRUCTIONS_SETTINGS_KEY = 'overlord.attachInstructions';
+
+export function readProjectAttachInstructions(settingsJson: string): string | null {
+  try {
+    const settings = JSON.parse(settingsJson) as Record<string, unknown> | null;
+    const value = settings?.[PROJECT_ATTACH_INSTRUCTIONS_SETTINGS_KEY];
+    return typeof value === 'string' ? value.trim() || null : null;
+  } catch {
+    return null;
+  }
+}
+
 export type ProjectSummary = {
   id: string;
   slug: string;

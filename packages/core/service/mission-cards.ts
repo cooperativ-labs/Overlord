@@ -1,12 +1,14 @@
 import type { ObjectiveState, StatusType } from '@overlord/contract';
-import type {
-  MissionCard,
-  MissionCardContext,
-  MissionCardObjective,
-  ProjectMissionExclusion,
-  ProjectMissionSection,
-  ProjectMissionSectionKey,
-  ProjectMissionsView
+import {
+  type MissionCard,
+  type MissionCardContext,
+  type MissionCardObjective,
+  PROJECT_MISSION_SECTION_ORDER,
+  PROJECT_REVIEW_PREVIEW_LIMIT,
+  type ProjectMissionExclusion,
+  type ProjectMissionSection,
+  type ProjectMissionSectionKey,
+  type ProjectMissionsView
 } from '@overlord/contract/mcp-render';
 import { formatObjectiveDisplayId } from '@overlord/database';
 
@@ -292,7 +294,7 @@ export type ProjectMissionsPage = {
   /** Only this section; all three when omitted. */
   section?: ProjectMissionSectionKey;
   offset?: number;
-  /** Page size; review defaults to 5, the others to 25. At most 100. */
+  /** Page size; review defaults to PROJECT_REVIEW_PREVIEW_LIMIT, the others to 25. At most 100. */
   limit?: number;
 };
 
@@ -300,7 +302,8 @@ export const PROJECT_SECTION_DEFAULT_LIMIT = 25;
 export const PROJECT_SECTION_MAX_LIMIT = 100;
 
 function sectionLimit(section: ProjectMissionSectionKey, page: ProjectMissionsPage): number {
-  const fallback = section === 'review' ? 5 : PROJECT_SECTION_DEFAULT_LIMIT;
+  const fallback =
+    section === 'review' ? PROJECT_REVIEW_PREVIEW_LIMIT : PROJECT_SECTION_DEFAULT_LIMIT;
   const requested = page.limit ?? fallback;
   if (!Number.isInteger(requested) || requested < 1 || requested > PROJECT_SECTION_MAX_LIMIT) {
     throw new ServiceError(
@@ -349,9 +352,7 @@ export async function readProjectMissions(
   const namesOf = (type: string) =>
     statuses.filter(status => status.type === type).map(status => status.name);
 
-  const keys: ProjectMissionSectionKey[] = page.section
-    ? [page.section]
-    : ['review', 'execute', 'next'];
+  const keys = page.section ? [page.section] : PROJECT_MISSION_SECTION_ORDER;
   const sections: ProjectMissionSection[] = [];
   for (const key of keys) {
     const limit = sectionLimit(key, page);

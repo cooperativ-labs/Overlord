@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useCreateOrganizationOnboarding, useUploadOrganizationLogo } from '@/lib/queries';
 import { sanitizeWorkspaceSlugInput, suggestWorkspaceSlug } from '@/lib/workspace-slug';
 
@@ -52,9 +53,7 @@ export function OrganizationOnboardingForm({ onSuccess }: OrganizationOnboarding
           });
         } catch (uploadErr) {
           setLogoError(
-            uploadErr instanceof Error
-              ? uploadErr.message
-              : 'Organization created, but the logo upload failed.'
+            errorMessage(uploadErr, 'Organization created, but the logo upload failed.')
           );
         }
       }
@@ -63,7 +62,7 @@ export function OrganizationOnboardingForm({ onSuccess }: OrganizationOnboarding
       onSuccess?.();
     } catch (err) {
       setButtonState('error');
-      setError(err instanceof Error ? err.message : 'Failed to complete onboarding.');
+      setError(errorMessage(err, 'Failed to complete onboarding.'));
     }
   }
 

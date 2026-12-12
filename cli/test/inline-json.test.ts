@@ -46,8 +46,7 @@ test('runProtocolCommand rejects oversized inline JSON before calling the backen
       delete: async () => {
         throw new Error('unexpected DELETE');
       }
-    },
-    close: () => {}
+    }
   } satisfies CliRuntime;
 
   const oversized = 'x'.repeat(MAX_INLINE_JSON_CHARS + 1);

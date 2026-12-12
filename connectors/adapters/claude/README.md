@@ -20,8 +20,7 @@ Claude Code plugin that exposes the Overlord local mission workflow to any Claud
 
 ### Requirements
 
-- Claude Code **2.1.328 or later**. The plugin's hooks are `mcp_tool` hooks, and the
-  permission-decision hook needs `onFailure: "block"`, which 2.1.328 added. `ovld doctor`
+- Claude Code **2.1.328 or later**. The plugin uses `mcp_tool` hooks. `ovld doctor`
   reports an older version as an error.
 - Overlord CLI (`ovld`) and `node` on `PATH`. The hooks server is a Node script, and every hook
   runs an `ovld` command. See the Overlord docs / Settings → Agents & MCP.
@@ -57,7 +56,7 @@ problem with its fix.
 The plugin prompts for `overlord_url` at install time. It no longer has a `user_token`
 setting: the hooks and the CLI authenticate the same way, through `ovld auth repair` when a
 shared session already exists, then `ovld auth login`, Overlord Desktop, or
-`Overlord_USER_TOKEN` / `OVLD_USER_TOKEN` in the environment Claude Code starts from.
+`OVERLORD_USER_TOKEN` / `OVLD_USER_TOKEN` in the environment Claude Code starts from.
 
 ### Install (local dev)
 
@@ -83,15 +82,9 @@ MCP server `overlord-hooks`, and that tool runs the same `ovld` command you coul
 | --- | --- | --- | --- |
 | `UserPromptSubmit` | `overlord_hook_user_prompt_submit` | `ovld protocol hook-event --hook-type UserPromptSubmit` (records follow-ups) | continues |
 | `PostToolUse` (`Edit\|Write\|MultiEdit\|NotebookEdit\|Bash`) | `overlord_hook_post_tool_use` | `ovld protocol capture-change` (local changed-file ledger) | continues |
-| `Stop` | `overlord_hook_stop` | `ovld agent-session inbox`, then `ovld protocol hook-event --hook-type Stop` (delivery reminder, once per objective) | continues |
-| `PermissionRequest` | `overlord_hook_permission_request` | `ovld agent-session request` (remote decision) | **denies** |
+| `Stop` | `overlord_hook_stop` | `ovld protocol hook-event --hook-type Stop` (delivery reminder, once per objective) | continues |
 
-The first three are in the plugin's `hooks/hooks.json`, run in every session, and do nothing
-until the session is bound to an Overlord mission. The `PermissionRequest` hook is not in the
-plugin: `ovld launch` adds it through `claude --settings` only for sessions it launched with a
-session channel, and only when the plugin and its hooks server are installed. If Claude Code
-cannot reach the hooks server for that hook, it denies the request rather than approve it. If
-the backend is slow or fails, the tool returns no decision and Claude shows its normal prompt.
+The plugin registers these hooks in `hooks/hooks.json`. Claude handles tool approvals.
 
 Subagents, nested runs and headless runs:
 
@@ -100,11 +93,8 @@ Subagents, nested runs and headless runs:
   subagents are still running, the Stop reminder waits for the Stop that follows their
   completion notice, and that notice is never recorded as your follow-up.
 - A `claude -p` started from inside a launched session does not inherit the launch binding: its
-  prompts, Stop and decisions are not attributed to the parent's mission (its file edits still
+  prompts and Stop are not attributed to the parent's mission (its file edits still
   are). It binds only if its own agent attaches.
-- In a headless session (`claude -p`, Agent SDK), the final Stop waits up to 60 s for an
-  instruction sent from Overlord before the run ends. Claude Code shows a heartbeat every 30 s
-  meanwhile. Interactive sessions never wait. The Stop hook timeout is 100 s.
 
 Claude Code has no automatic fallback from a failed `mcp_tool` hook. If the hooks server is not
 connected (`/mcp` shows `plugin:overlord:overlord-hooks` as failed, `node` is not on `PATH`, or
@@ -163,7 +153,6 @@ The shared Connector Core source lives at `connectors/core/overlord-mission`. `o
 ### Deliberate omissions
 
 - **No model-facing local MCP shim.** The Claude plugin reaches Overlord's hosted MCP server for the model's tools. The bundled shim runs only in `--hooks` mode and lists no tools.
-- **No decision hook in the plugin.** A fail-closed `PermissionRequest` hook in the plugin would run in every Claude session on the machine, so a broken local install would deny every permission prompt. `ovld launch` registers it per launch instead.
 - **No native resume flag.** Sessions are re-entered through the plugin's own surfaces rather than a `--session` launch flag.
 
 See the [adapter capability matrix](../../README.md#adapter-capability-matrix) for how this compares across adapters.

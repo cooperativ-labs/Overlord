@@ -51,11 +51,6 @@ export const PROJECT_RESOURCE_CONFLICT_OPERATIONS = [
   'conflict_continue'
 ] as const;
 
-/** A private project resource job: its claim, payload and completion are owner-only. */
-export function isPrivateProjectResourceJob(key: string | null | undefined): boolean {
-  return key === PROJECT_RESOURCE_READ_JOB_KEY || key === PROJECT_RESOURCE_WRITE_JOB_KEY;
-}
-
 async function actorCan(
   ctx: ServiceContext,
   actor: string,

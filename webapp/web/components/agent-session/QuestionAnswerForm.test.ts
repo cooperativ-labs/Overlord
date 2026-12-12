@@ -9,8 +9,6 @@ import {
   answerNeedsFollowUp,
   answerOutcome,
   classifyAnswerError,
-  deliveryStateText,
-  isQuestionAnswerConflict,
   isQuestionDeliveryAnswerable,
   newerAnswerSnapshot,
   questionAllowsFreeText,
@@ -33,7 +31,7 @@ function request(overrides: Partial<HumanAgentRequestDto> = {}): HumanAgentReque
     windowExpiresAt: null,
     releasedReason: null,
     applicationState: 'emitted',
-    delivery: { mode: 'latch', reason: null, state: null, observedAt: null },
+    delivery: { mode: 'latch', reason: null, state: null, observedAt: null, stage: null },
     resolvedAt: null,
     createdAt: '2026-08-27T12:00:00.000Z',
     ...overrides
@@ -45,7 +43,13 @@ test('Latch delivery gates the reusable answer form', () => {
   assert.equal(
     isQuestionDeliveryAnswerable(
       request({
-        delivery: { mode: 'read_only', reason: 'no_latch_session', state: null, observedAt: null }
+        delivery: {
+          mode: 'read_only',
+          reason: 'no_latch_session',
+          state: null,
+          observedAt: null,
+          stage: null
+        }
       })
     ),
     false
@@ -53,7 +57,13 @@ test('Latch delivery gates the reusable answer form', () => {
   assert.match(
     questionReadOnlyReason(
       request({
-        delivery: { mode: 'read_only', reason: 'no_latch_session', state: null, observedAt: null }
+        delivery: {
+          mode: 'read_only',
+          reason: 'no_latch_session',
+          state: null,
+          observedAt: null,
+          stage: null
+        }
       })
     ),
     /isn't running in Latch/
@@ -77,16 +87,11 @@ test('the form offers prose only when the request accepts it', () => {
   );
 });
 
-test('CAS conflicts remain a lost-race condition and delivery copy is explicit', () => {
+test('CAS conflicts remain a lost-race condition', () => {
   assert.equal(
-    isQuestionAnswerConflict(
-      new ApiRequestError('Already answered', 409, 'agent_request_conflict')
-    ),
-    true
+    classifyAnswerError(new ApiRequestError('Already answered', 409, 'agent_request_conflict')),
+    'lost_race'
   );
-  assert.equal(deliveryStateText('emitted'), 'Sending to the agent…');
-  assert.equal(deliveryStateText('applied'), 'Delivered');
-  assert.match(deliveryStateText('unknown') ?? '', /Do not send/);
 });
 
 test('a control-plane approval is answerable only when the server says so (ADR 0094)', () => {
@@ -102,7 +107,7 @@ test('a control-plane approval is answerable only when the server says so (ADR 0
     });
   assert.equal(
     isQuestionDeliveryAnswerable(
-      approval({ mode: 'control_plane', reason: null, state: null, observedAt: null })
+      approval({ mode: 'control_plane', reason: null, state: null, observedAt: null, stage: null })
     ),
     true
   );
@@ -110,7 +115,8 @@ test('a control-plane approval is answerable only when the server says so (ADR 0
     mode: 'read_only',
     reason: 'not_session_owner',
     state: null,
-    observedAt: null
+    observedAt: null,
+    stage: null
   });
   assert.equal(isQuestionDeliveryAnswerable(notOwner), false);
   assert.match(questionReadOnlyReason(notOwner), /launched this session/);
@@ -118,7 +124,8 @@ test('a control-plane approval is answerable only when the server says so (ADR 0
     mode: 'read_only',
     reason: 'channel_ended',
     state: null,
-    observedAt: null
+    observedAt: null,
+    stage: null
   });
   assert.match(questionReadOnlyReason(ended), /session has ended/);
   assert.equal(questionAllowsFreeText(notOwner), false);
@@ -212,19 +219,6 @@ test('failed and unconfirmed deliveries expose the server recovery, guarded for 
   assert.equal(ended?.canRedeliver, false);
 });
 
-test('an older server without delivery.stage falls back to the legacy state', () => {
-  const legacy = (state: HumanAgentRequestDto['delivery']['state']) =>
-    request({
-      status: 'resolved',
-      delivery: { mode: 'read_only', reason: 'request_closed', state, observedAt: null }
-    });
-  assert.equal(answerOutcome(legacy('applied'))?.tone, 'confirmed');
-  assert.equal(answerOutcome(legacy('not_applied'))?.tone, 'failed');
-  assert.equal(answerOutcome(legacy('unknown'))?.tone, 'unconfirmed');
-  assert.equal(answerOutcome(legacy('emitted'))?.tone, 'pending');
-  assert.equal(answerOutcome(legacy('unknown'))?.canRedeliver, false);
-});
-
 test('refusals are classified by code, not by HTTP status alone', () => {
   assert.equal(
     classifyAnswerError(
@@ -236,11 +230,11 @@ test('refusals are classified by code, not by HTTP status alone', () => {
     ),
     'not_deliverable'
   );
-  assert.equal(
-    isQuestionAnswerConflict(
+  assert.notEqual(
+    classifyAnswerError(
       new ApiRequestError('The execution machine is offline.', 409, 'request_not_deliverable')
     ),
-    false,
+    'lost_race',
     'an offline or ended session is not "someone answered first"'
   );
   assert.equal(
@@ -251,7 +245,7 @@ test('refusals are classified by code, not by HTTP status alone', () => {
     classifyAnswerError(new ApiRequestError('x', 409, 'delivery_confirmation_required')),
     'confirmation_required'
   );
-  assert.equal(classifyAnswerError(new ApiRequestError('x', 409)), 'lost_race');
+  assert.equal(classifyAnswerError(new ApiRequestError('x', 409)), 'error');
   assert.equal(classifyAnswerError(new ApiRequestError('boom', 500, 'internal')), 'error');
   assert.match(
     answerErrorText(

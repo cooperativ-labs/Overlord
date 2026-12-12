@@ -1,6 +1,6 @@
 # Claude Code cloud as an execution target
 
-**Status:** design proposal; no code written
+**Status:** SHELVED 2026-12-11. The Virtual Target Queue Surface this plan builds on was removed from the contract (ADR 0145). Restart from the code that runs today. Original proposal kept below for reference.
 **Contract impact:** minor (new adapter on the existing `virtual` target type, an implemented Virtual Target Queue Surface, a mission base-branch field, a launch-grant redemption path). Details in §10.
 **Components:** database, REST backend (virtual target queue + new adapter), GitHub extension, protocol/CLI (grant redemption), MCP server, desktop, mobile, webapp.
 

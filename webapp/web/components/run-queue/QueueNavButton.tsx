@@ -10,11 +10,11 @@ import {
   SheetHeader,
   SheetTitle
 } from '@/components/ui/sheet.tsx';
+import { useResizableSheetWidth } from '@/lib/hooks/use-resizable-width.ts';
 import { useAllProjects, useMeta, useProjectRunQueues } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils.ts';
 
 import { RunQueuePanel } from './RunQueuePanel.tsx';
-import { useResizableSheetWidth } from './use-resizable-sheet-width.ts';
 
 const WIDTH_STORAGE_KEY = 'run-queue-sheet-width';
 /** Matches the sheet's previous fixed `sm:max-w-96`. */

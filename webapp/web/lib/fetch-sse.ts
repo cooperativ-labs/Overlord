@@ -1,5 +1,5 @@
 type SseHandlers = {
-  onHello?: (cursor: number, replayComplete: boolean) => void;
+  onHello?: (cursor: number) => void;
   onChange?: (payload: { cursor?: number; changes?: unknown[] }) => void;
   onRefresh?: () => void;
   onSnapshotRequired?: (cursor: number) => void;
@@ -69,9 +69,9 @@ export function connectEventStream({
           dataLines = [];
           if (eventName === 'hello') {
             try {
-              const { cursor, replayComplete } = JSON.parse(data);
+              const { cursor } = JSON.parse(data);
               if (Number.isSafeInteger(cursor) && cursor >= 0) {
-                handlers.onHello?.(cursor, replayComplete === true);
+                handlers.onHello?.(cursor);
               }
             } catch {
               handlers.onError?.();

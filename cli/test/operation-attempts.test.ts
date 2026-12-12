@@ -223,8 +223,7 @@ test('ovld protocol record-work retries a lost response with the same operation 
       postRaw: async () => {
         throw new Error('unexpected postRaw');
       }
-    },
-    close: () => {}
+    }
   } as unknown as CliRuntime;
 
   const args = ['--project-id', 'proj', '--objective', 'Fix it.', '--summary', 'Fixed it.'];
@@ -299,4 +298,34 @@ test('publish-delivery-summary uses the same attempt boundary, scoped to one del
     })
   );
   assert.equal(readAttempt(other.operationId!)?.status, 'pending');
+});
+
+test('temporary file names do not change the digest of a delivery retry', () => {
+  freshHome('delivery-files');
+  const first = prepareOperationAttempt({
+    kind: 'deliver',
+    flags: {
+      '--session-key': 'sess_a',
+      '--mission-id': 'coo:1',
+      '--artifacts-file': '-',
+      '--mission-summary-file': '/tmp/first/mission-summary-file'
+    },
+    fileInputs: { '--artifacts-file': '[]', '--mission-summary-file': '{"headline":"Done"}' },
+    positional: [],
+    backendUrl: 'http://example.test'
+  });
+  const second = prepareOperationAttempt({
+    kind: 'deliver',
+    flags: {
+      '--session-key': 'sess_a',
+      '--mission-id': 'coo:1',
+      '--artifacts-file': '/tmp/second/artifacts-file',
+      '--mission-summary-file': '-'
+    },
+    fileInputs: { '--artifacts-file': '[]', '--mission-summary-file': '{"headline":"Done"}' },
+    positional: [],
+    backendUrl: 'http://example.test'
+  });
+  assert.ok(first.operationId);
+  assert.equal(first.operationId, second.operationId);
 });

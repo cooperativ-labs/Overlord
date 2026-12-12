@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   useCreateProjectTag,
   useDeleteProjectTag,
@@ -54,7 +55,7 @@ export function TagsPage({ projectId }: TagsPageProps) {
     try {
       await updateTag.mutateAsync({ tagId: tag.id, body: { label: trimmed } });
     } catch (error) {
-      setRowError(error instanceof Error ? error.message : 'Failed to rename tag.');
+      setRowError(errorMessage(error, 'Failed to rename tag.'));
     }
   }
 
@@ -64,7 +65,7 @@ export function TagsPage({ projectId }: TagsPageProps) {
     try {
       await updateTag.mutateAsync({ tagId: tag.id, body: { color } });
     } catch (error) {
-      setRowError(error instanceof Error ? error.message : 'Failed to update tag color.');
+      setRowError(errorMessage(error, 'Failed to update tag color.'));
     }
   }
 
@@ -73,7 +74,7 @@ export function TagsPage({ projectId }: TagsPageProps) {
     try {
       await updateTag.mutateAsync({ tagId: tag.id, body: { active: !tag.active } });
     } catch (error) {
-      setRowError(error instanceof Error ? error.message : 'Failed to update tag.');
+      setRowError(errorMessage(error, 'Failed to update tag.'));
     }
   }
 
@@ -89,7 +90,7 @@ export function TagsPage({ projectId }: TagsPageProps) {
       setNewLabel('');
       setNewColor(DEFAULT_PROJECT_COLOR);
     } catch (error) {
-      setAddError(error instanceof Error ? error.message : 'Failed to add tag.');
+      setAddError(errorMessage(error, 'Failed to add tag.'));
     }
   }
 
@@ -100,7 +101,7 @@ export function TagsPage({ projectId }: TagsPageProps) {
       await deleteTag.mutateAsync(deleteTarget.id);
       setDeleteTarget(null);
     } catch (error) {
-      setDeleteError(error instanceof Error ? error.message : 'Failed to delete tag.');
+      setDeleteError(errorMessage(error, 'Failed to delete tag.'));
     }
   }
 

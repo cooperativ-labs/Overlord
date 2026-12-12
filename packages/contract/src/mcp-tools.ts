@@ -6,7 +6,19 @@
  * array is generated from this module by `scripts/generate-mcp-tool-catalog.mts`).
  * Edit tool schemas here, never in either surface.
  */
+import {
+  ANNOUNCEMENT_CLAIM_UPDATE_ACTIONS,
+  ANNOUNCEMENT_MAX_CLAIM_UPDATES,
+  ANNOUNCEMENT_MAX_CLAIMS_PER_KIND,
+  ANNOUNCEMENT_PAGE_LIMIT,
+  ANNOUNCEMENT_RETIREMENT_REASONS,
+  ANNOUNCEMENT_TEXT_LIMITS as LIMITS,
+  ANNOUNCEMENT_VERSION_CONVENTIONS
+} from './announcements.js';
 import { formatKnownRiskExamples, KNOWN_RISK_GUIDANCE } from './known-risk-guidance.js';
+import type { McpProtocolBinding, ProtocolArgument } from './mcp-protocol.js';
+
+export { bindMcpProtocol, type McpProtocolCall } from './mcp-protocol.js';
 
 /**
  * Tool safety annotations. The three hints are required booleans: ChatGPT refuses a tool
@@ -27,6 +39,66 @@ export type McpToolDefinition = {
   outputSchema: Record<string, unknown>;
   annotations: McpToolAnnotations;
 };
+
+type CatalogEntry = McpToolDefinition & { protocol: McpProtocolBinding | null };
+
+const required = (flag: string): ProtocolArgument => ({ flag, required: true });
+const scalar = (flag: string): ProtocolArgument => ({ flag, kind: 'scalar' });
+const rawText = (flag: string): ProtocolArgument => ({ flag, kind: 'rawText' });
+const toggle = (flag: string, falseFlag?: string): ProtocolArgument => ({
+  flag,
+  kind: 'boolean',
+  ...(falseFlag ? { falseFlag } : {})
+});
+const jsonFile = (
+  flag: string,
+  kind: 'array' | 'strings' | 'object' | 'verbatim' | 'nonNull',
+  error?: string
+): ProtocolArgument => ({
+  flag,
+  kind,
+  encoding: 'json-file',
+  ...(error ? { error, required: true } : {})
+});
+const csv = (flag: string, name: string): ProtocolArgument => ({
+  flag,
+  kind: 'array',
+  encoding: 'csv',
+  error: `${name} must be an array`
+});
+const mcpConnection = { '--connection-method': 'mcp' } as const;
+
+const announcementAddress = {
+  sessionKey: { flag: '--session-key', kind: 'nonBlankText', required: true }
+} as const;
+const announcementPage = { limit: scalar('--limit'), offset: scalar('--offset') };
+const announcementBoard = {
+  targetBranch: { flag: '--target-branch', kind: 'nonBlankText', required: true },
+  resourceKey: rawText('--resource-key')
+} as const;
+const announcementClaims = {
+  versionClaims: jsonFile('--version-claims-file', 'nonNull'),
+  adrClaims: jsonFile('--adr-claims-file', 'nonNull')
+};
+const announcementId = { flag: '--announcement-id', kind: 'nonBlankText', required: true } as const;
+const deliverySummaryAddress = {
+  missionId: required('--mission-id'),
+  deliveryId: '--delivery-id',
+  publicationId: '--publication-id',
+  sessionKey: '--session-key'
+} as const;
+
+function announcementProtocol(
+  subcommand: string,
+  args: NonNullable<McpProtocolBinding['args']>
+): McpProtocolBinding {
+  return {
+    subcommand,
+    missionScope: 'optional',
+    flags: mcpConnection,
+    args: { ...announcementAddress, ...args }
+  };
+}
 
 export type McpToolCatalogOptions = {
   /** Agent identifier `overlord_attach_session` falls back to when `agent` is omitted. */
@@ -209,14 +281,20 @@ function announcementClaimProperties({
   return {
     versionClaims: {
       type: 'array',
-      maxItems: 20,
+      maxItems: ANNOUNCEMENT_MAX_CLAIMS_PER_KIND,
       description: 'Versions you expect to take, at most one per version file and field.',
       items: objectSchema(
         {
-          path: boundedString(1000, 'Repository-relative path of the version file.'),
-          field: boundedString(200, 'The field, when the file holds several versions.'),
-          impact: boundedString(40, 'Bump classification, when the repository uses one.'),
-          version: boundedString(100, 'Expected version, exactly as the repository writes it.'),
+          path: boundedString(LIMITS.path, 'Repository-relative path of the version file.'),
+          field: boundedString(LIMITS.field, 'The field, when the file holds several versions.'),
+          impact: boundedString(
+            LIMITS.impact,
+            'Bump classification, when the repository uses one.'
+          ),
+          version: boundedString(
+            LIMITS.version,
+            'Expected version, exactly as the repository writes it.'
+          ),
           ...replaces
         },
         ['path', 'version']
@@ -224,14 +302,20 @@ function announcementClaimProperties({
     },
     adrClaims: {
       type: 'array',
-      maxItems: 20,
+      maxItems: ANNOUNCEMENT_MAX_CLAIMS_PER_KIND,
       description: 'ADR numbers you expect to take.',
       items: objectSchema(
         {
-          path: boundedString(1000, 'Repository-relative ADR directory that owns the numbers.'),
+          path: boundedString(
+            LIMITS.path,
+            'Repository-relative ADR directory that owns the numbers.'
+          ),
           number: { type: 'integer', minimum: 0 },
-          title: boundedString(300, 'ADR title.'),
-          expectedDecision: boundedString(4000, 'The decision the ADR is expected to record.'),
+          title: boundedString(LIMITS.title, 'ADR title.'),
+          expectedDecision: boundedString(
+            LIMITS.expectedDecision,
+            'The decision the ADR is expected to record.'
+          ),
           ...replaces
         },
         ['path', 'number', 'title', 'expectedDecision']
@@ -241,26 +325,38 @@ function announcementClaimProperties({
 }
 
 const announcementPageProperties = (): Record<string, unknown> => ({
-  limit: { type: 'integer', minimum: 1, maximum: 200, default: 50 },
+  limit: {
+    type: 'integer',
+    minimum: ANNOUNCEMENT_PAGE_LIMIT.min,
+    maximum: ANNOUNCEMENT_PAGE_LIMIT.max,
+    default: ANNOUNCEMENT_PAGE_LIMIT.default
+  },
   offset: { type: 'integer', minimum: 0, default: 0 }
 });
 
 /**
  * The agent announcement board (ADRs 0134-0136, 0138). Each tool is the Protocol
- * command of the same name, and every input but the addressing ids is that
- * command's flag in camelCase; both MCP surfaces forward them from this schema.
+ * command of the same name. The private binding preserves Protocol's validation
+ * of announcement content and authority.
  */
-function announcementToolDefinitions(): McpToolDefinition[] {
+function announcementToolDefinitions(): CatalogEntry[] {
   return [
     {
       name: 'overlord_announcement_list',
+      protocol: announcementProtocol('announcement-list', {
+        ...announcementBoard,
+        ...announcementPage
+      }),
       title: 'List contract announcements',
       description:
         'Use this before and while changing a contract rule or writing an ADR, to see what other objectives expect to change. Lists the active announcements of one board (repository resource and intended merge target branch), oldest first, with their active version and ADR claims, authors and the follow-up actions. Pass resourceKey when the project links several resources. Page until nextOffset is null.',
       inputSchema: objectSchema(
         {
           ...announcementCallerProperties(),
-          targetBranch: boundedString(255, 'The intended merge target, such as main.'),
+          targetBranch: boundedString(
+            LIMITS.targetBranch,
+            'The intended merge target, such as main.'
+          ),
           resourceKey: stringProperty('Project resource key that selects the board.'),
           ...announcementPageProperties()
         },
@@ -273,6 +369,7 @@ function announcementToolDefinitions(): McpToolDefinition[] {
     },
     {
       name: 'overlord_announcement_show',
+      protocol: announcementProtocol('announcement-show', { announcementId, ...announcementPage }),
       title: 'Read an announcement thread',
       description:
         'Use this to read one announcement with every claim, active and ended, and a page of its replies, oldest first. Page the thread until thread.nextOffset is null.',
@@ -291,19 +388,36 @@ function announcementToolDefinitions(): McpToolDefinition[] {
     },
     {
       name: 'overlord_announcement_post',
+      protocol: announcementProtocol('announcement-post', {
+        ...announcementBoard,
+        ...announcementClaims,
+        rule: { flag: '--rule', kind: 'nonBlankText', required: true },
+        expectedChange: { flag: '--expected-change', kind: 'nonBlankText', required: true },
+        expectedDecision: rawText('--expected-decision'),
+        clientRequestId: rawText('--client-request-id')
+      }),
       title: 'Announce an expected contract change',
       description:
         'Use this to tell other objectives which contract rule you expect to change, optionally claiming a version or ADR numbers. The post and its claims are written together. announcement_claim_conflict means another post holds a value: read that post, then claim another value or post without the claim and refer to it. Send a clientRequestId so a retry returns the original post. The board is advisory and never blocks a merge.',
       inputSchema: objectSchema(
         {
           ...announcementCallerProperties(),
-          targetBranch: boundedString(255, 'The intended merge target, such as main.'),
+          targetBranch: boundedString(
+            LIMITS.targetBranch,
+            'The intended merge target, such as main.'
+          ),
           resourceKey: stringProperty('Project resource key that selects the board.'),
-          rule: boundedString(500, 'The contract rule or section affected.'),
-          expectedChange: boundedString(4000, 'What you expect to change.'),
-          expectedDecision: boundedString(4000, 'The expected decision, with or without an ADR.'),
+          rule: boundedString(LIMITS.rule, 'The contract rule or section affected.'),
+          expectedChange: boundedString(LIMITS.expectedChange, 'What you expect to change.'),
+          expectedDecision: boundedString(
+            LIMITS.expectedDecision,
+            'The expected decision, with or without an ADR.'
+          ),
           ...announcementClaimProperties({ replacement: false }),
-          clientRequestId: boundedString(200, 'Your retry identity for this post.')
+          clientRequestId: boundedString(
+            LIMITS.clientRequestId,
+            'Your retry identity for this post.'
+          )
         },
         ['sessionKey', 'targetBranch', 'rule', 'expectedChange']
       ),
@@ -314,6 +428,18 @@ function announcementToolDefinitions(): McpToolDefinition[] {
     },
     {
       name: 'overlord_announcement_update',
+      protocol: announcementProtocol('announcement-update', {
+        announcementId,
+        ...announcementClaims,
+        expectedRevision: { ...scalar('--expected-revision'), required: true },
+        rule: rawText('--rule'),
+        expectedChange: rawText('--expected-change'),
+        expectedDecision: rawText('--expected-decision'),
+        clearExpectedDecision: toggle('--clear-expected-decision'),
+        claimUpdates: jsonFile('--claim-updates-file', 'nonNull'),
+        close: toggle('--close'),
+        closeNote: rawText('--close-note')
+      }),
       title: 'Update your announcement',
       description:
         'Use this to keep your own objective’s announcement true: edit its text, revise, withdraw or fulfill claims, add or replace claims, or close it once the change lands or is abandoned (which releases its remaining claims). Pass the revision you read as expectedRevision; on announcement_revision_conflict read it again.',
@@ -322,33 +448,33 @@ function announcementToolDefinitions(): McpToolDefinition[] {
           ...announcementCallerProperties(),
           announcementId: stringProperty('Your announcement id.'),
           expectedRevision: { type: 'integer', minimum: 1 },
-          rule: boundedString(500, 'New affected rule or section.'),
-          expectedChange: boundedString(4000, 'New expected change.'),
-          expectedDecision: boundedString(4000, 'New expected decision.'),
+          rule: boundedString(LIMITS.rule, 'New affected rule or section.'),
+          expectedChange: boundedString(LIMITS.expectedChange, 'New expected change.'),
+          expectedDecision: boundedString(LIMITS.expectedDecision, 'New expected decision.'),
           clearExpectedDecision: booleanProperty(
             'Remove the expected decision. Do not combine with expectedDecision.'
           ),
           ...announcementClaimProperties({ replacement: true }),
           claimUpdates: {
             type: 'array',
-            maxItems: 40,
+            maxItems: ANNOUNCEMENT_MAX_CLAIM_UPDATES,
             description:
               'Changes to existing claims. revise takes version and impact (version claim) or number, title and expectedDecision (ADR claim); withdraw and fulfill take no other field.',
             items: objectSchema(
               {
                 claimId: stringProperty('A claim of this announcement.'),
-                action: { type: 'string', enum: ['revise', 'withdraw', 'fulfill'] },
-                version: boundedString(100, 'Revised version.'),
-                impact: boundedString(40, 'Revised bump classification.'),
+                action: { type: 'string', enum: ANNOUNCEMENT_CLAIM_UPDATE_ACTIONS },
+                version: boundedString(LIMITS.version, 'Revised version.'),
+                impact: boundedString(LIMITS.impact, 'Revised bump classification.'),
                 number: { type: 'integer', minimum: 0 },
-                title: boundedString(300, 'Revised ADR title.'),
-                expectedDecision: boundedString(4000, 'Revised ADR decision.')
+                title: boundedString(LIMITS.title, 'Revised ADR title.'),
+                expectedDecision: boundedString(LIMITS.expectedDecision, 'Revised ADR decision.')
               },
               ['claimId', 'action']
             )
           },
           close: booleanProperty('Close the announcement.'),
-          closeNote: boundedString(1000, 'Why it closed; only with close.')
+          closeNote: boundedString(LIMITS.closeNote, 'Why it closed; only with close.')
         },
         ['sessionKey', 'announcementId', 'expectedRevision']
       ),
@@ -357,6 +483,17 @@ function announcementToolDefinitions(): McpToolDefinition[] {
     },
     {
       name: 'overlord_announcement_flag_claim',
+      protocol: announcementProtocol('announcement-flag-claim', {
+        claimId: { flag: '--claim-id', kind: 'nonBlankText', required: true },
+        expectedRevision: { ...scalar('--expected-revision'), required: true },
+        targetCommit: { flag: '--target-commit', kind: 'nonBlankText', required: true },
+        reason: { flag: '--reason', kind: 'nonBlankText', required: true },
+        evidencePath: { flag: '--evidence-path', kind: 'nonBlankText', required: true },
+        evidenceField: rawText('--evidence-field'),
+        observedVersion: rawText('--observed-version'),
+        convention: rawText('--convention'),
+        repositoryRule: rawText('--repository-rule')
+      }),
       title: 'Retire a stale claim with evidence',
       description:
         'Use this only when the target branch decisively shows that an active claim, yours or another objective’s, can no longer be used. It retires that reservation at once. A version claim takes reason stale, its own file and field, the observed version and a convention (semver_per_change: observed is equal or higher; repository_rule: state the rule). An ADR claim takes reason number_occupied and the committed ADR path with that exact number. If the observation is uncertain, use overlord_announcement_reply instead.',
@@ -372,13 +509,19 @@ function announcementToolDefinitions(): McpToolDefinition[] {
           targetCommit: stringProperty(
             'Full 40- or 64-character commit id of the target branch that you inspected.'
           ),
-          reason: { type: 'string', enum: ['stale', 'number_occupied'] },
-          evidencePath: boundedString(1000, 'The claimed version file, or the committed ADR.'),
-          evidenceField: boundedString(200, 'The claimed field, for a version claim that has one.'),
-          observedVersion: boundedString(100, 'Committed version, for a version claim.'),
-          convention: { type: 'string', enum: ['semver_per_change', 'repository_rule'] },
+          reason: { type: 'string', enum: ANNOUNCEMENT_RETIREMENT_REASONS },
+          evidencePath: boundedString(
+            LIMITS.path,
+            'The claimed version file, or the committed ADR.'
+          ),
+          evidenceField: boundedString(
+            LIMITS.field,
+            'The claimed field, for a version claim that has one.'
+          ),
+          observedVersion: boundedString(LIMITS.version, 'Committed version, for a version claim.'),
+          convention: { type: 'string', enum: ANNOUNCEMENT_VERSION_CONVENTIONS },
           repositoryRule: boundedString(
-            2000,
+            LIMITS.repositoryRule,
             'The repository rule that makes the claimed value unusable (repository_rule only).'
           )
         },
@@ -391,6 +534,13 @@ function announcementToolDefinitions(): McpToolDefinition[] {
     },
     {
       name: 'overlord_announcement_reply',
+      protocol: announcementProtocol('announcement-reply', {
+        announcementId,
+        body: { flag: '--body', kind: 'nonBlankText', required: true },
+        claimId: rawText('--claim-id'),
+        replyingToReplyId: rawText('--replying-to-reply-id'),
+        clientRequestId: rawText('--client-request-id')
+      }),
       title: 'Reply on an announcement',
       description:
         'Use this to raise or answer a concrete conflict or question on an active announcement. Name claimId when it concerns one claim and replyingToReplyId when it answers one reply. Send a clientRequestId so a retry returns the original reply. A reply wakes no one.',
@@ -398,10 +548,13 @@ function announcementToolDefinitions(): McpToolDefinition[] {
         {
           ...announcementCallerProperties(),
           announcementId: stringProperty('Announcement id.'),
-          body: boundedString(4000, 'The reply text.'),
+          body: boundedString(LIMITS.replyBody, 'The reply text.'),
           claimId: stringProperty('A claim of this announcement.'),
           replyingToReplyId: stringProperty('The reply of this thread that you are answering.'),
-          clientRequestId: boundedString(200, 'Your retry identity for this reply.')
+          clientRequestId: boundedString(
+            LIMITS.clientRequestId,
+            'Your retry identity for this reply.'
+          )
         },
         ['sessionKey', 'announcementId', 'body']
       ),
@@ -413,12 +566,14 @@ function announcementToolDefinitions(): McpToolDefinition[] {
   ];
 }
 
-export function overlordMcpToolDefinitions({
-  defaultAgent
-}: McpToolCatalogOptions): McpToolDefinition[] {
+export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions): CatalogEntry[] {
   return [
     {
       name: 'overlord_resolve_project',
+      protocol: {
+        subcommand: 'discover-project',
+        args: { projectId: '--project-id', workspaceId: '--workspace-id', directory: '--directory' }
+      },
       title: 'Resolve Overlord project',
       description:
         'Use this when the user identifies an Overlord project by id, slug, name, or exposed repository metadata. ' +
@@ -444,6 +599,15 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_create_project',
+      protocol: {
+        subcommand: 'create-project',
+        args: {
+          name: required('--name'),
+          workspaceId: '--workspace-id',
+          description: '--description',
+          slug: '--slug'
+        }
+      },
       title: 'Create Overlord project',
       description:
         'Use this only when the user explicitly asks to create a new Overlord project (workspace project). ' +
@@ -468,6 +632,10 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_list_project_statuses',
+      protocol: {
+        subcommand: 'statuses',
+        args: { projectId: required('--project-id'), workspaceId: '--workspace-id' }
+      },
       title: 'List Overlord project statuses',
       description:
         "Use this to read one project's board columns. Status names and order are defined per " +
@@ -494,6 +662,34 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_search_missions',
+      protocol: {
+        subcommand: 'search',
+        detail: 'search',
+        args: {
+          query: '--query',
+          reference: '--reference',
+          cursor: '--cursor',
+          status: '--status',
+          projectId: '--project-id',
+          workspaceId: '--workspace-id',
+          resourceKey: '--resource-key',
+          dateField: '--date-field',
+          from: '--from',
+          to: '--to',
+          limit: { flag: '--limit', kind: 'truncate' },
+          entityTypes: '--entity-types',
+          objectiveStates: '--objective-states',
+          matchesPerResult: { flag: '--matches-per-result', kind: 'truncate' }
+        },
+        rules: [
+          {
+            fields: ['cursor'],
+            max: 0,
+            unless: 'reference',
+            error: 'cursor applies only to an exact reference search'
+          }
+        ]
+      },
       title: 'Search Overlord missions',
       description:
         "Use this to find missions across the caller's authorized workspaces. Results are mission anchors with only the matching objectives and deliveries in matches; an objective displayId (for example coo:789.2nnh) can be passed directly to overlord_load_mission_context. matches is never the mission's complete objective list. Artifacts are not indexed; load mission context after locating the mission to read them. There is no relative-date parsing or implicit time window: compute absolute ISO bounds and pass from/to. Raise limit for broad questions and inspect workspaceCounts, entityCounts, and truncatedCandidates before claiming a list is complete. appliedFilters.mode 'fallback' means the query contributed nothing and results are a recency listing, not an answer. Compact detail is the default and retains navigation identity while reducing child payload; request full for snippets and child metadata. Ranked results can never prove that no mission mentions something. To prove absence or presence of an exact token (for example a canonical kb-feature: Knowledgebase Feature reference), pass reference with projectId instead: that mode is exhaustive, returns every mission in the project whose live objective text contains the exact token with its statusType, and pages with cursor until complete is true; it accepts only projectId, workspaceId, limit (1-100, default 50) and cursor. This tool draws nothing; to show missions to the person as cards, pass their ids to overlord_render_mission_cards.",
@@ -572,6 +768,10 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_list_agent_catalog',
+      protocol: {
+        subcommand: 'agent-catalog',
+        args: { workspaceId: '--workspace-id', projectId: '--project-id' }
+      },
       title: 'List agent catalog',
       description:
         'Use this to read the effective workspace agent catalog, including available models, thinking options and defaults.',
@@ -623,6 +823,22 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_create_mission',
+      protocol: {
+        subcommand: 'create',
+        args: {
+          projectId: '--project-id',
+          unassignedToProject: toggle('--unassigned-to-project'),
+          objectiveInstructions: required('--objective-instructions'),
+          objectiveSummary: rawText('--objective-summary'),
+          title: '--title',
+          resourceKey: '--resource',
+          agent: '--objective-agent',
+          model: '--objective-model',
+          reasoningEffort: '--objective-reasoning-effort',
+          assignedTo: '--assigned-to',
+          autoAdvance: toggle('--auto-advance', '--no-auto-advance')
+        }
+      },
       title: 'Create Overlord mission',
       description:
         'Use this to create a draft mission with projectId. To intentionally create an account-owned inbox item, set unassignedToProject to true; omission of both is rejected.',
@@ -671,6 +887,11 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_create_inbox_item',
+      protocol: {
+        subcommand: 'create',
+        flags: { '--unassigned-to-project': true },
+        args: { title: required('--title'), objective: required('--objective-instructions') }
+      },
       title: 'Create inbox item',
       description: 'Use this to create a private, account-owned unassigned task capture.',
       inputSchema: objectSchema(
@@ -685,6 +906,11 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_load_mission_context',
+      protocol: {
+        subcommand: 'load-context',
+        missionScope: 'required',
+        args: { executionTargetId: '--execution-target-id' }
+      },
       title: 'Load mission context',
       description:
         'Use this when the user wants to inspect one mission, its objectives, history, artifacts, or shared context. This tool draws nothing; to show the mission to the person as a card, use overlord_render_mission_cards.',
@@ -706,6 +932,7 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_render_mission_cards',
+      protocol: null,
       title: 'Show mission cards',
       description:
         'Use this when the person wants to SEE one or more missions, for example "show me the payroll extraction mission" or "show missions related to authentication". ' +
@@ -749,6 +976,7 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_render_project_missions',
+      protocol: null,
       title: 'Show project missions',
       description:
         'Use this when the person wants to SEE the missions of one project, for example "show me Clear Comply", "show missions for Overlord" or "what have the agents finished?". ' +
@@ -788,6 +1016,7 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_list_deliveries',
+      protocol: { subcommand: 'list-deliveries', missionScope: 'required' },
       title: 'List mission deliveries',
       description:
         "Use this to read a mission's delivered work after locating it. Returns a newest-first MissionDeliveriesDto page { items, total, limit } of normalized delivery records including summary, verification, follow-up notes, and authoritative human-action, tradeoff, risk, deferred-work, and assumption evidence; items are capped at 200 and total is the matching count before that cap. It never exposes raw delivery payloads.",
@@ -806,6 +1035,15 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_delivery_receipt',
+      protocol: {
+        subcommand: 'delivery-receipt',
+        args: {
+          missionId: '--mission-id',
+          deliveryId: '--delivery-id',
+          operationId: '--operation-id',
+          operationKind: '--operation-kind'
+        }
+      },
       title: 'Read delivery receipt',
       description:
         'Use this to confirm whether your own deliver or record-work attempt was accepted, for example after a lost response. Give exactly one of deliveryId or operationId (with operationKind record_work for record-work). Returns the immutable accepted receipt; only the member who delivered can read it. A not-found answer does not prove a concurrent attempt failed: retry the original call with the same operationId instead of choosing a new one.',
@@ -828,6 +1066,15 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_report_draft',
+      protocol: {
+        subcommand: 'report-draft',
+        missionScope: 'required',
+        args: {
+          sessionKey: required('--session-key'),
+          draftId: '--draft-id',
+          includeWithdrawn: toggle('--include-withdrawn')
+        }
+      },
       title: 'Read report draft',
       description:
         'Use this before delivering when your session recorded draft evidence with overlord_update_session reportDraft. Returns your draft (state open, sealed or abandoned; revision; active entries; withdrawn entries when requested) and, while open, the final inspection: the normalized report deliver would seal now with exclusion warnings. Also lists abandoned drafts of the objective whose entries you may import explicitly. Read-only; drafts are provisional and never mission items.',
@@ -852,6 +1099,11 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_delivery_summary_context',
+      protocol: {
+        subcommand: 'delivery-summary-context',
+        flags: mcpConnection,
+        args: deliverySummaryAddress
+      },
       title: 'Read delivery summary context',
       description:
         'Use this after your own accepted delivery when its mission summary was withheld or omitted. Returns the delivery publication opportunity (available, state, supersededReason), a fresh editing baseline with contentRevision and evidenceRevision, and an instruction. It grants no execution rights and works after the session ended. There is no deadline: the opportunity ends only when newer work, a follow-up or a reopen supersedes it, or it is published.',
@@ -873,6 +1125,21 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_publish_delivery_summary',
+      protocol: {
+        subcommand: 'publish-delivery-summary',
+        flags: mcpConnection,
+        args: { ...deliverySummaryAddress, operationId: required('--operation-id') },
+        payload: {
+          flag: '--payload-json',
+          encoding: 'json',
+          fields: {
+            baseContentRevision: { kind: 'verbatim' },
+            baseEvidenceRevision: { kind: 'verbatim' },
+            headline: { required: true },
+            summary: { required: true }
+          }
+        }
+      },
       title: 'Publish delivery summary',
       description:
         'Use this once to publish a reconciled headline and summary for the whole mission, for your own accepted delivery whose summary was withheld or omitted. Read overlord_delivery_summary_context first and send its baseline contentRevision and evidenceRevision as bases. Writes only the narrative: no item closes, report fields or objective changes. On mission_summary_conflict nothing was written: reconcile from error details.missionSummary and try once more, then stop and say the summary is not updated. mission_summary_publication_superseded means newer work owns the next summary; do not deliver again or resume execution to update it.',
@@ -918,6 +1185,19 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_project_items',
+      protocol: {
+        subcommand: 'project-items',
+        missionScope: 'required',
+        args: {
+          sessionKey: required('--session-key'),
+          kinds: csv('--kind', 'kinds'),
+          paths: csv('--path', 'paths'),
+          query: { flag: '--query', error: 'Missing required argument: query' },
+          includeOwnMission: toggle('--include-own-mission'),
+          limit: scalar('--limit'),
+          offset: scalar('--offset')
+        }
+      },
       title: 'Discover project open items',
       description:
         'Use this to discover accepted live open items in the attached session project, excluding its own mission by default. Ranks by the live objective change ledger plus explicit paths: strong full path, medium directory, weak non-generic basename, then newest delivery. Default 20, max 100; scans at most 2,000 rows with scanTruncated. query is a case-insensitive text substring, not an id lookup. Returns bounded text and at most five matched paths; ledger.captureGap suggests supplying paths. Draft observations are excluded. Restart paging after concurrent writes. Verify resolution in code before closing through overlord_close_items or delivery closeItems.',
@@ -949,6 +1229,21 @@ export function overlordMcpToolDefinitions({
     ...announcementToolDefinitions(),
     {
       name: 'overlord_mission_run',
+      protocol: {
+        subcommand: 'mission-run',
+        args: {
+          missionId: required('--mission-id'),
+          action: required('--action'),
+          objectiveIds: jsonFile('--objectives-file', 'verbatim'),
+          reviewAfter: jsonFile('--reviews-file', 'verbatim'),
+          parallelism: scalar('--parallelism'),
+          runId: { flag: '--run-id', error: 'Missing required argument: runId' },
+          approveReview: {
+            flag: '--approve-review',
+            error: 'Missing required argument: approveReview'
+          }
+        }
+      },
       title: 'Coordinate a bounded mission run',
       description:
         'Use this to preview ordered objective IDs, worker and target assignments, queue effects and review stops. Start the accepted preview by runId. Inspect from a fresh chat or resume the named review with approveReview.',
@@ -971,6 +1266,14 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_mission_status',
+      protocol: {
+        subcommand: 'mission-status',
+        args: {
+          missionId: required('--mission-id'),
+          cursor: { flag: '--cursor', error: 'Missing required argument: cursor' },
+          waitMs: scalar('--wait-ms')
+        }
+      },
       title: 'Read or wait for mission status',
       description:
         'Use this to read every objective, including queue and launch blockers, responsible actors, available actions, human decision routes and worker answer delivery. Hand native approvals to a person. Reuse the cursor to check for changes or wait up to five seconds. On cursor_expired, read again without a cursor.',
@@ -989,6 +1292,15 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_mission_items',
+      protocol: {
+        subcommand: 'mission-items',
+        missionScope: 'required',
+        args: {
+          sessionKey: required('--session-key'),
+          limit: scalar('--limit'),
+          offset: scalar('--offset')
+        }
+      },
       title: 'Read full mission items',
       description:
         'Use this to read all open items of an attached session’s mission with full text and detail (suggestion change, location, doneWhen; action command and verify). Blocking human actions come first. Returns items, total, limit, offset, truncated and nextOffset; page until nextOffset is null. If items change while paging, restart at offset 0; do not close items while paging.',
@@ -1009,6 +1321,14 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_close_items',
+      protocol: {
+        subcommand: 'close-items',
+        missionScope: 'required',
+        args: {
+          sessionKey: required('--session-key'),
+          closeItems: jsonFile('--close-items-file', 'array', 'closeItems must be an array')
+        }
+      },
       title: 'Close verified mission items',
       description:
         'Use this to close verified open items of any mission in the attached session’s project as done or dismissed, with a reason, without delivering. Uses delivery closeItems rules and warnings. Returns closedItemIds and warnings; skipped entries carry recovery instructions. Repeat for more than 50 closures.',
@@ -1044,6 +1364,18 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_list_items',
+      protocol: {
+        subcommand: 'list-items',
+        missionScope: 'optional',
+        args: {
+          projectId: '--project-id',
+          workspaceId: '--workspace-id',
+          kinds: csv('--kind', 'kinds'),
+          query: scalar('--query'),
+          limit: scalar('--limit'),
+          offset: scalar('--offset')
+        }
+      },
       title: 'List live mission items',
       description:
         'Use this to triage the open risks, human actions (for example a migration to apply) and suggested objectives recorded on missions, without an attached session. Give projectId for every mission in a project, or missionId (or an objective display id) for one mission. Returns full text and detail with the source mission and objective, blocking human actions first, then newest delivery. Filter with kinds and a case-insensitive text query. Default 50, max 200; follow nextOffset until null and restart at offset 0 after closing items. Verify each item against the code or the user before deciding it with overlord_resolve_items.',
@@ -1079,6 +1411,10 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_resolve_items',
+      protocol: {
+        subcommand: 'resolve-items',
+        args: { closeItems: jsonFile('--close-items-file', 'array', 'closeItems must be an array') }
+      },
       title: 'Resolve live mission items',
       description:
         'Use this to close open items you verified are finished or no longer relevant, without an attached session: done when the work or human action is complete, dismissed when a risk or suggested objective no longer applies (a dismissed suggestion is removed from every open list). Recorded as your own decision with the reason. Each item needs mission:update on its mission; refusals are skipped per item and never block the rest. Only open items close; an earlier decision is never overwritten. 1-50 entries per call. Returns closed and skipped [{ id, problem, currentStatus?, message }].',
@@ -1112,6 +1448,7 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_render_human_action_items',
+      protocol: null,
       title: 'Show what needs a person',
       description:
         'Use this when the person wants to SEE what needs them, for example "what needs my attention?", "what do I need to do for Clear Comply?" or "anything blocking on the payroll mission?". ' +
@@ -1156,6 +1493,10 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_restore_items',
+      protocol: {
+        subcommand: 'restore-items',
+        args: { itemIds: jsonFile('--item-ids-file', 'array', 'itemIds must be an array') }
+      },
       title: 'Reopen resolved mission items',
       description:
         'Use this to undo a resolution: reopen items that were marked done or dismissed, for example when the person taps Undo or says an item was closed by mistake. Only when the person asks. ' +
@@ -1179,6 +1520,21 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_answer_request',
+      protocol: {
+        subcommand: 'answer-request',
+        args: {
+          requestId: required('--request-id'),
+          expectedRevision: {
+            flag: '--expected-revision',
+            kind: 'integer',
+            required: true,
+            error: 'expectedRevision must be an integer'
+          },
+          optionId: '--option-id',
+          text: '--text'
+        },
+        rules: [{ fields: ['optionId', 'text'], min: 1, error: 'Provide optionId or text' }]
+      },
       title: 'Answer an agent question',
       description:
         'Use this to answer an open question or choice request from an agent, as the person, when the person tells you the answer (or taps it in the Human Action Items widget). Never answer on your own judgement. ' +
@@ -1210,6 +1566,7 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_changes',
+      protocol: { subcommand: 'objective-changes', missionScope: 'required', flags: mcpConnection },
       title: 'List objective file changes',
       description:
         'Use this to read the synchronized changed-file evidence of one objective across every session, resource, and device. Returns ObjectiveFileChangesDto { scope: "server_objective", items, total, limit, truncated, capture }: compact rows (resourceKey, filePath, source declared_edit | agent_declared | null for unknown, observedAt, hookHealth) ordered by resource then path and capped at 200, total as the pre-cap count, and persisted capture diagnostics with warnings, plus instruction (how to declare missed paths) when a warning needs action. It never includes unsynchronized local evidence, needs no attached session, and does not mutate anything.',
@@ -1228,6 +1585,16 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_launch_objective',
+      protocol: {
+        subcommand: 'launch-objective',
+        args: {
+          objectiveId: required('--objective-id'),
+          agent: required('--agent'),
+          model: '--model',
+          reasoningEffort: '--reasoning-effort',
+          executionTargetId: '--execution-target-id'
+        }
+      },
       title: 'Launch objective execution',
       description:
         'Use this only when the user explicitly asks to start a particular objective. It queues the normal Overlord execution request; it does not attach this MCP agent to perform the work. The objective must be launchable, its workspace must authorize execution, and an existing active request is returned instead of duplicated. Manual (human) objectives cannot be launched; reassign an agent with overlord_update_objective first.',
@@ -1254,6 +1621,17 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_reorder_objectives',
+      protocol: {
+        subcommand: 'reorder-objectives',
+        args: {
+          missionId: required('--mission-id'),
+          orderedObjectiveIds: jsonFile(
+            '--ordered-objective-ids-file',
+            'array',
+            'orderedObjectiveIds must be an array'
+          )
+        }
+      },
       title: 'Reorder draft objectives',
       description:
         "Use this only when the user explicitly asks to change the order of one mission's unstarted objectives. Supply every draft and submitted objective UUID exactly once, in the complete desired top-to-bottom order; launching, active, and completed objectives keep their positions and cannot be listed. A stale set is rejected; reload and retry.",
@@ -1274,6 +1652,11 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_add_objectives',
+      protocol: {
+        subcommand: 'add-objectives',
+        missionScope: 'required',
+        args: { objectives: jsonFile('--objectives-file', 'array', 'objectives must be an array') }
+      },
       title: 'Add objectives',
       description:
         'Use this only when the user explicitly asks to append draft objectives to an existing mission.',
@@ -1323,6 +1706,22 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_update_mission_due_date',
+      protocol: {
+        subcommand: 'update-mission-due-date',
+        args: {
+          missionId: required('--mission-id'),
+          dueDatetime: { flag: '--due-datetime', error: 'Missing required argument: dueDatetime' },
+          clearDueDate: toggle('--clear-due-date')
+        },
+        rules: [
+          {
+            fields: ['dueDatetime', 'clearDueDate'],
+            min: 1,
+            max: 1,
+            error: 'Provide exactly one of dueDatetime or clearDueDate: true'
+          }
+        ]
+      },
       title: 'Update mission due date',
       description:
         'Use this to set, change, or remove a mission due date. Provide either dueDatetime or clearDueDate set to true. Requires mission:update. Clearing the due date preserves any linked schedule.',
@@ -1336,6 +1735,43 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_update_objective',
+      protocol: {
+        subcommand: 'update-objective',
+        args: {
+          objectiveId: required('--objective-id'),
+          title: rawText('--title'),
+          autoAdvance: toggle('--auto-advance', '--no-auto-advance'),
+          instructionText: {
+            flag: '--instruction-text',
+            error: 'Missing required argument: instructionText'
+          },
+          summary: rawText('--summary'),
+          summaryRequest: rawText('--summary-request'),
+          agent: rawText('--objective-agent'),
+          model: rawText('--objective-model'),
+          reasoningEffort: rawText('--objective-reasoning-effort'),
+          expectedRevision: {
+            flag: '--expected-revision',
+            kind: 'positiveInteger',
+            error: 'expectedRevision must be a positive integer'
+          }
+        },
+        rules: [
+          {
+            fields: [
+              'title',
+              'summary',
+              'summaryRequest',
+              'autoAdvance',
+              'instructionText',
+              'agent'
+            ],
+            min: 1,
+            error:
+              'Provide title, summary, summaryRequest, autoAdvance, instructionText, and/or agent'
+          }
+        ]
+      },
       title: 'Update objective',
       description:
         'Use this to rewrite an objective title in any state, turn auto-advance on or off, edit instruction text or the human-facing summary on a draft objective, request a generated summary on a draft objective, and/or reassign the objective to another agent or to a person (agent manual, alias human).',
@@ -1385,6 +1821,21 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_delete_missions',
+      protocol: {
+        subcommand: 'delete-missions',
+        args: {
+          missionIds: jsonFile(
+            '--mission-ids-file',
+            'strings',
+            'missionIds must be an array of strings'
+          ),
+          confirm: {
+            ...toggle('--confirm'),
+            required: true,
+            error: 'confirm must be true after the user has affirmatively approved deletion'
+          }
+        }
+      },
       title: 'Delete missions',
       description:
         'Use this only after showing the resolved mission list to the user and receiving an affirmative response. ' +
@@ -1408,6 +1859,21 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_delete_objectives',
+      protocol: {
+        subcommand: 'delete-objectives',
+        args: {
+          objectiveIds: jsonFile(
+            '--objective-ids-file',
+            'strings',
+            'objectiveIds must be an array of strings'
+          ),
+          confirm: {
+            ...toggle('--confirm'),
+            required: true,
+            error: 'confirm must be true after the user has affirmatively approved deletion'
+          }
+        }
+      },
       title: 'Delete objectives',
       description:
         'Use this only after showing the resolved objective list to the user and receiving an affirmative response. ' +
@@ -1431,6 +1897,7 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_render_queue',
+      protocol: null,
       title: 'Show the Objective Queue',
       description:
         'Use this when the person wants to SEE queued objective executions, for example "show me objectives queued up in Clear Comply", "show all queued objectives" or "what is running next?". ' +
@@ -1456,6 +1923,16 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_list_run_queues',
+      protocol: {
+        subcommand: 'run-queue',
+        detail: 'run-queue',
+        args: {
+          projectId: '--project-id',
+          objectiveId: '--objective-id',
+          missionId: '--mission-id',
+          queue: '--queue'
+        }
+      },
       title: 'List Run Queues',
       description:
         "Use this to read a project's authoritative Run Queues before adding, moving, removing, or bulk-reordering entries. Compact detail is the default and includes ordering and blocking state; request full for the complete ProjectRunQueuesDto.",
@@ -1482,6 +1959,18 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_reorder_run_queue',
+      protocol: {
+        subcommand: 'reorder-run-queue',
+        args: {
+          queue: required('--queue'),
+          orderedObjectives: jsonFile(
+            '--ordered-entries-file',
+            'strings',
+            'orderedObjectives must be an array of strings'
+          ),
+          projectId: '--project-id'
+        }
+      },
       title: 'Reorder Run Queue entries',
       description:
         'Use this only when the user explicitly asks to reorder every entry in one Run Queue. Supply every live entry exactly once, using entry UUIDs, objective UUIDs, or objective display ids. Running and dispatched entries cannot move. On a mismatch, the error returns the current order; re-read the queue and retry.',
@@ -1505,6 +1994,29 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_queue_objective',
+      protocol: {
+        subcommand: 'queue-objective',
+        args: {
+          objectiveId: required('--objective-id'),
+          queue: '--queue',
+          after: '--after',
+          front: toggle('--front'),
+          position: {
+            flag: '--position',
+            kind: 'positiveInteger',
+            error: 'position must be a positive integer'
+          },
+          remove: { kind: 'boolean' }
+        },
+        rules: [
+          {
+            fields: ['after', 'front', 'position'],
+            max: 1,
+            error: 'Choose only one placement option: after, front, or position'
+          }
+        ],
+        alternative: { when: 'remove', subcommand: 'dequeue-objective', keep: ['objectiveId'] }
+      },
       title: 'Queue objective',
       description:
         'Use this only when the user explicitly asks to add, move, or remove an objective in the project Run Queue. Queue membership is target-neutral and sequences delivery-driven launches; it does not directly launch the objective. Adding an objective also queues every not-yet-started objective after it in the mission; a removed objective moves to the end of its mission.',
@@ -1531,6 +2043,7 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_manage_run_queue',
+      protocol: null,
       title: 'Manage Run Queues',
       description:
         "Use this only when the user explicitly asks to create, rename, pause, resume, delete, or reorder the project's Run Queue definitions, or to retry one held queue entry. The queue-definition actions are administrative project-configuration and require a full-scope token; adding, moving, or removing objectives inside a queue uses overlord_queue_objective and overlord_reorder_run_queue instead.",
@@ -1577,6 +2090,16 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_attach_session',
+      protocol: {
+        subcommand: 'attach',
+        missionScope: 'required',
+        flags: mcpConnection,
+        args: {
+          agent: { flag: '--agent', default: defaultAgent },
+          model: '--model',
+          executionTargetId: '--execution-target-id'
+        }
+      },
       title: 'Attach to mission',
       description:
         'Use this only after the user asks the connected agent to begin work on a mission. It opens an MCP-hosted session for later updates and delivery. Returns compact objectives and current-objective directives (newest 10); full history is available through load mission context. Pass objectiveId when the caller already knows which objective to execute so attach does not rediscover another one.',
@@ -1603,6 +2126,18 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_update_session',
+      protocol: {
+        subcommand: 'update',
+        missionScope: 'required',
+        args: {
+          sessionKey: required('--session-key'),
+          summary: '--summary',
+          phase: '--phase',
+          eventType: '--event-type',
+          declaredPaths: jsonFile('--declared-paths-file', 'array'),
+          reportDraft: jsonFile('--report-draft-file', 'object')
+        }
+      },
       title: 'Update mission session',
       description:
         'Use this only to post the user-requested work update, alert, decision, or discussion summary to an attached mission session.',
@@ -1652,6 +2187,31 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_deliver_session',
+      protocol: {
+        subcommand: 'deliver',
+        missionScope: 'required',
+        args: {
+          sessionKey: required('--session-key'),
+          summary: required('--summary'),
+          operationId: '--operation-id',
+          artifacts: jsonFile('--artifacts-file', 'array'),
+          declaredPaths: jsonFile('--declared-paths-file', 'array'),
+          missionSummary: jsonFile('--mission-summary-file', 'object'),
+          reportDraft: jsonFile('--report-draft-file', 'object')
+        },
+        payload: {
+          flag: '--payload-file',
+          encoding: 'json-file',
+          deliveryReport: true,
+          fields: {
+            humanActions: { kind: 'array' },
+            tradeoffsMade: { kind: 'array' },
+            knownRisks: { kind: 'array' },
+            deferredWork: { kind: 'array' },
+            assumptions: { kind: 'array' }
+          }
+        }
+      },
       title: 'Deliver mission session',
       description:
         'Use this only when the user-requested mission work is complete. It delivers the attached session with an explicit summary, optional declared shell/script output paths, and optional authoritative human-action/tradeoff evidence.',
@@ -1796,6 +2356,24 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_add_artifact',
+      protocol: {
+        subcommand: 'add-artifact',
+        missionScope: 'required',
+        args: {
+          type: required('--type'),
+          label: required('--label'),
+          contentText: { flag: '--content-text-file', kind: 'nonBlankText', encoding: 'file' },
+          externalUrl: { flag: '--external-url', kind: 'nonBlankText' },
+          sessionKey: '--session-key'
+        },
+        rules: [
+          {
+            fields: ['contentText', 'externalUrl'],
+            min: 1,
+            error: 'Provide at least one of contentText or externalUrl'
+          }
+        ]
+      },
       title: 'Add mission artifact',
       description:
         'Use this to create a mission artifact during a turn without delivering — for example a plan, notes, ' +
@@ -1827,6 +2405,29 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_update_artifact',
+      protocol: {
+        subcommand: 'update-artifact',
+        missionScope: 'required',
+        args: {
+          artifactId: required('--artifact-id'),
+          expectedRevision: {
+            flag: '--expected-revision',
+            kind: 'integer',
+            required: true,
+            error: 'expectedRevision must be an integer'
+          },
+          label: rawText('--label'),
+          contentText: { ...rawText('--content-text-file'), encoding: 'file' },
+          externalUrl: rawText('--external-url')
+        },
+        rules: [
+          {
+            fields: ['label', 'contentText', 'externalUrl'],
+            min: 1,
+            error: 'Provide at least one of label, contentText, or externalUrl'
+          }
+        ]
+      },
       title: 'Update mission artifact',
       description:
         'Use this when an existing mission artifact must be revised in place (for example a plan ' +
@@ -1860,6 +2461,26 @@ export function overlordMcpToolDefinitions({
     },
     {
       name: 'overlord_record_work',
+      protocol: {
+        subcommand: 'record-work',
+        args: {
+          projectId: required('--project-id'),
+          operationId: '--operation-id',
+          missionSummary: jsonFile('--mission-summary-file', 'object')
+        },
+        cliFlagWhenMissing: { argument: 'operationId', flag: '--new-operation' },
+        payload: {
+          flag: '--payload-file',
+          encoding: 'json-file',
+          fields: {
+            objective: { required: true },
+            summary: { required: true },
+            title: {},
+            declaredPaths: { kind: 'array' },
+            artifacts: { kind: 'array' }
+          }
+        }
+      },
       title: 'Record completed work as a mission',
       description:
         'Use this to log work already finished in this chat as a completed Overlord mission — one call, no attach/deliver cycle. ' +
@@ -1897,4 +2518,9 @@ export function overlordMcpToolDefinitions({
       annotations: writeAction
     }
   ];
+}
+
+/** Public MCP definitions. Protocol bindings are private routing metadata. */
+export function overlordMcpToolDefinitions(options: McpToolCatalogOptions): McpToolDefinition[] {
+  return overlordMcpToolCatalog(options).map(({ protocol: _protocol, ...tool }) => tool);
 }

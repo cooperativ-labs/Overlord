@@ -5,6 +5,7 @@ import { describe, it } from 'node:test';
 import { createServiceContext } from './context.js';
 import { ServiceError } from './errors.js';
 import { recordResolvedLaunchConfigEvent } from './execution-requests.js';
+import { recordRunnerHeartbeat } from './execution-target-runners.js';
 import { ensureCallerDeviceTarget, ensureClientDeviceTarget } from './execution-targets.js';
 import { createMissionWithObjectives } from './missions.js';
 import {
@@ -266,6 +267,13 @@ describe('project execution target selection', () => {
       isPrimary: true
     });
     const target = await ensureCallerDeviceTarget({ ctx });
+
+    await recordRunnerHeartbeat({
+      ctx,
+      executionTargetId: target.executionTargetId,
+      runnerInstanceId: 'explicit-launch-runner',
+      relation: 'native'
+    });
 
     const launch = await resolveLaunchExecutionTarget({
       ctx,

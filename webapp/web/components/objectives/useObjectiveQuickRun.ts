@@ -1,5 +1,7 @@
 import type { MissionDetailDto, ObjectiveDto } from '@overlord/contract';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { objectiveResourceConnection } from '../../lib/project-resources.ts';
 import {
   useEnqueueRunQueueEntry,
@@ -89,8 +91,7 @@ export function useObjectiveQuickRun({
       enqueue.mutate(
         { objectiveId: objective.id },
         {
-          onError: err =>
-            setError(err instanceof Error ? err.message : 'Failed to add to the Run Queue')
+          onError: err => setError(errorMessage(err, 'Failed to add to the Run Queue'))
         }
       );
       return;
@@ -105,7 +106,7 @@ export function useObjectiveQuickRun({
         }
       },
       {
-        onError: err => setError(err instanceof Error ? err.message : 'Failed to launch execution')
+        onError: err => setError(errorMessage(err, 'Failed to launch execution'))
       }
     );
   }

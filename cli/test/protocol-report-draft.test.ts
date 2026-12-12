@@ -45,8 +45,7 @@ function fakeRuntime(answer: (sent: Sent) => unknown): { runtime: CliRuntime; se
       postRaw: async () => {
         throw new Error('unexpected postRaw');
       }
-    },
-    close: () => {}
+    }
   } as unknown as CliRuntime;
   return { runtime, sent };
 }

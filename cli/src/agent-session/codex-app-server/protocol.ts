@@ -1,3 +1,5 @@
+import { semverAtLeast } from '@overlord/core/service/semver';
+
 /**
  * The pinned Codex app-server surface the `codex-app-server` adapter uses.
  *
@@ -13,16 +15,20 @@
  *    `initialize.userAgent`.
  *  - Approvals reach a client only when the thread's `approvalsReviewer` is `user`.
  */
-
-import { compareSemver, parseSemver } from '../../semver.js';
+import { requireHarnessMinimum, requireHarnessVerified } from '../../harness-version.js';
+import { parseSemver } from '../../semver.js';
 
 /** Parse `codex-cli 0.170.0` (the `codex --version` line). */
 export { parseSemver as parseCliVersion };
 
-/** Lowest Codex version whose app-server behavior the adapter was verified against. */
-export const CODEX_APP_SERVER_MIN_VERSION = '0.170.0';
-/** The version the recorded fixtures come from. */
-export const CODEX_APP_SERVER_VERIFIED_VERSION = '0.170.0';
+/** Lowest Codex version the adapter supports: the `versionRange` floor in its descriptor. */
+export function codexAppServerMinVersion(): string {
+  return requireHarnessMinimum(CODEX_APP_SERVER_ADAPTER_KEY);
+}
+/** The Codex version the adapter was verified end to end on: the descriptor's `verifiedVersion`. */
+export function codexAppServerVerifiedVersion(): string {
+  return requireHarnessVerified(CODEX_APP_SERVER_ADAPTER_KEY);
+}
 
 export const CODEX_APP_SERVER_ADAPTER_KEY = 'codex-app-server';
 
@@ -49,7 +55,6 @@ export const PINNED_CLIENT_METHODS = [
   'thread/list',
   'thread/turns/list',
   'turn/start',
-  'turn/steer',
   'turn/interrupt'
 ] as const;
 
@@ -200,7 +205,7 @@ export function parseServerVersion(userAgent: unknown): string | null {
 }
 
 export function isSupportedVersion(version: string | null): boolean {
-  return version !== null && compareSemver(version, CODEX_APP_SERVER_MIN_VERSION) >= 0;
+  return version !== null && semverAtLeast(version, codexAppServerMinVersion());
 }
 
 /**

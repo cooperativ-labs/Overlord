@@ -12,12 +12,10 @@
 # `--hooks` mode). Each hook tool spawns the same `ovld` command the CLI fallback uses. The
 # plugin's `hooks/hooks.json` holds UserPromptSubmit, PostToolUse and Stop, all fail-open; the
 # fail-closed PermissionRequest hook is registered per launch by `ovld launch`
-# (cli/src/claude-decision-hook.ts). No shell hook script ships.
 schemaVersion: 1
 adapter: claude
 codec: claude
 codecSpec: codec/claude.codec.yaml
-decisionCodecSpec: codec/claude.decision-codec.yaml
 
 harness:
   name: Claude Code
@@ -47,18 +45,6 @@ binding:
     parent's `session_id` plus `agent_id`/`agent_type`, so their work binds to the parent's
     mission; compaction keeps the `session_id`; a nested `claude -p` gets its own id.
 
-decisionHold:
-  status: supported
-  timeoutField: timeout
-  timeoutUnit: seconds
-  maxTimeoutSeconds: null
-  fixture: fixtures/permission-request.json
-  notes: >-
-    The hook's `timeout` (seconds, default 600 for mcp_tool) has no documented ceiling. Claude
-    sends no timeout in the payload, so the launch-registered decision hook passes
-    `hookTimeoutSeconds: 300` as a literal input and the tool answers `{}` 5 s before it.
-    Omitting `decision` from a PermissionRequest answer falls through to the native prompt.
-
 mutationHooks:
   classification: post-only
   fixture: fixtures/mutation-window-evidence.json
@@ -75,6 +61,11 @@ savedChatResume:
   verifiedVersion: '2.1.330'
   evidenceRef: 'Latch docs/INTEGRATIONS.md#claude-code'
   fixture: fixtures/saved-chat-resume.json
+
+decisionHold:
+  status: not-implemented
+  trackedAs: latch-engine
+  notes: Tool decisions remain in the native harness.
 
 capabilities:
   observe.prompt:
@@ -148,13 +139,7 @@ capabilities:
     status: not-implemented
     native: PermissionRequest
     trackedAs: latch-engine
-    notes: >-
-      The native Claude prompt owns approvals; Overlord exposes no remote decision control yet.
-      The transport exists: `ovld launch` registers a PermissionRequest `mcp_tool` hook with
-      `onFailure: "block"` for channel-bound launches only (fixtures/decision-hook-registration.json).
-      A failure to reach the hooks server denies (fixtures/probe-decision-fail-closed.json); a
-      CLI or backend failure answers no decision and keeps the native prompt
-      (fixtures/hook-decision-no-approval-on-failure.json).
+    notes: The native Claude prompt owns approvals.
   answer.structuredQuestion:
     status: unverified
     native: Elicitation
@@ -169,31 +154,6 @@ capabilities:
     notes: >-
       Structurally available, deliberately unbuilt. A standing permission grant needs its own
       design, confirmation, audit language, and RBAC review before any remote surface offers it.
-  inject.midTurn:
-    status: not-implemented
-    native: asyncRewake
-    trackedAs: latch-engine
-    notes: >-
-      Session-input injection is not a live Overlord connector path. A future conversation
-      surface must use the native Latch v2 Conversation Hub protocol.
-  inject.turnBoundary:
-    status: not-implemented
-    native: Stop
-    trackedAs: latch-engine
-    notes: >-
-      Turn-boundary injection moved off Overlord connectors. The Stop `mcp_tool` hook still
-      checks the channel inbox and reminds the agent to deliver when needed, at most once per
-      session and objective. It fails open (fixtures/hook-stop-fail-open.json). At a final
-      Stop (no running `background_tasks`) in a headless session (`CLAUDE_CODE_ENTRYPOINT`
-      `sdk-*`) the inbox step polls for up to 60 s so an instruction sent just after the run
-      finishes still reaches it; interactive sessions claim once and never wait. The plugin's
-      Stop hook timeout is 100 s (hazard `headless-stop-hold`).
-  inject.nextTurn:
-    status: not-implemented
-    native: Stop
-    trackedAs: agent-session-phase-4
-    notes: >-
-      No distinct next-turn-only path yet; turn-boundary Stop covers the portable fallback.
   terminal.concurrentAnswer:
     status: unsupported
     reason: >-
@@ -221,17 +181,6 @@ capabilities:
       static spinner text with no session-binding predicate, and Overlord does not use it.
 
 hazards:
-  - id: shipped-permission-hook-inert
-    severity: high
-    summary: >-
-      Retired with the shell scripts (coo:1323). The old plugin shipped an unregistered
-      `scripts/permission-hook.sh` that called a nonexistent `ovld protocol permission-request`
-      and backgrounded the call, so it could never return a decision. The script is deleted.
-      The decision path is now a PermissionRequest `mcp_tool` hook that `ovld launch` registers
-      only for channel-bound sessions, with `onFailure: "block"`.
-    verification: verified
-    mitigation: implemented
-    fixture: fixtures/decision-hook-registration.json
   - id: shipped-stop-hook-inert
     severity: medium
     summary: >-
@@ -291,9 +240,8 @@ hazards:
       `agent_id`); Claude then wakes the main agent with a harness-written `<task-notification>`
       prompt through UserPromptSubmit, and that turn ends in another main `Stop` with
       `background_tasks` empty. So the main Stop does run after subagent work completes. A
-      subagent's stop is not the end of the objective, so a reminder or an inbox claim there
-      would be wrong. The Stop hook templates `background_tasks`; while one is running, the
-      delivery reminder and the headless inbox wait are deferred to the later Stop, and
+      subagent's stop is not the end of the objective, so the reminder waits for the main session. The Stop hook templates `background_tasks`; while one is running, the
+      delivery reminder is deferred to the later Stop, and
       `hook-event` never records a `<task-notification>` prompt as a user follow-up.
     verification: verified
     mitigation: implemented
@@ -305,10 +253,9 @@ hazards:
       (2.1.317+, and on 2.1.329 even with `CLAUDE_CODE_DISABLE_NESTED_SESSION_ID=1`), so it never
       matches the native-session index. But it inherits the launch environment (mission,
       objective, session channel), which bound it to the parent's mission: its prompt would be
-      recorded as the user's follow-up, its Stop could claim the parent's pending instruction or
-      be told to deliver the parent's objective. Mitigated: Claude Code exports `CLAUDE_PID` to
+      recorded as the user's follow-up, its Stop could be told to deliver the parent's objective. Mitigated: Claude Code exports `CLAUDE_PID` to
       tool processes but not to MCP servers, so a hooks server that sees a `CLAUDE_PID` other
-      than its own parent belongs to a nested session. Its follow-up, Stop and decision hooks
+      than its own parent belongs to a nested session. Its follow-up and Stop hooks
       then ignore the launch binding (it may still bind through the index under its own id if
       its agent attaches); file capture keeps the launch objective because the nested process
       edits the same checkout for the same objective. Limit: a session launched by an `ovld`
@@ -317,28 +264,4 @@ hazards:
     verification: verified
     mitigation: implemented
     fixture: fixtures/hook-nested-session-gate.json
-  - id: headless-stop-hold
-    severity: low
-    summary: >-
-      A headless final Stop holds the inbox open for up to 60 s. Before 2.1.323 a host could
-      take a hook that long for a hung turn. Since 2.1.323 `claude -p` and SDK sessions emit a
-      progress heartbeat every 30 s while a hook runs (recorded on 2.1.329: `tool_progress`
-      with `heartbeat: true` at 30 s during a 45 s Stop hook). Interactive sessions never wait,
-      the wait is skipped while background subagents run, and the Stop hook timeout (100 s)
-      exceeds the wait plus the inbox (16 s) and reminder (10 s) budgets.
-    verification: verified
-    mitigation: implemented
-    fixture: fixtures/probe-stop-heartbeat.json
-decisionShape:
-  codec: claude
-  allowFixture: fixtures/decision-codec.json
-  denyFixture: fixtures/decision-codec.json
-  deferFixture: fixtures/decision-codec.json
-  neverSend: [permission, user_message, agent_message, followup_message]
-  notes: >-
-    Claude expects `hookSpecificOutput.decision` with behavior allow/deny. Cursor's flat
-    `permission` dialect must never be emitted here; relying on a cross-vendor dialect fallback
-    is how a connector silently stops working after an upstream release.
-    The decision-codec fixture executes the shared interpreter and pins all three outcomes.
-
 unboundSessionFixture: fixtures/unbound-session.json

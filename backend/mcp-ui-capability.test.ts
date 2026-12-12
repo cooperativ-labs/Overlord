@@ -9,7 +9,7 @@ import test, { after } from 'node:test';
  * `capabilities.extensions["io.modelcontextprotocol/ui"]` at `initialize`, remembers it under
  * the `Mcp-Session-Id` it issues, and a client without the extension gets tools and results
  * with no UI metadata (text and structured content only). Widget HTML comes from the
- * `@overlord/mcp-ui` build, with the inline page as fallback.
+ * `@overlord/mcp-ui` build, failing loudly when it is missing.
  */
 const tempDir = mkdtempSync(path.join(tmpdir(), 'overlord-mcp-ui-'));
 const { bootstrapIntegrationTestDb } = await import('./test-helpers.ts');
@@ -148,16 +148,6 @@ test('a client without the UI extension gets no UI metadata or widget resources'
   assert.deepEqual(resources.json.result.resources, []);
 });
 
-test('a batch that initializes applies the capability to the rest of the batch', async () => {
-  const batch = await post([
-    { jsonrpc: '2.0', id: nextId++, method: 'initialize', params: initializeParams({}) },
-    { jsonrpc: '2.0', id: nextId++, method: 'tools/list' }
-  ]);
-  assert.ok(batch.headers['mcp-session-id']);
-  const [, list] = batch.json as unknown as Rpc[];
-  assert.deepEqual(uiToolNames(list!.result.tools), []);
-});
-
 test('an unknown or missing session keeps the UI metadata as before detection', async () => {
   for (const sessionId of [undefined, 'not-a-session', '00000000-0000-4000-8000-000000000000']) {
     assert.equal(mcpRequestContext(sessionId).ui, 'unknown');
@@ -175,7 +165,7 @@ test('an unknown or missing session keeps the UI metadata as before detection', 
 test('withoutUiMeta drops only the widget keys', () => {
   const tool = {
     ...hostedMcpToolDefinitions[0]!,
-    _meta: { ui: { resourceUri: 'ui://x' }, 'openai/outputTemplate': 'ui://x', other: 1 }
+    _meta: { ui: { resourceUri: 'ui://x' }, other: 1 }
   };
   assert.deepEqual(withoutUiMeta(tool)._meta, { other: 1 });
   const bare = withoutUiMeta({ ...tool, _meta: { ui: { resourceUri: 'ui://x' } } });
@@ -221,7 +211,6 @@ test('widgets are served from the @overlord/mcp-ui build when present', () => {
       distDirs: [path.join(tempDir, 'missing'), dist]
     });
     assert.ok(loaded, resource.uri);
-    assert.equal(loaded.source, 'built');
     assert.equal(loaded.text, built);
     assert.equal(loaded.mimeType, MCP_APP_MIME_TYPE);
     assert.deepEqual(loaded._meta, {
@@ -231,8 +220,9 @@ test('widgets are served from the @overlord/mcp-ui build when present', () => {
       }
     });
   }
-  const fallback = readHostedMcpWidget(hostedMcpWidgetResources[0]!.uri, { distDirs: [] });
-  assert.equal(fallback?.source, 'fallback');
-  assert.match(fallback?.text ?? '', /ui\/initialize/);
+  assert.throws(
+    () => readHostedMcpWidget(hostedMcpWidgetResources[0]!.uri, { distDirs: [] }),
+    /widgets are not built/
+  );
   assert.equal(readHostedMcpWidget('ui://overlord/unknown.html', { distDirs: [dist] }), null);
 });

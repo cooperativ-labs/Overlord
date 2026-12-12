@@ -683,6 +683,12 @@ ovld protocol add-objectives --mission-id coo:312 \
 
 ### Assigning an agent to an objective
 
+Run `ovld models catalog --project-id <project>` or
+`ovld protocol agent-catalog --project-id <project>` before choosing an
+assignment. Both return JSON. Use the agent's `key`, an enabled model's
+`id`, and one of that model's `reasoningOptions`. Add `--workspace-id` if
+the project name matches in more than one workspace.
+
 Every objective item on `create`, `prompt`, and `add-objectives` takes an
 optional `agent` (and `model`, which requires an agent). `--objective-agent` /
 `--objective-model` supply that selection for items naming no `agent` of their

@@ -17,7 +17,7 @@ function readStoredTheme(): NativeThemeSource {
 /** Push the SPA theme to the desktop shell so macOS vibrancy respects dark mode. */
 export function syncDesktopNativeTheme(theme?: NativeThemeSource): void {
   const bridge = getDesktopBridge();
-  if (!bridge?.setNativeThemeSource) return;
+  if (!bridge) return;
 
   void bridge.setNativeThemeSource(theme ?? readStoredTheme());
 }

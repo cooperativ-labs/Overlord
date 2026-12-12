@@ -106,7 +106,3 @@ export function Spinner({ label }: { label?: string }) {
     </div>
   );
 }
-
-// Inline click-to-edit text now lives in its own component; import it from
-// `./InlineEditField` (exported as `InlineEditField`, with an `EditableText`
-// backwards-compatible alias).

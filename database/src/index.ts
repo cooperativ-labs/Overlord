@@ -31,6 +31,18 @@ export {
   resolveDefaultDatabasePath
 } from './connection.js';
 export {
+  connectionCredentialAad,
+  type ConnectionCredentialIdentity,
+  connectionVerifierAad,
+  explicitConnectionKey,
+  isPlatformKeyId,
+  openSecret,
+  platformKeyFromSecret,
+  type RingKey,
+  sealSecret,
+  SecretEnvelopeError
+} from './connection-sealing.js';
+export {
   DEFAULT_STATUSES,
   OBJECTIVE_STATES,
   type ObjectiveState,
@@ -39,6 +51,22 @@ export {
   UPDATE_PHASES
 } from './constants.js';
 export {
+  authCredentialsPath,
+  type AuthCredentialType,
+  clearStoredAuthCredentials,
+  clearStoredAuthCredentialsIfMatching,
+  readStoredAuthCredentials,
+  type StoredAuthCredentials,
+  writeStoredAuthCredentials
+} from './local-auth-credentials.js';
+export {
+  type EnvProfile,
+  loadEnvDefaults,
+  normalizeEnvFileValue,
+  parseDotenv,
+  resolveEnvFileNames
+} from './local-env-file.js';
+export {
   GLOBAL_DATA_DIR_NAME,
   GLOBAL_DATABASE_FILENAME,
   LOCAL_DATA_DIR,
@@ -46,6 +74,12 @@ export {
   resolveGlobalDatabasePath,
   resolveGlobalDataDir
 } from './local-paths.js';
+export {
+  type OverlordTomlValues,
+  parseTomlSafe,
+  renderOverlordToml,
+  tomlString
+} from './local-toml.js';
 export { listPostgresMigrationFiles, migratePostgres } from './migrate-postgres.js';
 export {
   COPY_HUMAN_ACTION_RESOLUTIONS_SQL,

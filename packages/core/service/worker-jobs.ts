@@ -8,14 +8,6 @@ import { jsonTextFieldSql, newId, nowIso } from './util.js';
 export const DELIVERY_COMPOSE_JOB_TYPE = 'overlord.delivery.compose.v1';
 
 /**
- * Retired worker job type of the automatic mission summary composer (coo:1202).
- * ADR 0076 removed every producer and consumer; migration
- * `20261118140000_agent_only_mission_narrative` cancelled remaining jobs and a
- * database fence drops any new one. Kept only so tests and audits can name it.
- */
-export const RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE = 'overlord.mission.summary.compose.v1';
-
-/**
  * Core-documented worker job type for objective briefs: the generated title
  * and summary of one objective (coo:1275, ADR 0058). Payload `{ objectiveId }`.
  */

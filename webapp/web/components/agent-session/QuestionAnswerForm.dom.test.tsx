@@ -177,7 +177,13 @@ describe('QuestionAnswerForm', () => {
       target: { value: 'Use port 5432' }
     });
     const offline = openRequest({
-      delivery: { mode: 'read_only', reason: 'target_offline', state: null, observedAt: null }
+      delivery: {
+        mode: 'read_only',
+        reason: 'target_offline',
+        state: null,
+        observedAt: null,
+        stage: null
+      }
     });
     view.rerender(
       <QueryClientProvider client={client}>
@@ -226,7 +232,13 @@ describe('QuestionAnswerForm', () => {
     view.rerender(
       wrap(
         openRequest({
-          delivery: { mode: 'read_only', reason: 'target_offline', state: null, observedAt: null }
+          delivery: {
+            mode: 'read_only',
+            reason: 'target_offline',
+            state: null,
+            observedAt: null,
+            stage: null
+          }
         })
       )
     );

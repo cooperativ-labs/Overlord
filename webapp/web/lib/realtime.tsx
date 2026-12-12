@@ -36,8 +36,6 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     let changedDuringRecovery = false;
     let stopped = false;
     let streamReady = false;
-    let streamAttempt = 0;
-    let requestedCursor: number | undefined;
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const invalidateAll = () => invalidateNonEverhourQueries(queryClient);
     const updateCursor = (cursor: number) => {
@@ -57,10 +55,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       setLastChanges(changes);
       invalidateRealtimeChanges(queryClient, payload.changes);
     };
-    const catchUp = async (start: number, current = () => !stopped) => {
+    const catchUp = async (start: number) => {
       let cursor = start;
 
-      while (current()) {
+      while (!stopped) {
         const response = await fetchApi(`/sync/changes?after=${cursor}`);
         if (response.status === 409) {
           const body = await response.json();
@@ -74,7 +72,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         }
         if (!response.ok) throw new Error('Realtime catch-up failed');
         const payload = (await response.json()) as Partial<SyncChangesDto>;
-        if (!current()) return;
+        if (stopped) return;
         applyChangePayload(payload);
         cursor = payload.cursor ?? cursor;
         if (!payload.hasMore) return;
@@ -152,29 +150,10 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
       streamReady = true;
       if (!recoveryPending) setState('live');
     };
-    const onHello = (cursor: number, replayComplete: boolean) => {
-      if (replayComplete || requestedCursor === undefined) {
-        if (!recoveryPending) updateCursor(cursor);
-        else if (cursor > (cursorRef.current ?? -1)) changedDuringRecovery = true;
-        markStreamReady();
-        return;
-      }
-      // An older backend sends its greeting before replay and ignores the opt-in.
-      if (recoveryPending) {
-        markStreamReady();
-        return;
-      }
-      const attempt = streamAttempt;
-      const current = () => !stopped && streamAttempt === attempt;
-      void catchUp(requestedCursor, () => current() && !recoveryPending)
-        .catch(error => {
-          if (!current() || recoveryPending) return;
-          if (error instanceof SnapshotRequired) void recover(error.cursor);
-          else invalidateAll();
-        })
-        .finally(() => {
-          if (current()) markStreamReady();
-        });
+    const onHello = (cursor: number) => {
+      if (!recoveryPending) updateCursor(cursor);
+      else if (cursor > (cursorRef.current ?? -1)) changedDuringRecovery = true;
+      markStreamReady();
     };
 
     // One SSE code path for every backend mode. `connectEventStream` sends the
@@ -183,8 +162,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
     // local same-origin case no longer needs a separate native EventSource branch.
     const disconnect = connectEventStream({
       url: () => {
-        streamAttempt++;
-        requestedCursor = cursorRef.current;
+        const requestedCursor = cursorRef.current;
         return resolveEventSourceUrl(
           requestedCursor === undefined
             ? '/realtime'
@@ -209,7 +187,6 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
           invalidateAll();
         },
         onError: () => {
-          streamAttempt++;
           streamReady = false;
           setState('reconnecting');
         },

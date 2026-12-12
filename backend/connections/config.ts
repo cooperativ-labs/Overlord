@@ -21,10 +21,6 @@ const DISABLED_VALUES = new Set(['off', 'none', 'disabled', 'false']);
  *   the connection requires reauthorization. Optional since v156: without it the
  *   module uses the platform key derived from `BETTER_AUTH_SECRET` (see
  *   `keyring.ts`), so no connecting user or operator generates a key.
- * - Since v153 these form the current entry of a key ring that also carries the
- *   reserved fallback ids `everhour-env` (`EVERHOUR_API_KEY_ENCRYPTION_KEY`,
- *   falling back to `GITHUB_USER_TOKEN_ENCRYPTION_KEY`) and `github-user-env`
- *   (`GITHUB_USER_TOKEN_ENCRYPTION_KEY`) for profile-scoped providers.
  */
 export interface ConnectionsConfig {
   knowledgebase: {
@@ -36,7 +32,6 @@ export interface ConnectionsConfig {
   } | null;
   /**
    * The Knowledgebase write key: the explicit current key, else the platform key.
-   * Knowledgebase has no fallback key.
    */
   encryption: { key: Buffer; keyId: string } | null;
   keyRing: KeyRing;

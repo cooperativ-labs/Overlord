@@ -285,7 +285,6 @@ Next command mappings:
 
 - Cursor: `agent [--model <model>] "<prompt>"`
 - Antigravity: plugin-driven launch; model selection inside Antigravity.
-- OpenCode: command adapter once connector shape is defined.
 - Custom agents: user-configured command templates.
 
 ## Auto-Advance Requirements

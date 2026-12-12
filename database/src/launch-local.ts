@@ -3,41 +3,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { SCHEMA_CONTRACT_VERSION } from './constants.js';
-import {
-  finalizeExtEverhourMissionLinksSqlite,
-  isExtEverhourPersistenceMigration
-} from './ext-everhour-migration-runtime.js';
 import { resolveGlobalDatabasePath } from './local-paths.js';
 import {
   MIGRATION_FILE_PATTERN,
   migrationChecksum,
   migrationComponent
 } from './migration-files.js';
+import { finalizeMigrationSqlite } from './migration-finalizers.js';
 import {
   knownMigrationVersions,
   pruneObsoleteMigrationLedgerSqlite,
   resolveAppliedMigrationSqlite
 } from './migration-ledger.js';
 import {
-  finalizeMissionItemsSqlite,
-  isMissionItemsMigration
-} from './mission-items-migration-runtime.js';
-import {
-  finalizeNextStatusTypeSqlite,
-  isNextStatusTypeMigration
-} from './next-status-type-migration-runtime.js';
-import {
-  finalizeObjectivesDisplayKeySqlite,
-  isObjectivesDisplayKeyMigration
-} from './objective-display-key-migration-runtime.js';
-import {
-  finalizeProjectResourcesResourceKeySqlite,
-  isProjectResourcesResourceKeyMigration
-} from './project-resources-resource-key-migration-runtime.js';
-import {
-  finalizeProjectStatusesSqlite,
-  isProjectStatusesMigration
-} from './project-statuses-migration-runtime.js';
+  applyLegacyCredentialRetirementSqlite,
+  RETIRE_LEGACY_CREDENTIALS_VERSION,
+  retireLegacyCredentialsSqlite
+} from './retire-legacy-credentials.js';
 
 type BetterSqlite3Constructor = typeof import('better-sqlite3');
 type DatabaseInstance = import('better-sqlite3').Database;
@@ -92,15 +74,12 @@ function listMigrationFiles(): string[] {
     .sort((left, right) => left.localeCompare(right));
 }
 
-function applyMigration(db: DatabaseInstance, migration: Migration): 'applied' | 'skipped' {
-  const applied = resolveAppliedMigrationSqlite({
-    db,
-    migration: {
-      version: migration.version,
-      component: migration.component,
-      checksum: migration.checksum
-    }
-  });
+function applyMigration(
+  db: DatabaseInstance,
+  migration: Migration,
+  inRetirementTransaction = false
+): 'applied' | 'skipped' {
+  const applied = resolveAppliedMigrationSqlite({ db, migration });
 
   if (applied) {
     if (applied.checksum !== migration.checksum) {
@@ -111,25 +90,11 @@ function applyMigration(db: DatabaseInstance, migration: Migration): 'applied' |
     return 'skipped';
   }
 
-  db.exec(migration.sql);
-  if (isExtEverhourPersistenceMigration(migration)) {
-    finalizeExtEverhourMissionLinksSqlite(db);
-  }
-  if (isProjectResourcesResourceKeyMigration(migration)) {
-    finalizeProjectResourcesResourceKeySqlite(db);
-  }
-  if (isObjectivesDisplayKeyMigration(migration)) {
-    finalizeObjectivesDisplayKeySqlite(db);
-  }
-  if (isProjectStatusesMigration(migration)) {
-    finalizeProjectStatusesSqlite(db);
-  }
-  if (isNextStatusTypeMigration(migration)) {
-    finalizeNextStatusTypeSqlite(db);
-  }
-  if (isMissionItemsMigration(migration)) {
-    finalizeMissionItemsSqlite(db);
-  }
+  if (migration.version === RETIRE_LEGACY_CREDENTIALS_VERSION && !inRetirementTransaction)
+    return applyLegacyCredentialRetirementSqlite(db, () => applyMigration(db, migration, true));
+  if (inRetirementTransaction) retireLegacyCredentialsSqlite(db, migration.sql);
+  else db.exec(migration.sql);
+  finalizeMigrationSqlite(db, migration);
   recordMigration(db, migration);
 
   return 'applied';
@@ -267,24 +232,7 @@ function applyMigrationWithPendingRecords(
   if (hasSchemaMigrationsTable(db)) return applyMigration(db, migration);
 
   db.exec(migration.sql);
-  if (isExtEverhourPersistenceMigration(migration)) {
-    finalizeExtEverhourMissionLinksSqlite(db);
-  }
-  if (isProjectResourcesResourceKeyMigration(migration)) {
-    finalizeProjectResourcesResourceKeySqlite(db);
-  }
-  if (isObjectivesDisplayKeyMigration(migration)) {
-    finalizeObjectivesDisplayKeySqlite(db);
-  }
-  if (isProjectStatusesMigration(migration)) {
-    finalizeProjectStatusesSqlite(db);
-  }
-  if (isNextStatusTypeMigration(migration)) {
-    finalizeNextStatusTypeSqlite(db);
-  }
-  if (isMissionItemsMigration(migration)) {
-    finalizeMissionItemsSqlite(db);
-  }
+  finalizeMigrationSqlite(db, migration);
   if (!hasSchemaMigrationsTable(db)) {
     pendingMigrationRecords.push(migration);
     return 'applied-pending';

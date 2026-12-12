@@ -1,82 +1,34 @@
 import {
+  ANNOUNCEMENT_CLAIM_UPDATE_ACTIONS,
+  ANNOUNCEMENT_MAX_CLAIM_UPDATES,
+  ANNOUNCEMENT_MAX_CLAIMS_PER_KIND,
+  ANNOUNCEMENT_PAGE_LIMIT,
+  ANNOUNCEMENT_RETIREMENT_REASONS,
+  ANNOUNCEMENT_TEXT_LIMITS,
+  ANNOUNCEMENT_VERSION_CONVENTIONS,
   formatKnownRiskExample,
   KNOWN_RISK_EXAMPLES,
-  KNOWN_RISK_GUIDANCE
+  KNOWN_RISK_GUIDANCE,
+  PROTOCOL_COMMANDS
 } from '@overlord/contract';
 
 /** Backend and local-only protocol subcommands exposed by the CLI. */
-export const SUPPORTED_PROTOCOL_SUBCOMMANDS = [
-  'action-items',
-  'add-artifact',
-  'announcement-flag-claim',
-  'announcement-list',
-  'announcement-post',
-  'announcement-reply',
-  'announcement-show',
-  'announcement-update',
-  'add-objectives',
-  'agent-catalog',
-  'answer-request',
-  'ask',
-  'attach',
-  'attachment-download-url',
-  'attachment-list',
-  'auth-status',
-  'capture-change',
-  'changes',
-  'project-items',
-  'mission-run',
-  'mission-status',
-  'mission-card',
-  'mission-items',
-  'objective-queue',
-  'close-items',
-  'connect',
-  'create',
-  'create-project',
-  'create-run-queue',
-  'dequeue-objective',
-  'delete-missions',
-  'delete-objectives',
-  'delete-run-queue',
-  'deliver',
-  'delivery-receipt',
-  'delivery-summary-context',
-  'discover-project',
-  'discuss-objective',
-  'heartbeat',
-  'hook-event',
-  'launch-objective',
-  'list-deliveries',
-  'list-items',
-  'load-context',
-  'objective-changes',
-  'prompt',
-  'publish-delivery-summary',
-  'read-context',
-  'record-work',
-  'register-target',
-  'report-draft',
-  'reorder-objectives',
-  'reorder-project-run-queues',
-  'reorder-run-queue',
-  'resolve-items',
-  'restore-items',
-  'run-queue',
-  'queue-objective',
-  'resume-follow-up',
-  'retry-queue-entry',
-  'search',
-  'statuses',
-  'project-missions',
-  'sync-changes',
-  'update',
-  'update-artifact',
-  'update-objective',
-  'update-mission-due-date',
-  'update-run-queue',
-  'write-context'
-] as const;
+export const SUPPORTED_PROTOCOL_SUBCOMMANDS = Object.keys(PROTOCOL_COMMANDS);
+
+function formatCommandFlags(command: string): string {
+  const definition = PROTOCOL_COMMANDS[command];
+  if (!definition) throw new Error(`Protocol help describes an unknown command: ${command}`);
+  const { requiredFlags, optionalFlags, cliOnlyFlags } = definition;
+  return [
+    '  Flags:',
+    ...requiredFlags.map(group => `    Required: ${group.join(' or ')}`),
+    ...(optionalFlags.length > 0 ? [`    Optional: ${optionalFlags.join(', ')}`] : []),
+    ...(cliOnlyFlags.length > 0 ? [`    CLI only: ${cliOnlyFlags.join(', ')}`] : []),
+    ...(requiredFlags.length + optionalFlags.length + cliOnlyFlags.length === 0
+      ? ['    None.']
+      : [])
+  ].join('\n');
+}
 
 /** Wraps one help paragraph to the four-space indented column. */
 function wrapHelp(text: string, width = 88): string {
@@ -95,7 +47,7 @@ function wrapHelp(text: string, width = 88): string {
 }
 
 export function hasProtocolSubcommandHelp(subcommand: string): boolean {
-  return (SUPPORTED_PROTOCOL_SUBCOMMANDS as readonly string[]).includes(subcommand);
+  return Object.hasOwn(PROTOCOL_COMMANDS, subcommand);
 }
 
 export function printProtocolHelp({
@@ -150,81 +102,9 @@ Agent workflow (required):
      on a still-live session.
 
 Subcommands:
-  auth-status            Return machine-readable auth/backend readiness
-  agent-catalog          Read the effective agent and model catalog for a workspace
-  discover-project       Resolve a project from the working directory or explicit id
-  create-project         Create a project in one authorized workspace
-  register-target        Register this machine as an execution target
-  attach                 Start a mission session and return compact execution context
-  connect                Start a lightweight session without full context assembly
-  load-context           Read mission context without creating a session
-  list-deliveries        List normalized deliveries for one mission
-  launch-objective       Queue an objective for execution
-  reorder-objectives     Replace one mission's complete order of unstarted (draft/submitted) objectives
-  search                 Find grouped mission/objective/delivery matches
-  statuses                List one project's ordered board columns
-  project-missions       Read a project's review, execute and next missions as compact cards
-  mission-card           Read one mission as a compact card (progress, live context, objectives)
-  discuss-objective      Mark a draft objective as submitted (does not start execution)
-  add-objectives         Append ordered objectives to an existing mission
-  update-objective       Set title, summary, auto-advance, instruction text, and/or agent on an objective
-  update-mission-due-date Set or clear a mission due date
-  delete-missions        Confirmed bulk soft-delete of missions
-  delete-objectives      Confirmed bulk soft-delete of objectives
-  create                 Create a draft mission without attaching
-  prompt                 Create a mission and attach to it immediately
-  record-work            Record completed-from-chat work as a review mission (no attach)
-  update                 Post progress events; optionally record draft report evidence or declare paths
-  heartbeat              Send a liveness ping without creating a mission event
-  ask                    Post a blocking question and move the mission to review
-  deliver                Finish work, send artifacts, and move the mission to review
-  delivery-receipt       Read your accepted deliver/record-work receipt (after a lost response)
-  report-draft           Read your session's provisional report draft and its final inspection
-  delivery-summary-context
-                         Read your delivery's mission-summary publication opportunity and baseline
-  publish-delivery-summary
-                         Publish one reconciled mission summary for your accepted delivery
-  resume-follow-up       Reopen a completed objective for post-delivery follow-up work
-  hook-event             Record a connector lifecycle hook (UserPromptSubmit, Stop)
-  capture-change         Local-only: append direct-path hook evidence to an objective ledger
-  changes                Local-only: sync and read this checkout's evidence for one objective
-                         (synced + pending paths, capture/sync warnings); never arbitrate peers
-  project-items         Discover ranked project open items (default 20); requires a live session
-  mission-run           Preview, start, inspect or resume an explicit mission run
-  mission-status        Read all objectives or wait for a change from a saved cursor
-  mission-items         Page full open-item detail (--limit 1..200 --offset 0); requires a session
-  close-items           Close verified same-project items (--close-items-json or --close-items-file); requires a session
-  list-items            List live open items of a project or mission (--project-id or --mission-id); no session
-  resolve-items         Close verified open items as your own decision (--close-items-json or --close-items-file); no session
-  restore-items         Reopen items closed by mistake (--item-ids-json or --item-ids-file); no session
-  action-items          What needs a person: open human actions, questions and choices (all projects, --project-id or --mission-id)
-  answer-request        Answer an open question or choice as yourself (--request-id --expected-revision --option-id|--text)
-  announcement-list      Active posts and claims on the resource's board for --target-branch; requires a session
-  announcement-show      One announcement with every claim and a page of its thread; requires a session
-  announcement-reply     Answer, ask or report a conflict in an active announcement's thread
-  announcement-post      Announce a contract change with optional version and ADR claims; requires a session
-  announcement-update    Edit, revise or end claims, or close your own announcement (--expected-revision)
-  announcement-flag-claim  Retire another objective's stale or occupied claim with target-commit evidence
-  objective-changes      Read the objective's synchronized evidence across sessions and devices
-  read-context           Read shared persistent context for this mission
-  write-context          Write shared persistent context for future sessions
-  add-artifact           Create a mission artifact during a turn (no delivery required)
-  update-artifact        Update an existing mission artifact in place
-  attachment-list        List all attachments for the mission
-  attachment-download-url  Get the download URL for a specific attachment
-  sync-changes           Retry synchronization of local objective-ledger evidence
-  run-queue              Read the project's authoritative Run Queues
-  objective-queue        Queued objectives with agent, model, thinking and the agent catalog
-                         (--project-id, or every project with queued work)
-  queue-objective        Add or move an objective in a Run Queue
-  dequeue-objective      Remove an objective from a Run Queue
-  retry-queue-entry      Retry a held Run Queue entry
-  reorder-run-queue      Atomically reorder every entry in one Run Queue
-  create-run-queue       Create an additional Run Queue in a project
-  update-run-queue       Rename, pause, or resume one Run Queue
-  delete-run-queue       Delete a Run Queue, optionally moving its entries
-  reorder-project-run-queues
-                         Reorder the project's Run Queue definitions
+${Object.entries(PROTOCOL_COMMANDS)
+  .map(([command, { summary }]) => `  ${command.padEnd(27)}${summary}`)
+  .join('\n')}
 
 Runner queue (management commands, not protocol):
   ${primaryCommand} runner once|start|status|clear|clear-all [--branch <name>] [--no-worktree]
@@ -265,6 +145,8 @@ Help and file inputs:
 auth-status:
   Purpose:
     Read the authenticated backend workspace readiness and actor metadata.
+  Flag details:
+    --workspace-id <id|slug|name>  Scope the request to this workspace
   Returns:
     JSON with ready, workspaceId, workspaceName, authMode, and actorWorkspaceUserId.
     Authentication or transport failures exit non-zero. Does not print secrets.
@@ -272,14 +154,16 @@ auth-status:
 agent-catalog:
   Purpose:
     Read the effective agent and model catalog for an authorized workspace.
-  Optional:
+    Requires objective:read or launch:read, plus project:read for project scope.
+  Flag details:
     --workspace-id <id>   Workspace id, slug or name
-    --project-id <id>     Project used to select its workspace
+    --project-id <id>     Project id, slug or name used to select its workspace
 
 discover-project:
   Purpose:
     Resolve the Overlord project for the current or given working directory.
-  Optional:
+  Flag details:
+    --workspace-id <id|slug|name>  Scope the request to this workspace
     --project-id <id-or-name>   Resolve this project directly
     --directory <path>          Directory to match (default: current working directory)
   Returns:
@@ -292,9 +176,8 @@ create-project:
   Purpose:
     Create a project through the parentless Protocol surface. Unlike the top-level
     \`${primaryCommand} create-project\` convenience command, this does not link a local directory.
-  Required:
+  Flag details:
     --name <text>               Project name
-  Optional:
     --workspace-id <id|slug|name>
                                 Workspace to create it in
     --description <text>        Project description
@@ -307,7 +190,7 @@ register-target:
   Purpose:
     Register or reuse this CLI machine as an execution target in one authorized
     workspace. The CLI supplies its device identity in request headers.
-  Optional:
+  Flag details:
     --workspace-id <id|slug|name>
                                 Workspace to register it in
     --name <text>               Execution-target label
@@ -318,10 +201,9 @@ register-target:
 attach:
   Purpose:
     Create the working session for an agent on an existing mission. Call this first.
-  Required:
+  Flag details:
     --mission-id <id>            Display id (e.g. coo:8) or UUID. May be omitted when
                                  --objective-id is a display id such as coo:756.k7xm.
-  Optional:
     --session-key <key>         Reuse an existing session key
     --agent <identifier>
     --model <identifier>
@@ -353,9 +235,8 @@ attach:
 connect:
   Purpose:
     Create a lightweight session when you only need a session key, not full context.
-  Required:
+  Flag details:
     --mission-id <id>            Or --objective-id with a display id
-  Optional:
     --objective-id <id>         Pin the session to this objective
     --agent <identifier>
     --external-session-id <id>
@@ -370,9 +251,9 @@ load-context:
     attachment reads, including bootstrap fallback. For UUID selectors, explicitly
     pass the objective to pin the read. Explicit objective/mission pairs retain
     validation. Reads never change the active execution binding or update/delivery target.
-  Required:
+  Flag details:
     --mission-id <id>            Or --objective-id with a display id
-  Optional:
+    --workspace-id <id|slug|name>  Scope the request to this workspace
     --execution-target-id <id> Resolve project resource paths for this target
     --objective-id <id>         Return this objective as the current one instead of
                                 rediscovering the mission's active objective. Required
@@ -385,9 +266,8 @@ list-deliveries:
   Purpose:
     Read one mission's newest-first normalized delivery records without exposing
     arbitrary stored payload JSON.
-  Required:
+  Flag details:
     --mission-id <id>            Or --objective-id with a display id
-  Optional:
     --objective-id <id>         Supplies mission addressing when it is a display id
   Returns:
     MissionDeliveriesDto { items, total, limit }. items are newest-first
@@ -423,9 +303,8 @@ mission-items:
   Purpose:
     Read every open item (risk, human action, suggestion) of the attached session's
     mission with full text and detail, without loading mission history.
-  Required:
+  Flag details:
     --session-key <key>         Live attached session of the mission
-  Optional:
     --mission-id <id>           Or --objective-id with a display id
     --objective-id <id>
     --limit <n>                 1..200, default 60
@@ -437,11 +316,10 @@ mission-items:
 close-items:
   Purpose:
     Close verified open items in the same project, without ending the session.
-  Required:
+  Flag details:
     --session-key <key>         Live attached session of the mission
     --close-items-json <json> / --close-items-file <path|->
                                 1..50 entries { id, status: done|dismissed, reason <= 280 }
-  Optional:
     --mission-id <id>           Or --objective-id with a display id
     --objective-id <id>
   Returns:
@@ -454,14 +332,13 @@ announcement-list:
   Purpose:
     List the active announcements on the board of one repository resource and intended
     merge target, with their active version and ADR claims and the author objective.
-  Required:
+  Flag details:
     --session-key <key>         Live attached session; its objective's project selects the board
     --target-branch <branch>    Intended merge target, e.g. main (not the checkout branch)
-  Optional:
     --resource-key <key>        The project's resource, when it links several
     --mission-id <id>           Or --objective-id with a display id
     --objective-id <id>
-    --limit <n>                 1..200, default 50
+    --limit <n>                 ${ANNOUNCEMENT_PAGE_LIMIT.min}..${ANNOUNCEMENT_PAGE_LIMIT.max}, default ${ANNOUNCEMENT_PAGE_LIMIT.default}
     --offset <n>                Default 0
     --connection-method <cli|mcp>
                                 Wording of the returned actions (default: the session's)
@@ -481,11 +358,10 @@ announcement-show:
   Purpose:
     Read one announcement on a board your project links, with every claim and its status
     and its thread of replies, oldest first.
-  Required:
+  Flag details:
     --session-key <key>         Live attached session
     --announcement-id <id>
-  Optional:
-    --limit <n>                 Replies per page, 1..200, default 50
+    --limit <n>                 Replies per page, ${ANNOUNCEMENT_PAGE_LIMIT.min}..${ANNOUNCEMENT_PAGE_LIMIT.max}, default ${ANNOUNCEMENT_PAGE_LIMIT.default}
     --offset <n>                Replies to skip, default 0
     --mission-id <id>           Or --objective-id with a display id
     --objective-id <id>
@@ -503,12 +379,11 @@ announcement-reply:
     Append a concrete conflict, question or answer to an active announcement on a board
     your project links. Your session's objective is recorded as the author. Replies wake
     no one and are not tracked as read or unread; read them with announcement-show.
-  Required:
+  Flag details:
     --session-key <key>         Live attached session; you are its objective
     --announcement-id <id>
     --body <text> / --body-file <path|->
-                                The message (<= 4000)
-  Optional:
+                                The message (<= ${ANNOUNCEMENT_TEXT_LIMITS.replyBody})
     --claim-id <id>             A claim of this announcement that the reply is about
     --replying-to-reply-id <id> The reply in this thread that you are answering
     --client-request-id <id>    A retry with the same id and content returns the original reply
@@ -527,13 +402,12 @@ announcement-post:
     Announce an expected contract change, and optionally reserve versions and ADR numbers,
     before merging. Claims are optional: post without claims for a decision-only change or
     to share another announcement's release.
-  Required:
+  Flag details:
     --session-key <key>         Live attached session; you are its objective
     --target-branch <branch>    Intended merge target
-    --rule <text>               Affected contract rule or section (<= 500)
+    --rule <text>               Affected contract rule or section (<= ${ANNOUNCEMENT_TEXT_LIMITS.rule})
     --expected-change <text> / --expected-change-file <path|->
-                                What will change (<= 4000)
-  Optional:
+                                What will change (<= ${ANNOUNCEMENT_TEXT_LIMITS.expectedChange})
     --resource-key <key>        The project's resource, when it links several
     --expected-decision <text> / --expected-decision-file <path|->
     --version-claim <json>      One version claim { path, field?, impact?, version }; repeat
@@ -546,7 +420,7 @@ announcement-post:
                                 repository root
     --version-claims-json <json> / --version-claims-file <path|->
     --adr-claims-json <json> / --adr-claims-file <path|->
-                                The same claims as one JSON array; do not combine with the
+                                At most ${ANNOUNCEMENT_MAX_CLAIMS_PER_KIND} of each kind; do not combine with the
                                 repeatable flag of that kind
     --client-request-id <id>    A retry with the same id and body returns the original post
     --mission-id <id>           Or --objective-id with a display id
@@ -569,11 +443,10 @@ announcement-update:
     Edit your own announcement (any live session of the author objective): change the rule,
     expected change or decision, revise, withdraw or fulfill claims, add claims (with
     replacesClaimId for an ended one), or close it, releasing its remaining claims.
-  Required:
+  Flag details:
     --session-key <key>         Live attached session of the author objective
     --announcement-id <id>
     --expected-revision <n>     The revision you read; a stale one is 409
-  Optional:
     --rule <text>
     --expected-change <text> / --expected-change-file <path|->
     --expected-decision <text> / --expected-decision-file <path|->
@@ -585,8 +458,9 @@ announcement-update:
                                 Claims to add as one array. Any added claim may carry
                                 replacesClaimId naming an ended claim
     --claim-updates-json <json> / --claim-updates-file <path|->
-                                [{ claimId, action: revise|withdraw|fulfill, version?, impact?,
-                                number?, title?, expectedDecision? }]; revise keeps the claim id
+                                [{ claimId, action: ${ANNOUNCEMENT_CLAIM_UPDATE_ACTIONS.join('|')}, version?, impact?,
+                                number?, title?, expectedDecision? }]; up to ${ANNOUNCEMENT_MAX_CLAIM_UPDATES} updates.
+                                revise keeps the claim id
     --close                     Close the announcement and release its active claims
     --close-note <text>         Only with --close
     --mission-id <id>           Or --objective-id with a display id
@@ -605,27 +479,26 @@ announcement-flag-claim:
     and its thread stay open, and nothing is said about whether the change landed. If the
     evidence is not decisive (for example a date that may still be open), reply in the
     thread instead and leave the claim active.
-  Required:
+  Flag details:
     --session-key <key>         Live attached session; you are recorded as the reporter
     --claim-id <id>             The claim, from announcement-list or announcement-show
     --expected-revision <n>     The claim revision you read (not the announcement's); a
                                 superseded one is 409
     --target-commit <sha>       Full commit ID of the target branch you inspected
-    --reason <stale|number_occupied>
+    --reason <${ANNOUNCEMENT_RETIREMENT_REASONS.join('|')}>
                                 stale for a version claim, number_occupied for an ADR claim
     --evidence-path <path>      Version: the claim's version file. ADR: the committed ADR
                                 with the claimed number in the claimed directory
-  Optional:
     --evidence-field <field>    Version claims on one field of a version file
     --observed-version <text>   Version claims: the committed version (required for them);
                                 write --observed-version=<text> if it starts with -
-    --convention <semver_per_change|repository_rule>
+    --convention <${ANNOUNCEMENT_VERSION_CONVENTIONS.join('|')}>
                                 Version claims (required for them). semver_per_change: the
                                 committed version is equal to or higher than the claimed one
                                 (checked). repository_rule: give the rule that makes the
                                 claimed value unusable
     --repository-rule <text> / --repository-rule-file <path|->
-                                The repository's numbering rule (<= 2000)
+                                The repository's numbering rule (<= ${ANNOUNCEMENT_TEXT_LIMITS.repositoryRule})
     --mission-id <id>           Or --objective-id with a display id
     --objective-id <id>
     --connection-method <cli|mcp>
@@ -642,10 +515,10 @@ list-items:
   Purpose:
     List the live open risks, human actions and suggested objectives of a project or one
     mission with full text and detail, without an attached session (triage routines).
-  Required (one of):
+  Required usage (one of):
     --project-id <ref>          Project UUID, slug or name (every mission in the project)
     --mission-id <ref>          Mission UUID or display id; or --objective-id <display id>
-  Optional:
+  Flag details:
     --workspace-id <ref>        Only to answer project_selection_required
     --kind <risk,human_action,suggestion>
                                 Comma-separated; default all
@@ -663,7 +536,7 @@ resolve-items:
   Purpose:
     Close open items you verified as done or no longer relevant, as your own decision,
     without an attached session. Dismissing a suggestion removes it from open lists.
-  Required:
+  Flag details:
     --close-items-json <json> / --close-items-file <path|->
                                 1..50 entries { id, status: done|dismissed, reason <= 280 }
   Returns:
@@ -676,7 +549,7 @@ restore-items:
   Purpose:
     Reopen items that were marked done or dismissed (the Undo of resolve-items), as your
     own change, without an attached session.
-  Required:
+  Flag details:
     --item-ids-json <json> / --item-ids-file <path|->
                                 1..50 item ids
   Returns:
@@ -691,7 +564,7 @@ objective-queue:
     agent, model and reasoning effort (what the next dispatch reads), its
     revision, the settings a dispatched or running entry's run uses, and the
     workspace agent catalog of valid choices. Read-only.
-  Optional:
+  Flag details:
     --project-id <ref>          Only this project (UUID, slug or name); omit for
                                 every project with queued work
     --workspace-id <ref>        Only to answer project_selection_required
@@ -707,7 +580,7 @@ action-items:
   Purpose:
     Read what needs a person: open human actions and open question or choice requests,
     across your projects, one project or one mission. Risks and suggestions are excluded.
-  Optional:
+  Flag details:
     --project-id <ref>          Only this project (UUID, slug or name)
     --workspace-id <ref>        Only to answer project_selection_required
     --mission-id <ref>          Only this mission (UUID or display id)
@@ -725,7 +598,7 @@ answer-request:
   Purpose:
     Answer an open question or choice request as yourself (the same path as the web
     app's answer). The answer is sent to the waiting agent session.
-  Required:
+  Flag details:
     --request-id <id>
     --expected-revision <n>     The revision you read; a stale value answers 409
                                 agent_request_conflict
@@ -741,10 +614,9 @@ report-draft:
     Read this session's provisional report draft (ADR 0078) and, while it is open, its
     final inspection: the normalized evidence deliver would seal right now plus exclusion
     warnings. Read it once before delivering.
-  Required:
+  Flag details:
     --session-key <key>         Your session (live or ended)
     --mission-id <id>           Or --objective-id with a display id
-  Optional:
     --objective-id <id>
     --draft-id <id>             Read an abandoned or sealed draft of the same objective
                                 instead (another live session's draft is never readable)
@@ -760,10 +632,10 @@ delivery-receipt:
   Purpose:
     Read your own accepted deliver or record-work receipt, for example after a lost
     response. Works after the session ended; needs no session key.
-  Required (exactly one):
+  Required usage (exactly one):
     --delivery-id <id>
     --operation-id <id>
-  Optional:
+  Flag details:
     --operation-kind deliver | record_work   Namespace of --operation-id (default deliver)
     --mission-id <id>           Require the receipt to belong to this mission
   Returns:
@@ -776,12 +648,11 @@ delivery-summary-context:
   Purpose:
     Read the mission-summary publication opportunity of your own accepted delivery and a
     fresh editing baseline. No attach and no execution rights.
-  Required:
+  Flag details:
     --mission-id <id>
     --delivery-id <id> or --publication-id <id>
     --session-key <key>         The key of the session that delivered (not needed for
                                 record-work deliveries)
-  Optional:
     --connection-method cli|mcp Tool vocabulary of instruction (default cli)
   Returns:
     { publication: { id, missionId, missionDisplayId, objectiveId, deliveryId,
@@ -794,14 +665,13 @@ publish-delivery-summary:
   Purpose:
     Publish one reconciled headline and summary for the whole mission, for your own
     accepted delivery. Writes nothing else: no closes, report fields or objective state.
-  Required:
+  Flag details:
     --mission-id <id>
     --delivery-id <id> or --publication-id <id>
     --session-key <key>         The delivering session's key (not for record-work)
     --payload-json <json> / --payload-file <path|->
                                 { "baseContentRevision", "baseEvidenceRevision",
                                   "headline", "summary" } from delivery-summary-context
-  Optional:
     --connection-method cli|mcp Tool vocabulary of instruction (default cli)
   Retry identity:
     Same attempt rules as deliver: the CLI saves and reuses an operation id
@@ -822,9 +692,8 @@ objective-changes:
     Read the synchronized changed-path evidence of exactly one objective across every
     session, resource, and device. Needs no attach and mutates nothing. It cannot see
     unsynchronized local rows; use \`changes\` for this checkout's pending evidence.
-  Required:
+  Flag details:
     --objective-id <id>         Display id (coo:756.k7xm) or UUID with --mission-id
-  Optional:
     --mission-id <id>           Required when --objective-id is a UUID
     --connection-method cli|mcp Tool vocabulary of instruction (default cli)
   Returns:
@@ -839,10 +708,9 @@ launch-objective:
   Purpose:
     Queue the normal execution request for one objective. This does not attach the
     calling agent; a runner or eligible execution target performs the requested launch.
-  Required:
+  Flag details:
     --objective-id <id>         Objective UUID or display id
     --agent <identifier>
-  Optional:
     --model <identifier>
     --reasoning-effort <value>
     --execution-target-id <id>
@@ -854,7 +722,7 @@ reorder-objectives:
   Purpose:
     Replace one mission's complete order of unstarted (draft/submitted)
     objectives. Launching, active, and complete objectives keep their positions.
-  Required:
+  Flag details:
     --mission-id <uuid>
     --ordered-objective-ids-json <json> or --ordered-objective-ids-file <path|->
   Returns:
@@ -867,7 +735,7 @@ reorder-objectives:
 run-queue:
   Purpose:
     Read every live Run Queue in one project, including queued, held, and running entries.
-  Optional:
+  Flag details:
     --project-id <id|slug|name> Project UUID, slug, or name
     --objective-id <id>          Derive the project from this objective
     --mission-id <id>            Derive the project from this mission
@@ -882,11 +750,10 @@ reorder-run-queue:
   Purpose:
     Atomically replace one Run Queue's complete entry order without selecting an
     execution target.
-  Required:
+  Flag details:
     --queue <id|name>             Queue UUID or unambiguous name
     --ordered-entries-json <json> or --ordered-entries-file <path|->
                                 Complete top-to-bottom entry order
-  Optional:
     --project-id <id|slug|name>   Project UUID, slug, or name
     --objective-id <id>           Derive the project from this objective
     --mission-id <id>             Derive the project from this mission
@@ -901,10 +768,9 @@ reorder-run-queue:
 create-run-queue:
   Purpose:
     Create a named Run Queue in the project.
-  Required:
+  Flag details:
     --project-id <id|slug|name> Project UUID, slug, or name; or derive via --objective-id/--mission-id
     --name <text>               Name for the new queue
-  Optional:
     --objective-id <id>         Derive the project from this objective
     --mission-id <id>           Derive the project from this mission
   Returns:
@@ -920,9 +786,8 @@ create-run-queue:
 update-run-queue:
   Purpose:
     Rename one Run Queue, or pause and resume its dispatching.
-  Required:
+  Flag details:
     --queue <id|name>           Queue UUID or unambiguous name
-  Optional:
     --project-id <id|slug|name> Project UUID, slug, or name
     --objective-id <id>         Derive the project from this objective
     --mission-id <id>           Derive the project from this mission
@@ -939,9 +804,8 @@ update-run-queue:
 delete-run-queue:
   Purpose:
     Delete one Run Queue, optionally relocating the entries it still holds.
-  Required:
+  Flag details:
     --queue <id|name>           Queue UUID or unambiguous name
-  Optional:
     --project-id <id|slug|name> Project UUID, slug, or name
     --objective-id <id>         Derive the project from this objective
     --mission-id <id>           Derive the project from this mission
@@ -957,11 +821,10 @@ reorder-project-run-queues:
   Purpose:
     Reorder the project's Run Queue definitions without touching entry
     membership or entry order.
-  Required:
+  Flag details:
     --project-id <id|slug|name> Project UUID, slug, or name; or derive via --objective-id/--mission-id
     --ordered-queues-json <json> or --ordered-queues-file <path|->
                                 Complete top-to-bottom queue order
-  Optional:
     --objective-id <id>         Derive the project from this objective
     --mission-id <id>           Derive the project from this mission
   Returns:
@@ -974,9 +837,8 @@ reorder-project-run-queues:
 queue-objective:
   Purpose:
     Add or move one objective in the authoritative Run Queue without choosing a target.
-  Required:
+  Flag details:
     --objective-id <id>         Objective UUID or display id
-  Optional:
     --project-id <id|slug|name> Confirms the objective's project
     --queue <id|name>           Queue UUID or unambiguous queue name
     --after <entry|objective>   Queue after this queued entry/objective
@@ -994,9 +856,8 @@ queue-objective:
 dequeue-objective:
   Purpose:
     Remove one objective from the authoritative Run Queue.
-  Required:
+  Flag details:
     --objective-id <id>         Objective UUID or display id
-  Optional:
     --project-id <id|slug|name> Confirms the objective's project
   Returns:
     { removed, objectiveId }. Already-unqueued objectives return removed: false.
@@ -1008,10 +869,10 @@ retry-queue-entry:
   Purpose:
     Retry one held Run Queue entry: clears its hold and resets the attempt
     budget so the dispatcher tries it again on the next tick.
-  Required (one of):
+  Required usage (one of):
     --objective-id <id>         Objective UUID or display id with a live entry
     --entry <id>                Entry UUID, objective UUID, or display id
-  Optional:
+  Flag details:
     --project-id <id|slug|name> Confirms the entry's project
   Returns:
     The RunQueueEntryDto, back in waiting with attempt_count reset to 0.
@@ -1022,7 +883,7 @@ retry-queue-entry:
 search:
   Purpose:
     Find grouped mission, objective, and delivery matches by keyword, status type, or project.
-  Optional:
+  Flag details:
     --query <text>              Free-text search
     --status <csv>              Comma-separated status TYPES (e.g. execute,review).
                                 Types are workspace-invariant: draft, next, execute, review,
@@ -1043,13 +904,10 @@ search:
     --from <ISO-8601>           Inclusive date/time lower bound
     --to <ISO-8601>             Exclusive date/time upper bound
     --limit <n>                 Max results (default: 25)
-    --response-version <2|3>    3 (default) returns SearchResponseV3 with grouped
-                                objective and delivery matches; 2 returns
-                                SearchMissionsResponseV2 with snippets, match
-                                evidence, appliedFilters, and truncation counts
-    --entity-types <csv>        V3 only: mission,objective,delivery (default all)
-    --objective-states <csv>    V3 only: restrict matching objective states
-    --matches-per-result <n>    V3 only: child matches per mission (default 3, max 10)
+    --response-version 3      Ranked response format (the default)
+    --entity-types <csv>        mission,objective,delivery (default all)
+    --objective-states <csv>    restrict matching objective states
+    --matches-per-result <n>    child matches per mission (default 3, max 10)
     --reference <token>         Exact-reference mode instead of ranked search: every
                                 mission in --project-id (required) whose live objective
                                 text contains this case-sensitive whole token, e.g. a
@@ -1057,7 +915,7 @@ search:
                                 --workspace-id, --limit (1-100, default 50) and --cursor.
     --cursor <cursor>           Exact-reference mode: nextCursor from the previous page
   Returns:
-    The versioned search envelope (v3 by default, or v2).
+    SearchResponseV3 groups matching objectives and deliveries under their mission.
     With --reference: { results, nextCursor, complete }. Only a page with
     complete: true ends the scan; ranked search never proves absence.
 
@@ -1066,8 +924,9 @@ statuses:
     List one project's board columns. Statuses are defined per project, so their
     names and order vary between projects in the same workspace; the status TYPE
     of each column does not.
-  Required:
+  Flag details:
     --project-id <id>           Project id, slug, or name
+    --workspace-id <id|slug|name>  Scope the request to this workspace
   Returns:
     JSON array of statuses ordered by position, each with id, projectId, key,
     name, type, position, isDefault, and isTerminal.
@@ -1077,9 +936,9 @@ project-missions:
     Read one project's missions as compact cards in three sections, in this order:
     review (most recently entered first), execute and next (board order). Draft,
     complete, blocked and cancelled missions are counted in excluded, not listed.
-  Required:
+  Flag details:
     --project-id <id>           Project id, slug, or name
-  Optional:
+    --workspace-id <id|slug|name>  Scope the request to this workspace
     --section <review|execute|next>
                                 Only this section, for paging
     --offset <n>                With --section; default 0
@@ -1093,7 +952,7 @@ mission-card:
     Read one mission as a compact card: status name and type, when it entered that
     status, progress counted from objective states, the live context (waiting on
     you, executing, queued) and objectives with agent, model and short key.
-  Required:
+  Flag details:
     --mission-id <id>           Mission UUID or display id
   Returns:
     { kind: mission_card, card }. Open questions and forYou are null without session:read.
@@ -1101,9 +960,8 @@ mission-card:
 discuss-objective:
   Purpose:
     Mark the selected draft objective (or first draft by position) as submitted. Does not start execution — use attach.
-  Required:
+  Flag details:
     --mission-id <id>
-  Optional:
     --objective-id <id>         Submit this draft instead of the first one found. Must
                                 belong to the mission and be in draft state. Never
                                 inherited from OVERLORD_OBJECTIVE_ID, which points at
@@ -1112,10 +970,9 @@ discuss-objective:
 add-objectives:
   Purpose:
     Append ordered objectives to an existing mission.
-  Required:
+  Flag details:
     --mission-id <id>
     --objectives-json <json> or --objectives-file <path|->
-  Optional:
     --auto-advance / --no-auto-advance
         Default auto-advance for items that omit "autoAdvance". Defaults to off.
     --objective-agent <id> / --objective-model <id> / --objective-reasoning-effort <value>
@@ -1145,7 +1002,7 @@ update-objective:
     Rewrite an objective title or summary, queue or dequeue compatibility
     auto-advance, edit instruction text, request a generated summary, and/or
     reassign the agent on an existing objective.
-  Required:
+  Flag details:
     --objective-id <id>
     At least one of:
       --title <text>
@@ -1157,7 +1014,6 @@ update-objective:
       --instruction-text <text> or --instruction-text-file <path|->
                         The complete brief the executing agent receives.
       --objective-agent <id>
-  Optional:
     --objective-model <id> / --objective-reasoning-effort <value>
         Model and reasoning effort for the agent named by --objective-agent
         (required with either). Omitted ones are cleared, since a model chosen
@@ -1199,7 +1055,7 @@ update-objective:
 update-mission-due-date:
   Purpose:
     Set, change or remove the due date on a mission.
-  Required:
+  Flag details:
     --mission-id <id>
     Exactly one of:
       --due-datetime <ISO-8601 datetime>
@@ -1213,9 +1069,8 @@ update-mission-due-date:
 delete-missions:
   Purpose:
     Soft-delete one to 100 missions atomically.
-  Required:
+  Flag details:
     --mission-ids-json <json> or --mission-ids-file <path|->
-    --confirm
   Rules:
     Before passing --confirm, show every resolved target to the user and obtain
     their affirmative response. Each item may be a mission UUID or display id.
@@ -1227,9 +1082,8 @@ delete-missions:
 delete-objectives:
   Purpose:
     Soft-delete one to 100 objectives atomically.
-  Required:
+  Flag details:
     --objective-ids-json <json> or --objective-ids-file <path|->
-    --confirm
   Rules:
     Before passing --confirm, show every resolved target to the user and obtain
     their affirmative response. Each item may be an objective UUID or display id.
@@ -1243,13 +1097,14 @@ create:
     Create a draft mission without attaching. A project must be named
     explicitly; use --unassigned-to-project only for deliberate account-owned
     inbox capture.
-  Required (one of):
+  Required usage (one of):
     --objective-instructions "<text>" or --objective-instructions-file <path|->
         INSTRUCTIONS: the complete brief the executing agent receives (context,
         steps, done-when). Usually the LONG text. Positional text also works.
     --objectives-json / --objectives-file <path|->
         Items { "instructions": "...", "summary": "...", "title": "...", ... }.
-  Optional:
+  Flag details:
+    --workspace-id <id|slug|name>  Scope the request to this workspace
     --objective-summary "<text>" or --objective-summary-file <path|->
         SUMMARY: a short overview for people, 1-3 paragraphs (about 120 words).
         Never sent to the agent. Usually the SHORT text. With --objectives-json,
@@ -1285,12 +1140,12 @@ create:
 prompt:
   Purpose:
     Create a mission and attach to it in one call.
-  Required:
+  Flag details:
     --objective-instructions "<text>" or --objective-instructions-file <path|->
         INSTRUCTIONS: the complete brief the executing agent receives. Usually
         the LONG text. Or --objectives-json / --objectives-file <path|->.
     --project-id <id>
-  Optional:
+    --workspace-id <id|slug|name>  Scope the request to this workspace
     --objective-summary "<text>" or --objective-summary-file <path|->
         SUMMARY: a short overview for people, 1-3 paragraphs. Never sent to the
         agent. Usually the SHORT text. With --objectives-json, set "summary" on
@@ -1304,7 +1159,7 @@ prompt:
     --auto-advance / --no-auto-advance
         Add matching objectives to the authoritative Run Queue. Defaults to off.
         Per-item override: "autoAdvance": true|false in --objectives-json items.
-    --objective-agent <id> / --objective-model <id>
+    --objective-agent <id> / --objective-model <id> / --objective-reasoning-effort <value>
         Assign a launch agent (and its model) to the objectives created here.
         Distinct from --agent, which names the attaching agent for the session.
   Returns:
@@ -1317,11 +1172,11 @@ record-work:
     objective, records the explicitly declared changed paths, lands it in the review
     column, and runs the delivery through the standard Gemini summarizer so it reads
     like any other delivered mission. Use instead of create + attach + deliver.
-  Required:
+  Flag details:
     --objective "<text>" (or positional, or an "objective" field in --payload-json)
     --summary or --summary-file <path|->
     --project-id <id>
-  Optional:
+    --workspace-id <id|slug|name>  Scope the request to this workspace
     --title <text>
     --assigned-to <id>          Workspace member to own the mission
     --artifacts <json> / --artifacts-file <path|->
@@ -1357,11 +1212,10 @@ update:
   Purpose:
     Post progress or activity events during execution, and optionally record
     provisional report evidence in this session's draft (opt-in, ADR 0078).
-  Required:
+  Flag details:
     --session-key <key>
     --mission-id <id>
     --summary or --summary-file <path|->   (optional when a report draft batch is sent)
-  Optional:
     --report-draft-json <json> / --report-draft-file <path|->
                                 One draft batch (see Report draft below); also accepted as
                                 reportDraft inside --payload-json
@@ -1376,8 +1230,6 @@ update:
     --external-session-id <id|null>
     --paths <a,b,c> / --paths-file <path|->   Declare shell/script outputs (see deliver)
   Notes:
-    --options-json, --options-file, and --no-free-text are reserved contract flags
-    with no effect on update; use ask for structured choices.
     Pass --summary-file - to read the summary from stdin and avoid shell quoting issues.
     Inline --*-json values larger than ~8 KB are rejected; use the paired --*-file - flag.
     After delivery, pass --begin-follow-up-work before posting execution updates.
@@ -1410,10 +1262,9 @@ update:
 heartbeat:
   Purpose:
     Send a liveness ping without creating a mission event.
-  Required:
+  Flag details:
     --session-key <key>
     --mission-id <id>
-  Optional:
     --phase <phase>
     --note <text>
   Notes:
@@ -1423,19 +1274,17 @@ heartbeat:
 ask:
   Purpose:
     Raise a blocking question for a human reviewer. Stop work after ask succeeds.
-  Required:
+  Flag details:
     --session-key <key>
     --mission-id <id>
     --question or --question-file <path|->
-  Optional:
     --options-json <json> / --options-file <path|->
     --no-free-text (requires options; creates a structured choice)
-    --json
 
 deliver:
   Purpose:
     Conclude the session and submit the final narrative plus optional artifacts.
-  Required:
+  Flag details:
     --session-key <key>
     --mission-id <id>
     --summary or --summary-file <path|->
@@ -1468,7 +1317,7 @@ deliver:
   Known risks (each item in agentReport.knownRisks is one string):
 ${wrapHelp(KNOWN_RISK_GUIDANCE)}
 ${KNOWN_RISK_EXAMPLES.map(example => wrapHelp(formatKnownRiskExample(example))).join('\n')}
-  Optional:
+  Flag details:
     --declared-paths-json <json> / --declared-paths-file <path|->
                                 Repository-relative paths as a JSON string array
     --artifacts <json> / --artifacts-file <path|->
@@ -1555,7 +1404,7 @@ capture-change:
     Normalize one raw native callback with the named connector codec and append only
     successful native edit paths to the exact objective/session ledger. The raw payload
     remains local and input is bounded to 1 MiB.
-  Required:
+  Flag details:
     --agent <connector-key>
     --objective-id <id>
     native callback JSON on stdin
@@ -1572,9 +1421,8 @@ changes:
     locally known ledger of the objective, then returns synced and pending paths
     deduplicated by path. Never scans the shared worktree, claims peer paths, or reads
     the backend's history; sync failure is advisory.
-  Required:
+  Flag details:
     --objective-id <id>
-  Optional:
     --mission-id <id>           Required when objective id does not encode mission scope
     --session-key <key>         Must identify a local session of the objective
   Returns:
@@ -1594,9 +1442,8 @@ sync-changes:
     Retry synchronization of bounded metadata-only evidence from the local
     objective ledger. Normal update, changes, and deliver calls synchronize this
     evidence automatically, so use this command only for diagnostics or recovery.
-  Required:
+  Flag details:
     --session-key <key>         Must identify an attached objective session in this checkout
-  Optional:
     --mission-id <id>           Mission UUID or display id
     --objective-id <id>         Objective UUID or display id
     --changes-json <json> or --changes-file <path|->
@@ -1611,9 +1458,8 @@ sync-changes:
 resume-follow-up:
   Purpose:
     Reopen a completed objective for post-delivery implementation follow-up.
-  Required:
+  Flag details:
     --mission-id <id>
-  Optional:
     --execution-target-id <id> Resolve project resource paths for this target
     --objective-id <id>
     --agent <identifier>
@@ -1629,10 +1475,9 @@ hook-event:
   Purpose:
     Record a connector lifecycle hook without requiring a live session key.
     UserPromptSubmit records a follow-up; Stop returns deliveryStatus (read-only).
-  Required:
+  Flag details:
     --hook-type UserPromptSubmit|Stop
     --mission-id <id>
-  Optional:
     --prompt or --prompt-file <path|->
     --session-key <key>
     --external-session-id <id>
@@ -1649,16 +1494,15 @@ read-context:
   Purpose:
     Read persistent shared context written by earlier sessions.
     Explicit mission selection ignores a different inherited objective (see load-context).
-  Required:
+  Flag details:
     --mission-id <id>
-  Optional:
     --key <substring>           Filter by key substring
     --limit <n>                 Max entries (default: 50)
 
 write-context:
   Purpose:
     Save shared facts for future sessions.
-  Required:
+  Flag details:
     --mission-id <id>
     --key <name>
     --value <text> or --value-json / --value-file <path|->
@@ -1669,11 +1513,11 @@ update-artifact:
     place (same rules as PATCH /api/missions/:id/artifacts/:artifactId). Use this
     when a later objective or follow-up must revise an artifact created earlier,
     instead of delivering a duplicate. No session key is required.
-  Required:
+  Flag details:
     --mission-id <id>
     --artifact-id <id>
     --expected-revision <n>     Current artifact.revision (409 if stale)
-  Optional (at least one required):
+  Optional usage (at least one required):
     --label <text>
     --content-text <text> or --content-text-file <path|->
     --external-url <url>        Empty string clears the URL
@@ -1687,14 +1531,14 @@ add-artifact:
     or similar record mid-session; revise later with update-artifact. Delivery
     may still attach additional artifacts. Optional --session-key (auto-injected
     from the attach cache when present) stamps session/objective provenance.
-  Required:
+  Flag details:
     --mission-id <id>
     --type <type>               test_results | next_steps | note | url | decision | migration
     --label <text>
   Content (at least one required):
     --content-text <text> or --content-text-file <path|->
     --external-url <url>
-  Optional:
+  Flag details:
     --session-key <key>
     --objective-id <id>         Stamp objective provenance with no live session key.
                                 --session-key wins when both are present.
@@ -1708,9 +1552,8 @@ attachment-list:
     Each entry includes id, filename, mimeType, sizeBytes, status, storageKey, and url.
     The url field is a server-relative path; prepend the backend base URL to download.
     Explicit mission selection ignores a different inherited objective (see load-context).
-  Required:
+  Flag details:
     --mission-id <id>
-  Optional:
     --objective-id <id>         Restrict the listing to one objective
 
 attachment-download-url:
@@ -1718,10 +1561,9 @@ attachment-download-url:
     Return the authenticated download URL for a specific attachment, or save it
     to a new file using the CLI's existing authentication.
     Explicit mission selection ignores a different inherited objective (see load-context).
-  Required:
+  Flag details:
     --mission-id <id>
     --attachment-id <id>  (use the id from attachment-list output)
-  Optional:
     --objective-id <id>         Restrict the lookup to one objective
     --output <path>             Download to a new local file (never overwrites)
 
@@ -1729,18 +1571,23 @@ Supported subcommands: ${subcommands}
 Run \`${primaryCommand} help\` for management commands and \`${primaryCommand} protocol help\` for this reference.
 `;
 
+  const helpWithFlags = fullHelp.replaceAll(
+    /^([a-z][a-z-]+):\n(?= {2}Purpose:)/gm,
+    (heading, command: string) => `${heading}${formatCommandFlags(command)}\n`
+  );
+
   if (!subcommand) {
-    console.log(fullHelp);
+    console.log(helpWithFlags);
     return;
   }
 
   const marker = `\n${subcommand}:\n`;
-  const sectionStart = fullHelp.indexOf(marker);
+  const sectionStart = helpWithFlags.indexOf(marker);
   if (sectionStart === -1) {
     throw new Error(`Protocol help is missing documentation for ${subcommand}.`);
   }
   const contentStart = sectionStart + 1;
-  const remaining = fullHelp.slice(contentStart);
+  const remaining = helpWithFlags.slice(contentStart);
   const nextSection = remaining.slice(marker.length - 1).search(/\n[a-z][a-z-]+:\n/);
   const sectionEnd =
     nextSection === -1
@@ -1748,8 +1595,8 @@ Run \`${primaryCommand} help\` for management commands and \`${primaryCommand} p
       : marker.length - 1 + nextSection;
   const section = (sectionEnd === -1 ? remaining : remaining.slice(0, sectionEnd)).trimEnd();
 
-  const commonStart = fullHelp.indexOf('\nEnvironment fallback:');
-  const commonEnd = fullHelp.indexOf('\nauth-status:\n', commonStart);
-  const commonHelp = fullHelp.slice(commonStart, commonEnd).trim();
+  const commonStart = helpWithFlags.indexOf('\nEnvironment fallback:');
+  const commonEnd = helpWithFlags.indexOf('\nauth-status:\n', commonStart);
+  const commonHelp = helpWithFlags.slice(commonStart, commonEnd).trim();
   console.log(`${primaryCommand} protocol ${subcommand}\n\n${section}\n\n${commonHelp}`);
 }

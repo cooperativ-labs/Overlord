@@ -1,4 +1,4 @@
-import { deriveTitleFromInstructionText, generateObjectiveTitle } from '@overlord/automations';
+import { generateObjectiveTitle } from '@overlord/automations';
 
 import { nowIso, recordChange, requireDatabaseClient } from '../db.ts';
 import { realtime } from '../realtime.ts';
@@ -60,14 +60,6 @@ function notifyAfterTitleAutomation(task: Promise<void>): void {
       const message = err instanceof Error ? err.message : String(err);
       console.warn('[webapp] title automation failed:', message);
     });
-}
-
-/**
- * Immediate local title for create flows. Objective titles are refined by the
- * durable objective-brief worker (ADR 0058); mission titles by the calls below.
- */
-export function initialTitleFromInstruction(instructionText: string): string {
-  return deriveTitleFromInstructionText(instructionText.trim());
 }
 
 export function scheduleMissionTitleGeneration(

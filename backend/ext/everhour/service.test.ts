@@ -5,13 +5,13 @@ import path from 'node:path';
 import test from 'node:test';
 
 const tempDir = mkdtempSync(path.join(tmpdir(), 'overlord-everhour-service-'));
-process.env.EVERHOUR_API_KEY_ENCRYPTION_KEY ??= Buffer.alloc(32, 9).toString('base64url');
+process.env.ACCOUNT_CONNECTIONS_ENCRYPTION_KEY ??= Buffer.alloc(32, 9).toString('base64url');
 const { bootstrapIntegrationTestDb } = await import('../../test-helpers.ts');
 await bootstrapIntegrationTestDb({ sqlitePath: path.join(tempDir, 'everhour.sqlite') });
 
-const { db, getActorWorkspaceUserId, newId, nowIso } = await import('../../db.ts');
+const { db, newId } = await import('../../db.ts');
 const { createTestWorkspaceContext } = await import('../../test-helpers.ts');
-const { WORKSPACE } = createTestWorkspaceContext(await import('../../db.ts'));
+createTestWorkspaceContext(await import('../../db.ts'));
 const { createMission, createProject } = await import('../../repository.ts');
 const { ApiError } = await import('../../errors.ts');
 const { ProfileConnections } = await import('../../connections/profile.ts');
@@ -49,10 +49,12 @@ async function setEverhourApiKey(apiKey: string) {
 }
 
 async function clearEverhourApiKey(): Promise<void> {
-  await everhourServiceStore.disconnectProvider(await actorProfileId(), 'everhour');
+  const profileId = await actorProfileId();
+  const connection = await everhourServiceStore.find(profileId, 'everhour');
+  if (connection?.id) await everhourServiceStore.disconnect(profileId, connection.id);
 }
 
-/** Whether the service reads a usable key for the actor (adopting legacy keys as it does). */
+/** Whether the service reads a usable key for the actor. */
 async function everhourConnected(): Promise<boolean> {
   const project = await createProject({ name: `Everhour Probe ${newId()}` });
   const mission = await createMission({ projectId: project.id, firstObjective: 'Probe' });
@@ -131,8 +133,7 @@ test('an API key validated against Everhour is persisted as an encrypted user co
   assert.ok(!row.credential_ciphertext.includes('test-api-key'));
   assert.equal(row.credential_format, 'connection-v1');
   assert.equal(row.credential_kind, 'api_key');
-  // No ACCOUNT_CONNECTIONS_ENCRYPTION_KEY here: the existing Everhour variable seals it.
-  assert.equal(row.credential_key_id, 'everhour-env');
+  assert.equal(row.credential_key_id, 'k1');
   const opened = await new ProfileConnections(
     requireDatabaseClient(),
     keyRingFromEnv(process.env),
@@ -141,10 +142,6 @@ test('an API key validated against Everhour is persisted as an encrypted user co
   assert.deepEqual(opened?.credential, { kind: 'api_key', apiKey: 'test-api-key' });
   assert.equal(row.external_account_id, '7');
   assert.equal(row.external_account_label, 'Everhour Operator');
-  const legacy = db
-    .prepare(`SELECT COUNT(*) AS count FROM ext_everhour_user_connections`)
-    .get() as { count: number };
-  assert.equal(legacy.count, 0);
 });
 
 test('blank keys are rejected before calling Everhour', async () => {
@@ -175,117 +172,6 @@ test('disconnecting erases the user connection', async () => {
     )
     .get() as { count: number };
   assert.equal(active.count, 0);
-});
-
-test('the service adopts an unambiguously attributed workspace key onto the actor profile', async () => {
-  await clearEverhourApiKey();
-  const connectionId = newId();
-  const now = nowIso();
-  const actorId = getActorWorkspaceUserId();
-  assert.ok(actorId);
-
-  db.prepare(
-    `INSERT INTO ext_everhour_workspace_connections
-       (id, workspace_id, api_key_secret, account_id, account_name, created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
-  ).run(connectionId, WORKSPACE.id, 'legacy-workspace-key', '7', 'Legacy Owner', now, now);
-
-  db.prepare(
-    `INSERT INTO entity_changes
-       (id, workspace_id, entity_type, entity_id, operation, entity_revision,
-        changed_fields_json, actor_workspace_user_id, source, occurred_at)
-     VALUES (?, ?, 'everhour:workspace_connection', ?, 'insert', 1, '[]', ?, 'webapp', ?)`
-  ).run(newId(), WORKSPACE.id, connectionId, actorId, now);
-
-  installEverhourFetchMock([
-    {
-      match: url => url.endsWith('/users/me'),
-      respond: () => Response.json({ id: 7, name: 'Legacy Owner' }, { status: 200 })
-    }
-  ]);
-
-  assert.equal(await everhourConnected(), true);
-
-  const userRow = db
-    .prepare(
-      `SELECT credential_ciphertext FROM account_connections WHERE provider = 'everhour' AND state = 'connected'`
-    )
-    .get() as { credential_ciphertext: string };
-  assert.ok(!userRow.credential_ciphertext.includes('legacy-workspace-key'));
-  // The adopted workspace row's plaintext is scrubbed as it is soft-deleted.
-  const scrubbed = db
-    .prepare(`SELECT api_key_secret FROM ext_everhour_workspace_connections WHERE id = ?`)
-    .get(connectionId) as { api_key_secret: string };
-  assert.equal(scrubbed.api_key_secret, 'revoked:v1');
-
-  const leftover = db
-    .prepare(
-      `SELECT COUNT(*) AS count FROM ext_everhour_workspace_connections WHERE deleted_at IS NULL`
-    )
-    .get() as { count: number };
-  assert.equal(leftover.count, 0);
-});
-
-test('the service does not adopt a workspace key without unique actor attribution', async () => {
-  await clearEverhourApiKey();
-  const connectionId = newId();
-  const now = nowIso();
-  db.prepare(
-    `INSERT INTO ext_everhour_workspace_connections
-       (id, workspace_id, api_key_secret, account_id, account_name, created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
-  ).run(connectionId, WORKSPACE.id, 'unattributed-key', '8', 'Unknown', now, now);
-
-  assert.equal(await everhourConnected(), false);
-  db.prepare(`UPDATE ext_everhour_workspace_connections SET deleted_at = ? WHERE id = ?`).run(
-    nowIso(),
-    connectionId
-  );
-});
-
-test('legacy key adoption retains attribution when the source feed row was pruned', async () => {
-  await clearEverhourApiKey();
-  const connectionId = newId();
-  const now = nowIso();
-  const actorId = getActorWorkspaceUserId();
-  assert.ok(actorId);
-  db.prepare(
-    `INSERT INTO ext_everhour_workspace_connections
-       (id, workspace_id, api_key_secret, account_id, account_name, created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
-  ).run(connectionId, WORKSPACE.id, 'preserved-workspace-key', '7', 'Legacy Owner', now, now);
-  db.prepare(
-    `INSERT INTO ext_everhour_connection_attribution (connection_id, actor_workspace_user_id)
-     VALUES (?, ?)`
-  ).run(connectionId, actorId);
-  assert.equal(await everhourConnected(), true);
-  const scrubbed = db
-    .prepare(`SELECT api_key_secret FROM ext_everhour_workspace_connections WHERE id = ?`)
-    .get(connectionId) as { api_key_secret: string };
-  assert.equal(scrubbed.api_key_secret, 'revoked:v1');
-});
-
-test('preserved unresolved attribution prevents legacy key adoption', async () => {
-  await clearEverhourApiKey();
-  const connectionId = newId();
-  const now = nowIso();
-  const actorId = getActorWorkspaceUserId();
-  assert.ok(actorId);
-  db.prepare(
-    `INSERT INTO ext_everhour_workspace_connections
-       (id, workspace_id, api_key_secret, account_id, account_name, created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, ?, ?, ?, 1)`
-  ).run(connectionId, WORKSPACE.id, 'ambiguous-key', '8', 'Unknown', now, now);
-  const insert = db.prepare(
-    `INSERT INTO ext_everhour_connection_attribution (connection_id, actor_workspace_user_id) VALUES (?, ?)`
-  );
-  insert.run(connectionId, actorId);
-  insert.run(connectionId, '!overlord:erased-actor');
-  assert.equal(await everhourConnected(), false);
-  db.prepare(`UPDATE ext_everhour_workspace_connections SET deleted_at = ? WHERE id = ?`).run(
-    now,
-    connectionId
-  );
 });
 
 test('getProjectEverhourLink reads extension-owned project link rows', async () => {
@@ -590,98 +476,6 @@ test('getProjectEverhourState reports mission timers as running within the proje
   const state = await getProjectEverhourState(project.id);
   assert.equal(state.runningTimer, null);
   assert.equal(state.hasRunningTimerInProject, true);
-});
-
-test('a key stored by the pre-v153 code stays connected and drives the timer unchanged', async () => {
-  // Simulates an upgrade: no module row yet, only the legacy envelope the old
-  // `encryptEverhourApiKey` wrote under EVERHOUR_API_KEY_ENCRYPTION_KEY.
-  const { sealSecret } = await import('../../connections/crypto.ts');
-  const { resolveActiveProfileId } = await import('../../db.ts');
-  const profileId = (await resolveActiveProfileId())!;
-  db.prepare(`DELETE FROM account_connections WHERE provider = 'everhour'`).run();
-  const legacyKey = 'pre-v153-key';
-  const now = nowIso();
-  db.prepare(
-    `INSERT INTO ext_everhour_user_connections
-       (id, profile_id, api_key_ciphertext, account_id, account_name, last_validated_at, created_at, updated_at, revision)
-     VALUES (?, ?, ?, '12', 'Legacy User', ?, ?, ?, 1)`
-  ).run(
-    newId(),
-    profileId,
-    sealSecret({
-      plaintext: legacyKey,
-      key: Buffer.from(process.env.EVERHOUR_API_KEY_ENCRYPTION_KEY!, 'base64url'),
-      aad: `overlord:everhour-user-key:v1:${profileId}:api-key`
-    }),
-    now,
-    now,
-    now
-  );
-
-  const project = await createProject({ name: 'Legacy Timer Project' });
-  const mission = await createMission({ projectId: project.id, firstObjective: 'Legacy timer' });
-  const seenKeys = new Set<string>();
-  const recordKey = (init?: RequestInit) =>
-    seenKeys.add(String((init?.headers as Record<string, string>)?.['X-Api-Key']));
-  installEverhourFetchMock([
-    {
-      match: url => url.endsWith('/users/me'),
-      respond: (_url, init) => {
-        recordKey(init);
-        return Response.json({ id: 12, name: 'Legacy User' }, { status: 200 });
-      }
-    },
-    {
-      match: url => url.includes('/projects?'),
-      respond: () =>
-        Response.json([{ id: 'ev:legacy', name: 'Legacy Board', type: 'board', users: [12] }])
-    },
-    {
-      match: url => url.includes('/projects/ev%3Alegacy/sections'),
-      respond: () => Response.json([{ id: 9, name: 'Main' }])
-    },
-    {
-      match: (url, init) => url.includes('/projects/ev%3Alegacy/tasks') && init?.method === 'POST',
-      respond: () => Response.json({ id: 'ev:task-legacy', name: mission.title }, { status: 201 })
-    },
-    {
-      match: (url, init) => url.endsWith('/timers') && init?.method === 'POST',
-      respond: (_url, init) => {
-        recordKey(init);
-        return new Response(null, { status: 204 });
-      }
-    },
-    {
-      match: url => url.includes('/tasks/ev%3Atask-legacy/time?'),
-      respond: () => Response.json([])
-    },
-    {
-      match: url => url.endsWith('/timers/current'),
-      respond: () => Response.json({ status: 'inactive' })
-    }
-  ]);
-
-  assert.equal(await everhourConnected(), true);
-  await linkProjectEverhour(project.id, 'Legacy Board');
-  const state = await startMissionTimer(mission.id);
-  assert.equal(state.connected, true);
-  assert.equal(state.taskId, 'ev:task-legacy');
-  assert.deepEqual([...seenKeys], [legacyKey]);
-
-  // Credentials never reach change projections.
-  const changes = JSON.stringify(db.prepare(`SELECT * FROM entity_changes`).all());
-  assert.ok(!changes.includes(legacyKey));
-
-  // Disconnecting through the module erases its row and tombstones the legacy one.
-  await clearEverhourApiKey();
-  const legacy = db
-    .prepare(
-      `SELECT api_key_ciphertext, deleted_at FROM ext_everhour_user_connections WHERE profile_id = ?`
-    )
-    .get(profileId) as { api_key_ciphertext: string; deleted_at: string | null };
-  assert.equal(legacy.api_key_ciphertext, 'revoked:v1');
-  assert.ok(legacy.deleted_at);
-  assert.equal(await everhourConnected(), false);
 });
 
 test('service uses the injected profile store instead of environment-configured connections', async () => {

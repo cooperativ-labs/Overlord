@@ -1,9 +1,5 @@
 import { firstDraft } from '@overlord/automations';
-import type {
-  MissionSearchDateField,
-  SearchMissionsResponseV2,
-  SearchResponseV3
-} from '@overlord/contract';
+import type { MissionSearchDateField, SearchResponseV3 } from '@overlord/contract';
 import {
   bindBool,
   type DatabaseClient,
@@ -24,7 +20,6 @@ import { isManualAgentKey, normalizeAgentKey } from './manual-agent.js';
 import {
   searchWorkspaceMissions,
   searchWorkspaceMissionsV3,
-  toSearchMissionsResponseV2,
   toSearchResponseV3
 } from './mission-search.js';
 import {
@@ -936,41 +931,6 @@ export async function searchMissions({
     updatedAt: hit.updatedAt,
     objectiveCount: hit.objectiveCount
   }));
-}
-
-export async function searchMissionsV2({
-  ctx,
-  query,
-  statusTypes,
-  projectId,
-  resourceKeys,
-  dateField,
-  from,
-  to,
-  limit = 25
-}: {
-  ctx: ServiceContext;
-  query?: string | null;
-  statusTypes?: string[] | null;
-  projectId?: string | null;
-  resourceKeys?: string[] | null;
-  dateField?: MissionSearchDateField | null;
-  from?: string | null;
-  to?: string | null;
-  limit?: number;
-}): Promise<SearchMissionsResponseV2> {
-  const result = await searchMissionsWorkspace({
-    ctx,
-    query: query ?? null,
-    statusTypes: statusTypes ?? null,
-    projectId: projectId ?? null,
-    resourceKeys: resourceKeys ?? null,
-    dateField: dateField ?? null,
-    from: from ?? null,
-    to: to ?? null,
-    limit
-  });
-  return toSearchMissionsResponseV2(result);
 }
 
 export async function searchMissionsV3({

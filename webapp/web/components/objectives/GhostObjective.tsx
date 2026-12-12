@@ -11,6 +11,8 @@ import {
   useState
 } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { api } from '../../lib/api.ts';
 import { keys, useProjectResources, useUpdateLaunchPreference } from '../../lib/queries.ts';
 import { refetchNonEverhourQueries } from '../../lib/query-invalidation.ts';
@@ -204,7 +206,7 @@ export function GhostObjective({
         await api.uploadObjectiveAttachment(objectiveId, file);
       } catch (err) {
         failed.push(file);
-        firstError ??= err instanceof Error ? err.message : `Failed to upload "${file.name}".`;
+        firstError ??= errorMessage(err, `Failed to upload "${file.name}".`);
       }
     }
     return { failed, firstError };
@@ -281,7 +283,7 @@ export function GhostObjective({
     try {
       created = await api.createObjective(body);
     } catch (err) {
-      setCommitError(err instanceof Error ? err.message : 'Failed to save the objective.');
+      setCommitError(errorMessage(err, 'Failed to save the objective.'));
       setPhase('editing');
       return;
     }
@@ -392,7 +394,7 @@ export function GhostObjective({
 
   const readOnly = phase !== 'editing';
   const hasWork = text.trim().length > 0 || pending.files.length > 0;
-  const errorMessage = commitError ?? pending.error;
+  const displayedError = commitError ?? pending.error;
 
   return (
     <div
@@ -457,9 +459,9 @@ export function GhostObjective({
               <Loader2 className="h-3 w-3 animate-spin" />
               Saving…
             </p>
-          ) : errorMessage ? (
+          ) : displayedError ? (
             <p className="px-3 pb-1 pt-1.5 text-xs text-destructive" role="alert">
-              {errorMessage}
+              {displayedError}
             </p>
           ) : null}
           {phase === 'upload_failed' ? (

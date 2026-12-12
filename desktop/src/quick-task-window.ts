@@ -255,7 +255,10 @@ export function toggleQuickTaskWindow(preloadPath: string): void {
   showQuickTaskWindow(preloadPath);
 }
 
-const QUICK_TASK_MIN_HEIGHT = 120;
+// A sanity floor only. The renderer reports the composer card's height when no
+// menu is open, and that — not this constant — is the window's real minimum;
+// keep this below the card's smallest height so it never pads the window.
+const QUICK_TASK_MIN_HEIGHT = 64;
 const QUICK_TASK_DISPLAY_MARGIN = 80;
 
 function getQuickTaskMaxHeight(window: BrowserWindow): number {

@@ -2,6 +2,8 @@ import type { HumanActionResolutionDto } from '@overlord/contract';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
 import { useId, useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message.ts';
+
 import { relativeTime } from '../../lib/format-date.ts';
 import type { SummarySuggestionRow } from '../../lib/mission-summary-derive.ts';
 import { useResolveMissionItem } from '../../lib/queries.ts';
@@ -96,7 +98,7 @@ function OpenSuggestionRow({
           await resolveItem.mutateAsync({ id, missionId, status, reason });
         }
       } catch (cause) {
-        setGroupError(cause instanceof Error ? cause.message : 'Something went wrong.');
+        setGroupError(errorMessage(cause, 'Something went wrong.'));
         return;
       } finally {
         setGroupPending(false);

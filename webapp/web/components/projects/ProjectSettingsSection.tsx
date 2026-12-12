@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useUpdateProject } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
@@ -79,7 +80,7 @@ export function ProjectSettingsSection({
       setNameEditing(false);
     } catch (error) {
       setNameSaveState('error');
-      setNameError(error instanceof Error ? error.message : 'Failed to update name.');
+      setNameError(errorMessage(error, 'Failed to update name.'));
     }
   }
 
@@ -105,7 +106,7 @@ export function ProjectSettingsSection({
       setColorMenuOpen(false);
     } catch (error) {
       setColorSaveState('error');
-      setColorError(error instanceof Error ? error.message : 'Failed to update color.');
+      setColorError(errorMessage(error, 'Failed to update color.'));
     }
   }
 

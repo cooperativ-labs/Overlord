@@ -135,7 +135,7 @@ ovld user-token rename <token-id-or-prefix> "office workstation"
 Requirements:
 
 - The CLI should accept a `USER_TOKEN` through an environment variable for non-interactive use.
-- Prefer `Overlord_USER_TOKEN` for Overlord-specific configuration.
+- Prefer `OVERLORD_USER_TOKEN` for Overlord-specific configuration.
 - Optionally support `OVLD_USER_TOKEN` as a short alias.
 - Avoid reusing upstream agent-specific token environment variable naming in new Overlord docs.
 - `ovld auth status` should report whether a user token is present and usable without printing it.
@@ -144,7 +144,7 @@ Requirements:
 Example:
 
 ```bash
-export Overlord_USER_TOKEN=out_...
+export OVERLORD_USER_TOKEN=out_...
 ovld protocol attach --mission-id 1:1204
 ovld runner start
 ```

@@ -38,10 +38,10 @@ Owns:
 - `objectives.reopened_at`: nullable `TimestampUTC`, last-wins. Stamped when an objective in `executing`, `pending_delivery`, or `complete` is set back to `draft`, marking where its latest run begins; never stamped by a post-delivery re-attach or a `launching → draft` reset. A reopen moves the objective to the head of the mission's draft queue (ADR 0056). Projected additively as `ObjectiveDto.reopenedAt`.
 - `missions.allow_parallel_objectives`: `boolean NOT NULL DEFAULT false`. Opt-in permission for two objectives on the same mission to execute at once, on the same `resource_key` or different ones. Domain enforcement is service-layer (no unique partial index); checkout safety is the Runner Layer's per-objective branch/worktree isolation.
 - The `organizations` table (grouping layer above `workspaces`: `id` uuid, `name`, `settings_json` incl. `logoUrl`, timestamps, `deleted_at`, `revision`) and the required `workspaces.organization_id` FK; workspaces remain the sole RBAC layer, and slugs are unique per organization, not instance-wide
-- `execution_target_runner_registrations`: the core, **one-to-many** record of live runner processes serving one `local` execution target (`runner_instance_id`, `native`/`adopted` `relation`, non-secret `label`/`runner_version`/`capabilities_json`/`supported_agents_json`, and `health`/`last_heartbeat_at`/`last_error_code`). It is the source of truth for **local** target reachability; `devices.last_seen_at` reverts to last observed machine traffic with no scheduling effect, and is honored for reachability only for a target that has never had a runner registration (upgrade compatibility). This table is distinct from the gateway-owned `execution_target_registrations`, which stays one registration per `virtual` target. `execution_requests.claimed_by_runner_registration_id` records which runner instance won a local claim
+- `execution_target_runner_registrations`: the core, **one-to-many** record of live runner processes serving one `local` execution target (`runner_instance_id`, `native`/`adopted` `relation`, non-secret `label`/`runner_version`/`capabilities_json`/`supported_agents_json`, and `health`/`last_heartbeat_at`/`last_error_code`). It is the source of truth for **local** target reachability; `devices.last_seen_at` records last observed machine traffic and has no scheduling effect. This table is distinct from the gateway-owned `execution_target_registrations`, which stays one registration per `virtual` target. `execution_requests.claimed_by_runner_registration_id` records which runner instance won a local claim
 - The virtual execution target core tables (`execution_target_registrations`, `project_environment_definitions`, `project_resource_sources`, `execution_request_snapshots`, `execution_request_grants`, `execution_request_observations`, `mission_target_resources`) and the additive `execution_requests` snapshot/failure/gateway columns — these are **core** (not `ext_` extension) because they drive queue status, audit, authorization, and UI. The immutable `execution_request_snapshots` row (canonical `payload_json` + SHA-256 `payload_digest`) is created in the same transaction as its `queued` request and is never updated; retrying only increments `attempt_count`. Grant records store hashes/opaque IDs, never bearer values
 - Optional per-agent `launchDefaults` in each `project_resource_sources.descriptor_json`; these source-owned pre-commands and normalized flags are project configuration and contain no credentials
-- The **Agent Session Exchange** core tables — `agent_session_channels`, `agent_session_events`, `agent_requests`, and `agent_session_inputs` — declared by this contract and migrated with the channel bootstrap. They are core rather than `ext_` because they drive authorization, audit, presence, and UI gating. The scoped channel credential is stored hash-only and scoped to exactly one channel; `native_session_id` is a correlation alias and never an authorization key; raw native payloads are never persisted (no transcripts or transcript paths, no raw tool input or output, no file contents, no environment variables), and stored summaries are bounded, redacted, and carry a `formatter_version`. No derived capability tier is persisted — a connector's static tier is derived from fixtures at build time and a session's effective capabilities live in `capabilities_json` on its channel. The documented-but-never-migrated `hook_events` and `permission_requests` designs are **superseded** by them: sanitized hook events become normalized `agent_session_events`, and a permission becomes one kind of `agent_requests`. The closed `permission_requests.status` vocabulary and the `mission_events.type = permission_request` value remain valid; only the dedicated tables are retired, and no component may begin writing them
+- The **Agent Session Exchange** core tables — `agent_session_channels`, `agent_session_events`, and `agent_requests` — declared by this contract and migrated with the channel bootstrap. They are core rather than `ext_` because they drive authorization, audit, presence, and UI gating. The scoped channel credential is stored hash-only and scoped to exactly one channel; `native_session_id` is a correlation alias and never an authorization key; raw native payloads are never persisted (no transcripts or transcript paths, no raw tool input or output, no file contents, no environment variables), and stored summaries are bounded, redacted, and carry a `formatter_version`. No derived capability tier is persisted — a connector's static tier is derived from fixtures at build time and a session's effective capabilities live in `capabilities_json` on its channel. The documented-but-never-migrated `hook_events` and `permission_requests` designs are **superseded** by them: sanitized hook events become normalized `agent_session_events`, and a permission becomes one kind of `agent_requests`. The closed `permission_requests.status` vocabulary and the `mission_events.type = permission_request` value remain valid; only the dedicated tables are retired, and no component may begin writing them
 - `mission_items` (v173, ADR 0060): one row per risk, human action or suggestion a delivery reported, with closed `kind` (`risk` \| `human_action` \| `suggestion`) and closed `status` (`open` \| `done` \| `dismissed` \| `superseded`); denormalized `workspace_id`, `project_id`, `mission_id`, `objective_id`, `delivery_id` (mission, objective and delivery cascade); `item_ref` unique per `(delivery_id, kind)`; `position`, `text`, `detail_json`; nullable `status_reason` (at most 280 characters), closed `resolved_by_kind` (`person` \| `agent`) with the resolving workspace user or objective and delivery, closed `outcome` and `outcome_ref`, `resolved_at`; `reported_at`, timestamps and `revision`. The core item service is its only writer and `listMissionItems` its single reader (the delivery card reads a delivery's rows by delivery id through the same service); every write appends a `mission_item` entity change. Writers: `deliverSession` and `recordWork` (delivery transaction), `persistDeliveryPresentation` (reconcile), the objective reopen in `PATCH /api/objectives/:id` (supersede), the mission project move (repoint), and the deferred-work and mission-item resolution routes. It replaces `human_action_resolutions`, whose rows the v173 migration copies onto suggestion rows.
 - `missions.summary_enabled`: Bool, NOT NULL, default true; false for every mission that existed at the v166 migration. It is the only source of mission-summary eligibility and is never inferred from a summary row.
 - `mission_summaries`: one row per eligible mission, primary key `mission_id` (FK cascade), denormalized `workspace_id` and `project_id`, `revision`, `requested_generation`, `completed_generation`, closed `status` (`pending` \| `composed` \| `fallback`), `headline`, `summary_markdown`, nullable `source_delivery_id`, closed `generated_by` (`deterministic` \| `gemini` \| `agent`), nullable `generated_at` and `model`, `created_at`, `updated_at`, `content_revision` (moves only when the headline or summary is written), and soft references `narrative_delivery_id` and `narrative_objective_id`. Replaced in place; every write appends a `mission_summary` entity change.
@@ -63,9 +63,11 @@ Does NOT own:
 ### 3. CLI Layer
 
 **Stable identifier**: `cli`
-**Reference spec**: this section; design background (non-normative): [`cli/docs/02-cli-first-product-surface.md`](../cli/docs/02-cli-first-product-surface.md)
+**Reference spec**: this section; command tables (non-normative): [`cli/docs/01-command-reference.md`](../cli/docs/01-command-reference.md)
 
-`ovld create` and `ovld prompt` accept optional `--objective-agent`, `--objective-model`, and `--objective-reasoning-effort`; objective JSON items can supply `reasoningEffort`. The CLI sends selections through REST mission creation. Prompt forwards the returned selection to launch when the requested launch agent matches it. `ovld protocol agent-catalog` reads the authorized workspace catalog as specified by Protocol.
+`ovld launch <agent>` is the only command that starts an agent locally, and `ovld attach` the only one that queues one; neither has an alias (ADR 0142). `ovld create` and `ovld prompt` take instructions as the positional argument or `--objective-instructions`. `ovld config set` accepts only `local [url]` and `cloud <url>`.
+
+`ovld create` and `ovld prompt` accept optional `--objective-agent`, `--objective-model`, and `--objective-reasoning-effort`; objective JSON items can supply `reasoningEffort`. Both commands delegate to their Protocol counterparts (ADR 0159). They accept objective batches with `--objectives-json` or `--objectives-file`. The CLI supplies the first accessible project when no project is specified. The commands print the Protocol response as JSON, including objective settings and advisory warnings. `ovld prompt` attaches a session immediately and prints its session key to stderr. `ovld models catalog` and `ovld protocol agent-catalog` read the authorized workspace catalog as specified by Protocol. Both print the Protocol result as JSON.
 
 Owns:
 
@@ -104,12 +106,11 @@ Owns:
 - `ovld agent-setup <agent>` / `ovld agent-setup all` and `ovld doctor` behavior, including the Codex adapter's idempotent, user-confirmed `~/.codex/config.toml` permission-profile merge. That merge changes only the named Overlord profile/default and its required feature settings; it preserves all unrelated Codex TOML.
 - Connector capability declarations in the harness descriptor
 - The per-adapter **harness capability descriptor** (`connectors/adapters/<agent>/harness-capabilities.yaml`, validated by [`contract/harness-capabilities.schema.yaml`](harness-capabilities.schema.yaml)) and its executable fixtures. The descriptor is the only hand-authored source of agent-session interaction capability truth: it is simultaneously the runtime gating input, the CI contract, and the source from which generated `CAPABILITIES.md`, `connectors/HARNESS-MATRIX.md`, and the compiled CLI catalog are produced. Capability ids, statuses, integration shapes, tiers, and fixture kinds come from the closed `agentSession` vocabulary in `contract/extension-points.yaml`; `capabilityTier` is derived from passing fixtures and is never authored or persisted
-- Connector-owned native event-normalization and decision codecs. Native event and decision contracts belong to this layer; the CLI owns execution and transport but never becomes the source of truth for a harness dialect. `resolve` emits the harness's exact native decision shape, never a normalized Overlord shape, and every failure path returns _no decision_ so the harness's own behavior remains the floor. The event codec dialect has `outcomeExitCodePrefix` (decode a leading `<prefix><n>` line of a text result; 0 → `ok`, else `error`), numeric `outcomePath` values (exit codes), and `successOnly: true` (a fixture- and source-backed guarantee that the harness emits the event only for successful calls; seals `ok` when nothing was decoded), and `outcomeErrorPath` (an error-message string the harness documents as empty or omitted on success: non-empty → `error`, empty or absent → `ok`, other values unknown; `tool.completed` rules only, exclusive with `outcomePath` and `successOnly`, evidence-cited and fixture-pinned; ADR 0090). Otherwise, absent or unrecognized results stay unknown, never success. Patch extraction reduces `*** Move to:` headers, so renames keep both endpoints
+- Connector-owned native event codecs normalize control-plane events and local change-capture evidence. The control-plane supervisor maps approvals to native response options. The event codec dialect has `outcomeExitCodePrefix` (decode a leading `<prefix><n>` line of a text result; 0 → `ok`, else `error`), numeric `outcomePath` values (exit codes), and `successOnly: true` (a fixture- and source-backed guarantee that the harness emits the event only for successful calls; seals `ok` when nothing was decoded), and `outcomeErrorPath` (an error-message string the harness documents as empty or omitted on success: non-empty → `error`, empty or absent → `ok`, other values unknown; `tool.completed` rules only, exclusive with `outcomePath` and `successOnly`, evidence-cited and fixture-pinned; ADR 0090). Otherwise, absent or unrecognized results stay unknown, never success. Patch extraction reduces `*** Move to:` headers, so renames keep both endpoints
 - The canonical connector core (`connectors/core/overlord-mission/SKILL.md` and `reference/`), the single source of truth for durable Overlord workflow behavior. Adapters ship a thin harness-specific skill template with a `<!-- @connector-core -->` marker that `ovld agent-setup` interpolates with the core, and must not duplicate the core lifecycle rules.
 - The canonical local MCP shim (`connectors/core/scripts/overlord-mcp.mjs`), rendered at `ovld agent-setup` time for every adapter that installs a local stdio MCP bridge by substituting the adapter key for the shim's adapter-key placeholder (in `DEFAULT_AGENT` and `serverInfo.name`); adapter directories contain no committed copy. The rendered shim remains a standalone runnable `.mjs` with no bundler or repo-local runtime import, its tool list stays in parity with the hosted MCP catalog, and its `serverInfo.version` follows `connectors/VERSION`.
 - The canonical post-tool capture callback (`connectors/core/scripts/capture-change-hook.sh`), the only shell implementation of the local post-tool mutation callback; setup substitutes the adapter key and installs it at each shell-hook harness-native path, and adapter directories carry no copy. A connector whose hooks are `mcp_tool` calls (Claude) ships no hook script: its PostToolUse hook reaches the same `ovld protocol capture-change` through the local MCP shim's `--hooks` mode (ADR 0087).
 - `ovld agent-setup <agent>` installs or updates plugin files, merges user settings safely, writes executable hook scripts, writes a manifest of managed files, removes Overlord-owned files no longer in the current manifest, and is idempotent. `ovld doctor` checks each supported connector, reports installed version/status, detects missing hook executability, missing permission rules, and missing agent binaries, and suggests exact repair commands. For a connector whose hooks are `mcp_tool` calls, setup and doctor also report a harness below the descriptor's `versionRange` floor, a plugin that is not enabled, and a hooks MCP server that is not registered or not connected, as errors that name the fix and the `ovld protocol` CLI fallback.
-- Per-adapter decision codec declarations at `connectors/adapters/<agent>/codec/<agent>.decision-codec.yaml`, referenced from the harness descriptor and compiled into `cli/src/agent-session/decision-codec-registry.generated.ts`. The pure interpreter owns bounded/redacted request-card construction; the connector declaration owns native event paths and exact literal response bodies. Exact allow, deny, and defer behavior is proven by `decision-codec` fixtures that execute the shipped interpreter
 
 Does NOT own:
 
@@ -129,7 +130,7 @@ Owns:
 - Agent-facing repository read capabilities: `git_status`, resource-addressed `diff`, bounded `read_file`, and literal `search_text`, alongside the existing `observe`/`tree`/`branches`/`worktrees`, executed for mission-less capability calls with the requested `resource_key` (never silently the primary resource), path containment including symlinks, credential/sensitive-path exclusion, disabled external diff/textconv/hooks, and explicit bounds and truncation
 - Working directory resolution, ordered as explicit `workingDirectory`, objective `resource_key` on the claiming execution target, primary project resource for the target, then matching cwd `.overlord/project.json` fallback (the link whose `projectId` matches the mission project, among any number of projects recorded in that file); a missing objective-bound resource fails with `objective_resource_not_connected`
 - Launch-config resolution for manual, Run Queue, and claim-time launches: an explicit objective override wins, then per-agent defaults on the selected `project_resource_sources` descriptor, then user execution-target and workspace defaults
-- Per-mission branch/worktree preparation before local agent spawn when enabled, including the deterministic branch/worktree **planning** algorithm (`cli/src/branch-planning.ts`) — co-owned with the service layer and pinned to `contract/branch-planning-vectors.json` (see "Shared Deterministic Algorithms")
+- Per-mission branch/worktree preparation before local agent spawn when enabled, using the shared deterministic branch/worktree **planning** algorithm (`packages/core/service/branch-planning.ts`) pinned to `contract/branch-planning-vectors.json` (see "Shared Deterministic Algorithms")
 - Branch and worktree layout: mission branches are named `<mission-title-slug>-<mission-sequence>` and worktrees live under `~/.ovld/worktrees/<project-slug>/<resource-key>/<branch-name-with-slashes-flattened>` (root overridable with `OVERLORD_WORKTREE_ROOT`), so the branch name is mission-scoped while the worktree path is resource-scoped. Subsequent launches reuse the branch recorded in `missions.active_branch`; once it has been merged or deleted after merge, the next launch starts a new cycle with a numeric suffix (`-2`, `-3`, ...). Preparation is never destructive: the main checkout is not stashed, reset, or force-checked out. After preparation the runner records `POST /api/missions/:id/branch-prepared`, which writes the resolved branch to `missions.active_branch` (the source of truth), records an audit entry under an allowed `mission_events` type (no dedicated `branch_prepared` event type exists), and stamps `execution_requests.launch_flags_json.branchAutomation` for queued runner requests
 - Same-mission branch/worktree reuse: if the planned worktree already exists and is checked out on the expected mission branch, the runner may launch into it even when it has uncommitted changes, so sequential objectives can continue work on the same branch without forcing an intermediate commit
 - Per-objective checkout isolation for parallel objectives: when the mission has `allowParallelObjectives` on, uses worktrees, has no explicit branch pin, and a sibling objective on the **same** effective `resource_key` is already `launching`/`executing`/`pending_delivery`, the runner plans `<mission branch>-<objectives.display_key>` in its own worktree instead of joining the sibling's dirty checkout, and reports `branchAutomation.isolated` on `branch-prepared`. The suffix is the objective's stable display key, so the decision needs no coordination between simultaneous launches and a relaunch returns the objective to its own worktree. Without worktrees the mission has one checkout and concurrent objectives share it deliberately — attribution comes only from each explicitly bound objective/session ledger, never from a checkout-wide scan
@@ -159,7 +160,7 @@ Does NOT own:
 
 - Protocol session lifecycle (→ Protocol Layer)
 - Connector installation (→ Connector Layer)
-- Virtual execution target claiming and environment realization (→ REST **Virtual Target Queue Surface** + external gateway). The runner claims and launches only local/device execution targets; it never resolves a working directory for a `virtual` target
+- Virtual execution target claiming and environment realization (no surface exists; the runner claims and launches only local/device execution targets and never resolves a working directory for a `virtual` target; see ADR 0145)
 
 ### 6. REST API Layer
 
@@ -388,7 +389,7 @@ Owns:
   `deliver` / `record-work` `missionSummary` or `publish-delivery-summary` (protocol.md, ADR 0060,
   ADR 0076); an agent narrative write sets `generated_by = 'agent'`, the `narrative_*` references
   and `published_evidence_revision`, and increments `content_revision`. No automatic writer
-  exists. The read returns `narrative` (`absent` | `current` | `outdated` | `legacy`, evidence and
+  exists. The read returns `narrative` (`absent` | `current` | `outdated`, evidence and
   published revisions, author delivery and objective, publication and change times, outstanding
   delivery) and `narrativeWatermark`; lists, actions and questions stay available without prose.
   The seen acknowledgement stays one scalar written only after every group of a response was
@@ -455,8 +456,7 @@ Owns:
   it is validated against Everhour, then stored only as AES-256-GCM ciphertext in
   `account_connections`; delete revokes and soft-deletes only the caller's credential. These
   account-wide routes use no ambient workspace and no `workspace:*` permission. Timer, time-entry
-  and project-link writes use the acting user's key, read through the module (adopting an
-  unambiguous legacy workspace key onto the profile as they read). DTOs, logs, browser and mobile
+  and project-link writes use the acting profile's key through the module. DTOs, logs, browser and mobile
   storage, realtime, entity changes and errors never contain an Everhour API key or a server
   encryption key. Workspace-scoped GitHub App installation and Everhour/GitHub resource links are
   unchanged.
@@ -493,10 +493,10 @@ Owns:
 - **Realtime change projection**: `EntityChangeDto` projections come from `entity_changes`
   (`changedFields` parsed from `changed_fields_json`); streams and catch-up scans aggregate only
   the caller's current readable memberships, filter before projection, and advance the global
-  cursor past filtered rows (`getRealtime`, its alias `getStream`, `getSyncChanges`).
+  cursor past filtered rows (`getRealtime`, `getSyncChanges`).
 - **Mission branch metadata**: read-only `MissionBranchDto` derived from
-  `missions.active_branch`, predicted via the service layer's copy of the shared branch/worktree
-  planning algorithm (`backend/branch-planning.ts`), co-owned with the Runner Layer and pinned to
+  `missions.active_branch`, predicted via the shared branch/worktree planning algorithm
+  (`packages/core/service/branch-planning.ts`) pinned to
   `contract/branch-planning-vectors.json` (see "Shared Deterministic Algorithms").
 - **On-demand branch actions** (`postMissionsByIdBranchAction`: commit, merge-with-parent,
   push-parent, publish) run host-side against the project's worktrees under
@@ -606,25 +606,18 @@ Owns:
   put GitHub credentials, bearer tokens or reusable OAuth state in a URL, and the ticket itself
   is not an API credential.
 - **Agent-session channel route family** (`/api/agent-session-channels/v1/*`): adapter event,
-  request, input and heartbeat operations for exactly one channel, authenticated only by a
+  request, heartbeat and end operations for exactly one channel, authenticated only by a
   channel-scoped credential. An eligible Codex supervisor can submit its private local
   conversation reference on heartbeat within the same channel scope (ADR 0123).
-  A normal user or session token is refused there, and a channel
-  credential is refused on every human route. The separate human surfaces (resolving a session's
-  effective capabilities, listing and answering requests, releasing a request back to the
-  terminal so the native prompt owns it, enqueuing or cancelling input) use ordinary session or
-  token auth plus resource-derived RBAC, require the permission-resolution RBAC and workspace
-  policy ceiling to resolve a decision, and apply revision CAS with immutable audit attribution.
-  REST additionally applies a second server-side payload allowlist and bounds every summary,
-  option, id, sequence, timestamp and diagnostic code; formatter output renders as escaped plain
-  text with explicit truncation. Capability projections are diagnostics: a client gates controls
-  on the live channel's effective capability snapshot, never on the static connector catalog and
-  never on the agent identifier.
-- **Objective-scoped agent-session reads** (`getAgentRequests`, `getAgentSessionInputs`): a full
-  objective display id supplies its mission; a UUID requires `missionId`. With `objectiveId`,
-  returned rows and the `liveChannel` projection are restricted to that objective, and a
-  mismatched mission/objective pair is refused.
-- The realtime Server-Sent Events endpoint (`getRealtime`, alias `getStream`),
+  User and session tokens are refused there. The separate human request routes use ordinary
+  session or token auth plus resource-derived RBAC. Answering a request requires revision CAS
+  with immutable audit attribution. Server-side payload validation bounds summaries, options,
+  ids, sequences, timestamps and diagnostic codes, and the UI renders summaries as plain text.
+  Clients gate answer controls on each request's delivery projection.
+- **Objective-scoped agent request reads** (`getAgentRequests`): a full objective display id
+  supplies its mission, and a UUID requires `missionId`. With `objectiveId`, returned rows are
+  restricted to that objective. A mismatched mission/objective pair is refused.
+- The realtime Server-Sent Events endpoint (`getRealtime`),
   authorized catch-up and the commit-safe refresh baseline (`getSyncBaseline`).
   Expired cursors require clients to refresh authorized state and replay from
   the supplied baseline; feed retention and synchronization are in the data
@@ -672,11 +665,13 @@ Owns:
 - **Workspace agent catalog and launch settings** are managed only through their
   workspace-scoped routes under `/api/workspaces/{id}/...`, authorized against the target
   workspace's own membership (`launch:read` to view, `launch:configure` to mutate;
-  non-membership reads as 404). Resource-owned REST and extension operations derive both the
+  non-membership reads as 404). The desktop renderer waits for the selected or resource-owning
+  workspace. For launch settings, the CLI uses the mission or claim workspace when available
+  and otherwise resolves the active workspace or sole membership through `GET /api/workspaces`.
+  Resource-owned REST and extension operations derive both the
   workspace and the caller's membership in it before authorization, persistence, provider access
   and change-feed attribution.
-- **Default-project preference** (`getProfileDefaultProject`, `putProfileDefaultProject`,
-  `deleteProfileDefaultProject`; `defaultProjectId` on `getMeta`) is profile navigation state:
+- **Default-project preference** (`getProfileDefaultProject`, `putProfileDefaultProject`; `defaultProjectId` on `getMeta`) is profile navigation state:
   it grants no access, never scopes a request, and is ignored when its project is no longer
   readable. Writes authorize the named project, atomically clear the marker from all profile
   memberships, then mark the selected row.
@@ -698,13 +693,6 @@ Owns:
   and future workspaces in that organization. `getAuthorizedWorkspaces` is the read-only
   projection of the caller's organization and workspace authorization snapshot and never changes
   scope. Token rules are in [authorization.md](authorization.md).
-- **Virtual Target Queue Surface** (`/api/virtual-targets/v1/*`): REST owns the DTO shapes,
-  target-authenticated auth and RBAC enforcement, per-request idempotency, and bounded and
-  redacted output for this surface; the immutable `VirtualExecutionQueueItemV1` payload and its
-  digest are built by the service layer at queue time and returned only to the authenticated
-  claiming gateway; the local `/api/runner/*` routes are unchanged. The surface is specified in
-  "Virtual Gateway → REST (Virtual Target Queue Surface)" below; the backend does not yet
-  register it, so [api/openapi.yaml](api/openapi.yaml) does not describe it (ADR 0048).
 - **Mobile Live Activity and push registrations** (`putMobileLiveActivitiesByActivityIdPushToken`,
   `deleteMobileLiveActivitiesByActivityIdPushToken`, `putMobileLiveActivitiesStartToken`,
   `postMobileLiveActivitiesStartTokenRevoke`, `putMobilePushDeviceToken`,
@@ -718,11 +706,12 @@ Owns:
   `overlord.live_activity.dispatch.v1` and `overlord.live_activity.start.v1` worker jobs,
   recomputes the bounded account presentation snapshot, and sends APNs `liveactivity`
   start/update/end events.
-- The in-process standard push dispatcher (`backend/push-notification-dispatcher.ts`) claims
-  durable `overlord.push_notification.dispatch.v1` worker jobs, recomputes the alert
-  presentation snapshot, and sends APNs `alert`/`background` pushes on the plain bundle-id
-  topic. It shares the APNs signing and transport helpers with the Live Activity dispatcher but
-  never shares tokens, topics or push types with it.
+- Standard APNs delivery (`backend/push-notification-dispatcher.ts`) is a helper module, not a
+  worker. The unified notification dispatcher (`overlord.notification.dispatch.v1`) and the chat
+  notification dispatcher call it to recompute the alert presentation snapshot and send APNs
+  `alert`/`background` pushes on the plain bundle-id topic. It shares the APNs signing and
+  transport helpers with the Live Activity dispatcher but never shares tokens, topics or push
+  types with it. The former `overlord.push_notification.dispatch.v1` job type is retired (ADR 0157).
 - **Private assistant conversations** (`/api/chat/threads*`, `/api/chat/runs/{id}/{cancel,continue}`,
   `/api/chat/questions/{id}/answer`, `/api/chat/proposals/{id}/create`, `/api/chat/providers`,
   `/api/chat/notifications*`): owner- and organization-scoped with existence-hiding 404s and
@@ -842,7 +831,7 @@ Owns:
   error detail. Generic external IPC stays HTTP(S)-only, and ordinary window
   navigation cannot dispatch the Codex scheme.
 - The optional `window.overlord.diagnostics.{getStatus,record,reveal}` bridge for a fixed 15-second local Chromium performance trace and process CPU/memory samples. Only the main shell document may invoke it. One recording runs for 15 seconds in Electron main; capture is opt-in, continues across settings navigation, uses a bounded trace buffer and bounded storage, replaces only the previous local capture, and exposes no arbitrary file paths, debugger commands, trace options or upload capability.
-- Remote OAuth callback ownership: registers `overlord://auth/callback`, receives only an opaque handoff ticket, exchanges it directly from the Electron main process with the active backend, and persists the returned Better Auth session token in the matching profile's `safeStorage`; neither the deep link nor the preload bridge carries a token
+- Remote OAuth callback ownership: registers `overlord://auth/callback`, receives only an opaque handoff ticket, exchanges it directly from the Electron main process with the active backend, and persists the returned Better Auth session token in the matching profile's `safeStorage`; neither the deep link nor the OAuth handoff carries a token across the preload bridge. Separately, the bridge exposes `getSessionToken(profileId)`, `setSessionToken({ profileId, token })` and `clearSessionToken(profileId)` so the SPA can keep its per-backend-profile session bearer token in the shell's `safeStorage` instead of browser storage
 - Mission deep-link ownership: registers and consumes `overlord://missions/<missionId>` where `<missionId>` matches `[A-Za-z0-9:_-]{1,64}`. The main process rejects all other mission URL shapes, focuses or creates the shell window, and emits the shell-local `overlord:navigate` bridge notification for the fixed internal `/user/missions/<missionId>` route. The link carries no credential, ticket, or payload; the feature-detected SPA navigates only to that supplied internal route.
 - Desktop packaging metadata and the build/sign/notarize pipeline (`electron-builder`, entitlements, app-data layout)
 
@@ -904,7 +893,9 @@ is enabled only when `OVERLORD_MCP_ENABLED=true`.
 
 Owns:
 
-- MCP endpoint path (`/mcp`) and supported MCP protocol-version advertisement
+- MCP endpoint path (`/mcp`) and supported MCP protocol-version advertisement. Each
+  POST carries one JSON-RPC message. Array bodies return HTTP 400 with JSON-RPC
+  error `-32600` before dispatch. GET returns HTTP 405 with `Allow: POST`.
 - MCP tool names, input/output schemas, safety annotations, MCP Apps resource
   URI patterns, prompt names, and MCP JSON-RPC response shaping. The public
   ChatGPT surface is mission-first: project resolution and selection, mission
@@ -917,7 +908,10 @@ Owns:
   (`capabilities.extensions["io.modelcontextprotocol/ui"]`) at `initialize` and
   omitting UI metadata for a client without it (ADR 0129)
 - OAuth protected-resource metadata for the hosted MCP resource
-- Mapping MCP tool calls to existing service/protocol operations
+- Mapping MCP tool calls to existing service/protocol operations. Hosted and
+  connector MCP interpret the same private tool-to-Protocol bindings (ADR 0158).
+  The public tool list projects the catalog without the bindings. Render tools
+  and the Run Queue manager retain their operation-specific dispatch.
 
 Does not own the harness hook tools (`overlord_hook_*`, ADR 0087). They are connector-owned, are
 not part of the `@overlord/contract/mcp-tools` catalog, and are never published by the hosted
@@ -927,7 +921,7 @@ server. The local connector shim serves them only in `--hooks` mode and omits th
 - Hosted `overlord_add_artifact` tool, which forwards to Protocol `add-artifact` and never writes artifact rows directly
 - Hosted `overlord_create_inbox_item` and the explicit `unassignedToProject: true` form of `overlord_create_mission`, both forwarding to the profile-owned inbox service; that form returns an explicit `{ unassigned: true, inboxItem }` result and never chooses a workspace or project. `overlord_create_mission` with neither `projectId` nor `unassignedToProject: true` is rejected.
 - `overlord_search_missions` returns v3 grouped results by default and accepts the v3 filters plus `detail` (`compact` default or `full`). Compact caps matches at two per mission, removes child snippets, and omits child `matchedTerms`, `createdAt`, and `updatedAt`; it retains ids, display ids, entity types, scores, and all envelope completeness metadata. Full preserves the v3 envelope. Hosted MCP and the local connector shim expose the identical schema and semantics.
-- `overlord_list_agent_catalog` reads the effective workspace catalog using Protocol `agent-catalog`, requiring launch:read in the resolved workspace and project:read when a project is supplied. Explicit workspace or project scoping follows Protocol resolution; unscoped multi-workspace calls request selection. Project automation tokens are denied. Reads do not seed settings and expose only catalog DTOs.
+- `overlord_list_agent_catalog` reads the effective workspace catalog using Protocol `agent-catalog`, requiring `objective:read` or `launch:read` in the resolved workspace and `project:read` when a project is supplied. Explicit workspace or project scoping follows Protocol resolution; unscoped multi-workspace calls request selection. Project automation tokens are denied. Reads do not seed settings and expose only catalog DTOs.
 - Additive `agent`, `model` and `reasoningEffort` inputs on `overlord_create_mission` forward to Protocol `create` assignment flags. Model and reasoning effort require an agent; manual/human takes neither. Omission retains project launch-preference defaulting, and the response reflects persisted assignments.
 - Additive `assignedTo` input on `overlord_create_mission`, forwarded to the same service-layer member resolver as Protocol `--assigned-to` (accepting `workspace_users.id`, profile UUID, `orgid:username`, bare username, or email). An unresolvable member is an error, never a silent fallback to unassigned. The MCP surface never resolves members itself, and `assignedTo` is meaningless on the unassigned inbox fallback above.
 - Mission and objective results returned through MCP carry the same `createdByKind` / `createdByAgent` / `createdByWorkspaceUserId` provenance fields as the REST DTOs they project; rows an MCP caller creates are authored on the protocol surface and are therefore `agent`-kind.
@@ -1010,7 +1004,7 @@ Specified in [protocol.md](protocol.md).
 - **Runner instance registration**: The claim body additively carries `runnerInstanceId`, `runnerRelation` (`native` | `adopted`), `runnerLabel`, `runnerVersion`, `capabilities`, and `supportedAgents`. When `runnerInstanceId` is present the backend upserts **only** the caller's `execution_target_runner_registrations` row for the resolved target — health `healthy`, heartbeat `now` — and never the target itself. Several runner instances may serve one target: a physical host registers a `native` runner, and a container adopting that host (AgentPod) registers an additional `adopted` runner against the **same** target row rather than declaring its own. `relation` defaults to `native` when the target was resolved from the acting machine's own hint and `adopted` when an explicit `executionTargetId` names a target belonging to a different device. A claim without `runnerInstanceId` (an older runner) still claims normally and simply registers no instance
 - **Claim competition is target-level**: any healthy runner registered to the selected execution target may claim its work. Runner instances are diagnostics and liveness, never an addressable routing unit; no request field selects one
 - **Claim metadata**: Claim must set `claimed_by_device_id`, `claimed_by_execution_target_id` when known, `claimed_by_runner_registration_id` when the claim registered a runner instance, and `claim_expires_at`
-- **Local liveness**: A `local` target is reachable when at least one of its non-deleted runner registrations is `healthy`/`degraded` with a heartbeat inside the reachability TTL. The 25-second claim long poll carries the heartbeat; there is no second polling loop. For upgrade compatibility a target that has **never** had a runner registration continues to fall back to `devices.last_seen_at`, so a pre-upgrade install stays selectable until its runner publishes its first heartbeat; once any runner has registered for a target, `devices.last_seen_at` no longer affects its reachability
+- **Local liveness**: A `local` target is reachable when at least one of its non-deleted runner registrations is `healthy`/`degraded` with a heartbeat inside the reachability TTL. The 25-second claim long poll carries the heartbeat; there is no second polling loop. An unregistered target remains unreachable until its first runner heartbeat
 - **State transitions**: `queued → claimed → launching → launched|failed`; active requests may be cleared; stale claims, launched-without-attach requests, and a `launching` request whose runner never reported `launched` within the launch TTL may move to `expired`; other terminal statuses are sinks unless a new request is explicitly queued. The launch TTL is measured from `execution_requests.launch_started_at`, which is written when the request enters `launching`. Expiry never re-queues — a runner that died mid-launch may already have spawned an agent the backend cannot see, so expiring the row plus the runner's own reported failure is what preserves launch-at-most-once. Because a very slow launch can be expired underneath itself, `POST /api/runner/requests/:id/launched` must tolerate the resulting conflict on an already-`expired` request rather than treat it as an unexpected error
 - **Attach correlation**: Protocol attach links the launched request to `agent_sessions` via `execution_requests.launched_session_id` when the launched context supplies an execution request id
 - **Terminal-session projection**: `MissionDetailDto.terminalSessions` returns bounded Latch provider-session mappings from all non-deleted execution requests for the mission, including target/device label, stored session name, claim-time executable/viewer, the claim-time window-or-tab shape (`viewerOpenAs`, absent meaning `window`), and last observed state. It never exposes launch environment, terminal output, conversation data, credentials, socket tokens, or attachment grants. A mapping Latch has already reclaimed (`LATCH_SESSION_ABSENT`) is omitted from the projection after `forget` drops `metadata_json.providerSession`; the panel does not keep a tombstone card. Mission-level session controls lead with the most recently created remaining session, regardless of objective or observed state; other sessions remain separately accessible. Objective-specific controls select from that objective's sessions. Mission and objective lifecycle mutations never stop a terminal session. Protocol attach is the binding record and does not depend on Latch.
@@ -1027,17 +1021,6 @@ Specified in [protocol.md](protocol.md).
   mission read. Ordinary delivery/completion still never terminates a terminal.
 
 - **Latch v2 boundary**: `POST /api/missions/:id/terminal-sessions/forget` drops a provider-session mapping after Latch reports that session absent; it is idempotent, does not stop a process, and does not delete the execution request. Overlord exposes no harness-event ingest or pending-input resolution routes and maintains no conversation cursor or fold. A future conversation surface must use Latch's authenticated, server-first `/v2/sessions/:id/conversation` WebSocket and Hub-owned revision/operation semantics rather than reintroducing transcript observation or PTY injection.
-
-### Virtual Gateway → REST (Virtual Target Queue Surface)
-
-- **Transport**: HTTPS/JSON to the configured backend under the versioned `/api/virtual-targets/v1/*` route family
-- **Authentication**: A gateway principal credential scoped to exactly one `execution_targets` row of type `virtual` (target-authenticated, **not** device-authenticated). A gateway cannot enumerate, claim, or observe another target's work; `execution_requests.claimed_by_execution_target_id` is the universal claimant identity and `claimed_by_device_id` stays nullable for virtual claims
-- **Registration**: `PUT /api/virtual-targets/v1/registration` registers/refreshes the target's gateway identity (`gateway_key`, `gateway_instance_id`), advertised capabilities, supported agents, supported queue schema versions, adapter key/version, and heartbeat. Registration **replaces** rather than creates a target when a stable gateway identity matches. Registration requires target-management authorization or a provisioned gateway credential
-- **Claiming**: `POST /api/virtual-targets/v1/claim` atomically claims a queued request assigned to the caller's target and returns the immutable `VirtualExecutionQueueItemV1` snapshot, a `claimId`, an expiry, and only request-scoped opaque launch-grant references — never filesystem paths or raw secrets. Replaying the same gateway + request returns the same claim and payload. `resolveWorkingDirectory` never runs on a virtual claim
-- **Observed state**: `POST …/requests/:id/progress` appends a bounded, monotonic preparation observation and does **not** change status; `POST …/requests/:id/launched` validates request/claim/target/digest, records a `VirtualTargetLaunchObservationV1`, then makes the normal `launching → launched` transition exactly once; `POST …/requests/:id/failed` records a typed, redacted `VirtualTargetFailureV1` and makes the allowed transition to `failed` (its `retryable` flag informs existing retry policy but does not itself requeue). All three are idempotent by request and observation `sequence`
-- **Grants**: `POST …/grants/:id/exchange` swaps an authenticated, unexpired opaque grant for narrowly scoped credentials or attachment-download access, bound to request + target + gateway instance; every exchange is audited and never returns the user's Overlord token
-- **Mission resources / actions**: `GET …/missions/:id/resources` returns summarized opaque lifecycle resources and source-compatibility observations; `POST …/missions/:id/actions` authorizes an explicit `start`/`stop`/`archive`/`delete`/`enqueue`/`retry`/`dequeue` action and delegates it to the target. Delegated-action output becomes an observation and can **never** change mission completion — only an agent protocol delivery completes an objective
-- **Boundary rule**: Desired launch state (Overlord's immutable snapshot) and observed realization state (gateway reports) are kept separate. Paths and raw credentials never cross this boundary. The gateway owns source/environment realization and observed-state reporting; Overlord owns durable queue delivery, leases/retries, and status transitions
 
 ### REST API → Database (HTTP Surface)
 
@@ -1074,17 +1057,17 @@ Specified in [protocol.md](protocol.md).
 - **Mission search versioning**: `getMissionsSearch` is frozen as its v1 response (REST only;
   the CLI's `ovld missions list` calls it; Protocol search no longer offers a v1 response,
   ADR 0054).
-  `getMissionsSearchV2` ranks portably across adapters: display-id short-circuit,
+  Mission search ranks portably across adapters: display-id short-circuit,
   meaningful-term coverage floor `min(3, max(1, ceil(termCount / 2)))`, `max(documentScore)` plus
   bounded corroboration, and recency as rank fusion rather than an eligibility gate; exact
   display-id and exact-title matches take precedence. Empty or stop-word-only queries use an
-  explicit `fallback` mode. Complete and cancelled missions stay eligible by default. The REST
-  route accepts only stable `projectIds` and applies no implicit date window; the Protocol, CLI
-  and MCP v2 surfaces additionally resolve a human project reference and answer an ambiguous one
-  with `project_selection_required`. A `dueDatetime` range excludes missions with no due date.
+  explicit `fallback` mode. Complete and cancelled missions stay eligible by default. The v3 REST
+  route accepts only stable `projectIds` and applies no implicit date window. Protocol, CLI
+  and MCP also resolve human project references and answer ambiguity with
+  `project_selection_required`. A `dueDatetime` range excludes missions with no due date.
   Fan-out is one organization only, with `floor(limit / workspaceCount)` per workspace and
   UUID-ordered remainder slots; unused quota is not redistributed. The quota and `limit` allocate
-  mission groups, never individual indexed documents. V1 and v2 search only the mission,
+  mission groups, never individual indexed documents. V1 searches only the mission,
   objective and event index corpus even after delivery indexing ships. `getSearchV3` returns
   mission-anchored groups; `event` is corroboration-only and never appears in `matches`, which is
   the single, matched-only source for child identity. Child relevance is
@@ -1093,11 +1076,9 @@ Specified in [protocol.md](protocol.md).
   lower bounds. `matchesPerResult` is not divided across workspaces. The mission row always
   anchors the group, including when `anchorOnly` is true. An objective display-id query returns
   that objective as the group's single match. REST v3 accepts only stable `projectIds`. Protocol
-  `search` (v3 by default, or `--response-version 3`) returns the same envelope with v3 defaults;
-  `--response-version 2` returns the v2 envelope, and any other version, including the retired
-  v1, is refused with 400 `invalid_input` (ADR 0054). Artifacts
-  are not indexed. Ranked search (any version) remains candidate discovery and never proves
-  absence.
+  `search` returns the same v3 envelope with v3 defaults and accepts only 3 as an explicit
+  `--response-version`. Artifacts are not indexed. Ranked search remains candidate discovery
+  and never proves absence.
 - **Exact reference lookup**: Protocol `search --reference` is a separate exhaustive exact-token
   lookup in one project with continuation: `search --reference <token> --project-id <ref>
   [--workspace-id] [--limit 1-100, default 50] [--cursor]` returns
@@ -1111,7 +1092,7 @@ Specified in [protocol.md](protocol.md).
   `complete` is true only on the last page and the cursor is bound to its reference and project.
   Tokens are 8–512 characters without whitespace; `%` and `_` are literal. Ranked filters
   (`--query`, `--status`, `--resource-key`, date flags, `--response-version`, v3 flags) are
-  refused with it, and `--cursor` without `--reference` is refused. Authorization matches v2/v3
+  refused with it, and `--cursor` without `--reference` is refused. Authorization matches ranked
   search: the project resolves across the caller's organization memberships, `mission:read` is
   checked on that project, and a project_automation token must have selected it. Hosted MCP
   `overlord_search_missions` and the local shim add `reference` and `cursor` and forward this
@@ -1260,7 +1241,7 @@ Latch serves directories and previews directly and enforces every read.
 - **Registration**: `PUT /api/mobile/push/device-token` accepts `{ deviceToken, environment, bundleId, appVersion? }` and upserts the caller's registration, rotating an existing token in place. `environment` is `sandbox` or `production` and selects the APNs host per registration. A device token is unique globally and bound to exactly one profile; registering a token held by another profile reassigns it. Tokens are opaque, are carried in the request body rather than the URL, and are never returned or exposed through realtime, logs, entity changes, or read APIs.
 - **Revocation**: `POST /api/mobile/push/device-token/revoke` accepts `{ deviceToken }`, deletes only the caller's registration, returns `204`, and is safe to retry. Clients must revoke before clearing credentials on sign-out.
 - **Preferences**: `GET`/`PUT /api/profile/notification-preferences` read and merge the caller's own preferences as `{ enabled, preferences: { type, transport, mode }[] }`. `type` is exactly a shared notification-catalog id (the mission catalog or `chat_needs_answer`/`chat_finished`), `transport` is exactly a catalog-declared eligible transport, and `mode` is `alert`, `silent`, or `off`; absent rows default to the catalog's `defaultMode`. The reserved `(type: all, transport: all)` master row powers `enabled` and suppresses notification transports without affecting Live Activity delivery. Unknown types, transports, type/transport pairs, and modes are rejected `400`. For additive mobile compatibility, responses also project APNs-capable types as `{ categories: { category, mode }[] }`, and requests may use that legacy field as an APNs-only update alias; new clients use `preferences`.
-- **Delivery**: The same lifecycle mutations that refresh Live Activities enqueue deduplicated `overlord.push_notification.dispatch.v1` worker jobs addressed to the mission's assigned profile only — never broadcast to a workspace. Job payloads carry ids alone; the dispatcher recomputes presentation content at delivery time. Alerts are `apns-push-type: alert`, `apns-priority: 10`, expiring after one hour; `silent` categories are `apns-push-type: background`, `apns-priority: 5`, `content-available: 1`, with no alert body. Notifications collapse per `(objectiveId ?? missionId, category)`. Delivery is durable and retried with backoff; `410 Unregistered` and `400 BadDeviceToken` retire the registration. With no APNs credentials configured, enqueueing still succeeds and dispatch no-ops so local development is unaffected.
+- **Delivery**: The same lifecycle mutations that refresh Live Activities emit deduplicated profile-addressed notifications (`overlord.notification.dispatch.v1` worker jobs) addressed to the mission's assigned profile only — never broadcast to a workspace. Job payloads carry ids alone; the dispatcher recomputes presentation content at delivery time. Alerts are `apns-push-type: alert`, `apns-priority: 10`, expiring after one hour; `silent` categories are `apns-push-type: background`, `apns-priority: 5`, `content-available: 1`, with no alert body. Notifications collapse per `(objectiveId ?? missionId, category)`. Delivery is durable and retried with backoff; `410 Unregistered` and `400 BadDeviceToken` retire the registration. With no APNs credentials configured, enqueueing still succeeds and dispatch no-ops so local development is unaffected.
 - **Privacy**: Payloads contain only the bounded project name, the sanitized bounded title and display id of the objective when the row has an `objective_id` (otherwise the mission), a badge count, the mission id, optional objective id/display id, the category, and a deep link (`overlord://objectives/<displayId>` when an objective is known, else `overlord://missions/<missionId>`). They never contain bearer tokens, session keys, ActivityKit tokens, objective instructions, agent prompts, delivery summaries, change rationales, file paths, diffs, question text, or any `mission_events.payload_json` content. User-authored text reaches a payload only through the shared markdown-stripping bounded-title sanitizer.
 
 ### Client → REST (Private Conversation Surface)
@@ -1983,9 +1964,9 @@ existing account-deletion cascade removes them with the identity and no new
 
 ### Extension → Account Connections (Credential Surface)
 
-- **Transport**: in-process. The backend composition root passes REST extension account-connection provider adapters to `createConnectionsRuntime({ providers })` and shares its `ProfileConnections` instance with the extension routers. Each adapter supplies provider-specific behaviour only: upstream credential validation (API keys), or for OAuth the authorize URL, code exchange, refresh, revoke, and account description; plus legacy-store adoption and the legacy tombstone on disconnect.
+- **Transport**: in-process. The backend composition root passes REST extension account-connection provider adapters to `createConnectionsRuntime({ providers })` and shares its `ProfileConnections` instance with the extension routers. Each adapter supplies provider-specific behaviour only: upstream credential validation (API keys), or for OAuth the authorize URL, code exchange, refresh, revoke, and account description.
 - **Ownership**: the connections module owns storage, encryption, the key ring, re-sealing, OAuth state, the refresh lease, state, and DTOs. An extension obtains a credential only through `ProfileConnections.credential(profileId, provider)` (API keys) or `ProfileConnections.oauthAccessToken(profileId, provider, { staleRevision? })` (OAuth: refreshed under the lease, rotated credential persisted first), and never reads `account_connections.credential_*` or holds an encryption key. An extension may record a re-validated account (`recordAccount`) or require reauthorization with a provider error code (`requireReauthorization`).
-- **Errors**: `ConnectionAccessError` with `not_found` (no connected row), `unavailable` (key or OAuth client not configured, or the upstream is unreachable; nothing erased) or `reauthorization_required` (unreadable, refresh rejected, or identity changed; erased). The extension maps them to its own legacy error text.
+- **Errors**: `ConnectionAccessError` with `not_found` (no connected row), `unavailable` (key or OAuth client not configured, or the upstream is unreachable; nothing erased) or `reauthorization_required` (unreadable, refresh rejected, or identity changed; erased). The extension maps them to its own API error text.
 - **Providers**: `everhour` (API key) and `github` (OAuth, confidential client, callback `/api/auth/callback/github/repository`).
 
 ### MCP Server → Auth (Hosted Agent Auth Surface)
@@ -2016,8 +1997,9 @@ Specified in [authorization.md](authorization.md).
   `resourceDomains` and `frameDomains` all empty) and `prefersBorder: true`, and
   return one self-contained HTML file built by `packages/mcp-ui` with scripts
   and styles inlined (served from `packages/mcp-ui/dist`, or `backend/mcp-ui`
-  beside the bundled server; an inline page is the fallback when no build is
-  present). A widget renders the associated tool's `structuredContent` and
+  beside the bundled server; without a build `resources/read` answers a
+  "widgets are not built" error, and a non-development server build fails; ADR
+  0143). A widget renders the associated tool's `structuredContent` and
   `content`. It may also call this server's own MCP tools through the host
   (`tools/call` proxied by the host, subject to the same authentication, RBAC
   and host write confirmation as a call from the model), and may use the
@@ -2031,7 +2013,7 @@ Specified in [authorization.md](authorization.md).
   returns an `Mcp-Session-Id` header that the client sends on later requests.
   For a session whose client did not declare the extension (or declared it
   without `text/html;profile=mcp-app`), `tools/list` omits each tool's
-  `_meta.ui` and legacy `openai/outputTemplate`, `resources/list` lists no
+  `_meta.ui` (the only widget link a tool carries; ADR 0143), `resources/list` lists no
   widget resources, and render tools omit UI metadata from their results; the
   text and `structuredContent` are unchanged, so a text-only client gets a
   complete answer. A request without a session the server holds (none sent,
@@ -2109,7 +2091,7 @@ Specified in [authorization.md](authorization.md).
 ### Desktop Shell → CLI (Process Supervision Surface)
 
 - **Transport**: Subprocess / Node `utilityProcess` invocation of the bundled CLI and server (`ovld serve`, `ovld runner`, `ovld launch`, `ovld runner service <action>`), analogous to the Agent → Protocol subprocess pattern
-- **Credential**: For spawned CLI that needs a network credential (remote/shared deployments), the shell passes a `USER_TOKEN` via `Overlord_USER_TOKEN`; pure-loopback execution talks to the local service layer and needs none
+- **Credential**: For spawned CLI that needs a network credential (remote/shared deployments), the shell passes a `USER_TOKEN` via `OVERLORD_USER_TOKEN`; pure-loopback execution talks to the local service layer and needs none
 - **Persistent runner control**: The `runnerService.*` preload ops spawn `ovld runner service <install|start|stop|restart|status|uninstall> --json` in the shell's main process, injecting the active backend URL and (remote mode) token so an install captures the right credential; the parsed JSON status is returned to the renderer. The shell never claims runner queue work, supervises the loop, or generates service files itself — those stay CLI/Runner-owned
 - **Rule**: The shell triggers existing CLI/runner behavior; it must not reimplement launch, terminal, or config logic the CLI/Runner Layers own
 - **Shared paths and helpers**: The shell locates `~/.ovld` (or `OVLD_HOME`) only through the Database package's `local-paths` and normalizes backend URLs with the Contract package helper; it bundles those modules rather than re-deriving them, so the shell, CLI, and backend agree on `OVLD_HOME` (a relative value is resolved to an absolute path everywhere)
@@ -2118,16 +2100,14 @@ Specified in [authorization.md](authorization.md).
 
 ## Shared Deterministic Algorithms
 
-A few pure, deterministic computations must produce **identical** results in more than one component. Rather than share a runtime package (which couples the components' build/publish graphs), each component keeps its own copy of the algorithm and both copies are pinned to a single committed **conformance fixture** of golden input→output vectors. CI runs both component test suites against the same fixture, so the implementations cannot drift apart.
+Shared deterministic computations use one implementation and committed golden input/output vectors to pin behavior across components (ADR 0159).
 
 ### Per-mission branch/worktree planning
 
 - **Algorithm**: `planMissionBranch`, `previewMissionBranch`, `missionWorktreePath`, `sanitizeBranchName`, `canonicalMissionBranch`, `slugifyBranchTitle` (and the `BranchDecision*` / `BranchIsolation` types). `missionWorktreePath` takes `worktreeRoot`, `projectSlug`, `resourceKey`, and `branch`, and the resource key is always included between the project slug and branch leaf. `planMissionBranch` takes an optional `isolation: { objectiveKey }`: when set (and no `overrideBranch` is pinned) it returns `<the branch it would otherwise have planned>-<objectiveKey>` — created from that branch, reused when it already exists unmerged, cycled with a numeric suffix once merged — so two objectives running in parallel on one resource never plan the same worktree. `previewMissionBranch` never isolates; it predicts mission-level branch metadata.
-- **Implementations** (must stay byte-for-byte equivalent in behavior):
-  - Runner Layer — `cli/src/branch-planning.ts`, used by `cli/src/branch-preparation.ts` to **prepare** the real branch/worktree before launch.
-  - Service layer (backend) — `backend/branch-planning.ts`, used by `backend/repository.ts` to **predict** `MissionBranchDto` branch metadata surfaced over REST.
-- **Conformance fixture**: [`contract/branch-planning-vectors.json`](branch-planning-vectors.json). Both `cli/test/branch-planning.test.ts` and `backend/branch-planning.test.ts` assert their implementation against every vector, including resource-scoped worktree paths.
-- **Rule**: Neither component may import the other's copy across the boundary. Any change to the algorithm MUST update both copies, regenerate the fixture, and **bump the contract version** — the fixture is a stable interface.
+- **Implementation**: `packages/core/service/branch-planning.ts` uses only Node's path module. The Runner Layer uses it through `cli/src/branch-preparation.ts` to prepare the actual checkout. The backend uses it through `backend/repository.ts` to predict `MissionBranchDto` metadata.
+- **Conformance fixture**: [`contract/branch-planning-vectors.json`](branch-planning-vectors.json). The CLI and backend suites run the vectors against the same implementation, including resource-scoped worktree paths.
+- **Rule**: Any behavior change MUST regenerate the fixture and bump the contract version. The fixture is a stable interface.
 
 ## Extension Points
 

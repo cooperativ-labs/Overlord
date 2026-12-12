@@ -1,4 +1,4 @@
-import { type ChildProcess, spawn, spawnSync } from 'node:child_process';
+import { type ChildProcess, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import {
   chmodSync,
@@ -13,11 +13,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import {
-  CODEX_APP_SERVER_ADAPTER_KEY,
-  CONTROL_PLANE_SURFACE_ENV,
-  parseCliVersion
-} from './protocol.js';
+import { readHarnessVersion } from '../../harness-version.js';
+
+import { CODEX_APP_SERVER_ADAPTER_KEY, CONTROL_PLANE_SURFACE_ENV } from './protocol.js';
 
 /**
  * The private Codex app server one Overlord session runs against.
@@ -109,13 +107,7 @@ export function buildServerEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 export function readCodexVersion(codexBin: string, env: NodeJS.ProcessEnv): string | null {
-  const result = spawnSync(codexBin, ['--version'], {
-    encoding: 'utf8',
-    env: buildServerEnv(env),
-    timeout: 10_000
-  });
-  if (result.status !== 0) return null;
-  return parseCliVersion(String(result.stdout));
+  return readHarnessVersion(codexBin, { env: buildServerEnv(env) });
 }
 
 /**

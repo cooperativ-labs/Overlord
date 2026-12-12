@@ -1,6 +1,5 @@
 import {
   type AgentSessionChannelSelfDto,
-  type ClaimedAgentSessionInputDto,
   type CreatedAgentRequestDto,
   type JsonValue,
   type ReleasedAgentRequestDto
@@ -18,21 +17,14 @@ import {
   AGENT_REQUEST_KINDS,
   type AgentRequestRow,
   type AgentSessionChannelRow,
-  type AgentSessionInputRow,
   appendSessionEvent,
   APPLICATION_STATES,
   authenticateChannelCredential,
   createRequest,
-  DELIVERY_OUTCOMES,
   endChannel,
   getChannel,
-  getInput,
   getRequest,
   heartbeatChannel,
-  leaseNextInput,
-  markInputAcknowledged,
-  markInputEmitted,
-  markInputFailed,
   markRequestResolvedElsewhere,
   readChannelLifecycle,
   recordRequestApplication,
@@ -77,8 +69,8 @@ import { requireDatabaseClient } from './db.ts';
  * middleware, which does not recognize `osc_…` at all and falls through to 401.
  *
  * What a channel credential may do here is the complete list of operations below: append
- * events, create requests on its own channel, hold and release a waiter lease, claim and
- * acknowledge inputs, heartbeat, and end the channel. Notably absent: reading mission context,
+ * events, create requests on its own channel, hold and release a waiter lease,
+ * heartbeat, and end the channel. Notably absent: reading mission context,
  * resolving a request (that is a *human* decision — see §9 and the resolve route that lands
  * with Phase 2's RBAC), and every ordinary mission mutation.
  */
@@ -178,19 +170,6 @@ async function channelOwnedRequest(
     throw new ServiceError('Request not found', 'request_not_found', 404);
   }
   return { ctx, channel, request };
-}
-
-/** {@link channelOwnedRequest} for a session input, read through core `getInput`. */
-async function channelOwnedInput(
-  req: ChannelRequest,
-  inputId: string
-): Promise<{ ctx: ServiceContext; channel: AgentSessionChannelRow; input: AgentSessionInputRow }> {
-  const { ctx, channel } = channelScope(req);
-  const input = await getInput({ ctx, inputId });
-  if (input.channel_id !== channel.id) {
-    throw new ServiceError('Session input not found', 'input_not_found', 404);
-  }
-  return { ctx, channel, input };
 }
 
 /** Route handler typed to the channel scope {@link requireChannelCredential} attaches. */
@@ -459,72 +438,6 @@ export function createAgentSessionChannelRouter(): Router {
         status: result.request.status,
         releasedReason: result.request.released_reason
       };
-    })
-  );
-
-  router.post(
-    '/inputs/claim',
-    handle(async req => {
-      const { ctx, channel } = channelScope(req);
-      const leased = await leaseNextInput({ ctx, channelId: channel.id });
-      const none: ClaimedAgentSessionInputDto = { input: null };
-      if (!leased) return none;
-      const leaseExpiresAt = leased.input.lease_expires_at;
-      // leaseNextInput writes the lease and re-reads the row, so this is always set.
-      if (leaseExpiresAt === null) {
-        throw new ServiceError('Leased input has no lease expiry', 'internal_error', 500);
-      }
-      const claimed: ClaimedAgentSessionInputDto = {
-        input: {
-          id: leased.input.id,
-          kind: leased.input.kind,
-          body: leased.input.body,
-          leaseId: leased.leaseId,
-          leaseExpiresAt
-        }
-      };
-      return claimed;
-    })
-  );
-
-  router.post(
-    '/inputs/:id/emitted',
-    handle(async req => {
-      const { ctx, input } = await channelOwnedInput(req, req.params.id);
-      const body = asRecord(req.body);
-      const leaseId = optionalString(body.leaseId);
-      if (!leaseId) throw new ServiceError('leaseId is required', 'invalid_input', 400);
-      const deliveryOutcome = optionalString(body.deliveryOutcome);
-      return await markInputEmitted({
-        ctx,
-        inputId: input.id,
-        leaseId,
-        deliveryOutcome:
-          deliveryOutcome && isAllowedValue(deliveryOutcome, DELIVERY_OUTCOMES)
-            ? deliveryOutcome
-            : null
-      });
-    })
-  );
-
-  router.post(
-    '/inputs/:id/acknowledged',
-    handle(async req => {
-      const { ctx, input } = await channelOwnedInput(req, req.params.id);
-      return await markInputAcknowledged({ ctx, inputId: input.id });
-    })
-  );
-
-  router.post(
-    '/inputs/:id/failed',
-    handle(async req => {
-      const { ctx, input } = await channelOwnedInput(req, req.params.id);
-      const body = asRecord(req.body);
-      return await markInputFailed({
-        ctx,
-        inputId: input.id,
-        errorCode: optionalString(body.errorCode) ?? 'adapter_error'
-      });
     })
   );
 

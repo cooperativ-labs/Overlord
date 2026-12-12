@@ -22,12 +22,19 @@ export function readCurrentContractVersion(root = defaultRoot) {
   return version;
 }
 
-export function findManifestPaths(directory) {
+// Generated scratch space (archived session artifacts, copied manifests), skipped
+// only at this exact path relative to the checkout root so source manifests are
+// still checked.
+const ignoredRootRelativePaths = new Set(['.overlord/tmp']);
+
+export function findManifestPaths(directory, root = directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     if (entry.isDirectory()) {
-      return ignoredDirectories.has(entry.name)
+      const child = path.join(directory, entry.name);
+      const relative = path.relative(root, child).split(path.sep).join('/');
+      return ignoredDirectories.has(entry.name) || ignoredRootRelativePaths.has(relative)
         ? []
-        : findManifestPaths(path.join(directory, entry.name));
+        : findManifestPaths(child, root);
     }
     return entry.name === 'conformance-manifest.yaml' ? [path.join(directory, entry.name)] : [];
   });
@@ -65,7 +72,7 @@ export function manifestVersionError({ manifestVersion, currentVersion }) {
 
 export function checkConformanceVersions(root = defaultRoot) {
   const currentVersion = readCurrentContractVersion(root);
-  const manifestPaths = findManifestPaths(root).sort();
+  const manifestPaths = findManifestPaths(root, root).sort();
   const errors = [];
   const older = [];
   for (const manifestPath of manifestPaths) {

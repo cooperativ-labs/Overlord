@@ -1,5 +1,5 @@
 import type { DeliveryDto, MissionDetailDto, MissionSummaryEvidenceDto } from '@overlord/contract';
-import { CheckCircle2, CircleSlash, Clock, HelpCircle, History, Rocket } from 'lucide-react';
+import { CheckCircle2, CircleSlash, Clock, HelpCircle, Rocket } from 'lucide-react';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -30,10 +30,8 @@ import {
   missionSummarySectionState,
   missionSummarySuggestions,
   missionSummaryTradeoffs,
-  NARRATIVE_LEGACY_LABEL,
   openSummaryQuestions,
   responseItemsWatermark,
-  responseNarrativeWatermark,
   summaryAcknowledgement,
   summaryCoverageRequirements,
   type SummaryEvidenceGroup,
@@ -187,9 +185,7 @@ function LiveStatusLine({
 /**
  * The summary header (plan §5.4, ADR 0076): agent prose with its recorded author, or a plain
  * notice that accepted work has no summary. Outdated prose says the latest delivery is not
- * covered; legacy prose is labelled as an earlier summary with its actual provenance. Nothing here
- * waits for or promises an automatic update: no writer exists. The newest accepted work is linked
- * so it can be read without the prose.
+ * covered. The header links the newest accepted work so the operator can read it directly.
  */
 function NarrativeHeader({
   view,
@@ -214,20 +210,13 @@ function NarrativeHeader({
       {view.hasProse ? (
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-xs text-(--color-ink-dim)">
           {isNew ? <NewDot /> : null}
-          {view.legacy ? (
-            <span className="inline-flex items-center gap-1 font-medium">
-              <History className="size-3" aria-hidden="true" />
-              {NARRATIVE_LEGACY_LABEL}
-            </span>
-          ) : null}
           {view.writtenAt ? (
             <span
               className="inline-flex items-center gap-1"
               title={formatTimestamp(view.writtenAt)}
             >
-              {view.legacy ? null : <Clock className="size-3" aria-hidden="true" />}
-              {view.legacy ? 'Written' : 'Summary updated'}{' '}
-              {relativeTime(view.writtenAt, now, { immediate: 'just now' })}
+              <Clock className="size-3" aria-hidden="true" />
+              Summary updated {relativeTime(view.writtenAt, now, { immediate: 'just now' })}
             </span>
           ) : null}
         </div>
@@ -272,7 +261,7 @@ function NarrativeHeader({
         </p>
       ) : null}
       {view.provenance ? (
-        <MissionSummaryProvenanceLine provenance={view.provenance} legacy={view.legacy} />
+        <MissionSummaryProvenanceLine objectiveKey={view.provenance.objectiveKey} />
       ) : null}
     </div>
   );
@@ -443,7 +432,7 @@ export function MissionOverviewCard({
     itemsWatermark !== null &&
     (baseline === null ||
       (baseline !== undefined && Date.parse(itemsWatermark) > Date.parse(baseline)));
-  const narrativeWatermark = responseNarrativeWatermark(response);
+  const narrativeWatermark = response?.narrativeWatermark ?? null;
   const narrativeIsNew =
     state.kind === 'summary' && summaryNarrativeIsNew(narrativeWatermark, baseline);
 

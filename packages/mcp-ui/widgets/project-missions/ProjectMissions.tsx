@@ -1,7 +1,8 @@
-import type {
-  MissionCard,
-  ProjectMissionSection,
-  ProjectMissionsView
+import {
+  type MissionCard,
+  PROJECT_REVIEW_PREVIEW_LIMIT,
+  type ProjectMissionSection,
+  type ProjectMissionsView
 } from '@overlord/contract/mcp-render';
 import { cn } from '@overlord/presentation/cn';
 import { RefreshCw } from 'lucide-react';
@@ -23,7 +24,6 @@ import {
   mergeSectionPage,
   missionsInView,
   replaceCard,
-  REVIEW_COLLAPSED_COUNT,
   sectionCount,
   sectionTitle
 } from '../../src/missions/model.ts';
@@ -188,7 +188,7 @@ function SectionView({
 
   const visible =
     collapsed && section.key === 'review'
-      ? section.missions.slice(0, REVIEW_COLLAPSED_COUNT)
+      ? section.missions.slice(0, PROJECT_REVIEW_PREVIEW_LIMIT)
       : section.missions;
   const hidden = section.total - visible.length;
 
@@ -224,7 +224,9 @@ function SectionView({
   }, [collapsed, onPage, projectId, section.key, section.nextOffset, server]);
 
   const canCollapse =
-    section.key === 'review' && !collapsed && section.missions.length > REVIEW_COLLAPSED_COUNT;
+    section.key === 'review' &&
+    !collapsed &&
+    section.missions.length > PROJECT_REVIEW_PREVIEW_LIMIT;
   const canShowMore =
     hidden > 0 && (collapsed || (server.supported && section.nextOffset !== null));
   const moreCount = collapsed
@@ -287,7 +289,7 @@ function SectionView({
           className="ov-button min-h-11 w-full justify-center"
           onClick={() => setCollapsed(true)}
         >
-          Show the latest {REVIEW_COLLAPSED_COUNT} only
+          Show the latest {PROJECT_REVIEW_PREVIEW_LIMIT} only
         </button>
       ) : hidden > 0 ? (
         <p className="m-0 px-1 text-[11px] text-muted-foreground">

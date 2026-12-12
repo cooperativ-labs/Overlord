@@ -505,7 +505,7 @@ test('supervisor: child-thread work is attributed to the session; a foreign thre
     firstPrompt: 'Spawn a subagent.',
     maxReconnects: 0,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     stopSignal: controller.signal,
     // As the sidecar's capture does: only completed edits and commands reach the ledger.
     capture: frame => {
@@ -642,7 +642,7 @@ test('supervisor: a resumed session imports its tree history once, through the l
     importHistory: true,
     maxReconnects: 0,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     stopSignal: controller.signal,
     capture: frame => {
       if (frame.event === 'item/completed:fileChange') captured.push(frame.event);
@@ -705,7 +705,7 @@ test('supervisor: without importHistory a resume exchanges no history frames', a
     threadId: ROOT,
     maxReconnects: 0,
     heartbeatIntervalMs: 0,
-    injectIntervalMs: 0,
+    conversationCaptureIntervalMs: 0,
     stopSignal: controller.signal
   });
   await respond(memory, answered, 'initialize', INIT);

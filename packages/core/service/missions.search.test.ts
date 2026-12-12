@@ -139,7 +139,7 @@ describe('searchMissions full-text ranking', () => {
     await ctx.db.close();
   });
 
-  it('keeps delivery documents out of the frozen v1/v2 search corpus', async () => {
+  it('keeps delivery documents out of the frozen v1 search corpus', async () => {
     const { ctx, projectId } = await setup();
     const mission = await createMissionWithObjectives({
       ctx,

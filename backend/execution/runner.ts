@@ -9,6 +9,7 @@ import {
 } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 
+import type { BranchAutomationAction } from '../../packages/core/service/branch-planning.ts';
 import type { ServiceContext } from '../../packages/core/service/context.ts';
 import { ServiceError } from '../../packages/core/service/errors.ts';
 import {
@@ -41,7 +42,6 @@ import {
   WRITE_PROJECT_RESOURCE
 } from '../../packages/core/service/project-resource-read-bindings.ts';
 import { parseMetadataJson } from '../../packages/core/service/records.ts';
-import type { BranchAutomationAction } from '../branch-planning.ts';
 import { recordRunnerBranchEvent } from '../branching/branch-activity.ts';
 import {
   buildWebappServiceContextForWorkspace,

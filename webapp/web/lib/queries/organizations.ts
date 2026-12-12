@@ -6,7 +6,6 @@ import type {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { api } from '../api.ts';
-import { persistActiveOrganizationId } from '../org-preferences.ts';
 import { invalidateNonEverhourQueries as invalidateAll } from '../query-invalidation.ts';
 import { keys } from '../query-keys.ts';
 
@@ -35,10 +34,7 @@ export function useCreateOrganizationOnboarding() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateOrganizationOnboardingBody) => api.createOrganizationOnboarding(body),
-    onSuccess: data => {
-      if (data.organization) persistActiveOrganizationId(data.organization.id);
-      invalidateAll(qc);
-    }
+    onSuccess: () => invalidateAll(qc)
   });
 }
 
@@ -55,7 +51,6 @@ export function useActivateOrganization() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (organizationId: string) => {
-      persistActiveOrganizationId(organizationId);
       const workspaces = await api.listWorkspaces();
       const hasWorkspace = workspaces.some(
         workspace => workspace.organizationId === organizationId

@@ -37,8 +37,8 @@ export function confirmEmailHtml({ confirmationUrl, token, siteUrl }: ConfirmEma
                     can open up your workspace.
                   </p>
                   <p style="margin: 0">
-                    Once confirmed, you can create tickets, assign Claude Code, Codex, Cursor,
-                    Gemini, or OpenCode, and review diffs before anything lands.
+                    Once confirmed, you can create tickets, assign Claude Code, Codex, Cursor, or
+                    Gemini, and review diffs before anything lands.
                   </p>`),
     renderCtaButton({ href: link.href, label: 'Confirm Email&nbsp;→' }),
     renderTokenBlock({ token }),

@@ -1,10 +1,7 @@
 import { githubOAuthConfigFromEnv } from '@overlord/auth';
-import type { DatabaseClient } from '@overlord/database';
 
-import { GITHUB_USER_ENV_KEY_ID } from '../../connections/keyring.ts';
 import {
   type ExternalAccount,
-  type LegacyCredential,
   type OAuthGrant,
   type ProfileConnectionProvider,
   ProviderOAuthError
@@ -15,9 +12,7 @@ import { resolveAuthBaseUrl } from '../../http/public-backend-url.ts';
  * The GitHub account-connection provider adapter (contract v153). The shared
  * connections module owns OAuth state, the PKCE verifier, token storage and
  * encryption, the refresh lease, and disconnect; this adapter supplies only GitHub's
- * HTTP behaviour (confidential client through the Better Auth OAuth App
- * registration) and the pre-v153 `ext_github_user_connections` store, which stays a
- * read-only migration source for one release.
+ * HTTP behaviour using the Better Auth OAuth App registration.
  */
 const GITHUB_SERVER_URL = 'https://github.com';
 /** A subpath of the registered `/api/auth/callback/github` login callback. */
@@ -38,21 +33,6 @@ interface GitHubTokenResponse {
   error?: unknown;
 }
 
-interface LegacyUserConnectionRow {
-  id: string;
-  github_user_id: string;
-  github_login: string;
-  avatar_url: string | null;
-  scopes_json: unknown;
-  access_token_ciphertext: string;
-  refresh_token_ciphertext: string | null;
-  access_token_expires_at: string | null;
-  refresh_token_expires_at: string | null;
-  last_validated_at: string;
-  created_at: string;
-  updated_at: string;
-}
-
 function redirectUri(): string {
   return new URL(GITHUB_REPOSITORY_CALLBACK_PATH, resolveAuthBaseUrl()).toString();
 }
@@ -65,20 +45,6 @@ function requireClient() {
 
 function seconds(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : null;
-}
-
-export function parseGitHubScopes(value: unknown): string[] {
-  let parsed = value;
-  if (typeof value === 'string') {
-    try {
-      parsed = JSON.parse(value);
-    } catch {
-      return [];
-    }
-  }
-  return Array.isArray(parsed)
-    ? parsed.filter((scope): scope is string => typeof scope === 'string')
-    : [];
 }
 
 /**
@@ -210,54 +176,6 @@ export function githubConnectionProvider(): ProfileConnectionProvider {
       },
       revoke,
       describeAccount
-    },
-    legacy: {
-      async find(db: DatabaseClient, profileId: string): Promise<LegacyCredential | null> {
-        const row = await db.get<LegacyUserConnectionRow>(
-          `SELECT id, github_user_id, github_login, avatar_url, scopes_json,
-                  access_token_ciphertext, refresh_token_ciphertext,
-                  access_token_expires_at, refresh_token_expires_at,
-                  last_validated_at, created_at, updated_at
-             FROM ext_github_user_connections
-            WHERE profile_id = ? AND deleted_at IS NULL AND access_token_ciphertext <> 'revoked:v1'`,
-          [profileId]
-        );
-        if (!row) return null;
-        return {
-          id: row.id,
-          ciphertext: JSON.stringify({
-            access: row.access_token_ciphertext,
-            refresh: row.refresh_token_ciphertext
-          }),
-          format: 'github-user-oauth-v1',
-          keyId: GITHUB_USER_ENV_KEY_ID,
-          account: { id: row.github_user_id, label: row.github_login, avatarUrl: row.avatar_url },
-          scopes: parseGitHubScopes(row.scopes_json),
-          accessExpiresAt: row.access_token_expires_at,
-          refreshExpiresAt: row.refresh_token_expires_at,
-          lastValidatedAt: row.last_validated_at,
-          createdAt: row.created_at,
-          updatedAt: row.updated_at
-        };
-      },
-      async isLive(db: DatabaseClient, legacyId: string): Promise<boolean> {
-        return Boolean(
-          await db.get(
-            'SELECT 1 AS present FROM ext_github_user_connections WHERE id = ? AND deleted_at IS NULL',
-            [legacyId]
-          )
-        );
-      },
-      async tombstone(db: DatabaseClient, profileId: string, at: string): Promise<void> {
-        await db.run(
-          `UPDATE ext_github_user_connections
-              SET deleted_at = ?, updated_at = ?, access_token_ciphertext = 'revoked:v1',
-                  refresh_token_ciphertext = NULL, access_token_expires_at = NULL,
-                  refresh_token_expires_at = NULL, revision = revision + 1
-            WHERE profile_id = ? AND deleted_at IS NULL`,
-          [at, at, profileId]
-        );
-      }
     }
   };
 }

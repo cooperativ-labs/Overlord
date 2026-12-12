@@ -46,13 +46,11 @@ env:
   NODE_VERSION: 26
   DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run && 'true' || 'false' }}
   ALLOW_MAJOR: ${{ github.event_name == 'workflow_dispatch' && inputs.allow_major && 'true' || 'false' }}
-  # Build outputs that are tracked in git although they are generated: `yarn install`
-  # rewrites the first and the server build rewrites the others. The release gate
-  # requires a clean tree, so each job tells git to disregard them once installed.
+  # Generated files that are tracked in git: `yarn install` rewrites them. The
+  # release gate requires a clean tree, so each job tells git to disregard them
+  # once installed.
   GENERATED_TRACKED_FILES: >-
     .yarn/install-state.gz
-    backend/dist-server/index.cjs
-    backend/dist-server/index.cjs.map
 
 jobs:
   # The same checks as every push (contract.yml), on the commit that was pushed.

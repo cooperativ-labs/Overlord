@@ -2,6 +2,7 @@ import type { MissionDetailDto } from '@overlord/contract';
 import { useEffect, useState } from 'react';
 
 import { useObjectiveAttachmentState } from '@/components/objectives/ObjectiveAttachments.tsx';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   useLaunchObjective,
   useMission,
@@ -84,7 +85,7 @@ export function usePromotedInboxCard(initialMission: MissionDetailDto) {
         }
       );
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Failed to update mission.');
+      setSubmitError(errorMessage(error, 'Failed to update mission.'));
     } finally {
       setPendingAction(null);
     }

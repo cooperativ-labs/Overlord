@@ -7,8 +7,7 @@ import {
   orderReportDrafts,
   reportDraftEntryOutcome,
   reportDraftStateCopy,
-  shortSessionId,
-  withdrawnEntries
+  shortSessionId
 } from './objective-report-drafts.ts';
 
 function entry(overrides: Partial<ReportDraftEntryDto> = {}): ReportDraftEntryDto {
@@ -135,7 +134,7 @@ describe('state copy and outcomes', () => {
   });
 });
 
-describe('ordering and tolerance', () => {
+describe('ordering and session labels', () => {
   it('lists open drafts first, then the rest in server order', () => {
     const ordered = orderReportDrafts([
       draft({ id: 'sealed', state: 'sealed' }),
@@ -148,10 +147,7 @@ describe('ordering and tolerance', () => {
     );
   });
 
-  it('tolerates a missing withdrawn array and shortens session ids', () => {
-    const rest: Partial<ReportDraftDto> = draft();
-    delete rest.withdrawn;
-    assert.deepEqual(withdrawnEntries(rest as ReportDraftDto), []);
+  it('shortens session ids', () => {
     assert.equal(shortSessionId('session-abcdef123'), 'session-');
     assert.equal(shortSessionId('short'), 'short');
   });

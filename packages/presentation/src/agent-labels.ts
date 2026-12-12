@@ -6,7 +6,6 @@
  */
 const AGENT_KEY_ALIASES: Record<string, string> = {
   'claude-code': 'claude',
-  'gemini-cli': 'gemini',
   'codex-cli': 'codex',
   'cursor-agent': 'cursor'
 };
@@ -16,10 +15,8 @@ const AGENT_DISPLAY_NAMES: Record<string, string> = {
   claude: 'Claude Code',
   codex: 'Codex',
   cursor: 'Cursor',
-  opencode: 'OpenCode',
   antigravity: 'Antigravity',
   pi: 'Pi',
-  gemini: 'Gemini',
   'hosted-mcp': 'Overlord MCP'
 };
 

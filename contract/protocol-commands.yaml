@@ -7,11 +7,8 @@
 # IMPORTANT: Any addition, rename, or flag change to a command in this file requires
 # a contract version update (`yarn version:contract`, contract/CONTRACT.md section 5).
 #
-# Local-only `ovld protocol <subcommand>` commands that never cross the CLI -> backend
-# HTTP surface (no POST /api/protocol/<subcommand>, no backend handler, no permission
-# entry) are intentionally not listed here: `capture-change` and `changes`. See
-# the contract-version-2 changelog entry for the precedent (versions before 95 are
-# kept only in git history; see contract/CHANGELOG.md).
+# CLI-local commands are described under cliLocal for CLI discovery and help.
+# They have no HTTP handler, backend allowlist, or backend permission entry.
 #
 # Routing split (contract v165): the CLI-local `ovld protocol changes` reads this
 # working directory's objective ledgers (LocalObjectiveChangesDto, scope
@@ -20,7 +17,7 @@
 # (ObjectiveFileChangesDto, scope server_objective) below; the two names never
 # collide and neither claims the other's coverage.
 
-contractVersion: "179.0.1"
+contractVersion: "184.1.0"
 referenceSpec: 'contract/protocol.md'
 
 # Transport-level shape shared by every protocol command, independent of subcommand.
@@ -39,6 +36,7 @@ requestEnvelope:
       - 'The CLI auto-fills --objective-id from OVERLORD_OBJECTIVE_ID (and the recovered launch bootstrap) on session-scoped subcommands, not only attach; update-objective and discuss-objective never inherit it.'
       - 'CLI load-context, read-context, attachment-list and attachment-download-url inherit an objective only with no explicit mission (flag or positional) or a matching parent mission display id. Opaque UUIDs need an explicit objective pin on mission-selected reads. Explicit pairs retain validation; lifecycle/mutation targeting is unchanged. list-deliveries remains mission-wide and never inherits an objective. Reads never rebind execution sessions.'
       - 'Reference grammar is owned by @overlord/contract (parseObjectiveRef / formatObjectiveDisplayId / missionDisplayIdFromObjectiveRef) and re-exported by @overlord/database; no surface may carry a private copy.'
+  # The generator identifies payload flags by the --*-file suffix, excluding output paths.
   fileInputs:
     description: "Canonical per-flag map of resolved --*-file payloads: { '--summary-file': '<content>', '--declared-paths-file': '<content>', ... }."
     rules:
@@ -51,19 +49,32 @@ requestEnvelope:
       - 'Deleted and renamed paths are valid even when absent on disk; both rename endpoints may be declared. Commas are path characters inside the JSON array.'
       - 'Declarations are stored with source agent_declared and never claim native capture. Native evidence for the same objective, resource, and path is never downgraded.'
       - 'Declarations are advisory and never reject update, deliver, or record-work.'
-  retiredInputs:
-    description: 'Rejected with HTTP 400 invalid_input (not aliased, ignored, or dual-written) from contract v165.'
-    flags:
-      - --change-rationales-json
-      - --change-rationales-file
-      - --changed-files-json
-      - --changed-files-file
-    payloadFields:
-      - changeRationales
-      - changedFiles
 
+cliLocal:
+  capture-change:
+    transport: cli-local
+    cliSummary: 'Local-only: append direct-path hook evidence to an objective ledger'
+    description: Append direct-path callback evidence to this checkout's objective ledger.
+    cliObjectiveScope: true
+    requiredFlags: [--agent, --objective-id]
+    optionalFlags: [--mission-id]
+  changes:
+    transport: cli-local
+    cliSummary: 'Local-only: sync and read this checkout''s evidence for one objective (synced + pending paths, capture/sync warnings); never arbitrate peers'
+    description: Synchronize and read this checkout's evidence for one objective.
+    cliObjectiveScope: true
+    requiredFlags: [--objective-id]
+    optionalFlags: [--mission-id, --session-key]
+
+# cliObjectiveScope permits inheriting the objective from the launch environment.
+# Some commands also look up a cached key even though a key is optional.
+# Required keys always participate in this cache lookup.
 sessionLifecycle:
   project-items:
+    transport: protocol
+    cliSummary: 'Discover ranked project open items (default 20); requires a live session'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     requiredFlags: [--session-key]
     optionalFlags: [--mission-id, --objective-id, --kind, --query, --path, --include-own-mission, --limit, --offset]
     responseShapeVersion: 1
@@ -75,12 +86,16 @@ sessionLifecycle:
       - 'Scan at most 2000 newest-delivery open rows before filtering and ranking. Full path strong, directory prefix of at least two segments medium, non-generic basename weak; matched then newest (project-item-match-vectors.json). Explicit paths augment the live objective ledger, not a mandatory path filter.'
       - 'Response: responseShapeVersion 1, projectId, excludedMissionId (null when including own), total (filtered scanned rows), items, limit (default 20, 1..100), offset (default 0), nextOffset, truncated, scanTruncated, ledger {paths: number, captureGap: boolean}. Each item has id, kind, mission {displayId,title}, objective display id, text (at most 240 characters), optional textTruncated true and location (at most 240), blocking boolean or null, reportedAt and match {paths (at most five), strength: strong|medium|weak|none}. Restart paging after writes.'
   mission-run:
+    transport: protocol
+    cliSummary: 'Preview, start, inspect or resume an explicit mission run'
     description: Preview and coordinate a bounded ordered mission run.
     requiredFlags: [--action]
     optionalFlags: [--mission-id, --objective-id, --objectives-json, --objectives-file, --reviews-json, --reviews-file, --parallelism, --run-id, --approve-review]
     responseShapeVersion: 1
     sideEffects: [persist-run, dispatch-accepted-queue-entries]
   mission-status:
+    transport: protocol
+    cliSummary: 'Read all objectives or wait for a change from a saved cursor'
     description: Read mission lifecycle state or resume a bounded wait from a prior snapshot.
     requiredFlags: []
     optionalFlags: [--mission-id, --objective-id, --cursor, --wait-ms]
@@ -91,6 +106,10 @@ sessionLifecycle:
       - 'Mission reference required. Without a cursor returns snapshot, mission, ordered objectives and cursor. With cursor and optional wait-ms (0..5000), returns changed with the same fields, timeout with cursor, or cursor_expired.'
       - 'Blockers and pending decisions include reason, responsible actor, authorized actions and a nullable human route. Answer delivery reports the observed lifecycle without exposing the recorded answer. Native approval is a human decision.'
   mission-items:
+    transport: protocol
+    cliSummary: 'Page full open-item detail (--limit 1..200 --offset 0); requires a session'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     requiredFlags: [--session-key]
     optionalFlags: [--mission-id, --objective-id, --limit, --offset]
     responseShapeVersion: 1
@@ -99,17 +118,27 @@ sessionLifecycle:
       - 'Live attached session must match mission; workspace/project scope and mission:read apply.'
       - 'Returns full open items, total, limit (default 60, 1..200), offset (default 0), truncated and nextOffset. Blocking human actions first; restart paging after concurrent changes.'
   close-items:
-    requiredFlags: [--session-key]
-    optionalFlags: [--mission-id, --objective-id, --close-items-json, --close-items-file]
+    transport: protocol
+    cliSummary: 'Close verified same-project items (--close-items-json or --close-items-file); requires a session'
+    cliObjectiveScope: true
+    requiresSessionKey: true
+    requiredFlags: [--session-key, --close-items-json | --close-items-file]
+    optionalFlags: [--mission-id, --objective-id]
     responseShapeVersion: 1
     sideEffects: [mission_item_update, entity_change_append]
     notes:
       - 'Requires event:create and a live attached session matching the mission; delivered sessions must resume follow-up.'
       - 'Requires 1..50 close entries with delivery validation and warnings. Agent provenance uses attached objective and null delivery id. Returns contentRevision, narrativeWritten false, closedItemIds, warnings and foreign targets [{missionDisplayId, closed}]. Same-project foreign items require mission:update; out-of-scope ids are not_found, denied entries forbidden, person-restored foreign entries restored_by_person. Provenance includes mission/session and links once at first delivery acceptance.'
   attach:
+    transport: protocol
+    cliSummary: 'Start a mission session and return compact execution context'
+    cliObjectiveScope: true
     description: 'Start a working session; return compact execution context plus agent instructions'
     requiredFlags: []
     optionalFlags:
+      - --agent
+      - --model
+      - --external-session-id
       - --mission-id
       - --session-key
       - --execution-request-id
@@ -132,9 +161,10 @@ sessionLifecycle:
     returnsSessionKey: true
     responseShape: attach-response-v4
     rules:
-      - '--connection-method accepts cli or mcp (default cli); any other value is rejected with invalid_input. With mcp, agentInstructions names Overlord MCP tools and payload fields and no CLI commands or flags; the value is also stored as the session connection_method'
+      - '--connection-method accepts cli or mcp (default cli); any other value is rejected with invalid_input. With mcp, the generated workflow names Overlord MCP tools and payload fields and no CLI commands or flags; the value is also stored as the session connection_method'
       - 'For a summary-enabled mission the response carries the optional top-level missionSummary editing baseline (ADR 0060) and agentInstructions gains a Mission summary block; load-context and connect never carry either'
       - 'When the session project links a resource, agentInstructions adds the Contract announcement board section in the connection method wording (ADR 0139); load-context never carries it'
+      - 'Appends the session project’s current shared attach instructions to agentInstructions when configured'
       - 'When --objective-id or --execution-request-id is present, attach pins to that objective and must not rediscover via mission state'
       - 'A pinned completed objective refuses attach and gives the follow-up recovery instruction for the caller connection method'
       - 'Without a pin, attach rediscovers in this order: the single executing, launching or pending_delivery objective (two equally ranked active objectives return 409 ambiguous_active_objective); then the first submitted objective; then the next runnable draft (first draft with instruction text); then the first draft; then the first unfinished objective — each by position, created_at, id (ADR 0056)'
@@ -145,16 +175,15 @@ sessionLifecycle:
       - binds-session-channel
 
   update:
+    transport: protocol
+    cliSummary: 'Post progress events; optionally record draft report evidence or declare paths'
+    cliObjectiveScope: true
     description: 'Post progress event; optionally record a batch of draft report evidence (ADR 0078) and declare shell/script-written paths the native hook could not name'
     requiredFlags: []
     requiresSessionKey: true
     optionalFlags:
       - --mission-id
       - --objective-id
-      - --options-json
-      - --options-file
-      - --no-free-text
-      - --json
       - --summary
       - --summary-file
       - --phase
@@ -204,30 +233,14 @@ sessionLifecycle:
       - writes-optional-report-draft-batch-and-receipt
       - emits-scoped-delivery-report-draft-entity-changes
 
-  hookEvent:
-    description: 'Record connector lifecycle events such as UserPromptSubmit without requiring a live agent session'
-    requiredFlags:
-      - --hook-type
-    optionalFlags:
-      - --mission-id
-      - --objective-id
-      - --session-key
-      - --external-session-id
-      - --prompt
-      - --prompt-file
-      - --turn-index
-    validHookTypes:
-      - UserPromptSubmit
-    sideEffects:
-      - appends-mission-event-type-user-follow-up
-    rules:
-      - 'UserPromptSubmit records discussion activity and does not reopen objective execution'
-      - 'Expired delivered sessions may be used for attribution but must not reject follow-up capture'
-
-  resumeFollowUp:
+  resume-follow-up:
+    transport: protocol
+    cliSummary: 'Reopen a completed objective for post-delivery follow-up work'
+    cliObjectiveScope: true
     description: 'Explicitly reopen a completed objective for post-delivery implementation follow-up'
     requiredFlags: []
     optionalFlags:
+      - --execution-target-id
       - --mission-id
       - --objective-id
       - --agent
@@ -242,6 +255,7 @@ sessionLifecycle:
     rules:
       - 'Returns a fresh protocol session key and preserves any execution request link to the original session'
       - 'When the session project links a resource, agentInstructions adds the Contract announcement board section in the connection method wording (ADR 0139); load-context never carries it'
+      - 'Appends the session project’s current shared attach instructions to agentInstructions when configured'
     sideEffects:
       - creates-agent-session
       - objective-state-complete-to-pending-delivery
@@ -251,6 +265,9 @@ sessionLifecycle:
       - advances-mission-narrative-evidence
 
   heartbeat:
+    transport: protocol
+    cliSummary: 'Send a liveness ping without creating a mission event'
+    cliObjectiveScope: true
     description: 'Update session liveness without creating a mission event'
     requiredFlags: []
     requiresSessionKey: true
@@ -264,7 +281,11 @@ sessionLifecycle:
       - updates-session-last-heartbeat-only
       # Does NOT create a mission_events row
 
-  syncChanges:
+  sync-changes:
+    transport: protocol
+    cliSummary: 'Retry synchronization of local objective-ledger evidence'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     description: 'Synchronize bounded metadata-only path evidence from the execution target objective ledger'
     requiredFlags:
       - --session-key
@@ -300,7 +321,10 @@ sessionLifecycle:
       - updates-session-capture-diagnostics
       - emits-scoped-agent-session-entity-changes
 
-  objectiveChanges:
+  objective-changes:
+    transport: protocol
+    cliSummary: 'Read the objective''s synchronized evidence across sessions and devices'
+    cliObjectiveScope: true
     description: 'Read synchronized changed-path evidence for exactly one objective across all sessions, resources, and devices (ObjectiveFileChangesDto)'
     requiredFlags: []
     optionalFlags:
@@ -317,10 +341,16 @@ sessionLifecycle:
     sideEffects: []
 
   ask:
+    transport: protocol
+    cliSummary: 'Post a blocking question and move the mission to review'
+    cliObjectiveScope: true
     description: 'Post a single blocking question and stop work'
-    requiredFlags: []
+    requiredFlags: [--question | --question-file]
     requiresSessionKey: true
     optionalFlags:
+      - --options-json
+      - --options-file
+      - --no-free-text
       - --mission-id
       - --objective-id
     questionInput:
@@ -334,10 +364,16 @@ sessionLifecycle:
       - creates-answerable-agent-request-when-session-has-bound-channel
 
   hook-event:
+    transport: protocol
+    cliSummary: 'Record a connector lifecycle hook (UserPromptSubmit, Stop)'
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
     description: 'Record a connector lifecycle hook: a UserPromptSubmit follow-up, or the Stop delivery status (ADR 0087)'
     requiredFlags: [--hook-type]
     requiresSessionKey: false
     optionalFlags:
+      - --prompt
+      - --prompt-file
       - --mission-id
       - --objective-id
       - --session-key
@@ -366,6 +402,10 @@ sessionLifecycle:
       - persists-external-session-id-on-the-resolved-session
 
   deliver:
+    transport: protocol
+    cliSummary: 'Finish work, send artifacts, and move the mission to review'
+    cliObjectiveScope: true
+    cliOnlyFlags: [--new-operation, --retry-operation]
     description: 'Final delivery — mark objective complete and move mission to review'
     requiredFlags: []
     requiresSessionKey: true
@@ -373,6 +413,9 @@ sessionLifecycle:
       flag: --summary
       fileAlternative: --summary-file
     optionalFlags:
+      - --summary
+      - --summary-file
+      - --artifacts-file
       - --mission-id
       - --objective-id
       - --artifacts
@@ -452,12 +495,13 @@ sessionLifecycle:
       - may-trigger-auto-advance-for-next-objective
 
   delivery-receipt:
+    transport: protocol
+    cliSummary: 'Read your accepted deliver/record-work receipt (after a lost response)'
     description: 'Read the caller''s own durable finalization receipt (ADR 0075)'
-    requiredFlags: []
+    requiredFlags: [--delivery-id | --operation-id]
     optionalFlags:
+      - --objective-id
       - --mission-id
-      - --delivery-id
-      - --operation-id
       # deliver (default) or record_work; selects the operation-id namespace.
       - --operation-kind
     responseShapeVersion: 1
@@ -469,6 +513,10 @@ sessionLifecycle:
     sideEffects: []
 
   report-draft:
+    transport: protocol
+    cliSummary: 'Read your session''s provisional report draft and its final inspection'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     description: 'Read the caller''s own provisional report draft and its final inspection, or an abandoned or sealed draft of the same objective (ADR 0078)'
     requiredFlags:
       - --session-key
@@ -487,10 +535,13 @@ sessionLifecycle:
     sideEffects: []
 
   delivery-summary-context:
+    transport: protocol
+    cliSummary: 'Read your delivery’s mission summary publication opportunity and baseline'
     description: 'Read the publication opportunity of the caller''s own accepted delivery and a fresh mission-summary baseline (ADR 0076)'
     requiredFlags:
       - --mission-id
     optionalFlags:
+      - --objective-id
       - --delivery-id
       - --publication-id
       # The key of the session that delivered; omitted for record-work deliveries.
@@ -506,11 +557,15 @@ sessionLifecycle:
     sideEffects: []
 
   publish-delivery-summary:
+    transport: protocol
+    cliSummary: 'Publish one reconciled mission summary for your accepted delivery'
+    cliOnlyFlags: [--new-operation, --retry-operation]
     description: 'Publish one reconciled mission headline and summary for the caller''s own accepted delivery (ADR 0076)'
     requiredFlags:
       - --mission-id
       - --operation-id
     optionalFlags:
+      - --objective-id
       - --delivery-id
       - --publication-id
       - --session-key
@@ -531,16 +586,25 @@ sessionLifecycle:
 
 missionDiscovery:
   agent-catalog:
+    transport: protocol
+    cliSummary: 'Read the effective agent and model catalog for a workspace'
     description: 'Read the effective authorized workspace agent catalog without seeding settings'
     optionalFlags:
       - --workspace-id
       - --project-id
     rules:
-      - 'Requires launch:read in the resolved workspace and project:read for project scope; project automation tokens are denied. Without a project or workspace, multiple memberships require selection.'
+      - 'Requires objective:read or launch:read in the resolved workspace, plus project:read for project scope. Project automation tokens are denied. Without a project or workspace, multiple memberships require selection. An ambiguous project reference requires workspace selection.'
     sideEffects: []
   create:
+    transport: protocol
+    cliSummary: 'Create a draft mission without attaching'
     description: 'Create a draft mission and objective without attaching, or an explicitly requested account-owned inbox item'
     optionalFlags:
+      - --title
+      - --resource
+      - --objectives-json
+      - --objectives-file
+      - --workspace-id
       - --project-id
       - --unassigned-to-project
       - --agent
@@ -556,7 +620,6 @@ missionDiscovery:
       - --objective-summary
       - --objective-summary-file
     rules:
-      - 'Supply --project-id to create a mission, or --unassigned-to-project to deliberately create an account-owned inbox item. The former --inbox alias is retired (ADR 0054) and rejected with HTTP 400 invalid_input. Omitting both is rejected; the Protocol never discovers a project for agent-created work.'
       - '--agent names the connector/agent identifier authoring the row and is recorded as creation provenance (missions.created_by_agent / objectives.created_by_agent); it does not select the agent that will run the work'
       - "Each --objectives-json / --objectives-file item may set agent and model. agent persists as the created objective's assignedAgent; model requires a non-empty agent. When both are omitted, existing project launch-preference defaults apply."
       - '--objective-reasoning-effort supplies a thinking level alongside --objective-agent; per-item reasoningEffort is accepted, and manual takes neither model nor effort.'
@@ -564,9 +627,9 @@ missionDiscovery:
       - '--assigned-to resolves one workspace member by workspace_users.id, profile UUID, orgid:username, bare username, or email; an unresolvable member is rejected with the same "Assignee is not a member of this workspace" error REST uses and is never silently left unassigned'
       - '--session-key additionally attributes the created row to the calling agent session (created_by_session_id) and lets an omitted --assigned-to inherit the session mission assignee'
       - '--auto-advance / --no-auto-advance set the default autoAdvance for created objectives; per-item autoAdvance in --objectives-json / --objectives-file wins when present; omitted defaults to false'
-      - 'The create response returns the created mission and ObjectiveDto records so callers can verify each persisted assignedAgent, model, resourceKey, and queue/auto-advance setting; CLI human-readable output echoes these settings for each created objective'
+      - 'The create response returns the created mission and ObjectiveDto records so callers can verify each persisted assignedAgent, model, resourceKey, and queue/auto-advance setting; CLI JSON output includes these settings for each created objective'
       - 'Instructions and summary (ADR 0083): --objective-instructions / --objective-instructions-file (or the positional text) carry the instructions, the complete brief the executing agent receives; --objective-summary / --objective-summary-file carry the summary, a short overview for people (one to three paragraphs) that is never sent to the agent. --objectives-json / --objectives-file items carry the same two texts as instructions (required) and summary (string or null). One of the positional text, --objective-instructions[-file] or --objectives-json/--objectives-file is required.'
-      - 'The retired names --objective, --objective-description and --objective-description-file, and the JSON item keys objective and description, are refused with 400 invalid_input naming the replacement (ADR 0083).'
+      - 'The JSON item keys objective and description are refused with 400 invalid_input naming the replacement (ADR 0083).'
       - "Objective summaries (ADR 0059, renamed by ADR 0083): --objective-summary / --objective-summary-file apply to the single --objective-instructions form and are rejected with --objectives-json/--objectives-file (400 invalid_input). Text is stored as agent-authored; advisory warnings (code summary_style, with rule, message and optional excerpt/suggestion) are attached as warnings on the matching created objective. The summary is presentation only and never appears in attach/load-context ObjectiveSummary or launch prompts."
       - 'Swap warning (ADR 0083, advisory, never refuses): when an objective summary is at least 3 times as long as its instructions and at least 400 characters (the texts look swapped), or more than 1.5 times as long (and at least 240 characters) or holding Markdown headings, two or more numbered steps or a "Done when:" label while the instructions are shorter than 400 characters (the texts may be swapped), both texts are stored as written and the matching created objective carries an objective_fields_swapped warning whose message names both fields and says which one the agent receives.'
       - 'Authorization (contract v151): the project form requires mission:create in the resolved target project for every caller; the gate is no longer null. A project_automation USER_TOKEN may create only in one of its selected projects (any other project id, including one in the same workspace, is 404) and is denied the --unassigned-to-project form before any row is written. A mission created by a direct out_ bearer records created_by_token_id and a created_by_token_label snapshot; for project_automation an omitted --assigned-to leaves the mission unassigned'
@@ -575,8 +638,16 @@ missionDiscovery:
       - creates-objective-in-draft-state-when-project-resolved
 
   prompt:
+    transport: protocol
+    cliSummary: 'Create a mission and attach to it immediately'
     description: 'Create a mission and immediately attach or queue execution'
     optionalFlags:
+      - --title
+      - --resource
+      - --objectives-json
+      - --objectives-file
+      - --workspace-id
+      - --external-session-id
       - --project-id
       - --agent
       - --assigned-to
@@ -595,16 +666,20 @@ missionDiscovery:
       - '--agent, --assigned-to, and --session-key carry the same meaning and resolution rules as on create; on prompt --agent additionally names the attaching agent for the session'
       - '--auto-advance / --no-auto-advance and per-item autoAdvance follow the same rules as on create'
       - 'Per-item agent / model and --objective-agent / --objective-model follow the same rules as on create'
-      - '--objective-instructions / --objective-instructions-file, --objective-summary / --objective-summary-file, per-item instructions and summary, the retired-name refusals and the swap warning follow the same rules as on create; the attach response carries no summary, and an objective_fields_swapped warning, when present, is a top-level warnings array'
+      - '--objective-instructions / --objective-instructions-file, --objective-summary / --objective-summary-file, per-item instructions and summary, the JSON item key validation and the swap warning follow the same rules as on create; the attach response carries no summary, and an objective_fields_swapped warning, when present, is a top-level warnings array'
       - 'Denied for a project_automation USER_TOKEN before any write (contract v151): prompt attaches a session, which that preset cannot hold. full and mission_lifecycle behavior is unchanged'
     sideEffects:
       - creates-mission
       - attaches-or-queues-execution
 
-  loadContext:
+  load-context:
+    transport: protocol
+    cliSummary: 'Read mission context without creating a session'
+    cliObjectiveScope: true
     description: 'Read mission context without creating a session'
     readOnly: true
     optionalFlags:
+      - --workspace-id
       - --mission-id
       - --execution-target-id
       # Returns context for this objective instead of rediscovering the mission's
@@ -618,6 +693,9 @@ missionDiscovery:
       - 'CLI explicit mission selection suppresses environment/bootstrap objective fallback unless its parent mission display id matches; opaque UUIDs need an explicit objective pin. Explicit objective/mission pairs retain validation. Reads never rebind execution sessions.'
 
   connect:
+    transport: protocol
+    cliSummary: 'Start a lightweight session without full context assembly'
+    cliObjectiveScope: true
     description: 'Create a lightweight session key without full context assembly'
     optionalFlags:
       - --mission-id
@@ -629,7 +707,9 @@ missionDiscovery:
     sideEffects:
       - creates-session-key
 
-  listDeliveries:
+  list-deliveries:
+    transport: protocol
+    cliSummary: 'List normalized deliveries for one mission'
     description: "List one addressed mission's newest-first normalized delivery records"
     readOnly: true
     optionalFlags:
@@ -640,12 +720,15 @@ missionDiscovery:
       - 'Uses mission:read authorization and returns the existing delivery DTO projection as a { items, total, limit } page, never arbitrary deliveries.payload_json'
       - 'items is newest-first and capped at 200; total is the matching row count before that cap'
 
-  launchObjective:
+  launch-objective:
+    transport: protocol
+    cliSummary: 'Queue an objective for execution'
     description: 'Queue the normal execution request for one objective'
     requiredFlags:
       - --objective-id
       - --agent
     optionalFlags:
+      - --mission-id
       - --model
       - --reasoning-effort
       - --execution-target-id
@@ -657,11 +740,13 @@ missionDiscovery:
       - queues-execution-request
       - may-transition-draft-objective-to-launching
 
-  reorderObjectives:
+  reorder-objectives:
+    transport: protocol
+    cliSummary: 'Replace one mission''s complete order of unstarted (draft/submitted) objectives'
     description: "Replace one mission UUID's complete draft-queue order (draft and submitted objectives) without moving any other objective"
     requiredFlags:
       - --mission-id
-      - --ordered-objective-ids-json
+      - --ordered-objective-ids-json | --ordered-objective-ids-file
     optionalFlags:
       - --objective-id
     responseShape: ObjectiveDto[]
@@ -674,11 +759,14 @@ missionDiscovery:
       - updates-queued-objective-positions
       - syncs-run-queue-order
 
-  queueObjective:
+  queue-objective:
+    transport: protocol
+    cliSummary: 'Add or move an objective in a Run Queue'
     description: 'Add or reposition one objective in the authoritative project Run Queue'
     requiredFlags:
       - --objective-id
     optionalFlags:
+      - --mission-id
       - --project-id
       - --queue
       - --after
@@ -694,11 +782,14 @@ missionDiscovery:
       - enqueues-or-moves-run-queue-entry
       - rewrites-affected-mission-objective-positions
 
-  dequeueObjective:
+  dequeue-objective:
+    transport: protocol
+    cliSummary: 'Remove an objective from a Run Queue'
     description: 'Remove one objective from the authoritative project Run Queue'
     requiredFlags:
       - --objective-id
     optionalFlags:
+      - --mission-id
       - --project-id
     responseShape: '{ removed: boolean, objectiveId: string }'
     rules:
@@ -708,7 +799,9 @@ missionDiscovery:
       - dequeues-run-queue-entry
       - rewrites-affected-mission-objective-positions
 
-  runQueue:
+  run-queue:
+    transport: protocol
+    cliSummary: 'Read the project''s authoritative Run Queues'
     description: "Read the addressed project's live Run Queue projection"
     readOnly: true
     optionalFlags:
@@ -722,7 +815,16 @@ missionDiscovery:
       - '--project-id accepts the normal project UUID, slug, or name reference. --queue accepts a queue UUID or an unambiguous queue name and narrows the unchanged ProjectRunQueuesDto shape.'
       - 'Uses objective:read authorization.'
 
-  reorderRunQueue:
+  retry-queue-entry:
+    transport: protocol
+    cliSummary: 'Retry a held Run Queue entry'
+    description: Retry a held queue entry selected by objective or entry reference.
+    requiredFlags: [--objective-id | --entry]
+    optionalFlags: [--project-id, --mission-id]
+
+  reorder-run-queue:
+    transport: protocol
+    cliSummary: 'Atomically reorder every entry in one Run Queue'
     description: "Atomically replace one Run Queue's complete live entry order"
     requiredFlags:
       - --queue
@@ -740,7 +842,9 @@ missionDiscovery:
       - reorders-run-queue-entries
       - rewrites-affected-mission-objective-positions
 
-  createRunQueue:
+  create-run-queue:
+    transport: protocol
+    cliSummary: 'Create an additional Run Queue in a project'
     description: 'Create an additional Run Queue in the addressed project'
     requiredFlags:
       - --name
@@ -755,7 +859,9 @@ missionDiscovery:
     sideEffects:
       - creates-run-queue
 
-  updateRunQueue:
+  update-run-queue:
+    transport: protocol
+    cliSummary: 'Rename, pause, or resume one Run Queue'
     description: 'Rename, pause, or resume one Run Queue'
     requiredFlags:
       - --queue
@@ -774,7 +880,9 @@ missionDiscovery:
     sideEffects:
       - updates-run-queue
 
-  deleteRunQueue:
+  delete-run-queue:
+    transport: protocol
+    cliSummary: 'Delete a Run Queue, optionally moving its entries'
     description: 'Delete one Run Queue, optionally moving its entries'
     requiredFlags:
       - --queue
@@ -792,7 +900,9 @@ missionDiscovery:
       - deletes-run-queue
       - optionally-moves-run-queue-entries
 
-  reorderProjectRunQueues:
+  reorder-project-run-queues:
+    transport: protocol
+    cliSummary: 'Reorder the project’s Run Queue definitions'
     description: "Atomically replace a project's complete Run Queue definition order"
     requiredFlags:
       - --ordered-queues-json | --ordered-queues-file
@@ -809,7 +919,9 @@ missionDiscovery:
       - reorders-project-run-queues
 
   search:
-    description: 'Canonical search by query, status type, project, resource key, entity type, objective state, and explicit date range; response versions 2 and 3 are organization-bounded and report filter/truncation metadata'
+    transport: protocol
+    cliSummary: 'Find grouped mission/objective/delivery matches'
+    description: 'Canonical search by query, status type, project, resource key, entity type, objective state, and explicit date range; the ranked result is organization-bounded and reports filter/truncation metadata'
     readOnly: true
     optionalFlags:
       - --query
@@ -828,14 +940,15 @@ missionDiscovery:
       - --cursor
       - --workspace-id
     rules:
-      - '--reference <token> (contract v155) is exhaustive exact-reference mode, not ranked search: it requires --project-id resolving to exactly one readable project, accepts only --workspace-id, --limit (1-100, default 50) and --cursor, and rejects every ranked flag. It returns MissionReferenceSearchResponse { kind: mission_reference_search, version: 1, reference, projectId, workspaceId, results, nextCursor, complete }: every live mission in the project whose live objective instruction text contains the token case-sensitively as a whole token, in mission-id order, each with statusType and its matching objectives. Absence is established only after following nextCursor to a page with complete true; a cursor is bound to its reference and project. Ranked search (any version) never proves absence.'
+      - '--reference <token> (contract v155) is exhaustive exact-reference mode, not ranked search: it requires --project-id resolving to exactly one readable project, accepts only --workspace-id, --limit (1-100, default 50) and --cursor, and rejects every ranked flag. It returns MissionReferenceSearchResponse { kind: mission_reference_search, version: 1, reference, projectId, workspaceId, results, nextCursor, complete }: every live mission in the project whose live objective instruction text contains the token case-sensitively as a whole token, in mission-id order, each with statusType and its matching objectives. Absence is established only after following nextCursor to a page with complete true; a cursor is bound to its reference and project. Ranked search never proves absence.'
       - '--status is a CSV of status TYPES (draft, next, execute, review, complete, blocked, cancelled), which are invariant across projects and workspaces; project-defined status names are not accepted'
-      - '--response-version defaults to 3, which returns SearchResponseV3 with v3 defaults (entityTypes all three, matchesPerResult 3); --response-version 2 returns SearchMissionsResponseV2. Any other value, including the retired 1 (the legacy array), is rejected with HTTP 400 invalid_input (ADR 0054). --entity-types, --objective-states, and --matches-per-result apply only to v3.'
+      - '--response-version accepts only 3 (the default). Ranked search returns SearchResponseV3 with entityTypes defaulting to all three and matchesPerResult defaulting to 3.'
       - 'The former search-missions alias is retired (ADR 0054); the name answers 404 like any unknown subcommand.'
-      - 'V2 date bounds are inclusive from and exclusive to; dateField is createdAt or updatedAt and defaults to updatedAt only when a bound is supplied'
-      - 'V2 fans out only across authorizedWorkspaces in one organization; its even per-workspace quota is deterministic and never redistributes unused slots'
 
-  missionCard:
+  mission-card:
+    transport: protocol
+    cliSummary: 'Read one mission as a compact card (progress, live context, objectives)'
+    optionalFlags: [--objective-id]
     description: 'Read one compact mission card for the MCP render tools (ADR 0130)'
     readOnly: true
     requiredFlags:
@@ -847,12 +960,15 @@ missionDiscovery:
       - 'Returns { kind: mission_card, card } with the MissionCard of @overlord/contract/mcp-render: status id, project status name and type, statusEnteredAt, progress counted from objective states, live context, open human actions, open questions and forYou, route, and objectives in position order with display id, key, label, state, agent, model, reasoning effort, open questions and queue membership. Instructions are never included.'
       - 'Open question and choice requests are counted only when the caller holds session:read; otherwise openQuestions and forYou are null.'
 
-  projectMissions:
+  project-missions:
+    transport: protocol
+    cliSummary: 'Read a project''s review, execute and next missions as compact cards'
     description: "Read one project's mission view: review, execute and next sections of compact mission cards (ADR 0130)"
     readOnly: true
     requiredFlags:
       - --project-id
     optionalFlags:
+      - --workspace-id
       - --section
       - --offset
       - --limit
@@ -865,6 +981,9 @@ missionDiscovery:
       - 'Draft, complete, blocked and cancelled missions are not listed; excluded reports their status names and counts.'
 
   statuses:
+    transport: protocol
+    cliSummary: 'List one project''s ordered board columns'
+    optionalFlags: [--workspace-id]
     description: "List one project's ordered board columns (statuses)"
     readOnly: true
     requiredFlags:
@@ -874,7 +993,9 @@ missionDiscovery:
       - 'Read-only: status definitions are created and edited in project settings over REST, never over the protocol'
       - '--project-id accepts a project id, slug, or name and resolves within the caller workspace'
 
-  discussObjective:
+  discuss-objective:
+    transport: protocol
+    cliSummary: 'Mark a draft objective as submitted (does not start execution)'
     description: 'Mark a draft objective submitted (signals in active discussion)'
     optionalFlags:
       - --mission-id
@@ -885,9 +1006,14 @@ missionDiscovery:
     sideEffects:
       - objective-state-draft-to-submitted
 
-  addObjectives:
+  add-objectives:
+    transport: protocol
+    cliSummary: 'Append ordered objectives to an existing mission'
     description: 'Append ordered objectives to an existing mission'
+    requiredFlags: [--objectives-json | --objectives-file]
     optionalFlags:
+      - --session-key
+      - --agent
       - --mission-id
       - --objective-id
       - --auto-advance
@@ -905,7 +1031,9 @@ missionDiscovery:
     sideEffects:
       - creates-objectives-in-draft-state
 
-  updateMissionDueDate:
+  update-mission-due-date:
+    transport: protocol
+    cliSummary: 'Set or clear a mission due date'
     description: Set, change, or clear a mission due date.
     requiredFlags: [--mission-id]
     optionalFlags: [--due-datetime, --clear-due-date]
@@ -913,11 +1041,16 @@ missionDiscovery:
     sideEffects: [mission_update, entity_change_append]
     notes:
       - 'Requires mission:update; project_automation is denied. Exactly one of --due-datetime (ISO-8601 datetime) or --clear-due-date is required. Clearing stores null and does not change a linked schedule. Returns the updated MissionDetailDto.'
-  updateObjective:
+  update-objective:
+    transport: protocol
+    cliSummary: 'Set title, summary, auto-advance, instruction text, and/or agent on an objective'
     description: 'Update title, summary, auto-advance, instruction text and/or agent on an existing objective, or request a generated summary'
     requiredFlags:
       - --objective-id
     optionalFlags:
+      - --agent
+      - --session-key
+      - --mission-id
       - --title
       - --summary
       - --summary-file
@@ -938,7 +1071,6 @@ missionDiscovery:
       - 'An empty --title clears the custom title and returns to instruction-derived presentation; title edits do not change instruction text and are permitted in any state'
       - 'Instruction text may be edited only when the objective is in draft state'
       - "Summaries (ADR 0059, renamed by ADR 0083): --summary / --summary-file replace the human-facing summary; an empty value is Remove, which keeps the summary absent (also across instruction edits and catch-up) until a person selects Summarize. --summary-request summarize|regenerate|retry records a generated-summary request; it cannot be combined with --summary (400 invalid_input). Protocol callers are agents with or without a session: summary changes and requests are allowed only in draft state (400 summary_not_editable). While a person's removal is in force, agent text is not stored and a summary_suppressed warning is returned, and summarize/regenerate are refused (409 summary_suppressed); retry re-requests only a failed generation (409 summary_not_failed) and never clears removal. Instructions shorter than 280 characters are not summarized (409 summary_not_eligible)."
-      - 'The swap guard of create applies to a non-empty --summary, compared with the instructions the objective has after the write: the summary is stored as written and a likely or possible swap returns an objective_fields_swapped warning. The retired --description, --description-file and --description-request are refused with 400 invalid_input naming the replacement.'
       - 'The response is the updated ObjectiveDto (including summary and its summary state) plus warnings: an array of { code, message, rule?, excerpt?, suggestion? } with code summary_style (advisory style issue; the text was stored), summary_suppressed or objective_fields_swapped'
       - 'Does not require a session key'
     sideEffects:
@@ -948,7 +1080,9 @@ missionDiscovery:
       - updates-objective-summary
       - requests-objective-summary-generation
 
-  deleteMissions:
+  delete-missions:
+    transport: protocol
+    cliSummary: 'Confirmed bulk soft-delete of missions'
     description: 'Atomically soft-delete an explicitly confirmed list of missions'
     requiredFlags:
       - --mission-ids-json | --mission-ids-file
@@ -961,7 +1095,9 @@ missionDiscovery:
     sideEffects:
       - atomically-soft-deletes-missions-and-live-objectives
 
-  deleteObjectives:
+  delete-objectives:
+    transport: protocol
+    cliSummary: 'Confirmed bulk soft-delete of objectives'
     description: 'Atomically soft-delete an explicitly confirmed list of objectives'
     requiredFlags:
       - --objective-ids-json | --objective-ids-file
@@ -975,9 +1111,25 @@ missionDiscovery:
       - atomically-soft-deletes-objectives
       - dequeues-deleted-objectives
 
-  recordWork:
+  record-work:
+    transport: protocol
+    cliSummary: 'Record completed-from-chat work as a review mission (no attach)'
+    cliOnlyFlags: [--new-operation, --retry-operation]
     description: 'Record already-completed chat work as a review mission without an attached session'
     optionalFlags:
+      - --objective
+      - --title
+      - --summary
+      - --summary-file
+      - --artifacts
+      - --artifacts-file
+      - --declared-paths-json
+      - --declared-paths-file
+      - --payload-json
+      - --payload-file
+      - --workspace-id
+      - --agent
+      - --session-key
       - --project-id
       - --assigned-to
       - --mission-summary-file
@@ -1001,7 +1153,9 @@ missionDiscovery:
       - records-explicit-declared-paths
       - emits-scoped-changed-file-entity-changes
 
-  listItems:
+  list-items:
+    transport: protocol
+    cliSummary: 'List live open items of a project or mission (--project-id or --mission-id); no session'
     description: 'list-items: read the live open items (risks, human actions, suggestions) of one project or one mission without an attached session (ADR 0121)'
     optionalFlags: [--project-id, --workspace-id, --mission-id, --objective-id, --kind, --query, --limit, --offset]
     responseShapeVersion: 1
@@ -1013,7 +1167,9 @@ missionDiscovery:
       - 'Order: blocking human actions first, then newest delivery, kind, report position, id. --limit 1..200 (default 50), --offset non-negative (default 0). Offset paging is live: restart at 0 after writes.'
       - 'Response: responseShapeVersion 1, projectId, missionId (null for a project read), kinds, query (null when absent), total (every matching row), items, limit, offset, nextOffset, truncated. Each item has id, kind, untrimmed text, detail object, blocking (boolean or null), mission {id, displayId, title}, objective {id, displayId}, deliveryId and reportedAt.'
 
-  resolveItems:
+  resolve-items:
+    transport: protocol
+    cliSummary: 'Close verified open items as your own decision (--close-items-json or --close-items-file); no session'
     description: 'resolve-items: close open items as the caller''s own decision without an attached session (ADR 0121)'
     requiredFlags:
       - --close-items-json | --close-items-file
@@ -1026,7 +1182,9 @@ missionDiscovery:
       - 'A close is recorded as a person decision (resolved_by_kind person, the caller''s workspace membership), the same row the webapp PUT /api/mission-items/{id}/resolution writes, with a mission_item entity change of source protocol. A dismissed suggestion leaves every open list; rows are never deleted, and a person may restore them in the webapp.'
       - 'Response: responseShapeVersion 1, closed [{ id, kind, status, reason, missionId, missionDisplayId }] and skipped [{ id, problem: not_found|forbidden|not_open|superseded|duplicate, currentStatus?, message }]. Closing never changes mission narrative, publication or session state.'
 
-  restoreItems:
+  restore-items:
+    transport: protocol
+    cliSummary: 'Reopen items closed by mistake (--item-ids-json or --item-ids-file); no session'
     description: 'restore-items: reopen items the caller closed, the Undo of resolve-items, without an attached session (ADR 0131)'
     requiredFlags:
       - --item-ids-json | --item-ids-file
@@ -1038,7 +1196,9 @@ missionDiscovery:
       - 'Restoring re-runs the supersede rules, the same path as the webapp DELETE /api/mission-items/{id}/resolution: a done or dismissed item returns to open, or to superseded when a newer delivery replaced it meanwhile. An item that is already open is reported restored with changed false. The change is recorded as a person decision with a mission_item entity change of source protocol.'
       - 'Response: responseShapeVersion 1, restored [{ id, kind, status, changed, missionId }] and skipped [{ id, problem: not_found|forbidden|superseded|duplicate, currentStatus?, message }].'
 
-  actionItems:
+  action-items:
+    transport: protocol
+    cliSummary: 'What needs a person: open human actions, questions and choices (all projects, --project-id or --mission-id)'
     description: 'action-items: read what needs a person (open human actions, open question and choice requests) across the caller''s projects, one project or one mission (ADR 0131)'
     readOnly: true
     optionalFlags: [--project-id, --workspace-id, --mission-id, --objective-id, --filter, --limit, --offset]
@@ -1050,10 +1210,12 @@ missionDiscovery:
       - 'Order: blocking human actions first, then questions and choices, then the rest; within each, reportedAt newest first, then id. --filter all|blocking|questions (default all); counts { all, blocking, questions } always describe the whole scope. --limit 1..100 (default 25), --offset non-negative (default 0). At most 500 rows per kind and workspace are read; capped reports when that bound was reached.'
       - 'Response: responseShapeVersion 1 and ActionItemsView of @overlord/contract/mcp-render: kind human_action_items, scope { kind: all|project|mission, label, projectId?, missionId?, missionDisplayId? }, filter, counts, items, total, offset, limit, nextOffset, requestsIncluded, capped, generatedAt. Each item has id, kind (human_action|question|choice), text, category, blocking, reason, command, verify, link, options, allowsFreeText, answerable, notAnswerableReason, revision, project { id, name, workspaceId }, mission { id, displayId, title, route }, objective { id, displayId, key } and reportedAt. No row is changed.'
 
-  objectiveQueue:
+  objective-queue:
+    transport: protocol
+    cliSummary: 'Queued objectives with agent, model, thinking and the agent catalog (--project-id, or every project with queued work)'
     description: 'objective-queue: read queued objective executions in execution order with each objective''s agent, model, reasoning effort and revision, and the workspace agent catalog (ADR 0132)'
     readOnly: true
-    optionalFlags: [--project-id, --workspace-id]
+    optionalFlags: [--project-id, --workspace-id, --mission-id, --objective-id]
     responseShapeVersion: 1
     sideEffects: []
     rules:
@@ -1062,7 +1224,9 @@ missionDiscovery:
       - 'catalogs maps each workspace id that has a group to its effective agent catalog, reduced to agents [{ key, label, availableByDefault, models [{ id, displayName, reasoningOptions, enabled }], defaultModel, defaultReasoningEffort, reasoningLabel }]. It is read under objective:read, without launch:read, and never seeds workspace settings.'
       - 'Response: responseShapeVersion 1 and ObjectiveQueueView of @overlord/contract/mcp-render: kind objective_queue, scope { kind: all|project, label, projectId? }, queues, catalogs, total, truncated (always false here; the MCP render tool sets it when it trims to its size budget), generatedAt. No row is changed.'
 
-  answerRequest:
+  answer-request:
+    transport: protocol
+    cliSummary: 'Answer an open question or choice as yourself (--request-id --expected-revision --option-id|--text)'
     description: 'answer-request: answer an open question or choice request as the person, through the same path as POST /api/agent-requests/{id}/resolve (ADR 0131)'
     requiredFlags:
       - --request-id
@@ -1088,18 +1252,24 @@ announcementBoard:
     announcement-flag-claim (ADR 0135) retires one active claim with decisive target-commit
     evidence. announcement-reply (ADR 0136) appends to a post's thread, which announcement-show
     pages through.
+  # Shared bounds and vocabularies used by core, MCP and CLI help.
+  inputContract: packages/contract/src/announcements.ts
   sharedRules:
     - 'The session decides the author. --mission-id and --objective-id are optional; when given they must name the session''s own mission and objective (else 401 invalid_session). An ended or unknown session key answers 401 invalid_session.'
     - 'Board selection for list and post: --resource-key, else the objective''s bound resource key, else the project''s only live resource. Several resources and no selection answer 400 announcement_resource_selection_required with details.resourceKeys; an unknown key or a project without resources answers 404 announcement_resource_not_found. --target-branch is the intended merge target; a leading refs/heads/ is dropped and whitespace is refused.'
     - 'Board access: an announcement is readable and writable only when the caller''s project links its workspace resource; an unknown, foreign-workspace or unlinked announcement answers the same 404 announcement_not_found. Access is checked before any collision lookup. Board access returns other objectives'' display id and title only; their details stay behind their project''s permissions.'
-    - 'Claims: a version claim is { path, field?, impact?, version } where path is the repository-relative version file and version is arbitrary text stored exactly (1..100 characters); an ADR claim is { path, number, title, expectedDecision } where path is the repository-relative ADR directory and number a non-negative integer (leading zeros are not significant). Paths drop ./, repeated and trailing slashes and convert backslashes; absolute paths and .. segments are 400 invalid_input. Unknown claim fields are 400 invalid_input. At most 20 claims of each kind per request and one version per path and field per announcement.'
+    - 'Claims: a version claim is { path, field?, impact?, version } where path is the repository-relative version file and version is arbitrary text stored exactly; an ADR claim is { path, number, title, expectedDecision } where path is the repository-relative ADR directory and number a non-negative integer (leading zeros are not significant). Paths drop ./, repeated and trailing slashes and convert backslashes; absolute paths and .. segments are 400 invalid_input. Unknown claim fields are 400 invalid_input. The per-kind claim cap applies per request. An announcement holds at most one active version per path and field.'
     - 'Uniqueness: one active claim per board, kind, path, field and value. A held value answers 409 announcement_claim_conflict with details.conflicts [{ kind, path, field, value, announcementId, claimId, objectiveDisplayId, objectiveTitle }] and writes nothing. The same value in another file, field, directory, branch or resource is not a collision. Ordering of versions is never interpreted.'
     - 'CLI claim inputs (ADR 0137): ovld protocol announcement-post and announcement-update accept --version-claim <json> and --adr-claim <json>, repeatable, one claim object each. The CLI sends them in order as --version-claims-json or --adr-claims-json; the backend never receives them. Combining one with the array or file form of its kind, or a value that is not a JSON object, fails in the CLI with nothing sent.'
     - 'MCP tools (ADR 0138): overlord_announcement_list, _show, _post, _update, _flag_claim and _reply on hosted MCP and the local connector shim. Inputs other than missionId and objectiveId are the command flags in camelCase (arrays send as --*-json or --*-file); sessionKey is required; both send --connection-method mcp. A refusal with details is printed by the CLI on stdout as { error, code, details }.'
     - 'Reply views: reply { replyId, announcementId, position (1-based thread order), body, claimId, replyingToReplyId, author { objectiveId, objectiveDisplayId, objectiveTitle, missionDisplayId, sessionId }, isOwn, createdAt, actions { reply (answers this reply; null on a closed post) } }.'
     - 'Views: announcement { announcementId, revision, state active|closed, board { workspaceResourceId, targetBranch, resourceKey (the caller''s key) }, rule, expectedChange, expectedDecision, author { objectiveId, objectiveDisplayId, objectiveTitle, missionDisplayId, sessionId }, isOwn, claims, createdAt, updatedAt, closedAt, closeNote, replyCount, actions { show, update (own active posts only, else null), reply (active posts only, else null) } }. claim { claimId, kind version|adr, path, field, version, impact, number, title, expectedDecision, status active|withdrawn|fulfilled|released|retired, revision, replacesClaimId, createdAt, updatedAt, statusChangedAt, retirement (null unless retired: { reason stale|number_occupied, targetCommit, claimRevision, evidence { path, field, observedVersion, convention semver_per_change|repository_rule|null, repositoryRule }, reportedBy { objectiveId, objectiveDisplayId, objectiveTitle, missionDisplayId, sessionId }, retiredAt }) }. Actions name ovld protocol commands, or overlord_announcement_* tools when the session (or --connection-method) is mcp.'
 
-  announcementList:
+  announcement-list:
+    transport: protocol
+    cliSummary: 'Active posts and claims on the resource''s board for --target-branch; requires a session'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     description: 'announcement-list: the active announcements of one board, oldest first, with their active claims'
     readOnly: true
     requiredFlags: [--session-key, --target-branch]
@@ -1107,9 +1277,13 @@ announcementBoard:
     responseShapeVersion: 1
     sideEffects: []
     rules:
-      - 'Requires mission:read. Response: responseShapeVersion 1, board { workspaceResourceId, resourceKey, targetBranch }, announcements, total, limit (1..200, default 50), offset (default 0), nextOffset. Order created_at then id; offset paging is live.'
+      - 'Requires mission:read. Response: responseShapeVersion 1, board { workspaceResourceId, resourceKey, targetBranch }, announcements, total, limit, offset (default 0), nextOffset. Order created_at then id; offset paging is live.'
 
-  announcementShow:
+  announcement-show:
+    transport: protocol
+    cliSummary: 'One announcement with every claim and a page of its thread; requires a session'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     description: 'announcement-show: one reachable announcement with every claim, active and ended, and a page of its thread'
     readOnly: true
     requiredFlags: [--session-key, --announcement-id]
@@ -1117,9 +1291,13 @@ announcementBoard:
     responseShapeVersion: 1
     sideEffects: []
     rules:
-      - 'Requires mission:read. Response: responseShapeVersion 1, announcement with every claim in position order (request order, then additions), and thread { replies, total, limit (1..200, default 50), offset (default 0), nextOffset }. Replies are ordered by position, oldest first; positions are never reused, so earlier pages do not shift as the thread grows. Closed announcements and their threads stay readable.'
+      - 'Requires mission:read. Response: responseShapeVersion 1, announcement with every claim in position order (request order, then additions), and thread { replies, total, limit, offset (default 0), nextOffset }. Replies are ordered by position, oldest first; positions are never reused, so earlier pages do not shift as the thread grows. Closed announcements and their threads stay readable.'
 
-  announcementReply:
+  announcement-reply:
+    transport: protocol
+    cliSummary: 'Answer, ask or report a conflict in an active announcement''s thread'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     description: 'announcement-reply: any objective with board access appends a reply to an active announcement (ADR 0136)'
     requiredFlags:
       - --session-key
@@ -1136,12 +1314,16 @@ announcementBoard:
     sideEffects: [announcement_reply_insert]
     rules:
       - 'Requires event:create and a live attached session whose project links the post''s board; the author is the session''s objective, which need not be the post''s author. An unknown, foreign-workspace or unreachable announcement answers 404 announcement_not_found. A closed announcement answers 409 announcement_closed.'
-      - 'body 1..4000 characters. --claim-id must name a claim of this announcement, in any status (else 404 announcement_claim_not_found); --replying-to-reply-id must name a reply of this announcement (else 404 announcement_reply_not_found). Without a parent the reply addresses the announcement.'
-      - '--client-request-id (1..200) is scoped to the author objective, separately from announcement-post request IDs. A retry with the same id and the same announcement, body, claim and parent returns the original reply with replayed true, from any live session of the objective, when retries race and after the post closed; the same id with different content answers 409 announcement_request_conflict with details { announcementId, replyId } of the original.'
+      - 'The reply body is required. --claim-id must name a claim of this announcement, in any status (else 404 announcement_claim_not_found); --replying-to-reply-id must name a reply of this announcement (else 404 announcement_reply_not_found). Without a parent the reply addresses the announcement.'
+      - '--client-request-id is scoped to the author objective, separately from announcement-post request IDs. A retry with the same id and the same announcement, body, claim and parent returns the original reply with replayed true, from any live session of the objective, when retries race and after the post closed; the same id with different content answers 409 announcement_request_conflict with details { announcementId, replyId } of the original.'
       - 'Replies are append-only and do not change the announcement revision. A reply wakes no one, starts no turn and creates no unread, delivery or acknowledgment state.'
       - 'Response: responseShapeVersion 1, replayed, announcementId, reply, actions { show }.'
 
-  announcementPost:
+  announcement-post:
+    transport: protocol
+    cliSummary: 'Announce a contract change with optional version and ADR claims; requires a session'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     description: 'announcement-post: create an announcement and its claims atomically'
     requiredFlags:
       - --session-key
@@ -1160,12 +1342,16 @@ announcementBoard:
     responseShapeVersion: 1
     sideEffects: [announcement_insert, announcement_claim_insert]
     rules:
-      - 'Requires event:create. rule 1..500, expectedChange 1..4000, expectedDecision 0..4000 characters. Both claim arrays are optional: a decision-only post reserves nothing.'
+      - 'Requires event:create. The rule and expected change are required. The expected decision is optional. Both claim arrays are optional: a decision-only post reserves nothing.'
       - 'The post and every claim are written in one transaction; any collision rolls back the whole post.'
-      - '--client-request-id (1..200) is scoped to the author objective. A retry with the same id and the same board, text and claims returns the original post with replayed true, also when retries race; the same id with a different body answers 409 announcement_request_conflict with details.announcementId.'
+      - '--client-request-id is scoped to the author objective. A retry with the same id and the same board, text and claims returns the original post with replayed true, also when retries race; the same id with a different body answers 409 announcement_request_conflict with details.announcementId.'
       - 'Response: responseShapeVersion 1, replayed, announcement (revision 1 on create).'
 
-  announcementUpdate:
+  announcement-update:
+    transport: protocol
+    cliSummary: 'Edit, revise or end claims, or close your own announcement (--expected-revision)'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     description: 'announcement-update: the author objective edits, re-claims or closes its announcement at an expected revision'
     requiredFlags: [--session-key, --announcement-id, --expected-revision]
     optionalFlags:
@@ -1186,12 +1372,16 @@ announcementBoard:
     rules:
       - 'Requires event:create and a live session of the author objective (any replacement session of it); another objective answers 403 announcement_not_owner. A closed announcement answers 409 announcement_closed. At least one change is required.'
       - '--expected-revision is compared and incremented in one statement; a stale revision answers 409 announcement_revision_conflict with details.currentRevision, and concurrent updates at one revision apply exactly once.'
-      - '--claim-updates-json entries { claimId, action: revise|withdraw|fulfill, version?, impact?, number?, title?, expectedDecision? } (at most 40, each claim once). revise keeps the claim id and increments its revision; a version claim revises version and impact, an ADR claim number, title and expectedDecision. A claim of another announcement is 404 announcement_claim_not_found; an ended claim is 409 announcement_claim_not_active.'
+      - '--claim-updates-json entries { claimId, action: revise|withdraw|fulfill, version?, impact?, number?, title?, expectedDecision? } (each claim at most once). revise keeps the claim id and increments its revision; a version claim revises version and impact, an ADR claim number, title and expectedDecision. A claim of another announcement is 404 announcement_claim_not_found; an ended claim is 409 announcement_claim_not_active.'
       - 'Ends apply first, then revisions, then additions. Added claims may carry replacesClaimId naming an ended claim of the same kind in this announcement (an active one answers 409 announcement_claim_still_active); a second active version for one path and field answers 409 announcement_claim_sequence_taken. A changed or added value held elsewhere answers 409 announcement_claim_conflict and nothing is written.'
-      - '--close sets state closed and releases every active claim (status released); claims, ended claims and references stay readable. --close-note (<= 1000) is accepted only with --close.'
+      - '--close sets state closed and releases every active claim (status released); claims, ended claims and references stay readable. --close-note is accepted only with --close.'
       - 'Response: responseShapeVersion 1, announcement.'
 
-  announcementFlagClaim:
+  announcement-flag-claim:
+    transport: protocol
+    cliSummary: 'Retire another objective''s stale or occupied claim with target-commit evidence'
+    cliObjectiveScope: true
+    requiresSessionKey: true
     description: 'announcement-flag-claim: any objective with board access retires one active claim with decisive target-commit evidence (ADR 0135)'
     requiredFlags:
       - --session-key
@@ -1213,7 +1403,7 @@ announcementBoard:
     rules:
       - 'Requires event:create and a live attached session whose project links the claim''s board; the reporter is the session''s objective, which need not be the author, and the author''s sessions may have ended. An unknown, foreign-workspace or unreachable claim answers 404 announcement_claim_not_found.'
       - '--target-commit is the full 40- or 64-character hex commit ID of the claim''s target branch that was inspected (stored lower-case); anything else is 400 invalid_input. --reason is stale for a version claim and number_occupied for an ADR claim.'
-      - 'Version claim: --evidence-path and --evidence-field must equal the claim''s path and field; --observed-version (1..100) and --convention are required. semver_per_change: both values must be Semantic Versioning 2.0.0 (optional leading v) and the observed version equal to or higher than the claimed one by precedence. repository_rule: --repository-rule (1..2000) states the rule that makes the claimed value unusable; the value is not interpreted.'
+      - 'Version claim: --evidence-path and --evidence-field must equal the claim''s path and field; --observed-version and --convention are required. semver_per_change: both values must be Semantic Versioning 2.0.0 (optional leading v) and the observed version equal to or higher than the claimed one by precedence. repository_rule: --repository-rule states the rule that makes the claimed value unusable; the value is not interpreted.'
       - 'ADR claim: --evidence-path is the committed ADR; its first path segment below the claim''s directory must start with the claimed number (leading zeros not significant, followed by a non-digit or nothing). --evidence-field, --observed-version, --convention and --repository-rule are refused.'
       - 'Evidence of another kind, path, field or number answers 400 announcement_flag_evidence_mismatch; evidence that does not decide the claim (a lower observed version, a non-SemVer value under semver_per_change, repository_rule without a rule) answers 400 announcement_flag_not_decisive. Nothing is written; uncertain observations belong in a thread reply.'
       - 'The claim must be active at --expected-revision: a superseded revision answers 409 announcement_claim_revision_conflict with details { claimId, currentRevision }; a withdrawn, fulfilled or released claim answers 409 announcement_claim_not_active. A claim that is already retired returns the recorded retirement with replayed true, whatever evidence the request carries.'
@@ -1221,7 +1411,11 @@ announcementBoard:
       - 'Response: responseShapeVersion 1, replayed, announcementId, claim (with status retired and retirement), actions { show }.'
 
 artifacts:
-  addArtifact:
+  add-artifact:
+    transport: protocol
+    cliSummary: 'Create a mission artifact during a turn (no delivery required)'
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
     description: >-
       Create a mission artifact during a turn without delivering (same rules as
       REST POST /api/missions/:id/artifacts). Delivery remains optional for
@@ -1248,7 +1442,10 @@ artifacts:
       - creates-artifact-row
       - emits-artifact-entity-change-create
 
-  updateArtifact:
+  update-artifact:
+    transport: protocol
+    cliSummary: 'Update an existing mission artifact in place'
+    cliObjectiveScope: true
     description: >-
       Update an existing mission artifact's human-facing label, contentText,
       and/or externalUrl in place (same rules as REST PATCH
@@ -1274,20 +1471,35 @@ artifacts:
       - emits-artifact-entity-change
 
 sharedContext:
-  readContext:
+  read-context:
+    transport: protocol
+    cliSummary: 'Read shared persistent context for this mission'
+    cliObjectiveScope: true
     readOnly: true
     optionalFlags:
+      - --key
+      - --limit
       - --mission-id
       - --objective-id
 
-  writeContext:
+  write-context:
+    transport: protocol
+    cliSummary: 'Write shared persistent context for future sessions'
+    cliObjectiveScope: true
+    requiredFlags: [--key]
     optionalFlags:
+      - --value
+      - --value-json
+      - --value-file
       - --mission-id
       - --objective-id
     sideEffects:
       - upserts-shared-context-entry-by-mission-and-key
 
-  attachmentList:
+  attachment-list:
+    transport: protocol
+    cliSummary: 'List all attachments for the mission'
+    cliObjectiveScope: true
     readOnly: true
     optionalFlags:
       - --mission-id
@@ -1303,8 +1515,12 @@ sharedContext:
     sideEffects:
       - updates-attachment-upload-status-to-available
 
-  attachmentDownloadUrl:
+  attachment-download-url:
+    transport: protocol
+    cliSummary: 'Get the download URL for a specific attachment'
+    cliObjectiveScope: true
     readOnly: true
+    requiredFlags: [--attachment-id]
     optionalFlags:
       - --mission-id
       - --objective-id
@@ -1350,11 +1566,30 @@ managementSurfaces:
       - 'ovld add-et --name <name> --workspace-id <id-or-name>'
 
 authAndDiscovery:
-  authStatus:
+  create-project:
+    transport: protocol
+    cliSummary: 'Create a project in one authorized workspace'
+    description: Create a project in an authorized workspace.
+    requiredFlags: [--name]
+    optionalFlags: [--workspace-id, --description, --slug]
+
+  register-target:
+    transport: protocol
+    cliSummary: 'Register this machine as an execution target'
+    description: Register the calling device as an execution target in an authorized workspace.
+    optionalFlags: [--name, --workspace-id]
+
+  auth-status:
+    transport: protocol
+    cliSummary: 'Return machine-readable auth/backend readiness'
+    optionalFlags: [--workspace-id, --mission-id, --objective-id, --session-key]
     description: 'Report local runtime readiness and auth mode without printing secrets'
     readOnly: true
 
-  discoverProject:
+  discover-project:
+    transport: protocol
+    cliSummary: 'Resolve a project from the working directory or explicit id'
+    optionalFlags: [--directory, --project-id, --workspace-id]
     description: 'Resolve project from CWD, explicit directory, or project identifier. CWD resolution uses the isPrimary project in .overlord/project.json when the checkout is linked to more than one project; the additive linkedProjects array lists every linked project.'
     readOnly: true
 

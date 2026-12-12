@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   useBeginGitHubInstall,
   useDisconnectGitHub,
@@ -37,9 +38,7 @@ export function IntegrationsPage({
       const { installUrl } = await beginGitHubInstall.mutateAsync();
       window.location.assign(installUrl);
     } catch (err) {
-      setGithubError(
-        err instanceof Error ? err.message : 'Failed to start GitHub App installation.'
-      );
+      setGithubError(errorMessage(err, 'Failed to start GitHub App installation.'));
     }
   }
 

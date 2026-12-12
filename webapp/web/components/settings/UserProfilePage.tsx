@@ -8,24 +8,14 @@ import { Label } from '@/components/ui/label';
 import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Separator } from '@/components/ui/separator';
+import { errorMessage } from '@/lib/error-message.ts';
+import { initialsFor } from '@/lib/initials.ts';
 import { useMeta, useProfile, useUpdateProfile, useUploadAvatar } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 type UserProfilePageProps = {
   open: boolean;
 };
-
-/** Derive up-to-two-letter initials for the avatar fallback. */
-function initialsFor(profile: ProfileDto): string {
-  const source = profile.displayName || profile.email || profile.handle || '';
-  const initials = source
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map(part => part.charAt(0).toUpperCase())
-    .join('');
-  return initials || 'OL';
-}
 
 export function UserProfilePage({ open }: UserProfilePageProps) {
   const profile = useProfile();
@@ -149,7 +139,7 @@ function AvatarUploader({ profile }: { profile: ProfileDto }) {
     try {
       await uploadAvatar.mutateAsync(file);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to upload image.');
+      setError(errorMessage(err, 'Failed to upload image.'));
     }
   }
 
@@ -165,7 +155,9 @@ function AvatarUploader({ profile }: { profile: ProfileDto }) {
           {profile.avatarUrl ? (
             <AuthenticatedAvatarImage src={profile.avatarUrl} alt={profile.displayName} />
           ) : null}
-          <AvatarFallback className="rounded-full">{initialsFor(profile)}</AvatarFallback>
+          <AvatarFallback className="rounded-full">
+            {initialsFor(profile.displayName || profile.email || profile.handle)}
+          </AvatarFallback>
         </Avatar>
       </ImageDropzone>
       <div className="min-w-0">
@@ -272,7 +264,7 @@ function ProfileField({
       setSaveState('success');
     } catch (err) {
       setSaveState('error');
-      setError(err instanceof Error ? err.message : `Failed to update ${errorFallbackVerb}.`);
+      setError(errorMessage(err, `Failed to update ${errorFallbackVerb}.`));
     }
   }
 

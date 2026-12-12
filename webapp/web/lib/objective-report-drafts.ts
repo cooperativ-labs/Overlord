@@ -182,11 +182,6 @@ export function shortSessionId(sessionId: string): string {
   return sessionId.length > 8 ? sessionId.slice(0, 8) : sessionId;
 }
 
-/** Withdrawn entries, tolerating a server that omits the optional array. */
-export function withdrawnEntries(draft: ReportDraftDto): ReportDraftEntryDto[] {
-  return draft.withdrawn ?? [];
-}
-
 /**
  * Display order: live executions first (they are what an operator is watching),
  * then the rest in the server's newest-first order. Stable within each group.

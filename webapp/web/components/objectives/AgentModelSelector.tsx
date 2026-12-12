@@ -34,7 +34,7 @@ type AgentModelSelectorProps = {
    */
   onChange: (selection: AgentModelSelection) => void | Promise<void>;
   /**
-   * Per-user launch mechanics keyed by agent (from `/api/launch-settings`,
+   * Per-user launch mechanics keyed by agent (from `/api/workspaces/{id}/launch-settings`,
    * i.e. the user's user_execution_target_preferences row). The footer seeds
    * from the selected agent's entry.
    */

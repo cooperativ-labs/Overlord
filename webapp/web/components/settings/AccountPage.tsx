@@ -18,6 +18,7 @@ import type { ButtonLoadingState } from '@/components/ui/loading-button';
 import { LoadingButton } from '@/components/ui/loading-button';
 import { Separator } from '@/components/ui/separator';
 import { authClient, socialSignInFetchOptions, validateEmail } from '@/lib/auth-client';
+import { errorMessage } from '@/lib/error-message.ts';
 import {
   useChangeEmail,
   useChangePassword,
@@ -135,7 +136,7 @@ function LinkedAccountsSection() {
       // navigation, refresh the list to show the new account.
       await queryClient.invalidateQueries({ queryKey: ['auth', 'linked-accounts'] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to link GitHub.');
+      setError(errorMessage(err, 'Failed to link GitHub.'));
       setLinking(false);
     }
   }
@@ -151,7 +152,7 @@ function LinkedAccountsSection() {
       if (result.error) throw new Error(result.error.message ?? 'Failed to unlink account.');
       await queryClient.invalidateQueries({ queryKey: ['auth', 'linked-accounts'] });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to unlink account.');
+      setError(errorMessage(err, 'Failed to unlink account.'));
     } finally {
       setUnlinkingId(null);
     }
@@ -256,7 +257,7 @@ function EmailForm({ currentEmail }: { currentEmail: string }) {
       setSaveState('success');
     } catch (err) {
       setSaveState('error');
-      setError(err instanceof Error ? err.message : 'Failed to update email.');
+      setError(errorMessage(err, 'Failed to update email.'));
     }
   }
 
@@ -334,7 +335,7 @@ function PasswordForm() {
       setSaveState('success');
     } catch (err) {
       setSaveState('error');
-      setError(err instanceof Error ? err.message : 'Failed to update password.');
+      setError(errorMessage(err, 'Failed to update password.'));
     }
   }
 
@@ -425,7 +426,7 @@ function DeleteAccountSection() {
       window.location.reload();
     } catch (err) {
       setDeleteState('error');
-      setError(err instanceof Error ? err.message : 'Failed to delete account.');
+      setError(errorMessage(err, 'Failed to delete account.'));
     }
   }
 

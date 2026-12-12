@@ -21,6 +21,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { type ButtonLoadingState, LoadingButton } from '@/components/ui/loading-button';
 import { getDesktopChrome } from '@/lib/desktop-chrome';
+import { errorMessage } from '@/lib/error-message.ts';
 import { useWorkspaceOperatorRole } from '@/lib/hooks/use-workspace-operator-role';
 import {
   useDeleteWorkspaceExecutionTarget,
@@ -60,7 +61,7 @@ function ExecutionTargetNameEditor({
       setTimeout(() => setSaveState('default'), 1200);
     } catch (err) {
       setSaveState('error');
-      setError(err instanceof Error ? err.message : 'Failed to rename execution target.');
+      setError(errorMessage(err, 'Failed to rename execution target.'));
     }
   }
 
@@ -112,8 +113,7 @@ function ExecutionTargetNameEditor({
                 status: target.status === 'active' ? 'disabled' : 'active'
               },
               {
-                onError: err =>
-                  setError(err instanceof Error ? err.message : 'Failed to update target status.')
+                onError: err => setError(errorMessage(err, 'Failed to update target status.'))
               }
             );
           }}
@@ -149,7 +149,7 @@ function RegisterThisMachine({ workspaceId }: { workspaceId: string }) {
       setRegisterState('success');
     } catch (err) {
       setRegisterState('error');
-      setError(err instanceof Error ? err.message : 'Failed to register this machine.');
+      setError(errorMessage(err, 'Failed to register this machine.'));
     }
   }
 
@@ -263,12 +263,8 @@ export function ExecutionTargetsPage({ workspaceId }: { workspaceId: string }) {
     setDeleteTargetRows(failedTargets);
     setDeleteError(
       failedTargets.length === 1
-        ? firstFailure?.reason instanceof Error
-          ? firstFailure.reason.message
-          : 'Failed to delete execution target.'
-        : `Failed to delete ${failedTargets.length} execution targets. ${
-            firstFailure?.reason instanceof Error ? firstFailure.reason.message : ''
-          }`.trim()
+        ? errorMessage(firstFailure?.reason, 'Failed to delete execution target.')
+        : `Failed to delete ${failedTargets.length} execution targets. ${errorMessage(firstFailure?.reason, '')}`.trim()
     );
   }
 
@@ -279,9 +275,7 @@ export function ExecutionTargetsPage({ workspaceId }: { workspaceId: string }) {
   if (targets.isError) {
     return (
       <p className="text-sm text-destructive">
-        {targets.error instanceof Error
-          ? targets.error.message
-          : 'Failed to load execution targets.'}
+        {errorMessage(targets.error, 'Failed to load execution targets.')}
       </p>
     );
   }

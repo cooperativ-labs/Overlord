@@ -15,25 +15,6 @@ const { getMissionSummary, markMissionSummarySeen } = await import('./mission-su
 const { resolveDeferredWork } = await import('./deferred-work-resolutions.ts');
 const { buildDeliveryReport } = await import('../packages/core/service/delivery-report.ts');
 
-/**
- * Writes a row as it existed before migration 20261118140000 (ADR 0076):
- * model-written prose that the agent-only fence would now drop. The fence
- * triggers are removed for this write only and restored from their own SQL.
- */
-function writeHistoricalSummaryRow(sql: string, ...params: unknown[]): void {
-  const triggers = db
-    .prepare(
-      `SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'mission_summaries'`
-    )
-    .all() as Array<{ name: string; sql: string }>;
-  for (const trigger of triggers) db.exec(`DROP TRIGGER ${trigger.name}`);
-  try {
-    db.prepare(sql).run(...params);
-  } finally {
-    for (const trigger of triggers) db.exec(trigger.sql);
-  }
-}
-
 function newId(prefix: string): string {
   return `${prefix}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -226,21 +207,18 @@ test('the envelope projects current-run evidence, risks, suggestions, and the se
     outcomeRef: 'coo:99'
   });
 
-  // A legacy model-written row as the migration left it: composed, with its
-  // last change time and no coverage basis.
-  writeHistoricalSummaryRow(
+  // Published agent prose and live evidence come from independent projections.
+  db.prepare(
     `INSERT INTO mission_summaries
        (mission_id, workspace_id, project_id, revision, requested_generation, completed_generation,
         status, headline, summary_markdown, source_delivery_id,
-        generated_by, generated_at, model, created_at, updated_at, narrative_changed_at)
+        generated_by, generated_at, model, created_at, updated_at, narrative_changed_at,
+        published_evidence_revision, narrative_published_at)
      VALUES (?, ?, ?, 4, 3, 3, 'composed', 'Backfill is waiting on you.', 'Objective one shipped.',
-             ?, 'gemini', '2026-10-21T10:01:00.000Z', 'gemini-test',
-             '2026-10-21T08:01:00.000Z', '2026-10-21T10:02:00.000Z', '2026-10-21T10:01:00.000Z')`,
-    mission.id,
-    mission.workspaceId,
-    project.id,
-    firstNew.id
-  );
+             ?, 'agent', '2026-10-21T10:01:00.000Z', 'agent-test',
+             '2026-10-21T08:01:00.000Z', '2026-10-21T10:02:00.000Z', '2026-10-21T10:01:00.000Z',
+             0, '2026-10-21T10:01:00.000Z')`
+  ).run(mission.id, mission.workspaceId, project.id, firstNew.id);
 
   const countSummaryChanges = () =>
     (
@@ -261,12 +239,12 @@ test('the envelope projects current-run evidence, risks, suggestions, and the se
   assert.equal(summary.revision, 4);
   assert.equal(summary.status, 'composed');
   assert.deepEqual(response.narrative, {
-    state: 'legacy',
+    state: 'current',
     evidenceRevision: 0,
-    publishedEvidenceRevision: null,
+    publishedEvidenceRevision: 0,
     deliveryId: null,
     objectiveId: null,
-    publishedAt: null,
+    publishedAt: '2026-10-21T10:01:00.000Z',
     changedAt: '2026-10-21T10:01:00.000Z',
     outstandingDeliveryId: null
   });
@@ -274,9 +252,9 @@ test('the envelope projects current-run evidence, risks, suggestions, and the se
   assert.equal(summary.headline, 'Backfill is waiting on you.');
   assert.equal(summary.summary, 'Objective one shipped.');
   assert.equal(summary.sourceDeliveryId, firstNew.id);
-  assert.equal(summary.generatedBy, 'gemini');
+  assert.equal(summary.generatedBy, 'agent');
   assert.equal(summary.generatedAt, '2026-10-21T10:01:00.000Z');
-  assert.equal(summary.model, 'gemini-test');
+  assert.equal(summary.model, 'agent-test');
   assert.deepEqual(summary.risks, [
     {
       deliveryId: firstOld.id,
@@ -296,7 +274,7 @@ test('the envelope projects current-run evidence, risks, suggestions, and the se
     ]
   );
   assert.equal(summary.contentRevision, 0);
-  assert.deepEqual(summary.author, { kind: 'gemini', objectiveId: null, deliveryId: null });
+  assert.deepEqual(summary.author, { kind: 'agent', objectiveId: null, deliveryId: null });
   assert.deepEqual(open, {
     id: open!.id,
     deliveryId: firstOld.id,
@@ -372,7 +350,9 @@ test('item closures update risks and actions immediately and resolved history is
   });
   db.prepare(
     `INSERT INTO mission_summaries (mission_id, workspace_id, project_id, status, generated_by, headline,
-    created_at, updated_at, content_revision, narrative_delivery_id, narrative_objective_id) VALUES (?, ?, ?, 'composed', 'agent', 'Verified.', ?, ?, 3, ?, ?)`
+    created_at, updated_at, content_revision, narrative_delivery_id, narrative_objective_id,
+    published_evidence_revision, narrative_published_at)
+    VALUES (?, ?, ?, 'composed', 'agent', 'Verified.', ?, ?, 3, ?, ?, 0, '2026-10-22T11:00:00.000Z')`
   ).run(
     mission.id,
     mission.workspaceId,
@@ -486,7 +466,8 @@ test('equal open risks and same-scope suggestions group into one row; different 
   });
   db.prepare(
     `INSERT INTO mission_summaries (mission_id, workspace_id, project_id, status, generated_by, headline,
-    created_at, updated_at) VALUES (?, ?, ?, 'composed', 'agent', 'Grouped.', ?, ?)`
+    created_at, updated_at, published_evidence_revision, narrative_published_at)
+    VALUES (?, ?, ?, 'composed', 'agent', 'Grouped.', ?, ?, 0, '2026-10-23T11:00:00.000Z')`
   ).run(
     mission.id,
     mission.workspaceId,

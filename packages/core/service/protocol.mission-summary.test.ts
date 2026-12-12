@@ -19,7 +19,6 @@ import {
   resumeFollowUp
 } from './protocol.js';
 import { createSeededServiceContext } from './test-helpers.js';
-import { RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE } from './worker-jobs.js';
 
 /**
  * The agent-facing mission summary surface (coo:1260.shmg): the attach
@@ -621,7 +620,7 @@ describe('mission summary on deliver', () => {
     // No automatic composer exists: no delivery enqueued a narrative job.
     const jobs = await ctx.db.get<{ n: number | string }>(
       `SELECT COUNT(*) AS n FROM worker_jobs WHERE type = ?`,
-      [RETIRED_MISSION_SUMMARY_COMPOSE_JOB_TYPE]
+      ['overlord.mission.summary.compose.v1']
     );
     assert.equal(Number(jobs?.n), 0);
     await db.close();

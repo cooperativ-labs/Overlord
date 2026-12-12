@@ -1,11 +1,15 @@
 import { parseObjectiveRef } from '@overlord/contract';
+import {
+  type BranchDecision,
+  type BranchIsolation,
+  planMissionBranch
+} from '@overlord/core/service/branch-planning';
 import { resolveManagedWorktreeRoot } from '@overlord/core/service/local-target/worktree-git';
 import { deriveProjectResourceKey } from '@overlord/core/service/project-resource-key';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 
-import { type BranchDecision, type BranchIsolation, planMissionBranch } from './branch-planning.js';
 import type { CliRuntime } from './runtime.js';
 
 export type BranchPreparationOptions = {
@@ -15,12 +19,6 @@ export type BranchPreparationOptions = {
   resourceKey?: string | null;
   /** Objective being launched; used to resolve resourceKey from the mission payload. */
   objectiveId?: string | null;
-  /**
-   * The workspace-wide worktree/branch automation setting. Used as a fallback to
-   * recompute the mission's effective decision when the mission DTO does not
-   * carry the resolved `willPrepareBranch`/`willUseWorktree` flags.
-   */
-  automationEnabled: boolean;
   /** No git side-effects; used for launch previews. */
   dryRun?: boolean;
   /** The `--no-worktree` flag: downgrade a worktree decision to a branch-only checkout. */
@@ -69,7 +67,6 @@ export type MissionShape = {
     status?: unknown;
     baseBranch?: unknown;
     overrideBranch?: unknown;
-    worktreePreference?: unknown;
     willPrepareBranch?: unknown;
     willUseWorktree?: unknown;
   } | null;
@@ -381,35 +378,6 @@ function ensureBranchCheckout(gitRoot: string, decision: BranchDecision): string
   return gitRoot;
 }
 
-// Resolves the mission's effective branch behavior. Prefers the resolved flags
-// the REST layer computes on the mission DTO (`willPrepareBranch`/
-// `willUseWorktree`); falls back to recomputing from the per-mission
-// `worktreePreference` and the user's automation default for older backends.
-function resolveBranchDecision(
-  mission: MissionShape,
-  automationEnabled: boolean
-): { willPrepareBranch: boolean; willUseWorktree: boolean } {
-  const branch = mission.branch;
-  if (
-    branch &&
-    typeof branch.willPrepareBranch === 'boolean' &&
-    typeof branch.willUseWorktree === 'boolean'
-  ) {
-    return {
-      willPrepareBranch: branch.willPrepareBranch,
-      willUseWorktree: branch.willUseWorktree
-    };
-  }
-  const raw = branch?.worktreePreference;
-  const preference = raw === 'worktree' || raw === 'branch' ? raw : null;
-  const willPrepareBranch =
-    preference === 'worktree' ||
-    preference === 'branch' ||
-    (preference === null && automationEnabled);
-  const willUseWorktree = preference === 'worktree' || (preference === null && automationEnabled);
-  return { willPrepareBranch, willUseWorktree };
-}
-
 function resolveLaunchResourceKey({
   mission,
   options
@@ -548,10 +516,9 @@ export async function prepareMissionBranch({
     `/api/missions/${encodeURIComponent(options.missionId)}`
   )) as MissionShape;
 
-  const { willPrepareBranch, willUseWorktree } = resolveBranchDecision(
-    mission,
-    options.automationEnabled
-  );
+  // The REST layer resolves the mission's preference against the user's default.
+  const willPrepareBranch = mission.branch?.willPrepareBranch === true;
+  const willUseWorktree = mission.branch?.willUseWorktree === true;
   const overrideFlag = options.overrideBranch?.trim() || null;
   // An explicit `--branch` always forces at least a branch, even for a mission
   // that would otherwise run off its base (the legacy escape hatch).

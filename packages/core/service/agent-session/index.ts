@@ -11,6 +11,5 @@ export * from './answer-delivery.js';
 export * from './channels.js';
 export * from './credential.js';
 export * from './events.js';
-export * from './inputs.js';
 export * from './launch-channels.js';
 export * from './requests.js';
