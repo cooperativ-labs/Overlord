@@ -15,7 +15,6 @@ export async function dispatchQueueRequest(
     assigned_agent: string | null;
     model: string | null;
     reasoning_effort: string | null;
-    resource_key: string | null;
     launch_config_json: string | null;
   },
   entryId: string,
@@ -23,6 +22,12 @@ export async function dispatchQueueRequest(
   target: LaunchExecutionTargetResolution,
   now: string
 ) {
+  // Both callers move the objective to launching in this transaction. Read
+  // its resource after that write, since an edit may have won since planning.
+  const current = await ctx.db.get<{ resource_key: string | null }>(
+    'SELECT resource_key FROM objectives WHERE id = ?',
+    [objective.id]
+  );
   const resolved = await resolveLaunchConfig({
     ctx,
     objectiveLaunchConfigJson: objective.launch_config_json,
@@ -30,7 +35,7 @@ export async function dispatchQueueRequest(
     agentKey: objective.assigned_agent!,
     userConfigs: target.agentConfigs,
     projectId: objective.project_id,
-    objectiveResourceKey: objective.resource_key
+    objectiveResourceKey: current?.resource_key ?? null
   });
   const request = await createExecutionRequest({
     ctx,

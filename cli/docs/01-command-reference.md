@@ -295,7 +295,7 @@ value formats, conditional requirements, and examples.
 | `update` | `--session-key` | `--mission-id`, `--objective-id`, `--summary`, `--summary-file`, `--phase`, `--event-type`, `--payload-json`, `--payload-file`, `--external-url`, `--external-session-id`, `--declared-paths-json`, `--declared-paths-file`, `--paths`, `--paths-file`, `--begin-follow-up-work`, `--follow-up-intent`, `--report-draft-json`, `--report-draft-file` |
 | `update-artifact` | `--artifact-id`, `--expected-revision` | `--mission-id`, `--objective-id`, `--label`, `--content-text`, `--content-text-file`, `--external-url` |
 | `update-mission-due-date` | `--mission-id` | `--due-datetime`, `--clear-due-date` |
-| `update-objective` | `--objective-id` | `--agent`, `--session-key`, `--mission-id`, `--title`, `--summary`, `--summary-file`, `--summary-request`, `--auto-advance`, `--no-auto-advance`, `--instruction-text`, `--instruction-text-file`, `--objective-agent`, `--objective-model`, `--objective-reasoning-effort`, `--expected-revision` |
+| `update-objective` | `--objective-id` | `--agent`, `--session-key`, `--mission-id`, `--title`, `--summary`, `--summary-file`, `--summary-request`, `--auto-advance`, `--no-auto-advance`, `--instruction-text`, `--instruction-text-file`, `--objective-agent`, `--objective-model`, `--objective-reasoning-effort`, `--expected-revision`, `--resource` |
 | `update-run-queue` | `--queue` | `--project-id`, `--objective-id`, `--mission-id`, `--name`, `--pause`, `--resume` |
 | `write-context` | `--key` | `--value`, `--value-json`, `--value-file`, `--mission-id`, `--objective-id` |
 <!-- END GENERATED PROTOCOL FLAGS -->
@@ -369,7 +369,7 @@ value formats, conditional requirements, and examples.
 | `sync-changes`               | Synchronize one bounded objective-ledger batch through Protocol                                                                                                                                                |
 | `update`                     | Post progress or activity events; automatically sync the objective ledger                                                                                                                                      |
 | `update-artifact`            | Update an existing mission artifact in place (same rules as REST PATCH)                                                                                                                                        |
-| `update-objective`           | Rewrite the custom title or summary, turn auto-advance on or off, edit instruction text, and/or request a generated summary on an existing objective (summary changes are draft-only for agents)               |
+| `update-objective`           | Rewrite the title or summary, turn auto-advance on or off, edit instructions, request a generated summary, or set or clear a linked resource with `--resource`. Resource edits are for unstarted objectives. Summary changes are draft-only for agents. |
 | `update-run-queue`           | Rename one Run Queue, or pause/resume its dispatching. Requires `project:update`                                                                                                                               |
 | `write-context`              | Write shared persistent mission context                                                                                                                                                                        |
 

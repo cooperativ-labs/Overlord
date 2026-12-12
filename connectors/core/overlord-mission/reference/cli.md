@@ -228,6 +228,7 @@ ovld protocol add-objectives --mission-id 1:899 --objectives-json '[{"instructio
 
 ```bash
 ovld protocol update-objective --objective-id coo:756.k7xm --auto-advance
+ovld protocol update-objective --objective-id coo:756.k7xm --resource checkout-key
 ovld protocol update-objective --objective-id coo:756.k7xm \
   --instruction-text-file <brief-file> --summary-file <overview-file>
 ```

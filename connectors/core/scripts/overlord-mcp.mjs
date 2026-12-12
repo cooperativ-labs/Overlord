@@ -1888,6 +1888,7 @@ function overlordMcpToolCatalog({ defaultAgent }) {
           agent: rawText('--objective-agent'),
           model: rawText('--objective-model'),
           reasoningEffort: rawText('--objective-reasoning-effort'),
+          resourceKey: rawText('--resource'),
           expectedRevision: {
             flag: '--expected-revision',
             kind: 'positiveInteger',
@@ -1902,17 +1903,18 @@ function overlordMcpToolCatalog({ defaultAgent }) {
               'summaryRequest',
               'autoAdvance',
               'instructionText',
-              'agent'
+              'agent',
+              'resourceKey'
             ],
             min: 1,
             error:
-              'Provide title, summary, summaryRequest, autoAdvance, instructionText, and/or agent'
+              'Provide title, summary, summaryRequest, autoAdvance, instructionText, agent, and/or resourceKey'
           }
         ]
       },
       title: 'Update objective',
       description:
-        'Use this to rewrite an objective title in any state, turn auto-advance on or off, edit instruction text or the human-facing summary on a draft objective, request a generated summary on a draft objective, and/or reassign the objective to another agent or to a person (agent manual, alias human).',
+        'Use this to rewrite an objective title in any state, turn auto-advance on or off, edit instruction text or the human-facing summary on a draft objective, request a generated summary on a draft objective, reassign it to an agent or a person (agent manual, alias human), or change the resource of an unstarted objective.',
       inputSchema: objectSchema(
         {
           objectiveId: stringProperty('Objective UUID or display id.'),
@@ -1942,6 +1944,9 @@ function overlordMcpToolCatalog({ defaultAgent }) {
           ),
           reasoningEffort: stringProperty(
             'Optional reasoning-effort setting for the agent named in agent. Requires agent; rejected for manual. Must be one of the reasoningOptions of the model (the one sent, else the agent\u2019s default model), else 400 unsupported_reasoning_effort.'
+          ),
+          resourceKey: stringProperty(
+            'Linked project resource key. Allowed on draft or submitted objectives without an in-flight execution request. An empty string clears the assignment so the project default applies. The response includes the resulting resourceKey. An unknown key returns the linked keys.'
           ),
           expectedRevision: {
             type: 'integer',
@@ -3367,7 +3372,7 @@ async function handleMessage(message) {
           : { tools: { listChanged: false } },
         serverInfo: {
           name: 'overlord-__OVERLORD_ADAPTER_KEY__',
-          version: '0.3.109'
+          version: '0.3.110'
         }
       }
     });

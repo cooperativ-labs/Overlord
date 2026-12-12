@@ -52,7 +52,6 @@ type ObjectiveRow = {
   model: string | null;
   reasoning_effort: string | null;
   launch_config_json: string | null;
-  resource_key: string | null;
   mission_id: string;
   project_id: string;
   workspace_id: string;
@@ -141,7 +140,7 @@ export async function dispatchProjectRunQueues(
     [projectId]
   );
   const objectiveRows = await db.all<ObjectiveRow>(
-    `SELECT o.id, o.state, o.instruction_text, o.assigned_agent, o.model, o.reasoning_effort, o.launch_config_json, o.resource_key, o.mission_id, o.project_id, o.workspace_id, o.deleted_at FROM objectives o WHERE o.id IN (${entries.map(() => '?').join(',') || "''"})`,
+    `SELECT o.id, o.state, o.instruction_text, o.assigned_agent, o.model, o.reasoning_effort, o.launch_config_json, o.mission_id, o.project_id, o.workspace_id, o.deleted_at FROM objectives o WHERE o.id IN (${entries.map(() => '?').join(',') || "''"})`,
     entries.map(e => e.objective_id)
   );
   const objectives: Record<

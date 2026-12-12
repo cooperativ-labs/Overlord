@@ -124,7 +124,10 @@ Requirements:
   summarize|regenerate|retry` asks Overlord to write one (not combined with
   `--summary`); both are draft-only for agents. Context and update
   responses include the assigned agent, model, reasoning effort, and resource
-  key; the update response also carries the summary state and a top-level
+  key. Use `--resource <key>` on a draft or submitted objective before an
+  execution request is in flight. Pass `--resource ""` to use the project
+  default. If a key is unlinked, the error lists the project's linked keys.
+  The update response also carries the summary state and a top-level
   `warnings` array. The returned `autoAdvance` field is deprecated and derived
   from `queueEntry`.
 - `delete-missions` and `delete-objectives`: atomically soft-delete one to 100

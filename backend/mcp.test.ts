@@ -470,6 +470,26 @@ test('both MCP transports omit false switches and emit declared negated flags', 
   assert.equal(report.structuredContent.argv.includes('--include-withdrawn'), false);
 });
 
+test('both MCP transports pass a resource-only update including an explicit clear', async () => {
+  const objectiveId = 'coo:1.abcd';
+  for (const resourceKey of ['chat-kit', '']) {
+    const args = { objectiveId, resourceKey };
+    assert.deepEqual(protocolCall('overlord_update_objective', args).body.flags, {
+      '--objective-id': objectiveId,
+      '--resource': resourceKey
+    });
+    const local = await callLocalShimTool('overlord_update_objective', args);
+    assert.deepEqual(local.structuredContent.argv, [
+      'protocol',
+      'update-objective',
+      '--objective-id',
+      objectiveId,
+      '--resource',
+      resourceKey
+    ]);
+  }
+});
+
 test('hosted MCP request builders use declared Protocol flags and file inputs', () => {
   const cases: Array<[string, ProtocolRequestBody]> = [
     [

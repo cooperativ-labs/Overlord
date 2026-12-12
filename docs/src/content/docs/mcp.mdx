@@ -179,3 +179,9 @@ the deeper agent-facing walkthrough, see
 Related: [Agents and connectors](/agents/) · [CLI](/cli/)
 
 The initial objective can be assigned with `agent`, `model`, and `reasoningEffort` on `overlord_create_mission`. Reasoning effort requires an agent and is unavailable for manual objectives. `overlord_add_objectives` does not expose per-item effort; use `overlord_update_objective` after adding one.
+
+Use `resourceKey` on `overlord_update_objective` to set the linked resource on
+a draft or submitted objective before an execution request is in flight. An
+empty string restores the project default. The response includes `resourceKey`.
+An unlinked key error lists the project's linked keys.
+

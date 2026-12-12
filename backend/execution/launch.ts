@@ -180,8 +180,8 @@ export async function launchObjective(
   // cannot keep returning a request whose runner disappeared mid-launch.
   const db = requireDatabaseClient();
   const { id: preflightObjectiveId } = await resolveObjectiveIdForRest({ ref: objectiveRef, db });
-  const preflightObjective = await db.get<{ workspace_id: string }>(
-    'SELECT workspace_id FROM objectives WHERE id = ? AND deleted_at IS NULL',
+  const preflightObjective = await db.get<{ workspace_id: string; mission_id: string }>(
+    'SELECT workspace_id, mission_id FROM objectives WHERE id = ? AND deleted_at IS NULL',
     [preflightObjectiveId]
   );
   if (!preflightObjective) throw new ApiError(404, 'Objective not found');
@@ -217,11 +217,20 @@ export async function launchObjective(
       db: tx
     });
 
+    // Take the locks in mission → objective order, as queue dispatch does.
+    // Leave foreign-key checks on the mission available while an objective
+    // edit records its change before releasing the objective row.
+    if (tx.dialect === 'postgres') {
+      await tx.get('SELECT id FROM missions WHERE id = ? FOR NO KEY UPDATE', [
+        preflightObjective.mission_id
+      ]);
+    }
+    const objectiveLock = tx.dialect === 'postgres' ? ' FOR NO KEY UPDATE' : '';
     const objective = await tx.get<LaunchObjectiveRow>(
       `SELECT id, workspace_id, project_id, mission_id, title, instruction_text, state,
                 assigned_agent, model, reasoning_effort, launch_config_json, resource_key, revision
            FROM objectives
-          WHERE id = ? AND deleted_at IS NULL`,
+          WHERE id = ? AND deleted_at IS NULL${objectiveLock}`,
       [objectiveId]
     );
     if (!objective) throw new ApiError(404, 'Objective not found');

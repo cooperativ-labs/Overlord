@@ -1061,8 +1061,8 @@ missionDiscovery:
       - 'Requires mission:update; project_automation is denied. Exactly one of --due-datetime (ISO-8601 datetime) or --clear-due-date is required. Clearing stores null and does not change a linked schedule. Returns the updated MissionDetailDto.'
   update-objective:
     transport: protocol
-    cliSummary: 'Set title, summary, auto-advance, instruction text, and/or agent on an objective'
-    description: 'Update title, summary, auto-advance, instruction text and/or agent on an existing objective, or request a generated summary'
+    cliSummary: 'Edit an objective, including its resource assignment'
+    description: 'Update title, summary, auto-advance, instruction text, agent or resource, or request a generated summary'
     requiredFlags:
       - --objective-id
     optionalFlags:
@@ -1081,21 +1081,24 @@ missionDiscovery:
       - --objective-model
       - --objective-reasoning-effort
       - --expected-revision
+      - --resource
     responseShape: ObjectiveDto
     rules:
-      - 'At least one of --title, --summary/--summary-file, --summary-request, --auto-advance/--no-auto-advance, --instruction-text/--instruction-text-file, or --objective-agent is required'
+      - 'At least one of --title, --summary/--summary-file, --summary-request, --auto-advance/--no-auto-advance, --instruction-text/--instruction-text-file, --objective-agent, or --resource is required'
+      - '--resource <key> changes the linked project resource on a draft or submitted objective without an in-flight execution request. A blank string clears the assignment so the project default applies. A bare flag answers 400 invalid_input. An ineligible objective answers 409 objective_resource_not_editable. An unlinked key answers 409 objective_resource_not_linked and names the linked keys.'
       - 'Catalog validation (ADR 0132): with --objective-agent naming an agent the workspace agent catalog lists with at least one model, --objective-model must be one of that agent''s catalog models (enabled or not), else 400 unknown_model; --objective-reasoning-effort must be one of the reasoningOptions of the model it applies to (the one sent, else the agent''s defaultModel), else 400 unsupported_reasoning_effort (a model with no options accepts none). An agent the catalog does not list is not validated further. Both refusals carry details with the allowed values and write nothing.'
       - '--expected-revision <n> (ADR 0132) is the objective revision the caller read: a different current revision answers 409 objective_conflict with details { revision, assignedAgent, model, reasoningEffort } and writes nothing. Omitted, the write is unconditional as before.'
       - 'An empty --title clears the custom title and returns to instruction-derived presentation; title edits do not change instruction text and are permitted in any state'
       - 'Instruction text may be edited only when the objective is in draft state'
       - "Summaries (ADR 0059, renamed by ADR 0083): --summary / --summary-file replace the human-facing summary; an empty value is Remove, which keeps the summary absent (also across instruction edits and catch-up) until a person selects Summarize. --summary-request summarize|regenerate|retry records a generated-summary request; it cannot be combined with --summary (400 invalid_input). Protocol callers are agents with or without a session: summary changes and requests are allowed only in draft state (400 summary_not_editable). While a person's removal is in force, agent text is not stored and a summary_suppressed warning is returned, and summarize/regenerate are refused (409 summary_suppressed); retry re-requests only a failed generation (409 summary_not_failed) and never clears removal. Instructions shorter than 280 characters are not summarized (409 summary_not_eligible)."
-      - 'The response is the updated ObjectiveDto (including summary and its summary state) plus warnings: an array of { code, message, rule?, excerpt?, suggestion? } with code summary_style (advisory style issue; the text was stored), summary_suppressed or objective_fields_swapped'
+      - 'The response is the updated ObjectiveDto (including resourceKey, summary and its summary state) plus warnings: an array of { code, message, rule?, excerpt?, suggestion? } with code summary_style (advisory style issue; the text was stored), summary_suppressed or objective_fields_swapped'
       - 'Does not require a session key'
     sideEffects:
       - updates-objective-title
       - updates-objective-auto-advance
       - updates-objective-instruction-text
       - updates-objective-summary
+      - updates-objective-resource
       - requests-objective-summary-generation
 
   delete-missions:

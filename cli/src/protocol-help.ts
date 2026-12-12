@@ -1018,7 +1018,7 @@ update-objective:
   Purpose:
     Rewrite an objective title or summary, queue or dequeue compatibility
     auto-advance, edit instruction text, request a generated summary, and/or
-    reassign the agent on an existing objective.
+    reassign the agent or resource on an existing objective.
   Flag details:
     --objective-id <id>
     At least one of:
@@ -1031,6 +1031,10 @@ update-objective:
       --instruction-text <text> or --instruction-text-file <path|->
                         The complete brief the executing agent receives.
       --objective-agent <id>
+      --resource <key>  A linked project key for a draft or submitted objective
+                        without an in-flight execution request. Pass --resource ""
+                        to clear the assignment and use the project default.
+                        The result includes resourceKey.
     --objective-model <id> / --objective-reasoning-effort <value>
         Model and reasoning effort for the agent named by --objective-agent
         (required with either). Omitted ones are cleared, since a model chosen

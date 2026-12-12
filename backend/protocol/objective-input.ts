@@ -368,6 +368,18 @@ export async function objectiveUpdateFromFlags(
   if (hasFlag(body, '--title')) {
     update.title = strFlag(body, '--title') ?? '';
   }
+  if (hasFlag(body, '--resource')) {
+    const resourceKey = strFlag(body, '--resource');
+    if (resourceKey === undefined) {
+      throw new ApiError(
+        400,
+        '--resource requires a key or an explicit empty string',
+        undefined,
+        'invalid_input'
+      );
+    }
+    update.resourceKey = resourceKey;
+  }
   if (hasFlag(body, '--instruction-text') || hasFlag(body, '--instruction-text-file')) {
     await assertDraft('instruction text');
     update.instructionText =
@@ -418,11 +430,12 @@ export async function objectiveUpdateFromFlags(
     update.title === undefined &&
     update.summary === undefined &&
     update.assignedAgent === undefined &&
+    update.resourceKey === undefined &&
     !summaryRequest
   ) {
     throw new ApiError(
       400,
-      'Provide at least one of --title, --summary/--summary-file, --summary-request, --auto-advance/--no-auto-advance, --instruction-text/--instruction-text-file, or --objective-agent'
+      'Provide at least one of --title, --summary/--summary-file, --summary-request, --auto-advance/--no-auto-advance, --instruction-text/--instruction-text-file, --objective-agent, or --resource'
     );
   }
   return { update, wantsSummaryRequest: summaryRequest, placement };

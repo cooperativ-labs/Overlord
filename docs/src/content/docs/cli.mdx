@@ -163,7 +163,7 @@ Every command below is available from `ovld protocol help`.
 | `statuses`                         | List one project's board columns.                                                                         |
 | `discuss-objective`                | Submit the latest draft objective for discussion without execution.                                       |
 | `add-objectives`                   | Append ordered objectives to a mission; each item has `instructions` and may carry a `summary`.                              |
-| `update-objective`                 | Turn auto-advance on or off, edit instruction text or the summary (`--summary`, `--summary-request`), or reassign with `--objective-agent` (`manual`/`human` for a person). Requires `--objective-id`.|
+| `update-objective`                 | Turn auto-advance on or off, edit instruction text or the summary (`--summary`, `--summary-request`), reassign with `--objective-agent` (`manual`/`human` for a person), or set a linked resource with `--resource <key>`. Requires `--objective-id`. |
 | `update-mission-due-date`          | Set or change a mission due date with `--due-datetime <ISO-8601>`, or remove it with `--clear-due-date` (exactly one). Requires `--mission-id` and `mission:update`; clearing leaves any linked schedule unchanged. |
 | `delete-missions`                  | Confirmed bulk soft-delete of one to 100 missions (requires `--confirm`).                                  |
 | `delete-objectives`                | Confirmed bulk soft-delete of one to 100 objectives (requires `--confirm`).                                |

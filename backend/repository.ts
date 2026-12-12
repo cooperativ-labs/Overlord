@@ -118,7 +118,10 @@ import type { CreationOrigin } from '../packages/core/service/context.ts';
 import { listMissionConversationLinks } from '../packages/core/service/conversation-links.ts';
 import { readDeliveryReport } from '../packages/core/service/delivery-report.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
-import { LAUNCHABLE_OBJECTIVE_STATES } from '../packages/core/service/execution-requests.ts';
+import {
+  ACTIVE_EXECUTION_REQUEST_STATUSES,
+  LAUNCHABLE_OBJECTIVE_STATES
+} from '../packages/core/service/execution-requests.ts';
 import {
   declareActingDeviceTarget,
   NO_EXECUTION_TARGET_REGISTERED,
@@ -2068,7 +2071,21 @@ async function assertObjectiveResourceKeyOnProject(
     [projectId, normalized]
   )) as { ok: number } | undefined;
   if (!row) {
-    throw new ApiError(409, `Project resource key "${normalized}" is not linked to this project.`);
+    const linked = await db.all<{ resource_key: string }>(
+      `SELECT DISTINCT resource_key FROM project_resources
+        WHERE project_id = ? AND deleted_at IS NULL
+        ORDER BY resource_key`,
+      [projectId]
+    );
+    const guidance = linked.length
+      ? `Linked keys: ${linked.map(({ resource_key }) => JSON.stringify(resource_key)).join(', ')}.`
+      : 'This project has no linked resource keys.';
+    throw new ApiError(
+      409,
+      `Project resource key "${normalized}" is not linked to this project. ${guidance}`,
+      undefined,
+      'objective_resource_not_linked'
+    );
   }
   return normalized;
 }
@@ -7479,6 +7496,35 @@ async function updateObjectiveTx(
       changed.push('reasoning_effort');
     }
     if (body.resourceKey !== undefined) {
+      // Check the locked row so a launch cannot advance the state between
+      // validation and this write. A submitted objective can also have a
+      // request that has already captured its checkout.
+      if (options.origin?.kind === 'agent') {
+        if (!isObjectiveStateIn(existing.state, QUEUED_OBJECTIVE_STATES)) {
+          throw new ApiError(
+            409,
+            `An agent can change the resource only on draft or submitted objectives. This objective is "${existing.state}".`,
+            undefined,
+            'objective_resource_not_editable'
+          );
+        }
+        const inFlightStatuses = [...ACTIVE_EXECUTION_REQUEST_STATUSES, 'launched'];
+        const request = await tx.get(
+          `SELECT id FROM execution_requests
+            WHERE objective_id = ? AND deleted_at IS NULL
+              AND status IN (${inFlightStatuses.map(() => '?').join(', ')})
+            LIMIT 1`,
+          [id, ...inFlightStatuses]
+        );
+        if (request) {
+          throw new ApiError(
+            409,
+            'This objective already has an execution request. Cancel or disconnect the run before changing its resource.',
+            undefined,
+            'objective_resource_not_editable'
+          );
+        }
+      }
       const nextResourceKey = await assertObjectiveResourceKeyOnProject(
         tx,
         existing.project_id,

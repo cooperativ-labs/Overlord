@@ -21,6 +21,14 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [186.1.0] - 2026-12-12
+
+Contract impact: minor. Protocol `update-objective --resource` and hosted and
+local MCP `overlord_update_objective.resourceKey` set or clear the linked
+resource assignment on draft and submitted objectives before an execution
+request is in flight. Updates return the stored `resourceKey`. Unlinked keys
+return a conflict that lists the linked keys for the objective's project.
+
 ## [186.0.0] - 2026-12-12
 
 Contract impact: major. [ADR 0164](decisions/0164-retire-legacy-sidebar-assistant.md)

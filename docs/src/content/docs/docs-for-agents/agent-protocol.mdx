@@ -107,6 +107,7 @@ ovld protocol list-deliveries --objective-id coo:312.k7xm
 ovld protocol queue-objective --objective-id coo:312.k7xm
 ovld protocol dequeue-objective --objective-id coo:312.k7xm
 ovld protocol update-objective --objective-id coo:312.k7xm --no-auto-advance
+ovld protocol update-objective --objective-id coo:312.k7xm --resource checkout-key
 ```
 
 - **`launch-objective`** queues a normal execution request for a runner. It
@@ -781,7 +782,7 @@ EOF
 | `discuss-objective`              | Submit a draft objective for discussion (no session). `--objective-id` names which draft.         |
 | `create` / `prompt`              | Create a draft / create-and-attach a mission. The response returns the persisted mission and objectives so you can verify agent, model, resource, and queue/auto-advance settings. |
 | `add-objectives`                 | Append ordered objectives to a mission; returns each persisted objective's launch settings.        |
-| `update-objective`               | Turn auto-advance on or off, edit instruction text or the summary (`--summary`, `--summary-request`), or reassign with `--objective-agent` (`manual`/`human` for a person). Requires `--objective-id`.|
+| `update-objective`               | Turn auto-advance on or off, edit instruction text or the summary (`--summary`, `--summary-request`), reassign with `--objective-agent` (`manual`/`human` for a person), or set a linked resource with `--resource <key>`. Requires `--objective-id`. |
 | `update`                         | Post progress and decisions; optionally record draft report evidence or declare uncaptured paths. |
 | `heartbeat`                      | Liveness ping, no feed event.                                                                     |
 | `ask`                            | Post a blocking question and stop.                                                                |
