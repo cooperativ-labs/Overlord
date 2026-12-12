@@ -1346,10 +1346,10 @@ bindings must remain portable across execution targets.
 Title and summary are presentation for people; `instruction_text` remains
 the only text an executing agent receives. The rules below are implemented once
 in the core service (`packages/core/service/objective-brief.ts`) and apply to
-every surface (REST, protocol, hosted MCP, in-app chat, automation).
+every surface (REST, protocol, hosted MCP, automation).
 
 - **Authorship.** Every instruction write records the writer's class in
-  `instruction_author_kind`. Protocol, hosted MCP and assistant writes are
+  `instruction_author_kind`. Protocol and hosted MCP writes are
   `agent` with or without an attached session; REST writes are `human`;
   Overlord-owned writes are `automation`. Creation provenance (`created_by_*`)
   is never rewritten.
@@ -3111,7 +3111,7 @@ catalog-eligible transport, preserving the user's chosen mode rather than narrow
 | ------------ | ------------ | -------- | ------------------------------------------------------------------------------------------------- |
 | `id`         | Id           | yes      |                                                                                                   |
 | `profile_id` | Id           | yes      | FK to `profiles`.                                                                                 |
-| `type`       | text         | yes      | `all`, or a shared notification-catalog id, including the conversation types `chat_needs_answer` and `chat_finished`. |
+| `type`       | text         | yes      | `all`, or a shared mission notification-catalog id. Retired conversation rows (`chat_needs_answer`, `chat_finished`) are retained for existing databases and excluded from the API. |
 | `transport`  | text         | yes      | `all` for the master row, otherwise a catalog-eligible `apns`, `realtime`, or `in_app` transport. |
 | `mode`       | text         | yes      | Closed set: `alert`, `silent`, `off`. The `(all, all)` row uses only `alert`/`off`.               |
 | `created_at` | TimestampUTC | yes      |                                                                                                   |
@@ -3218,38 +3218,7 @@ Indexes:
 - `(subscription_id, attempted_at)`.
 - `(outbox_message_id)`.
 
-## Assistant Conversations
-
-Private Overlord assistant conversations (coo:1108). Migration pair:
-`20261004120000_chat_conversations.sql` (SQLite and Postgres). DTOs live in
-`packages/contract/src/chat.ts`; the behavioral contract is
-[architecture.md](../architecture.md) "Assistant Conversation Behaviour".
-
-Shared rules for every table in this section:
-
-- **Ownership.** A thread belongs to exactly one `owner_profile_id` inside one
-  `organization_id`. Child rows inherit that scope through `thread_id`; only rows that
-  are listed without a thread join (`chat_notifications`, `chat_work_receipts`,
-  `account_connections`) denormalize the owner, and `chat_notifications` enforces the
-  match with a trigger. Every row cascades from `profiles` and `organizations`, so the
-  account-deletion cascade removes all of it and no `RESTRICT` child is added.
-- **Change feed.** None of these tables writes `entity_changes`, `outbox_messages`, or
-  `search_documents`. Realtime delivery is the private `chat_events` channel. Missions
-  created by Create emit their ordinary rows.
-- **Private state.** `chat_provider_checkpoints.payload_json`, `chat_tool_calls.result_json`
-  and `arguments_json`, `account_connections.credential_*`, and
-  `account_connection_authorizations.*_ciphertext`/`state_hash` are never projected to a
-  DTO, realtime frame, log, or error.
-- **Fencing.** `chat_runs.current_fence` is the only valid writer fence. Inserting an
-  attempt requires `fence = current_fence` (the claim increments `current_fence` first in
-  the same transaction). Checkpoint inserts and content updates, tool-call inserts and
-  non-cancel updates (`writer_fence`), and fenced event inserts are rejected unless they
-  carry the current fence. SQLite triggers and Postgres trigger functions implement the
-  same rule.
-- **Soft scope ids.** `workspace_id`, `project_id`, `execution_target_id`, and
-  `mission_id` columns in this section are soft references (no FK): authorization is
-  always rechecked live, and a deleted workspace or project must not erase private
-  history.
+## Account Connections
 
 ### `account_connections`
 
@@ -3275,8 +3244,8 @@ NULL); `CHECK ((provider = 'knowledgebase') = (organization_id IS NOT NULL))`.
 | `last_validated_at`          | TimestampUTC | no       | Last successful upstream validation of the credential.                                                  |
 | `state`                      | text         | yes      | Closed: `pending`, `connected`, `reauthorization_required`, `disconnected`.                             |
 | `authorized_workspaces_json` | Json         | yes      | Provider workspace identifiers the grant can read. Default `[]`.                                        |
-| `tool_policy_version`        | integer      | yes      | Reviewed read-allowlist version the connection was checked against.                                     |
-| `assistant_write_scope`      | text         | yes      | Closed: `per_request` (default; writes only under a run's `knowledgebase_write_json` grant), `all_workspaces` (the assistant may write any authorized workspace of this Knowledgebase connection). Re-read on every write. |
+| `tool_policy_version`        | integer      | yes      | Retained assistant tool-policy version. Existing values stay stored.                                     |
+| `assistant_write_scope`      | text         | yes      | Retained assistant setting. Closed: `per_request` (default), `all_workspaces`. |
 | `credential_ciphertext`      | text         | no       | AES-256-GCM envelope; AAD and plaintext per `credential_format`. Required when `connected`; null when `disconnected`. |
 | `credential_key_id`          | text         | no       | Key-ring id (current explicit key or the reserved `platform-<fingerprint>` id for the key derived from `BETTER_AUTH_SECRET`); null exactly when the ciphertext is null. |
 | `credential_revision`        | integer      | yes      | Increments on every stored rotation.                                                                    |
@@ -3308,6 +3277,16 @@ Pending OAuth authorization-code attempts. `state_hash` is unique and single-use
 (`mobile`, `web`); `expires_at` bounds the attempt. FK `connection_id` →
 `account_connections`, cascade. Expired rows may be purged. Nullable `return_url` holds a
 return target validated when the attempt started: an absolute URL set only by a legacy compatibility alias (GitHub: an allowed browser origin or `overlord://github/callback`), or a relative web `returnPath` (starts with `/`, not `//`). Profile-scoped attempts (GitHub) seal the PKCE verifier under the provider's write key with AAD `overlord:account-connection-authorization:v1:<owner>:-:<connection>:<attempt>`.
+
+## Retained Assistant Conversation Storage
+
+The legacy assistant was retired in ADR 0164. The SQLite and Postgres schemas and
+applied migrations are retained. The application no longer reads or writes these
+tables or projects their content through an API. Existing owner and organization
+deletion cascades remain in force. Drafts created through the former assistant
+remain ordinary missions and may carry a historical `created_from_chat_thread_id`.
+
+The following table definitions describe the retained storage and its constraints.
 
 ### `chat_threads`
 
@@ -3670,7 +3649,7 @@ Closed values:
 - `audit_log.result`: `allowed`, `denied`, `failed`.
 - `workspace_invitations.status`: `pending`, `accepted`, `revoked`, `expired`.
 - Announcement board (ADRs 0134, 0135): `announcements.state`: `active`, `closed`. `announcement_claims.kind`, `announcement_claim_retirements.kind`: `version`, `adr`. `announcement_claims.status`: `active`, `withdrawn`, `fulfilled`, `released`, `retired`. `announcement_claim_retirements.reason`: `stale`, `number_occupied`; `announcement_claim_retirements.convention`: `semver_per_change`, `repository_rule`.
-- Assistant conversation vocabularies: `chat_runs.state`, `chat_runs.outcome`, `chat_runs.failure_code`, `chat_run_attempts.state`, `chat_run_attempts.recovery_mode`, `chat_messages.role`, `chat_messages.state`, `chat_questions.state`, `chat_tool_calls.state`, `chat_events.kind`, `chat_work_proposals.state`, `chat_source_refs.source_kind`, `chat_source_refs.access_state`, `chat_presence.platform`, `chat_notifications.type`, `chat_notifications.state`, `account_connections.provider`, `account_connections.state`, `account_connections.credential_kind` and `account_connections.credential_format`, with the values in the "Assistant Conversations" section and [conformance.md](../conformance.md) "Controlled Vocabularies".
+- Retained assistant conversation storage vocabularies: `chat_runs.state`, `chat_runs.outcome`, `chat_runs.failure_code`, `chat_run_attempts.state`, `chat_run_attempts.recovery_mode`, `chat_messages.role`, `chat_messages.state`, `chat_questions.state`, `chat_tool_calls.state`, `chat_events.kind`, `chat_work_proposals.state`, `chat_source_refs.source_kind`, `chat_source_refs.access_state`, `chat_presence.platform`, `chat_notifications.type`, `chat_notifications.state`, `account_connections.provider`, `account_connections.state`, `account_connections.credential_kind` and `account_connections.credential_format`, with the values in the "Assistant Conversations" section and [conformance.md](../conformance.md) "Controlled Vocabularies".
 - `role_assignments.role_key` (core, non-extension values; see `auth/src/rbac/types.ts` `Role` enum and `overlord.rbac.toml`): `ADMIN`, `MANAGER`, `MEMBER`, `PUBLIC`. `MANAGER` grants everything `MEMBER` does plus `workspace:update` and project management, and may invite/remove/promote other members up to (but not including) `ADMIN`; only `ADMIN` may grant or revoke `ADMIN` itself.
 
 Open extension values:

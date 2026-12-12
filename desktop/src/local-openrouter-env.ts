@@ -11,11 +11,9 @@ export function localOpenRouterEnvironment({
   const result = { ...environment };
   if (packaged) {
     delete result.OPENROUTER_API_KEY;
-    delete result.CHAT_OPENROUTER_API_KEY;
   }
   if (userKey) {
     result.OPENROUTER_API_KEY = userKey;
-    result.CHAT_OPENROUTER_API_KEY = userKey;
   }
   return result;
 }

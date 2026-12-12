@@ -204,3 +204,4 @@ record and the index disagree.
 - [0161 — Batch the mission card read](0161-batch-the-mission-card-read.md)
 - [0162 — Assemble the mission cards view in core](0162-assemble-mission-cards-view-in-core.md)
 - [0163 — Retire the APNs categories preference alias](0163-retire-apns-categories-preference-alias.md)
+- [0164 — Retire the legacy sidebar assistant](0164-retire-legacy-sidebar-assistant.md)

@@ -74,10 +74,6 @@ Other components consume automations only through the `@overlord/automations` pa
 Persistence must go through injected callbacks such as `ObjectiveTitleStore`; the
 module must not read or write domain tables directly.
 
-Google model defaults are unchanged: `google/gemini-3.5-flash-lite` for automations,
-`google/gemini-3.8-flash` for chat. Bare model ids are accepted. Chat uses
-`CHAT_OPENROUTER_API_KEY` (falls back to `OPENROUTER_API_KEY`) and optional
-`CHAT_OPENROUTER_MODEL`. Existing Gemini-named JavaScript helpers remain compatible;
-Google credentials are no longer used. Google explicit caching is retired; prompts
-and authorized tool schemas are sent inline. The server transport lives in
-`src/openrouter/` and must not be imported by browser code.
+The server-only OpenRouter transport uses `google/gemini-3.5-flash-lite` by
+default and accepts bare model ids. Existing Gemini-named JavaScript helpers
+use OpenRouter credentials. The transport lives in `src/openrouter/`.

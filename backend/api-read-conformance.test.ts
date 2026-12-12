@@ -31,9 +31,8 @@ const SKIPPED = new Set([
   'getAuthDesktopCallback',
   'getAuthBrowserCallback',
   'getAuthCallbackGithubRepository',
-  // Event streams stay open; their own tests cover them.
-  'getRealtime',
-  'getChatThreadsByIdEvents'
+  // The event stream stays open; its own tests cover it.
+  'getRealtime'
 ]);
 
 let server: TestServer;

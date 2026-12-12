@@ -587,7 +587,6 @@ export async function createMissionWithObjectives({
   priority,
   dueDatetime,
   assignedWorkspaceUserId,
-  createdFromChatThreadId,
   tagIds
 }: {
   ctx: ServiceContext;
@@ -612,7 +611,6 @@ export async function createMissionWithObjectives({
   priority?: string | null;
   dueDatetime?: string | null;
   assignedWorkspaceUserId?: string | null;
-  createdFromChatThreadId?: string | null;
   tagIds?: string[];
 }): Promise<{ mission: MissionSummary; objectives: ObjectiveSummary[] }> {
   const explicitTitle = title?.trim() ?? '';
@@ -657,11 +655,11 @@ export async function createMissionWithObjectives({
            (id, workspace_id, project_id, display_id, sequence_number, title,
             status_id, status_type, board_position, priority,
             execution_target_intent_json, metadata_json, created_by_workspace_user_id,
-            assigned_workspace_user_id, due_datetime, created_from_chat_thread_id,
+            assigned_workspace_user_id, due_datetime,
             created_by_kind, created_by_agent, created_by_session_id,
             created_by_token_id, created_by_token_label,
             status_entered_at, created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       [
         missionId,
         ctx.workspace.id,
@@ -676,7 +674,6 @@ export async function createMissionWithObjectives({
         ctx.actorWorkspaceUserId,
         assignedWorkspaceUserId ?? null,
         dueDatetime ?? null,
-        createdFromChatThreadId ?? null,
         origin.kind,
         origin.agent,
         origin.sessionId,

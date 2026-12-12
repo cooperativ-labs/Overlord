@@ -1,4 +1,4 @@
-import type { AccountConnectionDto, AccountConnectionProvider } from '@overlord/contract';
+import type { AccountConnectionProvider } from '@overlord/contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Clock3, FolderGit2, type LucideIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -13,14 +13,12 @@ import {
   DialogTitle
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
 import { ApiRequestError } from '@/lib/api.ts';
 import {
   type ConnectionRowModel,
   connectionRows,
   type ConnectionStatusTone,
-  PROVIDER_COPY,
-  rememberConnectionReturn
+  PROVIDER_COPY
 } from '@/lib/connections.ts';
 import { getDesktopBridge } from '@/lib/desktop-chrome.ts';
 import { errorMessage } from '@/lib/error-message.ts';
@@ -29,8 +27,7 @@ import {
   useAccountConnections,
   useDisconnectAccountConnection,
   useSetAccountConnectionApiKey,
-  useStartAccountConnection,
-  useUpdateAccountConnection
+  useStartAccountConnection
 } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
@@ -70,80 +67,17 @@ function connectionErrorMessage(provider: AccountConnectionProvider, error: unkn
 }
 
 /**
- * Knowledgebase write scope (contract v158). Off: the assistant edits only the workspace
- * allowed on a single message. On: it reads and writes every workspace this connection is
- * authorized for, in every conversation, until turned off (which takes effect at once).
- */
-function KnowledgebaseWriteScope({ connection }: { connection: AccountConnectionDto }) {
-  const update = useUpdateAccountConnection();
-  const [error, setError] = useState<string | null>(null);
-  const checked = connection.assistantWriteScope === 'all_workspaces';
-  const id = `knowledgebase-write-scope-${connection.id}`;
-  const workspaces = connection.authorizedWorkspaces;
-
-  async function onChange(next: boolean) {
-    setError(null);
-    try {
-      await update.mutateAsync({
-        id: connection.id,
-        body: {
-          expectedRevision: connection.revision,
-          assistantWriteScope: next ? 'all_workspaces' : 'per_request'
-        }
-      });
-    } catch (cause) {
-      setError(
-        cause instanceof ApiRequestError && cause.code === 'stale_revision'
-          ? 'This connection changed elsewhere. Review the setting and try again.'
-          : connectionErrorMessage('knowledgebase', cause)
-      );
-    }
-  }
-
-  return (
-    <div className="grid gap-1">
-      <div className="flex items-center gap-2">
-        <Switch
-          id={id}
-          checked={checked}
-          disabled={update.isPending}
-          onCheckedChange={next => void onChange(next)}
-        />
-        <label htmlFor={id} className="text-xs font-medium">
-          Let the assistant edit notes in all authorized workspaces
-        </label>
-      </div>
-      <p className="text-xs text-muted-foreground">
-        {checked
-          ? `The assistant can read and write ${workspaces.length ? workspaces.join(', ') : 'every workspace this account can access'} in any conversation, without asking per message.`
-          : 'Off: the assistant only edits the workspace you allow on a single message.'}
-      </p>
-      {error ? (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
-
-/**
  * One account connection. Every provider shows the same status chip and the same
  * Connect / Reconnect and Disconnect actions; only how a credential is supplied
  * differs (an OAuth sign-in page, or an API key that is sent once and never shown).
  */
-export function ConnectionRow({
+function ConnectionRow({
   row,
-  returnPath,
-  openKeyForm = false,
-  compact = false
+  openKeyForm = false
 }: {
   row: ConnectionRowModel;
-  /** Where an OAuth callback returns on this origin (defaults to Connected accounts). */
-  returnPath?: string;
   /** Open the API-key form immediately (deep link `?provider=everhour`). */
   openKeyForm?: boolean;
-  compact?: boolean;
 }) {
   const { provider } = row;
   const copy = PROVIDER_COPY[provider];
@@ -178,16 +112,13 @@ export function ConnectionRow({
   async function beginOAuth() {
     setError(null);
     try {
-      const { authorizeUrl } = await start.mutateAsync({ provider, returnPath });
+      const { authorizeUrl } = await start.mutateAsync(provider);
       const bridge = getDesktopBridge();
       if (bridge?.openExternal) {
         await bridge.openExternal(authorizeUrl);
         setAwaitingBrowser(true);
         return;
       }
-      // Knowledgebase has no server-side return path; remember where to come back to.
-      if (provider === 'knowledgebase' && returnPath)
-        rememberConnectionReturn(provider, returnPath);
       setRedirecting(true);
       window.location.assign(authorizeUrl);
     } catch (cause) {
@@ -233,13 +164,10 @@ export function ConnectionRow({
   }
 
   return (
-    <div
-      data-provider={provider}
-      className={cn('grid gap-2', compact ? 'text-xs' : 'rounded-lg border border-border p-4')}
-    >
+    <div data-provider={provider} className="grid gap-2 rounded-lg border border-border p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Icon className={cn('shrink-0', compact ? 'size-3.5' : 'size-4')} aria-hidden />
-        <span className={cn('font-medium', compact ? '' : 'text-sm')}>{copy.label}</span>
+        <Icon className="size-4 shrink-0" aria-hidden />
+        <span className="text-sm font-medium">{copy.label}</span>
         <span
           className={cn(
             'inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium',
@@ -279,12 +207,8 @@ export function ConnectionRow({
           ) : null}
         </div>
       </div>
-      {!compact ? <p className="text-xs text-muted-foreground">{copy.description}</p> : null}
+      <p className="text-xs text-muted-foreground">{copy.description}</p>
       {row.detail ? <p className="text-xs text-muted-foreground">{row.detail}</p> : null}
-      {!compact && provider === 'knowledgebase' && row.connection?.state === 'connected' ? (
-        <KnowledgebaseWriteScope connection={row.connection} />
-      ) : null}
-
       {keyFormOpen ? (
         <form
           className="grid gap-1.5"

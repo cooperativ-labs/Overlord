@@ -207,10 +207,6 @@ export class KnowledgebaseOAuth {
     });
   }
 
-  refresh(refreshToken: string): Promise<TokenSet> {
-    return this.token({ grant_type: 'refresh_token', refresh_token: refreshToken });
-  }
-
   /** Best-effort RFC 7009 revocation; never throws. */
   async revoke(token: string, hint: 'refresh_token' | 'access_token'): Promise<boolean> {
     try {

@@ -21,10 +21,6 @@
     "./scheduling-engine": {
       "types": "./dist/scheduling-engine/index.d.ts",
       "default": "./dist/scheduling-engine/index.js"
-    },
-    "./openrouter": {
-      "types": "./dist/openrouter/index.d.ts",
-      "default": "./dist/openrouter/index.js"
     }
   },
   "files": [

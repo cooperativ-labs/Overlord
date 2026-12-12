@@ -1,7 +1,8 @@
 # ADR 0041: Owner-only unredacted chat diagnostics are an explicit privacy exception
 
 - Date: 2026-10-07
-- Status: accepted
+- Status: superseded
+- Superseded by: ADR 0164
 - Contract version: 159
 - Supersedes: none
 - Origin: contract v159 (coo:1125, coo:1127), backfilled 2026-11

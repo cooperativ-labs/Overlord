@@ -1,7 +1,8 @@
 # ADR 0040: Opt-in all-workspaces write scope for a Knowledgebase connection
 
 - Date: 2026-10-06
-- Status: accepted
+- Status: superseded
+- Superseded by: ADR 0164
 - Contract version: 158
 - Supersedes: none
 - Origin: contract v158 (coo:1117), backfilled 2026-11

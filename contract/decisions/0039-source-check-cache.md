@@ -1,7 +1,8 @@
 # ADR 0039: Cache positive Knowledgebase source checks for 30 seconds
 
 - Date: 2026-10-06
-- Status: accepted
+- Status: superseded
+- Superseded by: ADR 0164
 - Contract version: 157
 - Supersedes: none
 - Origin: contract v157 (coo:1117), backfilled 2026-11

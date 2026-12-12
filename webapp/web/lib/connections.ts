@@ -18,7 +18,7 @@ export const PROVIDER_COPY: Record<
   knowledgebase: {
     label: 'Knowledgebase',
     description:
-      'Lets the assistant read your notes in this organization, and edit them in a workspace you allow for a single message, or in every authorized workspace if you turn that on.'
+      'Manage the Knowledgebase account and its authorized workspaces for this organization.'
   },
   github: {
     label: 'GitHub',
@@ -200,60 +200,6 @@ export function callbackMessage(
       return `The ${label} sign-in expired or was already used. Try again.`;
     default:
       return `${label} could not be connected. Try again, and if it keeps failing ask an administrator to check the server logs.`;
-  }
-}
-
-/**
- * Where to send the browser after a callback lands on Connected accounts. The
- * Knowledgebase callback has no server-side return path, so a sign-in started from
- * Chat records its origin in session storage and is sent back there.
- */
-const RETURN_KEY = 'overlord.connections.return';
-
-export function rememberConnectionReturn(
-  provider: AccountConnectionProvider,
-  path: string,
-  storage: Pick<Storage, 'setItem'> | null = safeSessionStorage()
-): void {
-  if (!isSafeReturnPath(path)) return;
-  try {
-    storage?.setItem(RETURN_KEY, JSON.stringify({ provider, path }));
-  } catch {
-    // Storage may be unavailable; the callback then stays on Connected accounts.
-  }
-}
-
-export function takeConnectionReturn(
-  provider: AccountConnectionProvider,
-  storage: Pick<Storage, 'getItem' | 'removeItem'> | null = safeSessionStorage()
-): string | null {
-  try {
-    const raw = storage?.getItem(RETURN_KEY);
-    if (!raw) return null;
-    storage?.removeItem(RETURN_KEY);
-    const parsed = JSON.parse(raw) as { provider?: unknown; path?: unknown };
-    return parsed.provider === provider && isSafeReturnPath(parsed.path) ? parsed.path : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A relative path on this origin: starts with `/`, not `//` or `/\`, at most 512 characters. */
-export function isSafeReturnPath(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length <= 512 &&
-    value.startsWith('/') &&
-    !value.startsWith('//') &&
-    !value.startsWith('/\\')
-  );
-}
-
-function safeSessionStorage(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.sessionStorage;
-  } catch {
-    return null;
   }
 }
 

@@ -9,7 +9,7 @@ import { listenForTest, routerTestApp } from '../http/test-app-fixture.ts';
 import {
   conformanceAdapters,
   createConformanceDatabase,
-  seedChatIdentities
+  seedConformanceIdentities
 } from '../test-helpers.ts';
 
 import { openSecret, sealSecret } from './crypto.ts';
@@ -86,7 +86,7 @@ function fakeGitHub(): FakeGitHub {
 }
 
 async function seedIdentities(db: DatabaseClient) {
-  await seedChatIdentities(db, {
+  await seedConformanceIdentities(db, {
     stamp: STAMP,
     profiles: ['owner', 'other', 'third'].map(id => ({ id }))
   });

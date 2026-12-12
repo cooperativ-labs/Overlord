@@ -200,7 +200,6 @@ function main(): void {
   loadRepoEnvForProfile({ repoRoot, profile: 'production' });
   // A desktop package never needs a hosted provider credential, including in child builds.
   delete process.env.OPENROUTER_API_KEY;
-  delete process.env.CHAT_OPENROUTER_API_KEY;
   const args = parseArgs(process.argv.slice(2));
   configureNodeGypPython();
 

@@ -4,18 +4,13 @@ import { useEffect, useState } from 'react';
 
 import { ConnectedAccounts } from '@/components/connections/ConnectedAccounts.tsx';
 import { Button } from '@/components/ui/button.tsx';
-import {
-  callbackMessage,
-  type ConnectedAccountsSearch,
-  takeConnectionReturn
-} from '@/lib/connections.ts';
+import { callbackMessage, type ConnectedAccountsSearch } from '@/lib/connections.ts';
 import { invalidateAfterConnectionChange } from '@/lib/queries.ts';
 
 /**
  * `/settings/connections`: Connected accounts, and the web return path of every
  * account-connection callback. The callback carries only `provider` and `status`;
- * the page reloads connection state and shows the result. A Knowledgebase sign-in
- * started from Chat goes back to Chat with the same status.
+ * the page reloads connection state and shows the result.
  */
 export function ConnectedAccountsPage() {
   const search = useSearch({ strict: false }) as ConnectedAccountsSearch;
@@ -27,11 +22,6 @@ export function ConnectedAccountsPage() {
   useEffect(() => {
     if (!provider || !status) return;
     void invalidateAfterConnectionChange(qc, provider);
-    const back = takeConnectionReturn(provider);
-    if (back === '/chat') {
-      void navigate({ to: '/chat', search: { connection: status }, replace: true });
-      return;
-    }
     setNotice(callbackMessage(provider, status));
     // Drop the status so a reload does not repeat the notice; keep the provider focus.
     void navigate({ to: '.', search: { provider }, replace: true });

@@ -2,6 +2,7 @@
 
 - Date: 2026-10-06
 - Status: accepted
+- Amended by: ADR 0164
 - Contract version: 156
 - Supersedes: none
 - Origin: contract v156 (coo:1121), backfilled 2026-11

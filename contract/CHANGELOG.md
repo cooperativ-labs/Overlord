@@ -21,6 +21,15 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [186.0.0] - 2026-12-12
+
+Contract impact: major. [ADR 0164](decisions/0164-retire-legacy-sidebar-assistant.md)
+retires the sidebar assistant, `/api/chat/*`, its provider runtime, diagnostics,
+and notification delivery. Connected Accounts loses the assistant-specific
+write-scope operation and response metadata. Mission notification preferences
+and badges exclude the retired conversation types. Existing conversation
+storage and deletion cascades are retained. OpenAPI advances to 15.0.0.
+
 ## [185.0.1] - 2026-12-12
 
 ### Version

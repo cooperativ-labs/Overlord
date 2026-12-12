@@ -45,7 +45,8 @@ export {
   parseAgentLaunchFlagText
 } from './agent-launch-flags.js';
 export { normalizeBaseUrl } from './base-url.js';
-export * from './chat.js';
+export * from './account-connections.js';
+export * from './repository-reads.js';
 export type {
   OpenCodexConversationRequest,
   OpenCodexConversationResult
@@ -54,7 +55,7 @@ export { isCodexLocalThreadUrl } from './conversation-links.js';
 export * from './known-risk-guidance.js';
 export * from './report-draft.js';
 // Every REST DTO is generated from contract/api/openapi.yaml (ADR 0006). The
-// chat, search and extension DTOs are re-exported from their own modules.
+// Search and extension DTOs are re-exported from their own modules.
 export type {
   AcceptWorkspaceInvitationBody,
   ActivityFeedDto,

@@ -5,8 +5,8 @@ import type {
 } from '@overlord/contract';
 import { type Request, type RequestHandler, Router } from 'express';
 
-import { ChatError, type ChatOwner } from '../../packages/core/service/chat/store.ts';
-import { chatOwnerGate, chatRoute } from '../chat/router-support.ts';
+import { ServiceError } from '../../packages/core/service/errors.ts';
+import { ApiError } from '../errors.ts';
 
 import {
   CALLBACK_PATH,
@@ -14,15 +14,16 @@ import {
   MOBILE_RETURN_URL,
   WEB_RETURN_PATH
 } from './config.ts';
+import { ConnectionError } from './errors.ts';
 import type { ConnectionsRuntime } from './index.ts';
 import { type ProfileCallbackOutcome, type ProfileProvider } from './profile.ts';
-import type { CallbackOutcome } from './service.ts';
+import type { CallbackOutcome, ConnectionOwner } from './service.ts';
 
 export interface ConnectionsRouterOptions {
   cloud: () => boolean;
   runtime: () => ConnectionsRuntime;
   /** The organization-scoped owner (profile plus active organization), for Knowledgebase. */
-  owner: () => ChatOwner | null;
+  owner: () => ConnectionOwner | null;
   /** The caller's profile, for profile-scoped providers (v153). Defaults to `owner().profileId`. */
   profile?: () => string | null | Promise<string | null>;
 }
@@ -55,10 +56,15 @@ function knowledgebaseStatus(
  */
 export function createConnectionsRouter(options: ConnectionsRouterOptions): Router {
   const router = Router();
-  const owner = chatOwnerGate(options);
+  const owner = (): ConnectionOwner => {
+    if (!options.cloud()) throw new ConnectionError('chat_unavailable');
+    const value = options.owner();
+    if (!value) throw new ConnectionError('not_found');
+    return value;
+  };
   const profile = async (): Promise<string> => {
     const value = options.profile ? await options.profile() : (options.owner()?.profileId ?? null);
-    if (!value) throw new ChatError('not_found');
+    if (!value) throw new ConnectionError('not_found');
     return value;
   };
   const listAll = async (): Promise<AccountConnectionListResponse> => {
@@ -73,8 +79,21 @@ export function createConnectionsRouter(options: ConnectionsRouterOptions): Rout
       providers: [knowledgebaseStatus(cloud, runtime), ...runtime.profiles.providers()]
     };
   };
-  const route = (fn: (req: Request) => Promise<unknown>) =>
-    chatRoute(fn, { failure: 'Connection request failed', noStore: true });
+  const route =
+    (fn: (req: Request) => Promise<unknown>): RequestHandler =>
+    (req, res, next) => {
+      res.set('Cache-Control', 'no-store');
+      void Promise.resolve()
+        .then(() => fn(req))
+        .then(value => res.json(value))
+        .catch(error =>
+          next(
+            error instanceof ServiceError || error instanceof ApiError
+              ? error
+              : new ApiError(500, 'Connection request failed')
+          )
+        );
+    };
   router.get(
     '/',
     route(req =>
@@ -94,13 +113,6 @@ export function createConnectionsRouter(options: ConnectionsRouterOptions): Rout
         return options.runtime().profiles.startOAuth(await profile(), req.body);
       return options.runtime().connections.start(owner(), req.body ?? null);
     })
-  );
-  router.patch(
-    '/:id',
-    // Knowledgebase settings (v158); organization-scoped, so Cloud-only like the rest.
-    route(async req =>
-      options.runtime().connections.update(owner(), String(req.params.id), req.body ?? null)
-    )
   );
   router.delete(
     '/:id',

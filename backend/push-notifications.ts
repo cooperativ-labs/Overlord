@@ -1,7 +1,4 @@
 import {
-  CHAT_NOTIFICATION_CATALOG,
-  CHAT_NOTIFICATION_TYPES,
-  type ChatNotificationType,
   type NotificationPreferenceDto,
   type NotificationPreferencesDto
 } from '@overlord/contract';
@@ -36,21 +33,6 @@ const PROJECT_NAME_MAX_LENGTH = 40;
 export type DevicePushEnvironment = 'sandbox' | 'production';
 
 export type NotificationPreferences = NotificationPreferencesDto;
-
-/**
- * Every type a preference row may name: the mission catalog plus the two
- * owner-addressed conversation types (contract v152), which share the
- * preference store but never the mission notification list.
- */
-export type PreferenceType = NotificationType | ChatNotificationType;
-const PREFERENCE_TYPES: readonly PreferenceType[] = [
-  ...NOTIFICATION_TYPES,
-  ...CHAT_NOTIFICATION_TYPES
-];
-const PREFERENCE_CATALOG: Record<
-  PreferenceType,
-  { defaultMode: PushNotificationMode; transports: readonly NotificationTransport[] }
-> = { ...NOTIFICATION_CATALOG, ...CHAT_NOTIFICATION_CATALOG };
 
 /**
  * Fixed per-category verbs. Never derived from user text, so a notification body
@@ -171,7 +153,7 @@ export async function revokeDevicePushToken(body: { deviceToken?: unknown }): Pr
 type PreferenceRow = { type: string; transport: string; mode: string };
 
 type PreferenceUpdate = {
-  type: PreferenceType | typeof PUSH_NOTIFICATION_MASTER_CATEGORY;
+  type: NotificationType | typeof PUSH_NOTIFICATION_MASTER_CATEGORY;
   transport: NotificationTransport | 'all';
   mode: PushNotificationMode;
 };
@@ -187,8 +169,8 @@ function preferenceKey(type: string, transport: string): string {
   return `${type}:${transport}`;
 }
 
-function isPreferenceType(value: unknown): value is PreferenceType {
-  return typeof value === 'string' && (PREFERENCE_TYPES as readonly string[]).includes(value);
+function isPreferenceType(value: unknown): value is NotificationType {
+  return typeof value === 'string' && (NOTIFICATION_TYPES as readonly string[]).includes(value);
 }
 
 function isNotificationTransport(value: unknown): value is NotificationTransport {
@@ -197,19 +179,19 @@ function isNotificationTransport(value: unknown): value is NotificationTransport
   );
 }
 
-function isEligibleTransport(type: PreferenceType, transport: NotificationTransport): boolean {
-  return PREFERENCE_CATALOG[type].transports.includes(transport);
+function isEligibleTransport(type: NotificationType, transport: NotificationTransport): boolean {
+  return NOTIFICATION_CATALOG[type].transports.some(eligible => eligible === transport);
 }
 
 function toPreferences(rows: PreferenceRow[]): NotificationPreferences {
   const stored = new Map(rows.map(row => [preferenceKey(row.type, row.transport), row.mode]));
-  const preferences: NotificationPreferenceDto[] = PREFERENCE_TYPES.flatMap(type =>
-    PREFERENCE_CATALOG[type].transports.map(transport => {
+  const preferences: NotificationPreferenceDto[] = NOTIFICATION_TYPES.flatMap(type =>
+    NOTIFICATION_CATALOG[type].transports.map(transport => {
       const mode = stored.get(preferenceKey(type, transport));
       return {
         type,
         transport,
-        mode: isPushNotificationMode(mode) ? mode : PREFERENCE_CATALOG[type].defaultMode
+        mode: isPushNotificationMode(mode) ? mode : NOTIFICATION_CATALOG[type].defaultMode
       };
     })
   );
@@ -311,33 +293,25 @@ export async function updateNotificationPreferences(
 export async function resolveNotificationMode(
   db: DatabaseClient,
   profileId: string,
-  type: PreferenceType,
+  type: NotificationType,
   transport: NotificationTransport
 ): Promise<PushNotificationMode> {
   const preferences = toPreferences(await readPreferenceRows(db, profileId));
   if (!preferences.enabled) return 'off';
   return (
     preferences.preferences.find(entry => entry.type === type && entry.transport === transport)
-      ?.mode ?? PREFERENCE_CATALOG[type].defaultMode
+      ?.mode ?? NOTIFICATION_CATALOG[type].defaultMode
   );
 }
 
-/**
- * The single home-screen badge definition: unread durable mission notifications
- * plus unread dispatched conversation notifications for this profile. Both push
- * surfaces use it so neither overwrites the other's count.
- */
-export async function unreadBadgeCount(db: DatabaseClient, profileId: string): Promise<number> {
-  const row = await db.get<{ missions: number; chats: number }>(
-    `SELECT
-       (SELECT COUNT(*) FROM notifications
-         WHERE recipient_profile_id = ? AND deleted_at IS NULL AND read_at IS NULL) AS missions,
-       (SELECT COUNT(*) FROM chat_notifications
-         WHERE owner_profile_id = ? AND state = 'dispatched'
-           AND deleted_at IS NULL AND read_at IS NULL) AS chats`,
-    [profileId, profileId]
+/** Counts unread durable mission notifications for the device's profile. */
+async function unreadBadgeCount(db: DatabaseClient, profileId: string): Promise<number> {
+  const row = await db.get<{ unread: number }>(
+    `SELECT COUNT(*) AS unread FROM notifications
+     WHERE recipient_profile_id = ? AND deleted_at IS NULL AND read_at IS NULL`,
+    [profileId]
   );
-  return Number(row?.missions ?? 0) + Number(row?.chats ?? 0);
+  return Number(row?.unread ?? 0);
 }
 
 // ---- Presentation --------------------------------------------------------

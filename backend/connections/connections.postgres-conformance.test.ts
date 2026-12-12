@@ -1,17 +1,15 @@
 import { type DatabaseClient } from '@overlord/database';
 import assert from 'node:assert/strict';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { describe, it } from 'node:test';
 
-import { type ChatOwner, Conversations } from '../../packages/core/service/chat/conversations.ts';
-import { ChatRuns } from '../../packages/core/service/chat/runs.ts';
 import { listenForTest, routerTestApp } from '../http/test-app-fixture.ts';
 import {
   type ConformanceAdapter,
   conformanceAdapters,
   createConformanceDatabase,
-  seedChatIdentities
+  seedConformanceIdentities
 } from '../test-helpers.ts';
 
 import {
@@ -29,21 +27,18 @@ import {
   KB_MCP_URL,
   KB_ORIGIN
 } from './knowledgebase-test-fixture.ts';
-import { KnowledgebaseMcp } from './mcp-client.ts';
-import { namespacedToolId } from './policy.ts';
 import { createConnectionsPublicRouter, createConnectionsRouter } from './routes.ts';
-import { ConnectionAccessError } from './service.ts';
+import type { ConnectionOwner } from './service.ts';
 
-const owner: ChatOwner = { profileId: 'owner', organizationId: 'org' };
-const other: ChatOwner = { profileId: 'other', organizationId: 'org' };
-const ownerElsewhere: ChatOwner = { profileId: 'owner', organizationId: 'org2' };
+const owner: ConnectionOwner = { profileId: 'owner', organizationId: 'org' };
+const other: ConnectionOwner = { profileId: 'other', organizationId: 'org' };
+const ownerElsewhere: ConnectionOwner = { profileId: 'owner', organizationId: 'org2' };
 const adapters = conformanceAdapters();
 const KEY = randomBytes(32).toString('base64url');
-const identity = { provider: 'fake', model: 'fake-1', configDigest: 'c', checkpointVersion: 1 };
 
 async function seed(db: DatabaseClient) {
   const stamp = '2026-10-04T12:00:00.000Z';
-  await seedChatIdentities(db, {
+  await seedConformanceIdentities(db, {
     stamp,
     profiles: ['owner', 'other'].map(id => ({ id })),
     workspaces: ['org', 'org2'].map(org => ({
@@ -65,19 +60,14 @@ async function seed(db: DatabaseClient) {
   });
 }
 
-function runtime(
-  db: DatabaseClient,
-  kb: FakeKnowledgebase,
-  extra: { sourceCheckTtlMs?: number } = {}
-) {
+function runtime(db: DatabaseClient, kb: FakeKnowledgebase) {
   return createConnectionsRuntime({
     db,
     env: { KNOWLEDGEBASE_MCP_URL: KB_MCP_URL, ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: KEY },
     publicBaseUrl: 'https://backend.test',
     webReturnOrigin: 'https://app.test',
     fetch: kb.fetch,
-    now: () => kb.now,
-    ...extra
+    now: () => kb.now
   });
 }
 
@@ -117,7 +107,7 @@ const rejectsCode = (code: string) => (e: unknown) =>
   Boolean(e && typeof e === 'object' && 'code' in e && (e as { code: unknown }).code === code);
 
 for (const adapter of adapters)
-  describe(`account connections and Knowledgebase reads [${adapter}]`, () => {
+  describe(`account connections and Knowledgebase sign-in [${adapter}]`, () => {
     it('signs in with PKCE + resource through the CIMD client and stores only sealed or hashed secrets', () =>
       fixture(adapter, async ({ db, kb, rt }) => {
         const started = await rt.connections.start(owner, {
@@ -158,7 +148,6 @@ for (const adapter of adapters)
         const [dto] = (await rt.connections.list(owner)).items;
         assert.equal(dto!.state, 'connected');
         assert.deepEqual(dto!.authorizedWorkspaces, ['main', 'overlord']);
-        assert.equal(dto!.toolPolicyVersion, 2);
         const stored = (await rt.connections.row(owner, started.connectionId))!;
         assert.equal(stored.credential_kind, 'oauth');
         assert.equal(stored.credential_format, 'connection-v1');
@@ -229,730 +218,9 @@ for (const adapter of adapters)
         );
       }));
 
-    it('exposes only reviewed read tools without a grant, rejects writes and unreviewed tools, and bounds arguments and output', () =>
+    it('disconnect erases the envelope and revokes upstream', () =>
       fixture(adapter, async ({ db, kb, rt }) => {
         const id = await connect(rt, kb);
-        const mcp = rt.knowledgebase!;
-        const tools = await mcp.tools(owner);
-        assert.deepEqual(tools.map(t => t.tool).sort(), [
-          'get_links',
-          'get_registries',
-          'get_related',
-          'list_children',
-          'list_entities',
-          'list_workspaces',
-          'query',
-          'read_file',
-          'read_resource',
-          'search'
-        ]);
-        assert.ok(tools.every(t => t.access === 'read'));
-        assert.ok(tools.every(t => t.id === namespacedToolId(id, t.tool) && t.id.length <= 64));
-        // Provider-safe: a dotted id was rewritten by Gemini and then rejected as unknown.
-        assert.ok(tools.every(t => /^kb_[0-9a-f]{12}_[a-z_]+$/.test(t.id)));
-        assert.ok(
-          !JSON.stringify(tools).includes('SERVER TEXT'),
-          'server descriptions are never exposed'
-        );
-
-        const search = await mcp.call(owner, namespacedToolId(id, 'search'), {
-          workspace: 'overlord',
-          q: 'offline'
-        });
-        assert.equal(search.outcome, 'ok');
-        assert.deepEqual(search.sources, [
-          {
-            locator: {
-              kind: 'knowledgebase',
-              connectionId: id,
-              workspace: 'overlord',
-              nodeId: kb.nodeId,
-              path: 'projects/offline.md'
-            },
-            revision: 'ver-7',
-            updatedAt: '2026-10-01T00:00:00.000Z'
-          }
-        ]);
-
-        const before = kb.calls.length;
-        for (const tool of ['delete_file', 'grant_access', 'list_trash']) {
-          const result = await mcp.call(owner, namespacedToolId(id, tool), { path: 'x' });
-          assert.equal(result.outcome, 'denied');
-          assert.equal(result.detail, 'not_in_allowlist');
-        }
-        // A reviewed write without the run's grant is refused before any request.
-        const ungranted = await mcp.call(owner, namespacedToolId(id, 'edit_file'), {
-          workspace: 'main',
-          path: 'x.md',
-          old_text: '',
-          new_text: 'y',
-          expected_version: 'ver-1'
-        });
-        assert.deepEqual([ungranted.outcome, ungranted.detail], ['denied', 'write_not_authorized']);
-        assert.equal(kb.calls.length, before, 'rejected tools never reach the server');
-
-        assert.equal(
-          (await mcp.call(owner, namespacedToolId(id, 'search'), { workspace: 'overlord' }))
-            .outcome,
-          'invalid_arguments'
-        );
-        assert.equal(
-          (
-            await mcp.call(owner, namespacedToolId(id, 'search'), {
-              workspace: 'overlord',
-              q: 'a',
-              extra: 1
-            })
-          ).outcome,
-          'invalid_arguments'
-        );
-        assert.equal(
-          (
-            await mcp.call(owner, namespacedToolId(id, 'search'), {
-              workspace: 'overlord',
-              q: 'a'.repeat(5000)
-            })
-          ).outcome,
-          'invalid_arguments'
-        );
-        const foreign = await mcp.call(owner, namespacedToolId(id, 'search'), {
-          workspace: 'secret',
-          q: 'a'
-        });
-        assert.equal(foreign.detail, 'workspace_not_authorized');
-
-        kb.readFileBytes = 200 * 1024;
-        const big = await mcp.call(owner, namespacedToolId(id, 'read_file'), {
-          workspace: 'main',
-          path: 'big.md'
-        });
-        assert.equal(big.outcome, 'ok');
-        assert.equal(big.truncated, true);
-        assert.ok(big.bytes <= 64 * 1024);
-        assert.equal(big.sources[0]!.revision, 'ver-7', 'provenance comes from the full response');
-        kb.readFileBytes = 2 * 1024 * 1024;
-        const huge = await mcp.call(owner, namespacedToolId(id, 'read_file'), {
-          workspace: 'main',
-          path: 'huge.md'
-        });
-        assert.equal(huge.outcome, 'tool_error');
-        assert.equal(huge.detail, 'response_too_large');
-
-        // A reviewed tool the server stops annotating read-only is withheld (annotations only narrow).
-        kb.readOnly.delete('get_links');
-        const fresh = runtime(db, kb);
-        assert.ok(!(await fresh.knowledgebase!.tools(owner)).some(t => t.tool === 'get_links'));
-        assert.equal(
-          (
-            await fresh.knowledgebase!.call(owner, namespacedToolId(id, 'get_links'), {
-              workspace: 'main',
-              path: 'a'
-            })
-          ).detail,
-          'withheld_by_server_annotations'
-        );
-      }));
-
-    it('offers reviewed writes only for the granted connection, and server annotations can only withhold them', () =>
-      fixture(adapter, async ({ db, kb, rt }) => {
-        const id = await connect(rt, kb);
-        const mcp = rt.knowledgebase!;
-        const grant = { connectionId: id, workspace: 'main' };
-        const writes = (await mcp.tools(owner, undefined, { write: grant }))
-          .filter(t => t.access === 'write')
-          .map(t => t.tool)
-          .sort();
-        assert.deepEqual(writes, [
-          'add_relation',
-          'create_node',
-          'edit_file',
-          'remove_relation',
-          'set_properties',
-          'update_relation'
-        ]);
-        // A grant naming another connection adds nothing; a foreign owner's connection is unknown.
-        const elsewhere = { connectionId: randomUUID(), workspace: 'main' };
-        assert.ok(
-          (await mcp.tools(owner, undefined, { write: elsewhere })).every(t => t.access === 'read')
-        );
-        assert.ok(
-          (await mcp.tools(owner, undefined, { write: { ...grant, workspace: 'secret' } })).every(
-            t => t.access === 'read'
-          ),
-          'an unauthorized workspace contributes no write declarations'
-        );
-        assert.equal(await mcp.authorizeWrite(owner, grant), 'authorized');
-        assert.equal(await mcp.authorizeWrite(owner, { ...grant, workspace: 'secret' }), 'invalid');
-        assert.equal(await mcp.authorizeWrite(other, grant), 'invalid');
-        assert.equal(await mcp.authorizeWrite(ownerElsewhere, grant), 'invalid');
-        // Annotations only narrow: an unexpectedly destructive create is withheld, while the
-        // reviewed-destructive remove_relation stays available.
-        kb.readOnly.delete('get_registries');
-        const original = kb.fetch;
-        kb.fetch = async (input, init) => {
-          const response = await original(input, init);
-          if (!String(init?.body ?? '').includes('"tools/list"')) return response;
-          const body = (await response.json()) as {
-            result: { tools: { name: string; annotations: Record<string, unknown> }[] };
-          };
-          for (const tool of body.result.tools)
-            if (tool.name === 'create_node') tool.annotations.destructiveHint = true;
-          return new Response(JSON.stringify(body), {
-            status: 200,
-            headers: response.headers
-          });
-        };
-        const fresh = runtime(db, kb);
-        const offered = (await fresh.knowledgebase!.tools(owner, undefined, { write: grant })).map(
-          t => t.tool
-        );
-        assert.ok(!offered.includes('create_node'));
-        assert.ok(offered.includes('remove_relation'));
-        assert.ok(!offered.includes('get_registries'), 'a read no longer annotated read-only');
-        assert.equal(
-          (
-            await fresh.knowledgebase!.call(
-              owner,
-              namespacedToolId(id, 'create_node'),
-              { workspace: 'main', path: 'n.md', expected_version: 'new' },
-              undefined,
-              { write: grant }
-            )
-          ).detail,
-          'withheld_by_server_annotations'
-        );
-        kb.fetch = original;
-        await db.run('UPDATE account_connections SET authorized_workspaces_json = ? WHERE id = ?', [
-          '[]',
-          id
-        ]);
-        assert.ok(
-          (await mcp.tools(owner, undefined, { write: grant })).every(t => t.access === 'read'),
-          'a lost per-message workspace removes write declarations'
-        );
-        await db.run(
-          "UPDATE account_connections SET assistant_write_scope = 'all_workspaces' WHERE id = ?",
-          [id]
-        );
-        assert.ok(
-          (await mcp.tools(owner)).every(t => t.access === 'read'),
-          'an empty all-workspaces scope contributes no writes'
-        );
-      }));
-
-    it('writes general notes with revision guards, conflicts, refusals, and uncertain outcomes', () =>
-      fixture(adapter, async ({ kb, rt }) => {
-        const id = await connect(rt, kb);
-        const mcp = rt.knowledgebase!;
-        const write = { write: { connectionId: id, workspace: 'main' } };
-        const call = (tool: string, args: Record<string, unknown>) =>
-          mcp.call(owner, namespacedToolId(id, tool), args, undefined, write);
-
-        const created = await call('create_node', {
-          workspace: 'main',
-          path: 'notes/standup.md',
-          expected_version: 'new',
-          content: 'Standup\nproject:: [[Overlord]]\n'
-        });
-        assert.equal(created.outcome, 'ok');
-        assert.equal(created.sources[0]!.locator.path, 'notes/standup.md', 'write provenance');
-        const read = JSON.parse(
-          (await call('read_file', { workspace: 'main', path: 'notes/standup.md' })).text
-        ) as { expectedVersion: string };
-        const stale = await call('edit_file', {
-          workspace: 'main',
-          path: 'notes/standup.md',
-          old_text: 'Standup',
-          new_text: 'Standup (edited)',
-          expected_version: 'ver-0'
-        });
-        assert.equal(stale.outcome, 'conflict', "edit_file's version check is a conflict");
-        const edited = await call('edit_file', {
-          workspace: 'main',
-          path: 'notes/standup.md',
-          old_text: 'Standup',
-          new_text: 'Standup (edited)',
-          expected_version: read.expectedVersion
-        });
-        assert.equal(edited.outcome, 'ok');
-        assert.ok([...kb.nodes.values()][0]!.content.startsWith('Standup (edited)'));
-
-        // A repeated create is refused by the server, never a second node.
-        const again = await call('create_node', {
-          workspace: 'main',
-          path: 'notes/standup.md',
-          expected_version: 'new'
-        });
-        assert.deepEqual([again.outcome, again.upstreamStatus], ['conflict', 409]);
-
-        // A write whose response is lost after it was applied is uncertain and not retried.
-        const before = kb.calls.filter(c => c.tool === 'create_node').length;
-        kb.loseResponseAfter = 'create_node';
-        const lost = await call('create_node', {
-          workspace: 'main',
-          path: 'notes/lost.md',
-          expected_version: 'new'
-        });
-        assert.equal(lost.outcome, 'uncertain');
-        assert.equal(kb.calls.filter(c => c.tool === 'create_node').length, before + 1);
-        assert.ok([...kb.nodes.values()].some(n => n.path === 'notes/lost.md'));
-
-        // The Knowledgebase stays authoritative: a read-only restriction is a 403 tool error.
-        kb.readOnlyUsers.add('kb-owner');
-        const denied = await call('create_node', {
-          workspace: 'main',
-          path: 'notes/denied.md',
-          expected_version: 'new'
-        });
-        assert.deepEqual([denied.outcome, denied.upstreamStatus], ['tool_error', 403]);
-        kb.readOnlyUsers.clear();
-
-        // The grant's workspace is the only one writable, even if the connection reads others.
-        const foreign = await call('create_node', {
-          workspace: 'overlord',
-          path: 'notes/x.md',
-          expected_version: 'new'
-        });
-        assert.deepEqual([foreign.outcome, foreign.detail], ['denied', 'write_not_authorized']);
-
-        // Bounded arguments: closed top level, required guards, nested depth and size.
-        const invalid = async (tool: string, args: Record<string, unknown>) =>
-          assert.equal(
-            (await call(tool, args)).outcome,
-            'invalid_arguments',
-            JSON.stringify(args).slice(0, 80)
-          );
-        await invalid('create_node', {
-          workspace: 'main',
-          path: 'a.md',
-          expected_version: 'new',
-          extra: 1
-        });
-        await invalid('create_node', { workspace: 'main', path: 'a.md', expected_version: 'v2' });
-        await invalid('update_relation', {
-          workspace: 'main',
-          relation_id: randomUUID(),
-          attributes: {}
-        });
-        let deep: unknown = 'x';
-        for (let i = 0; i < 12; i++) deep = { deep };
-        await invalid('add_relation', {
-          workspace: 'main',
-          from_node_id: randomUUID(),
-          to_node_id: randomUUID(),
-          attributes: { deep }
-        });
-        await invalid('set_properties', {
-          workspace: 'main',
-          node_id: randomUUID(),
-          properties: { score: Number.POSITIVE_INFINITY },
-          expected_metadata_revision: 1
-        });
-        await invalid('create_node', {
-          workspace: 'main',
-          path: 'big.md',
-          expected_version: 'new',
-          content: 'x'.repeat(60 * 1024)
-        });
-      }));
-
-    it('reads and updates Feature metadata: paged queries over 100 candidates, nested citations, null removal, ranking guards', () =>
-      fixture(adapter, async ({ kb, rt }) => {
-        const id = await connect(rt, kb);
-        const mcp = rt.knowledgebase!;
-        const write = { write: { connectionId: id, workspace: 'main' } };
-        const call = (tool: string, args: Record<string, unknown>) =>
-          mcp.call(owner, namespacedToolId(id, tool), args, undefined, write);
-        const project = kb.seedNode({ workspace: 'main', path: 'projects/a.md', type: 'project' });
-        const features = Array.from({ length: 120 }, (_, i) =>
-          kb.seedNode({
-            workspace: 'main',
-            path: `features/f${String(i).padStart(3, '0')}.md`,
-            type: 'feature',
-            properties: {
-              status: i === 7 ? 'in_development' : 'idea',
-              ...(i === 9 ? { overlord: 'coo:9' } : {})
-            }
-          })
-        );
-        for (const [i, f] of features.entries())
-          kb.seedRelation({
-            workspace: 'main',
-            from: f.id,
-            to: project.id,
-            type: 'project',
-            attributes: i < 5 ? { rank: 5 - i, keep: 'unrelated' } : {}
-          });
-        const query = {
-          workspace: 'main',
-          type: 'feature',
-          rel: [{ type: 'project', to_node_id: project.id }],
-          where_in: { status: ['idea', 'shaping', 'ready'] },
-          where_empty: ['overlord'],
-          order_by: { relation: { type: 'project', to_node_id: project.id }, key: 'rank' },
-          include: ['properties', 'relations'],
-          limit: 100
-        };
-        const seen: string[] = [];
-        let cursor: string | undefined;
-        type Page = {
-          nodes: {
-            id: string;
-            metadata_revision: number;
-            relations: { id: string; revision: number; attributes: Record<string, unknown> }[];
-          }[];
-          next_cursor?: string;
-        };
-        const pages: Page[] = [];
-        do {
-          const page = await call('query', { ...query, ...(cursor ? { cursor } : {}) });
-          assert.equal(page.outcome, 'ok');
-          assert.equal(page.truncated, false);
-          const body = JSON.parse(page.text) as Page;
-          pages.push(body);
-          seen.push(...body.nodes.map(n => n.id));
-          cursor = body.next_cursor;
-        } while (cursor);
-        assert.equal(
-          seen.length,
-          118,
-          'every candidate across pages; linked and in-development excluded'
-        );
-        assert.equal(seen[0], features[4]!.id, 'rank 1 first');
-
-        // Complete metadata is never truncated: a response that does not fit is refused.
-        const small = new KnowledgebaseMcp({
-          mcpUrl: KB_MCP_URL,
-          egressOrigins: [KB_ORIGIN],
-          connections: rt.connections,
-          fetch: kb.fetch,
-          now: () => kb.now,
-          bounds: { outputBytes: 2048 }
-        });
-        const cut = await small.call(owner, namespacedToolId(id, 'query'), query, undefined, write);
-        assert.deepEqual(
-          [cut.outcome, cut.detail, cut.text],
-          ['tool_error', 'response_too_large', '']
-        );
-
-        // Ranking write preserves unrelated attributes and uses the relation revision.
-        const top = pages[0]!.nodes[0]!;
-        const projectRel = top.relations.find(r => r.attributes.rank === 1)!;
-        const ranked = await call('update_relation', {
-          workspace: 'main',
-          relation_id: projectRel.id,
-          attributes: { ...projectRel.attributes, rank: 2, rank_rationale: 'Reassessed' },
-          expected_revision: projectRel.revision
-        });
-        assert.equal(ranked.outcome, 'ok');
-        const stale = await call('update_relation', {
-          workspace: 'main',
-          relation_id: projectRel.id,
-          attributes: { rank: 9 },
-          expected_revision: projectRel.revision
-        });
-        assert.deepEqual([stale.outcome, stale.upstreamStatus], ['conflict', 412]);
-        assert.deepEqual(kb.relations.get(projectRel.id)!.attributes, {
-          rank: 2,
-          keep: 'unrelated',
-          rank_rationale: 'Reassessed'
-        });
-
-        // Evidence with a nested citations list, votes as a nested map, then null removal.
-        const meeting = kb.seedNode({ workspace: 'main', path: 'meetings/m.md' });
-        const evidence = await call('add_relation', {
-          workspace: 'main',
-          from_node_id: top.id,
-          to_node_id: meeting.id,
-          relation_type: 'supported_by',
-          attributes: {
-            citations: [
-              { quote: 'Offline matters', locator: { start: 12.5, end: 14 }, resource_id: null },
-              { quote: 'Again', locator: { start: 30, end: 31 }, stance: 'for' }
-            ]
-          }
-        });
-        assert.equal(evidence.outcome, 'ok');
-        const node = kb.nodes.get(top.id)!;
-        const voted = await call('set_properties', {
-          workspace: 'main',
-          node_id: top.id,
-          properties: {
-            votes: { 'user-1': 1, 'user-2': -1 },
-            overlord: null,
-            decline_reason: null
-          },
-          expected_metadata_revision: node.metadataRevision
-        });
-        assert.equal(voted.outcome, 'ok');
-        assert.deepEqual(node.properties.votes, { 'user-1': 1, 'user-2': -1 });
-        const lostRace = await call('set_properties', {
-          workspace: 'main',
-          node_id: top.id,
-          properties: { status: 'ready' },
-          expected_metadata_revision: node.metadataRevision - 1
-        });
-        assert.deepEqual([lostRace.outcome, lostRace.upstreamStatus], ['conflict', 412]);
-        const serverOwned = await call('set_properties', {
-          workspace: 'main',
-          node_id: top.id,
-          properties: { content_updated_at: '2020-01-01T00:00:00Z' },
-          expected_metadata_revision: node.metadataRevision
-        });
-        assert.deepEqual([serverOwned.outcome, serverOwned.upstreamStatus], ['tool_error', 422]);
-        const unlinked = await call('remove_relation', {
-          workspace: 'main',
-          relation_id: projectRel.id,
-          expected_revision: kb.relations.get(projectRel.id)!.revision
-        });
-        assert.equal(unlinked.outcome, 'ok');
-        assert.ok(!kb.relations.has(projectRel.id));
-      }));
-
-    it('a write after token expiry refreshes once and applies exactly once; disconnect revokes writes', () =>
-      fixture(adapter, async ({ kb, rt }) => {
-        const id = await connect(rt, kb);
-        const mcp = rt.knowledgebase!;
-        const grant = { connectionId: id, workspace: 'main' };
-        kb.now += 2 * 3600 * 1000; // the access token has expired upstream
-        const created = await mcp.call(
-          owner,
-          namespacedToolId(id, 'create_node'),
-          { workspace: 'main', path: 'notes/after-refresh.md', expected_version: 'new' },
-          undefined,
-          { write: grant }
-        );
-        assert.equal(created.outcome, 'ok');
-        assert.equal(
-          [...kb.nodes.values()].filter(n => n.path === 'notes/after-refresh.md').length,
-          1
-        );
-        assert.equal(kb.calls.filter(c => c.tool === 'create_node').length, 1);
-        await rt.connections.disconnect(owner, id);
-        assert.equal(await mcp.authorizeWrite(owner, grant), 'invalid');
-        const after = await mcp.call(
-          owner,
-          namespacedToolId(id, 'create_node'),
-          { workspace: 'main', path: 'notes/after-disconnect.md', expected_version: 'new' },
-          undefined,
-          { write: grant }
-        );
-        assert.notEqual(after.outcome, 'ok');
-        assert.ok(![...kb.nodes.values()].some(n => n.path === 'notes/after-disconnect.md'));
-      }));
-
-    it('denies every cross-owner and cross-organization use, including a copied envelope', () =>
-      fixture(adapter, async ({ db, kb, rt }) => {
-        const id = await connect(rt, kb);
-        for (const who of [other, ownerElsewhere]) {
-          assert.deepEqual((await rt.connections.list(who)).items, []);
-          await assert.rejects(rt.connections.disconnect(who, id), rejectsCode('not_found'));
-          await assert.rejects(
-            rt.connections.accessToken(who, id),
-            (e: unknown) => e instanceof ConnectionAccessError && e.code === 'not_found'
-          );
-          assert.deepEqual(await rt.knowledgebase!.tools(who), []);
-          const call = await rt.knowledgebase!.call(who, namespacedToolId(id, 'search'), {
-            workspace: 'main',
-            q: 'a'
-          });
-          assert.equal(call.outcome, 'denied');
-          assert.equal(call.detail, 'unknown_tool');
-          const locator = {
-            kind: 'knowledgebase' as const,
-            connectionId: id,
-            workspace: 'main',
-            nodeId: kb.nodeId,
-            path: null
-          };
-          assert.equal(await rt.checkSource(who, locator, AbortSignal.timeout(1000)), 'revoked');
-        }
-        await assert.rejects(
-          rt.connections.list({ profileId: 'other', organizationId: 'org2' }),
-          rejectsCode('not_found')
-        );
-
-        // The envelope is bound to owner, organization, provider and connection id.
-        const otherId = await connect(rt, kb, other, 'kb-other');
-        const stolen = await db.get<{ credential_ciphertext: string }>(
-          'SELECT credential_ciphertext FROM account_connections WHERE id = ?',
-          [id]
-        );
-        await db.run('UPDATE account_connections SET credential_ciphertext = ? WHERE id = ?', [
-          stolen!.credential_ciphertext,
-          otherId
-        ]);
-        await assert.rejects(
-          rt.connections.accessToken(other, otherId),
-          (e: unknown) =>
-            e instanceof ConnectionAccessError && e.code === 'reauthorization_required'
-        );
-        assert.equal(
-          (await rt.connections.list(other)).items[0]!.state,
-          'reauthorization_required'
-        );
-        assert.equal((await rt.connections.list(owner)).items[0]!.state, 'connected');
-      }));
-
-    it('serializes concurrent refresh across processes, persists the rotation, and never replays a rotated token', () =>
-      fixture(adapter, async ({ db, kb, rt }) => {
-        const id = await connect(rt, kb);
-        const second = runtime(db, kb); // another backend process sharing the database
-        kb.now += 3601 * 1000;
-        kb.refreshDelayMs = 50;
-        const before = (await db.get<{ credential_revision: number }>(
-          'SELECT credential_revision FROM account_connections WHERE id = ?',
-          [id]
-        ))!.credential_revision;
-        const results = await Promise.all(
-          Array.from({ length: 8 }, (_, i) =>
-            (i % 2 ? second : rt).knowledgebase!.call(owner, namespacedToolId(id, 'search'), {
-              workspace: 'main',
-              q: 'x'
-            })
-          )
-        );
-        assert.ok(
-          results.every(r => r.outcome === 'ok'),
-          JSON.stringify(results.map(r => r.detail))
-        );
-        assert.equal(
-          kb.tokenRequests.filter(g => g === 'refresh_token').length,
-          1,
-          'exactly one refresh'
-        );
-        const row = (await db.get<{
-          credential_revision: number;
-          refresh_lock_owner: string | null;
-          last_refreshed_at: string;
-        }>(
-          'SELECT credential_revision, refresh_lock_owner, last_refreshed_at FROM account_connections WHERE id = ?',
-          [id]
-        ))!;
-        assert.equal(row.credential_revision, before + 1);
-        assert.equal(row.refresh_lock_owner, null);
-        // Long after the grace window, the next refresh still uses the persisted rotated token.
-        kb.now += 3601 * 1000;
-        assert.equal(
-          (
-            await rt.knowledgebase!.call(owner, namespacedToolId(id, 'search'), {
-              workspace: 'main',
-              q: 'x'
-            })
-          ).outcome,
-          'ok'
-        );
-        assert.equal(kb.tokenRequests.filter(g => g === 'refresh_token').length, 2);
-        assert.equal((await rt.connections.list(owner)).items[0]!.state, 'connected');
-      }));
-
-    it('revocation fails closed: consent revoked upstream requires reauthorization and node revocation is observed', () =>
-      fixture(adapter, async ({ db, kb }) => {
-        const rt = runtime(db, kb, { sourceCheckTtlMs: 0 });
-        const id = await connect(rt, kb);
-        const locator = {
-          kind: 'knowledgebase' as const,
-          connectionId: id,
-          workspace: 'main',
-          nodeId: kb.nodeId,
-          path: null
-        };
-        const signal = () => AbortSignal.timeout(2000);
-        assert.equal(await rt.checkSource(owner, locator, signal()), 'authorized');
-        kb.revokedNodes.add(`kb-owner:${kb.nodeId}`);
-        assert.equal(await rt.checkSource(owner, locator, signal()), 'revoked');
-        kb.revokedNodes.clear();
-        assert.equal(await rt.checkSource(owner, locator, signal()), 'authorized');
-
-        kb.revokeConsent('kb-owner');
-        const result = await rt.knowledgebase!.call(owner, namespacedToolId(id, 'search'), {
-          workspace: 'main',
-          q: 'x'
-        });
-        assert.equal(result.outcome, 'reauthorization_required');
-        const [dto] = (await rt.connections.list(owner)).items;
-        assert.equal(dto!.state, 'reauthorization_required');
-        assert.equal(dto!.lastErrorCode, 'invalid_grant');
-        const row = await db.get<{ credential_ciphertext: string | null }>(
-          'SELECT credential_ciphertext FROM account_connections WHERE id = ?',
-          [id]
-        );
-        assert.equal(row!.credential_ciphertext, null, 'unusable credentials are erased');
-        assert.equal(await rt.checkSource(owner, locator, signal()), 'unknown');
-        assert.deepEqual(await rt.knowledgebase!.tools(owner), []);
-
-        // Reauthorization reuses the same connection and restores reads.
-        assert.equal(await connect(rt, kb), id);
-        assert.equal(
-          (
-            await rt.knowledgebase!.call(owner, namespacedToolId(id, 'search'), {
-              workspace: 'main',
-              q: 'x'
-            })
-          ).outcome,
-          'ok'
-        );
-      }));
-
-    it('cached positive checks expire, and the connection state is consulted on every check', () =>
-      fixture(adapter, async ({ db, kb }) => {
-        const rt = runtime(db, kb, { sourceCheckTtlMs: 15_000 });
-        const id = await connect(rt, kb);
-        const locator = {
-          kind: 'knowledgebase' as const,
-          connectionId: id,
-          workspace: 'main',
-          nodeId: kb.nodeId,
-          path: null
-        };
-        assert.equal(await rt.checkSource(owner, locator, AbortSignal.timeout(2000)), 'authorized');
-        const calls = kb.calls.length;
-        kb.revokedNodes.add(`kb-owner:${kb.nodeId}`);
-        assert.equal(await rt.checkSource(owner, locator, AbortSignal.timeout(2000)), 'authorized');
-        assert.equal(kb.calls.length, calls, 'served from the short cache');
-        kb.now += 15_001;
-        assert.equal(await rt.checkSource(owner, locator, AbortSignal.timeout(2000)), 'revoked');
-        await rt.connections.disconnect(owner, id);
-        assert.equal(await rt.checkSource(owner, locator, AbortSignal.timeout(2000)), 'revoked');
-        assert.equal(
-          await rt.checkSource(
-            owner,
-            { kind: 'overlord', entityType: 'project', entityId: 'p', projectId: 'p' },
-            AbortSignal.timeout(100)
-          ),
-          'unknown'
-        );
-      }));
-
-    it('disconnect erases the envelope, revokes upstream, and invalidates chat content that cited the connection', () =>
-      fixture(adapter, async ({ db, kb, rt }) => {
-        const id = await connect(rt, kb);
-        const options = { checkSource: rt.checkSource, now: () => kb.now };
-        const c = new Conversations(db, options),
-          runs = new ChatRuns(db, options);
-        const created = await c.create(owner, {
-          clientRequestId: randomUUID(),
-          text: 'What do my notes say?'
-        });
-        const attempt = await runs.claim('worker-1', identity);
-        assert.ok(attempt);
-        const locator = {
-          kind: 'knowledgebase' as const,
-          connectionId: id,
-          workspace: 'main',
-          nodeId: kb.nodeId,
-          path: 'projects/offline.md'
-        };
-        const deps = await c.sources(owner, attempt.threadId, [
-          { scopeKey: `kb:${id}:main:${kb.nodeId}`, locator }
-        ]);
-        const linked = await db.get<{ connection_id: string | null }>(
-          'SELECT connection_id FROM chat_source_refs WHERE thread_id = ?',
-          [attempt.threadId]
-        );
-        assert.equal(linked!.connection_id, id);
-        const messageId = await runs.text(attempt, 'kb-derived-answer', deps);
-
         const dto = await rt.connections.disconnect(owner, id);
         assert.equal(dto.state, 'disconnected');
         assert.deepEqual(kb.revocations.sort(), ['access_token', 'refresh_token']);
@@ -967,23 +235,6 @@ for (const adapter of adapters)
         assert.deepEqual((await rt.connections.list(owner)).items, []);
         await assert.rejects(rt.connections.disconnect(owner, id), rejectsCode('not_found'));
 
-        // Invalidated proactively, before any client reads the thread again.
-        const source = await db.get<{ access_state: string }>(
-          'SELECT access_state FROM chat_source_refs WHERE thread_id = ?',
-          [attempt.threadId]
-        );
-        assert.equal(source!.access_state, 'revoked');
-        const snapshot = await c.snapshot(owner, created.thread.id);
-        assert.equal(
-          snapshot.messages.find(m => m.id === messageId)!.blocks[0]!.kind,
-          'unavailable'
-        );
-        assert.equal(snapshot.latestRun!.failureCode, 'source_access_lost');
-        assert.ok(
-          !JSON.stringify(await c.events(owner, created.thread.id, 0)).includes('kb-derived-answer')
-        );
-
-        // A new sign-in creates a fresh connection; old content stays invalidated.
         const again = await connect(rt, kb);
         assert.notEqual(again, id);
       }));
@@ -1115,7 +366,7 @@ describe('connections module boundaries', () => {
   it('HTTP: metadata document, status-only callback redirects, owner-scoped routes, and the Local guard', async () => {
     const { db, cleanup } = await createConformanceDatabase('sqlite', 'connections');
     const kb = new FakeKnowledgebase();
-    const context = new AsyncLocalStorage<ChatOwner>();
+    const context = new AsyncLocalStorage<ConnectionOwner>();
     let cloud = true;
     const rt = runtime(db, kb);
     const app = routerTestApp(app => {
@@ -1358,78 +609,9 @@ for (const adapter of adapters)
           JSON.stringify(await db.all('SELECT * FROM account_connections')) + JSON.stringify(dto);
         assert.ok(!kb.leaks(everything), 'tokens are sealed, never stored or listed raw');
         assert.ok(!everything.includes(AUTH_SECRET));
-        // The connection is usable for reads, and survives a restart of the same deployment.
         const restarted = freshRuntime(db, kb);
-        const token = await restarted.connections.accessToken(owner, started.connectionId);
-        assert.ok(token.accessToken.startsWith('kb_at_'));
+        assert.equal((await restarted.connections.list(owner)).items[0]?.id, started.connectionId);
         assert.ok(rt.clientMetadata());
-      }));
-
-    it('existing connections under an explicit key keep working and stay under it', () =>
-      world(async ({ db, kb }) => {
-        const explicitEnv = {
-          BETTER_AUTH_SECRET: AUTH_SECRET,
-          ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: KEY
-        };
-        const before = freshRuntime(db, kb, { ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: KEY });
-        const id = await freshConnect(before, kb);
-        assert.equal((await keyRow(db, id))!.credential_key_id, 'k1');
-        const after = freshRuntime(db, kb, explicitEnv);
-        assert.ok((await after.connections.accessToken(owner, id)).accessToken);
-        assert.equal((await keyRow(db, id))!.credential_key_id, 'k1');
-      }));
-
-    it('adding an explicit key later re-seals platform-sealed credentials without reconnecting', () =>
-      world(async ({ db, kb }) => {
-        const id = await freshConnect(freshRuntime(db, kb), kb);
-        const platformCipher = (await keyRow(db, id))!.credential_ciphertext;
-        const rt = freshRuntime(db, kb, {
-          BETTER_AUTH_SECRET: AUTH_SECRET,
-          ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: KEY
-        });
-        const first = await rt.connections.accessToken(owner, id);
-        const row = await keyRow(db, id);
-        assert.equal(row!.credential_key_id, 'k1');
-        assert.notEqual(row!.credential_ciphertext, platformCipher);
-        assert.equal(row!.state, 'connected');
-        // Same grant: re-sealing never refreshes or rotates the upstream token.
-        assert.equal((await rt.connections.accessToken(owner, id)).accessToken, first.accessToken);
-      }));
-
-    it('a removed explicit key keeps the credential (unavailable); restoring it restores access', () =>
-      world(async ({ db, kb }) => {
-        const explicitEnv = {
-          BETTER_AUTH_SECRET: AUTH_SECRET,
-          ACCOUNT_CONNECTIONS_ENCRYPTION_KEY: KEY
-        };
-        const id = await freshConnect(freshRuntime(db, kb, explicitEnv), kb);
-        await assert.rejects(
-          freshRuntime(db, kb).connections.accessToken(owner, id),
-          (e: unknown) => e instanceof ConnectionAccessError && e.code === 'unavailable'
-        );
-        assert.equal((await keyRow(db, id))!.state, 'connected');
-        assert.ok((await keyRow(db, id))!.credential_ciphertext);
-        assert.ok(
-          (await freshRuntime(db, kb, explicitEnv).connections.accessToken(owner, id)).accessToken
-        );
-      }));
-
-    it('a rotated deployment secret is a rotated key: erase and ask to reconnect, then reconnect', () =>
-      world(async ({ db, kb }) => {
-        const id = await freshConnect(freshRuntime(db, kb), kb);
-        const rotated = freshRuntime(db, kb, { BETTER_AUTH_SECRET: `${AUTH_SECRET}-rotated` });
-        await assert.rejects(
-          rotated.connections.accessToken(owner, id),
-          (e: unknown) =>
-            e instanceof ConnectionAccessError && e.code === 'reauthorization_required'
-        );
-        const [dto] = (await rotated.connections.list(owner)).items;
-        assert.equal(dto!.state, 'reauthorization_required');
-        assert.equal(dto!.lastErrorCode, 'credential_unreadable');
-        assert.equal((await keyRow(db, id))!.credential_ciphertext, null);
-        // Reconnect reuses the same connection and works under the new key.
-        assert.equal(await freshConnect(rotated, kb), id);
-        assert.ok((await rotated.connections.accessToken(owner, id)).accessToken);
       }));
 
     it('a cancelled sign-in stores nothing and the next Connect completes cleanly', () =>

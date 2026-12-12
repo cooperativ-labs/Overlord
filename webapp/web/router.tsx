@@ -14,7 +14,6 @@ import { NavHeader } from './components/nav-header.tsx';
 import { ProjectCreatorModal } from './components/projects/ProjectCreatorModal.tsx';
 import { OrganizationOnboardingScreen } from './components/setup/OrganizationOnboardingScreen.tsx';
 import { SidebarInset, SidebarProvider } from './components/ui/sidebar.tsx';
-import { parseChatSearch } from './lib/chat/chat-search.ts';
 import { parseConnectedAccountsSearch } from './lib/connections.ts';
 import { parseMissionPanelSearch } from './lib/mission-panel-search.ts';
 import { useAllProjects, useMeta } from './lib/queries.ts';
@@ -143,21 +142,6 @@ const feedMissionPanelRoute = createRoute({
   component: lazyRouteComponent(() => import('./pages/FeedPage.tsx'), 'FeedMissionPanelRoute')
 });
 
-/** Private assistant conversations (Cloud only; Local shows an unavailable state). */
-const chatRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/chat',
-  validateSearch: parseChatSearch,
-  component: lazyRouteComponent(() => import('./pages/ChatPage.tsx'), 'ChatPage')
-});
-
-const chatThreadRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/chat/$threadId',
-  validateSearch: parseChatSearch,
-  component: lazyRouteComponent(() => import('./pages/ChatPage.tsx'), 'ChatPage')
-});
-
 /**
  * Connected accounts (contract v153), also the web return path of every
  * account-connection callback (`?provider=&status=` only).
@@ -197,8 +181,6 @@ export const routeTree = rootRoute.addChildren([
   oauthApproveRoute,
   indexRoute,
   feedRoute.addChildren([feedMissionPanelRoute]),
-  chatRoute,
-  chatThreadRoute,
   connectedAccountsRoute,
   inboxRoute,
   projectsRoute,

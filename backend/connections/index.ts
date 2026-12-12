@@ -1,11 +1,4 @@
-import type { ChatSourceKind } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
-
-import {
-  type ChatOptions,
-  ChatStore,
-  type SourceChecker
-} from '../../packages/core/service/chat/store.ts';
 
 import {
   CALLBACK_PATH,
@@ -18,7 +11,6 @@ import { KnowledgebaseMcp } from './mcp-client.ts';
 import { KnowledgebaseOAuth, OAUTH_SCOPE } from './oauth.ts';
 import { type ProfileConnectionProvider, ProfileConnections } from './profile.ts';
 import { AccountConnections } from './service.ts';
-import { composeSourceCheckers, knowledgebaseSourceChecker } from './source-check.ts';
 
 /** The wired account-connections module: one instance per backend process. */
 export interface ConnectionsRuntime {
@@ -26,9 +18,6 @@ export interface ConnectionsRuntime {
   connections: AccountConnections;
   /** Profile-scoped providers (Everhour, GitHub), contract v153. */
   profiles: ProfileConnections;
-  knowledgebase: KnowledgebaseMcp | null;
-  /** Inject into `Conversations` / `ChatRuns` as `checkSource`. */
-  checkSource: SourceChecker;
   /** Client ID Metadata Document, or null when the Knowledgebase is not configured. */
   clientMetadata(): Record<string, unknown> | null;
 }
@@ -42,11 +31,6 @@ export function createConnectionsRuntime(options: {
   fetch?: FetchLike;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
-  sourceCheckTtlMs?: number;
-  /** Chat limits (e.g. the notification grace period) applied when access loss ends a run. */
-  chatLimits?: ChatOptions['limits'];
-  /** Checkers for the other source kinds (Overlord entities, repository observations). */
-  checkers?: Partial<Record<Exclude<ChatSourceKind, 'knowledgebase'>, SourceChecker>>;
 }): ConnectionsRuntime {
   const config = connectionsConfigFromEnv(
     options.env,
@@ -65,44 +49,16 @@ export function createConnectionsRuntime(options: {
         now: options.now
       })
     : null;
-  let knowledgebase: KnowledgebaseMcp | null = null;
-  let checkSource: SourceChecker = composeSourceCheckers({ ...options.checkers });
+  const knowledgebase = config.knowledgebase
+    ? new KnowledgebaseMcp({ ...config.knowledgebase, fetch: fetchImpl })
+    : null;
   const connections = new AccountConnections(options.db, {
     config,
     oauth,
     now: options.now,
-    sleep: options.sleep,
-    listWorkspaces: async token =>
-      knowledgebase ? knowledgebase.listWorkspacesWithToken(token) : null,
-    // Proactively invalidate every thread that cited this connection, through the shared projection.
-    onAccessLost: connectionId =>
-      new ChatStore(options.db, {
-        checkSource,
-        now: options.now,
-        limits: options.chatLimits
-      }).revalidateConnection(connectionId)
-  });
-  if (config.knowledgebase)
-    knowledgebase = new KnowledgebaseMcp({
-      ...config.knowledgebase,
-      connections,
-      fetch: fetchImpl,
-      now: options.now
-    });
-  checkSource = composeSourceCheckers({
-    ...options.checkers,
-    ...(knowledgebase
-      ? {
-          knowledgebase: knowledgebaseSourceChecker(
-            knowledgebase,
-            async (owner, id) => {
-              const row = await connections.row(owner, id);
-              return row ? { state: row.state } : null;
-            },
-            { ttlMs: options.sourceCheckTtlMs, now: options.now }
-          )
-        }
-      : {})
+    listWorkspaces: knowledgebase
+      ? token => knowledgebase.listWorkspacesWithToken(token)
+      : undefined
   });
   return {
     config,
@@ -111,10 +67,6 @@ export function createConnectionsRuntime(options: {
       now: options.now,
       sleep: options.sleep
     }),
-    knowledgebase,
-    get checkSource() {
-      return checkSource;
-    },
     clientMetadata: () =>
       config.knowledgebase
         ? {

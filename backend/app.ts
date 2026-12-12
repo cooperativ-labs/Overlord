@@ -14,15 +14,11 @@ import { fileURLToPath } from 'node:url';
 import { loadConfig } from '../cli/src/config.ts';
 import { isExplicitRuntimeEnv, resolveLayeredEnv } from '../cli/src/env.ts';
 import { handleMcpPost, onHostedMcpTaskSettled } from '../mcp/server.ts';
-import { Conversations } from '../packages/core/service/chat/conversations.ts';
-import { ChatRuns } from '../packages/core/service/chat/runs.ts';
 import type { LocalTargetBridgeCall } from '../packages/core/service/local-target/desktop-bridge.ts';
 import { parseMissionSearchOptions } from '../packages/core/service/mission-search.ts';
 
 import { postMissionBranchObservations } from './branching/mission-branch-observations.ts';
 import { postExecutionTargetObservations } from './branching/target-resource-observations.ts';
-import { type ChatEngine, chatSourceCheckers, createChatEngine } from './chat/engine.ts';
-import { chatLimitsFromEnv } from './chat/limits.ts';
 import { ConnectionsConfigError } from './connections/config.ts';
 import { type ConnectionsRuntime, createConnectionsRuntime } from './connections/index.ts';
 import { writeKeySource } from './connections/keyring.ts';
@@ -120,9 +116,6 @@ import {
 import { AgentSessionSweepWorker } from './agent-session-sweep-worker.ts';
 import { auth, getAllowedBrowserOrigins, requireAuthenticatedSession } from './auth.ts';
 import { ChangeFeedRetentionWorker } from './change-feed-retention-worker.ts';
-import { createChatRouter } from './chat.ts';
-import { ChatNotificationDispatcher } from './chat-notification-dispatcher.ts';
-import { ChatWorker } from './chat-worker.ts';
 import {
   currentMaxSeq,
   DATABASE_DIALECT,
@@ -650,13 +643,8 @@ if (mcpEnabled) {
 // of a shared handler.
 app.use(AGENT_SESSION_CHANNEL_ROUTE_PREFIX, createAgentSessionChannelRouter());
 
-// ---- Assistant chat and account connections (contract v152; profile-scoped v153 on both editions) ----
-const chatCloud = () => effectiveBackendMode(config) === 'cloud';
-/**
- * Operator-tunable conversation limits and notification timing; unset or invalid values
- * keep the contracted defaults (see `backend/chat/limits.ts`).
- */
-const chatLimits = chatLimitsFromEnv(process.env);
+// ---- Account connections ----
+const connectionsCloud = () => effectiveBackendMode(config) === 'cloud';
 let connectionsRuntime: ConnectionsRuntime | null = null;
 function connectionsModule(): ConnectionsRuntime {
   if (connectionsRuntime) return connectionsRuntime;
@@ -667,9 +655,7 @@ function connectionsModule(): ConnectionsRuntime {
     providers: [everhourConnectionProvider(validateEverhourApiKey), githubConnectionProvider()],
     env: process.env,
     publicBaseUrl: resolveAuthBaseUrl(),
-    webReturnOrigin: webPublic ? new URL(webPublic).origin : null,
-    checkers: chatSourceCheckers(requireDatabaseClient()),
-    chatLimits
+    webReturnOrigin: webPublic ? new URL(webPublic).origin : null
   };
   try {
     connectionsRuntime = createConnectionsRuntime(options);
@@ -688,46 +674,23 @@ function connectionsModule(): ConnectionsRuntime {
 const createPrivateGitHubRepository = createGitHubUserOAuth(
   () => connectionsModule().profiles
 ).createPrivateGitHubRepository;
-let chatEngineInstance: ChatEngine | null = null;
-const chatEngine = (): ChatEngine =>
-  (chatEngineInstance ??= createChatEngine({
-    db: requireDatabaseClient(),
-    env: process.env,
-    connections: connectionsModule
-  }));
-const chatOwner = () => {
+const connectionOwner = () => {
   const profileId = getActiveProfileId(),
     organizationId = getAuthorizedWorkspacesContext()?.organizationId;
   return profileId && organizationId ? { profileId, organizationId } : null;
 };
 
 // Public: the Knowledgebase OAuth callback and client metadata document carry no session.
-app.use(createConnectionsPublicRouter({ cloud: chatCloud, runtime: connectionsModule }));
+app.use(createConnectionsPublicRouter({ cloud: connectionsCloud, runtime: connectionsModule }));
 
 app.use('/api', requireAuthenticatedSession);
 app.use('/api', projectAutomationRouteGuard);
 app.use(
-  '/api/chat',
-  createChatRouter({
-    cloud: chatCloud,
-    service: () =>
-      new Conversations(requireDatabaseClient(), {
-        limits: chatLimits,
-        checkSource: connectionsModule().checkSource,
-        assignmentCatalog: workspaceId => chatEngine().assignmentCatalog(workspaceId),
-        authorizeKnowledgebaseWrite: async (owner, grant) =>
-          (await connectionsModule().knowledgebase?.authorizeWrite(owner, grant)) ?? 'invalid'
-      }),
-    owner: chatOwner,
-    providers: owner => chatEngine().providers(owner)
-  })
-);
-app.use(
   '/api/connections',
   createConnectionsRouter({
-    cloud: chatCloud,
+    cloud: connectionsCloud,
     runtime: connectionsModule,
-    owner: chatOwner,
+    owner: connectionOwner,
     profile: () => resolveActiveProfileId()
   })
 );
@@ -2357,26 +2320,11 @@ export async function start(): Promise<void> {
     new AgentSessionSweepWorker(requireDatabaseClient),
     new ChangeFeedRetentionWorker()
   ];
-  if (chatCloud()) {
-    const chatWorker = new ChatWorker(
-      () =>
-        new ChatRuns(requireDatabaseClient(), {
-          limits: chatLimits,
-          checkSource: connectionsModule().checkSource,
-          assignmentCatalog: workspaceId => chatEngine().assignmentCatalog(workspaceId)
-        }),
-      chatEngine().runtime
-    );
-    const chatNotificationDispatcher = new ChatNotificationDispatcher(requireDatabaseClient, {
-      limits: chatLimits
-    });
-    backgroundLoops.push(chatWorker, chatNotificationDispatcher);
-  }
   for (const loop of backgroundLoops) await loop.start();
   stopOnTermination(backgroundLoops);
 
   // Knowledgebase readiness (contract v156): the server and key source, never the key itself.
-  if (chatCloud()) {
+  if (connectionsCloud()) {
     const connections = connectionsModule().config;
     const keySource = writeKeySource(connections.keyRing);
     const keySourceLabel =

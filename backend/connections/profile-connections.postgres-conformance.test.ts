@@ -7,7 +7,7 @@ import { listenForTest, routerTestApp } from '../http/test-app-fixture.ts';
 import {
   conformanceAdapters,
   createConformanceDatabase,
-  seedChatIdentities
+  seedConformanceIdentities
 } from '../test-helpers.ts';
 
 import { createConnectionsRuntime } from './index.ts';
@@ -36,7 +36,7 @@ const everhourProvider: ProfileConnectionProvider = {
 };
 
 async function seedIdentities(db: DatabaseClient) {
-  await seedChatIdentities(db, {
+  await seedConformanceIdentities(db, {
     stamp: STAMP,
     profiles: ['owner', 'other', 'gone'].map(id => ({ id })),
     workspaces: [

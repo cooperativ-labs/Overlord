@@ -204,8 +204,8 @@ not do.
 - **C2** (open). The default `GET /api/connections` listing writes as it reads: a connected
   Knowledgebase grant whose access and refresh have both expired is moved to
   `reauthorization_required` (`AccountConnections.list`). `getConnections`.
-- **C3** (open). `ChatErrorCode` responses from the connections router (`not_found`,
-  `chat_unavailable`, `invalid_request`, `stale_revision`, `provider_not_available`,
+- **C3** (open). `ConnectionError` responses from the connections router (`not_found`,
+  `chat_unavailable`, `invalid_request`, `limit_exceeded`, `provider_not_available`,
   `provider_not_ready`, `credential_rejected`, `provider_unavailable`) reach `apiErrorHandler`
   as `ServiceError`s and conform to `ErrorEnvelope` with `error` set to the code with spaces
   (`chat unavailable`); any other failure becomes 500 `Connection request failed` with no
@@ -303,37 +303,6 @@ not do.
   routes (ADRs 0054 and 0146), and forwarding service errors through the shared handler.
   The legacy mission-wide channel mint still returns 410 and the schema identifies it.
 
-### Assistant chat (batch 4)
-
-- **Y1** (open). `ChatBlockDto` (packages/contract `chat.ts`) declares six block kinds; the writers
-  (`ChatRuns.text`, `ChatRuns.attachCitations`, `ChatProposals.prepare`, `unavailableBlocks`,
-  `packages/core/service/chat/`) produce only `text`, `evidence`, `proposal` and `unavailable`, and
-  the schema is closed to those four (as A3: adding a kind is a description change). Likewise the
-  `overlord` source locator's `entityType` is written as `project`, `mission` or `delivery` only
-  (`tools.ts`), with `projectId` always a string although the type allows `resource`, `objective` and
-  null; `ChatAssignmentDto.source` is written as `project_default` or `assistant_selection` only (the
-  type also has `user_preference`) and `model` is never null after `validateAssignment`;
-  `ChatProposalMissionDto.audienceWarning` ("set when the destination audience is broader") is always
-  the same fixed reminder. Affects every operation that answers messages, proposals or events.
-- **Y2** (open). `POST /api/chat/runs/{id}/continue` answers `{ run, replayed }`, which has no
-  TypeScript type (the web client inlines it); the schema is `ContinueChatRunResponse`.
-  `postChatRunsByIdContinue`.
-- **Y3** (open). Chat reads write: the snapshot, event and every mutating chat route recheck the
-  thread's sources (updating `chat_source_refs`, possibly invalidating content and failing unfinished
-  runs) and prune expired events, and every chat route except diagnostics appends its request and
-  response to the thread's diagnostics (`Conversations.observeHttp`, `backend/chat.ts`).
-  `getChatThreadsById`, `getChatThreadsByIdEvents` and the chat writes.
-- **Y4** (open). `CancelChatRunBody.clientRequestId` and `ContinueChatRunBody.clientRequestId` are
-  required (400) but never stored; Continue is idempotent per source run (`continued_from_run_id`),
-  not per request id (`Conversations.cancel`, `Conversations.continue`). `postChatRunsByIdCancel`,
-  `postChatRunsByIdContinue`.
-- **Y5** (open). `ChatEvidenceDto.stale` ("older than the client should treat as current") is
-  computed once, when the citation is attached (15 minutes), and stored in the message blocks; it is
-  not recomputed on read (`ChatRuns.attachCitations`).
-- **Y6** (open). `GET /api/chat/providers` has a 503 `provider_not_ready` branch for a router built
-  without a providers function (`createChatRouter`); `backend/app.ts` always supplies one, so it is
-  not described. `getChatProviders`.
-
 ### Everhour and GitHub extensions (batch 4)
 
 - **B1** (resolved by retirement, ADR 0054). The Everhour compatibility aliases
@@ -387,13 +356,6 @@ never sends; Z7 lists the corrections the generator needed.
 - **Z4** (open). `ObjectiveRunQueueEntryDto.precededBy` is always null in objective projections
   (`backend/repository.ts`); the web app's queue popover rendered a "After …" line for a non-null
   value that never arrives, which phase 4c removed (`DraftObjectiveActions.tsx`).
-- **Z5** (open). The web app renders `question` and `mission` chat blocks and labels a
-  `user_preference` assignment source, none of which the server writes (Y1). It keeps that handling
-  for stored messages under a client-side block type (`webapp/web/lib/chat/thread-state.ts`), with
-  the two block shapes kept hand-written in `packages/contract/src/chat.ts`.
-- **Z6** (open). The web app withholds invalidated chat content with its own placeholder block
-  (`id` `<message>:unavailable`, `regenerable: false`), which differs from the server's
-  `ChatUnavailableBlockDto` (`id` `unavailable`, `regenerable: true`); the client block type covers it.
 - **Z7** (corrected). The generator refused four constructs, which phase 4c corrected without
   changing what they describe: `summary` in `AgentSessionEventInput`, `CreateAgentRequestBody` and
   `AgentRequestDto` was a quoted string rather than a schema; the two `JsonRpcResponse` members
@@ -477,13 +439,6 @@ E8 and E9 batch 4.
   `invalid_scope`, `invalid_target`, `unsupported_response_type`), while the other OAuth
   endpoints answer E4's `{ error, error_description }`. `postOauthRegister` and `postOauthToken`
   fall back to `ErrorEnvelope` for 413 and 500.
-- **E8** (open; batch 4). The chat router answers any failure that is not a service error with 500
-  `{ error: 'Chat request failed' }`, without `detail` (`chatRoute`, `backend/chat/router-support.ts`;
-  C3 is the same for connections). `GET /api/chat/threads/{id}/events` writes its own errors before
-  the stream starts, `{ error, code }` for a chat error and `{ error: 'Chat request failed' }`
-  otherwise, without passing through `apiErrorHandler`; after the stream starts it can only end the
-  stream (`createChatRouter`, `backend/chat.ts`). All of these still match `ErrorEnvelope`.
-  `getChatThreadsByIdEvents` and every chat operation.
 - **E9** (open; batch 4). The Everhour and GitHub extension routes forward an upstream client error
   with the same HTTP status (`everhourFetch`, `githubFetch`): a 401, 403, 404 or 429 from these
   routes can describe Everhour's or GitHub's answer rather than Overlord's own authentication,

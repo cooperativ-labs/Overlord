@@ -5,10 +5,7 @@ import {
   callbackMessage,
   connectionRow,
   connectionRows,
-  isSafeReturnPath,
-  parseConnectedAccountsSearch,
-  rememberConnectionReturn,
-  takeConnectionReturn
+  parseConnectedAccountsSearch
 } from './connections.ts';
 import { connectionFixture, statusFixture } from './connections-fixtures.ts';
 
@@ -162,35 +159,5 @@ describe('connected accounts search', () => {
     assert.deepEqual(parseConnectedAccountsSearch({ provider: 'github', status: 'weird' }), {
       provider: 'github'
     });
-  });
-});
-
-describe('connection return path', () => {
-  function memoryStorage() {
-    const map = new Map<string, string>();
-    return {
-      getItem: (key: string) => map.get(key) ?? null,
-      setItem: (key: string, value: string) => void map.set(key, value),
-      removeItem: (key: string) => void map.delete(key)
-    };
-  }
-
-  it('returns once to the remembered path for the same provider only', () => {
-    const storage = memoryStorage();
-    rememberConnectionReturn('knowledgebase', '/chat', storage);
-    assert.equal(takeConnectionReturn('github', storage), null);
-    rememberConnectionReturn('knowledgebase', '/chat', storage);
-    assert.equal(takeConnectionReturn('knowledgebase', storage), '/chat');
-    assert.equal(takeConnectionReturn('knowledgebase', storage), null);
-  });
-
-  it('never remembers an off-origin target', () => {
-    const storage = memoryStorage();
-    for (const path of ['//evil.example', 'https://evil.example', '/\\evil', 'chat']) {
-      assert.equal(isSafeReturnPath(path), false);
-      rememberConnectionReturn('knowledgebase', path, storage);
-      assert.equal(takeConnectionReturn('knowledgebase', storage), null);
-    }
-    assert.equal(isSafeReturnPath(`/${'a'.repeat(512)}`), false);
   });
 });

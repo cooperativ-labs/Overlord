@@ -14,7 +14,7 @@ import { it } from 'node:test';
 import {
   conformanceAdapters,
   createConformanceDatabase,
-  seedChatIdentities
+  seedConformanceIdentities
 } from '../test-helpers.ts';
 
 const VERSION = '20261211200000';
@@ -57,7 +57,7 @@ for (const adapter of conformanceAdapters()) {
     const savedEnv = names.map(name => process.env[name]);
     try {
       for (const name of names) delete process.env[name];
-      await seedChatIdentities(db, {
+      await seedConformanceIdentities(db, {
         stamp: STAMP,
         profiles: ['github-owner', 'everhour-owner', 'workspace-owner', 'fallback-owner'].map(
           id => ({ id })

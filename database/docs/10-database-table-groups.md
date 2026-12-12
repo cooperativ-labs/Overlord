@@ -79,12 +79,13 @@ Every Overlord installation needs these. They cover the fundamental workflow: cr
 | `notifications`              | Durable profile-addressed mission-notification history.                                  |
 | `schema_migrations`          | Tracks which migrations have been applied per adapter and component.                     |
 
-### Assistant Conversations and Account Connections (contract 152)
+### Account Connections and Retained Assistant Storage
 
-Core on both editions (migrated everywhere and tested on SQLite and Postgres), but only
-used by Cloud: a Local backend reports chat as unavailable and leaves these tables empty.
-Every row is private to one owner profile in one organization and cascades with the
-account. See `contract/data/README.md` → "Assistant Conversations".
+Both editions keep the former assistant tables and their account-deletion
+cascades. Account connections remain active. Knowledgebase connections are
+organization-scoped and Cloud-only. Everhour and GitHub connections are
+profile-scoped and available on both editions. See `contract/data/README.md`
+under "Account Connections" and "Retained Assistant Conversation Storage".
 
 | Table                                | Purpose                                                                         |
 | ------------------------------------ | ------------------------------------------------------------------------------- |

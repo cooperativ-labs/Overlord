@@ -264,7 +264,6 @@ export const ROLE_GATES = new Map([
 const IGNORED_CALLEES = new Set([
   'handle',
   'route',
-  'chatRoute',
   'next',
   'String',
   'Number',
@@ -417,7 +416,7 @@ export function staticRoutes(): StaticRoute[] {
           mountedFactories.push(argument.expression.text);
         } else if (ts.isArrowFunction(argument) || ts.isFunctionExpression(argument)) {
           // An inline router-level middleware is named by the functions it calls,
-          // e.g. `requireChannelCredential` or the chat router's `owner` gate.
+          // e.g. `requireChannelCredential`.
           if (call === 'use') middleware.push(...calledNames(argument));
         }
       }

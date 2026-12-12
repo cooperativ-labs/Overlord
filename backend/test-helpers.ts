@@ -326,7 +326,7 @@ export function conformanceAdapters(): ConformanceAdapter[] {
 }
 
 /** Minimal adapter-neutral identities; callers keep domain-specific roles and projects. */
-export async function seedChatIdentities(
+export async function seedConformanceIdentities(
   db: DatabaseClient,
   input: {
     stamp: string;

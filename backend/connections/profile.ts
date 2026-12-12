@@ -8,7 +8,7 @@ import type {
 import type { DatabaseClient } from '@overlord/database';
 import { randomUUID } from 'node:crypto';
 
-import { ChatError } from '../../packages/core/service/chat/store.ts';
+import { ConnectionError } from './errors.ts';
 
 import {
   eraseCredential,
@@ -232,9 +232,9 @@ export class ProfileConnections {
   ): Promise<AccountConnectionDto> {
     const adapter = this.adapters.get(provider);
     if (!adapter || adapter.credentialKind !== 'api_key')
-      throw new ChatError('provider_not_available');
+      throw new ConnectionError('provider_not_available');
     const key = writeKey(this.ring);
-    if (!key) throw new ChatError('provider_not_ready');
+    if (!key) throw new ConnectionError('provider_not_ready');
     const existing = await this.find(profileId, provider);
     const now = this.timestamp();
     const credential: OpenedCredential = { kind: 'api_key', apiKey };
@@ -284,17 +284,17 @@ export class ProfileConnections {
     const input = body as { provider?: unknown; apiKey?: unknown } | null;
     const adapter = this.provider(input?.provider);
     if (!adapter || adapter.credentialKind !== 'api_key' || !adapter.validateApiKey)
-      throw new ChatError('provider_not_available');
+      throw new ConnectionError('provider_not_available');
     const apiKey = typeof input?.apiKey === 'string' ? input.apiKey.trim() : '';
-    if (!apiKey || apiKey.length > MAX_API_KEY_LENGTH) throw new ChatError('invalid_request');
-    if (!writeKey(this.ring)) throw new ChatError('provider_not_ready');
+    if (!apiKey || apiKey.length > MAX_API_KEY_LENGTH) throw new ConnectionError('invalid_request');
+    if (!writeKey(this.ring)) throw new ConnectionError('provider_not_ready');
     let account: ExternalAccount;
     try {
       account = await adapter.validateApiKey(apiKey);
     } catch (error) {
       if (error instanceof ProviderCredentialError && error.code === 'rejected')
-        throw new ChatError('credential_rejected');
-      throw new ChatError('provider_unavailable');
+        throw new ConnectionError('credential_rejected');
+      throw new ConnectionError('provider_unavailable');
     }
     return this.storeApiKey(profileId, adapter.provider, apiKey, account);
   }
@@ -347,7 +347,7 @@ export class ProfileConnections {
    */
   async disconnect(profileId: string, id: string): Promise<AccountConnectionDto> {
     const row = await this.row(profileId, id);
-    if (!row || row.state === 'disconnected') throw new ChatError('not_found');
+    if (!row || row.state === 'disconnected') throw new ConnectionError('not_found');
     const adapter = this.adapters.get(row.provider as ProfileProvider);
     const credential = this.peek(row);
     // Erase first, so a failed upstream revocation never leaves a stored secret.
@@ -363,13 +363,13 @@ export class ProfileConnections {
   async startOAuth(profileId: string, body: unknown): Promise<StartAccountConnectionResponse> {
     const input = body as { provider?: unknown; returnTo?: unknown; returnPath?: unknown } | null;
     const adapter = this.provider(input?.provider);
-    if (!adapter?.oauth) throw new ChatError('provider_not_available');
+    if (!adapter?.oauth) throw new ConnectionError('provider_not_available');
     if (input?.returnTo !== 'mobile' && input?.returnTo !== 'web')
-      throw new ChatError('invalid_request');
+      throw new ConnectionError('invalid_request');
     let returnUrl: string | null = null;
     if (input.returnPath !== undefined && input.returnPath !== null) {
       if (input.returnTo !== 'web' || !isSafeReturnPath(input.returnPath))
-        throw new ChatError('invalid_request');
+        throw new ConnectionError('invalid_request');
       returnUrl = input.returnPath;
     }
     return this.beginOAuth(profileId, adapter.provider, { returnTo: input.returnTo, returnUrl });
@@ -387,9 +387,9 @@ export class ProfileConnections {
   ): Promise<StartAccountConnectionResponse> {
     const adapter = this.adapters.get(provider);
     const oauth = adapter?.oauth;
-    if (!adapter || !oauth) throw new ChatError('provider_not_available');
+    if (!adapter || !oauth) throw new ConnectionError('provider_not_available');
     const key = writeKey(this.ring);
-    if (!key || !oauth.configured()) throw new ChatError('provider_not_ready');
+    if (!key || !oauth.configured()) throw new ConnectionError('provider_not_ready');
     await this.find(profileId, provider);
     return beginConnectionOAuth(this.db, {
       timestamp: offset => this.timestamp(offset),

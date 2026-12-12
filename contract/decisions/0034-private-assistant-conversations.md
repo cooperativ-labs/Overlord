@@ -1,7 +1,8 @@
 # ADR 0034: Assistant conversations are private, Cloud-only, and create work only through Create
 
 - Date: 2026-10-05
-- Status: accepted
+- Status: superseded
+- Superseded by: ADR 0164
 - Contract version: 152
 - Supersedes: none
 - Origin: contract v152 (coo:1108), backfilled 2026-11

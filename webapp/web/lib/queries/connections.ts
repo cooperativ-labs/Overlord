@@ -1,8 +1,7 @@
 import type {
   AccountConnectionListResponse,
   AccountConnectionProvider,
-  SetAccountConnectionApiKeyBody,
-  UpdateAccountConnectionBody
+  SetAccountConnectionApiKeyBody
 } from '@overlord/contract';
 import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -31,11 +30,6 @@ export function invalidateAfterConnectionChange(
     invalidateMissionEverhourQueries(qc);
     invalidateProjectEverhourQueries(qc);
   }
-  if (provider === 'knowledgebase') {
-    void qc.invalidateQueries({
-      predicate: query => query.queryKey[0] === 'chat' && query.queryKey[2] === 'providers'
-    });
-  }
   return qc.invalidateQueries({ queryKey: keys.accountConnections });
 }
 
@@ -44,16 +38,6 @@ export function useSetAccountConnectionApiKey() {
   return useMutation({
     mutationFn: (body: SetAccountConnectionApiKeyBody) => api.setAccountConnectionApiKey(body),
     onSuccess: (_data, body) => invalidateAfterConnectionChange(qc, body.provider)
-  });
-}
-
-/** Change a Knowledgebase connection's settings (v158), revision-checked. */
-export function useUpdateAccountConnection() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (input: { id: string; body: UpdateAccountConnectionBody }) =>
-      api.updateAccountConnection(input.id, input.body),
-    onSettled: () => invalidateAfterConnectionChange(qc, 'knowledgebase')
   });
 }
 
@@ -66,20 +50,11 @@ export function useDisconnectAccountConnection() {
   });
 }
 
-/**
- * Start an OAuth sign-in. The callback returns to Connected accounts, or to
- * `returnPath` for providers that accept one (GitHub).
- */
+/** Start an OAuth sign-in from Connected accounts. */
 export function useStartAccountConnection() {
   return useMutation({
-    mutationFn: (input: { provider: AccountConnectionProvider; returnPath?: string }) =>
-      api.startAccountConnection({
-        provider: input.provider,
-        returnTo: 'web',
-        ...(input.provider !== 'knowledgebase' && input.returnPath
-          ? { returnPath: input.returnPath }
-          : {})
-      })
+    mutationFn: (provider: AccountConnectionProvider) =>
+      api.startAccountConnection({ provider, returnTo: 'web' })
   });
 }
 
