@@ -8,8 +8,6 @@ import type {
 import type { DatabaseClient } from '@overlord/database';
 import { randomUUID } from 'node:crypto';
 
-import { ConnectionError } from './errors.ts';
-
 import {
   eraseCredential,
   refreshLeased,
@@ -18,6 +16,7 @@ import {
   withRefreshLease
 } from './credential-rows.ts';
 import { sealSecret, SecretEnvelopeError } from './crypto.ts';
+import { ConnectionError } from './errors.ts';
 import {
   connectionCredentialAad,
   credentialPlaintext,

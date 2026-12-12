@@ -2,9 +2,8 @@ import type { DatabaseClient } from '@overlord/database';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
-import type { ConnectionOwner } from './service.ts';
-
 import { type ConnectionsRuntime, createConnectionsRuntime } from './index.ts';
+import type { ConnectionOwner } from './service.ts';
 
 /** In-memory OAuth server and workspace discovery endpoint for connection tests. */
 export const KB_ORIGIN = 'https://kb.test';

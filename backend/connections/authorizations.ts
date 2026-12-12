@@ -1,10 +1,10 @@
 import { connectionVerifierAad as verifierAad, type DatabaseClient } from '@overlord/database';
 import type { Selectable } from 'kysely';
 
-import { ConnectionError } from './errors.ts';
 import type { AccountConnectionAuthorizations } from '../../packages/core/types/db.ts';
 
 import { hashSecret, sealSecret } from './crypto.ts';
+import { ConnectionError } from './errors.ts';
 import type { ConnectionRow } from './service.ts';
 
 export { verifierAad };

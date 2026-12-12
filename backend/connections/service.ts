@@ -18,8 +18,8 @@ import {
   requireReauthorization,
   storeConnectionGrant
 } from './credential-rows.ts';
-import { ConnectionError } from './errors.ts';
 import { openSecret, sealSecret, SecretEnvelopeError } from './crypto.ts';
+import { ConnectionError } from './errors.ts';
 import { connectionCredentialAad, keyById, type RingKey } from './keyring.ts';
 import { type KnowledgebaseOAuth, OAuthError, type TokenSet } from './oauth.ts';
 import {
