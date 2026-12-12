@@ -113254,47 +113254,6 @@ function normalizeAgentHarnessMode(input2) {
   return input2 === "appServer" || input2 === "hooks" ? input2 : void 0;
 }
 
-// ../packages/contract/dist/vocabulary.js
-function vocabulary() {
-  return (values) => values;
-}
-
-// ../packages/contract/dist/repository-reads.js
-var REPOSITORY_READ_OPERATIONS = vocabulary()([
-  "observe",
-  "tree",
-  "branches",
-  "worktrees",
-  "git_status",
-  "diff",
-  "read_file",
-  "search_text"
-]);
-var REPOSITORY_READ_DEFAULT_BOUNDS = {
-  readFileBytes: 64 * 1024,
-  diffBytes: 128 * 1024,
-  searchBytes: 128 * 1024,
-  searchHits: 100,
-  timeoutMs: 30 * 1e3,
-  /** Per-Git-call budget on the target, below the queue deadline. */
-  targetCommandTimeoutMs: 20 * 1e3,
-  /** Files larger than this answer `oversized` with metadata only. */
-  readFileCeilingBytes: 8 * 1024 * 1024,
-  treeEntries: 500,
-  treeEntriesMax: 2e3,
-  statusEntriesPerClass: 1e3,
-  searchLineChars: 400,
-  searchQueryChars: 256,
-  diffPaths: 50,
-  concurrentReadsPerScope: 4
-};
-var REPOSITORY_READ_OPERATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
-var PROJECT_RESOURCE_READ_CAPABILITY = "projectResourceReads";
-var PROJECT_RESOURCE_WRITE_CAPABILITY = "projectResourceWrites";
-var PROJECT_RESOURCE_SYNC_CAPABILITY = "projectResourceSync";
-var PROJECT_RESOURCE_BRANCH_CAPABILITY = "projectResourceBranches";
-var PROJECT_RESOURCE_CONFLICT_CAPABILITY = "projectResourceConflicts";
-
 // ../packages/contract/dist/conversation-links.js
 var CODEX_LOCAL_THREAD_URL = /^codex:\/\/threads\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function isCodexLocalThreadUrl(url2) {
@@ -113352,6 +113311,47 @@ var REPORT_DRAFT_LIMITS = {
   maxWithdrawReasonLength: 280
 };
 var REPORT_DRAFT_ENTRY_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$/;
+
+// ../packages/contract/dist/vocabulary.js
+function vocabulary() {
+  return (values) => values;
+}
+
+// ../packages/contract/dist/repository-reads.js
+var REPOSITORY_READ_OPERATIONS = vocabulary()([
+  "observe",
+  "tree",
+  "branches",
+  "worktrees",
+  "git_status",
+  "diff",
+  "read_file",
+  "search_text"
+]);
+var REPOSITORY_READ_DEFAULT_BOUNDS = {
+  readFileBytes: 64 * 1024,
+  diffBytes: 128 * 1024,
+  searchBytes: 128 * 1024,
+  searchHits: 100,
+  timeoutMs: 30 * 1e3,
+  /** Per-Git-call budget on the target, below the queue deadline. */
+  targetCommandTimeoutMs: 20 * 1e3,
+  /** Files larger than this answer `oversized` with metadata only. */
+  readFileCeilingBytes: 8 * 1024 * 1024,
+  treeEntries: 500,
+  treeEntriesMax: 2e3,
+  statusEntriesPerClass: 1e3,
+  searchLineChars: 400,
+  searchQueryChars: 256,
+  diffPaths: 50,
+  concurrentReadsPerScope: 4
+};
+var REPOSITORY_READ_OPERATION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
+var PROJECT_RESOURCE_READ_CAPABILITY = "projectResourceReads";
+var PROJECT_RESOURCE_WRITE_CAPABILITY = "projectResourceWrites";
+var PROJECT_RESOURCE_SYNC_CAPABILITY = "projectResourceSync";
+var PROJECT_RESOURCE_BRANCH_CAPABILITY = "projectResourceBranches";
+var PROJECT_RESOURCE_CONFLICT_CAPABILITY = "projectResourceConflicts";
 
 // ../packages/contract/dist/launch-variables.js
 var LAUNCH_VARIABLES = [
@@ -114634,11 +114634,11 @@ var PROTOCOL_COMMANDS = {
   },
   "update-objective": {
     transport: "protocol",
-    summary: "Set title, summary, auto-advance, instruction text, and/or agent on an objective",
+    summary: "Edit an objective, including its resource assignment",
     requiredFlags: [["--objective-id"]],
-    optionalFlags: ["--agent", "--session-key", "--mission-id", "--title", "--summary", "--summary-file", "--summary-request", "--auto-advance", "--no-auto-advance", "--instruction-text", "--instruction-text-file", "--objective-agent", "--objective-model", "--objective-reasoning-effort", "--expected-revision"],
+    optionalFlags: ["--agent", "--session-key", "--mission-id", "--title", "--summary", "--summary-file", "--summary-request", "--auto-advance", "--no-auto-advance", "--instruction-text", "--instruction-text-file", "--objective-agent", "--objective-model", "--objective-reasoning-effort", "--expected-revision", "--resource"],
     cliOnlyFlags: [],
-    flags: ["--agent", "--auto-advance", "--expected-revision", "--instruction-text", "--instruction-text-file", "--mission-id", "--no-auto-advance", "--objective-agent", "--objective-id", "--objective-model", "--objective-reasoning-effort", "--session-key", "--summary", "--summary-file", "--summary-request", "--title"],
+    flags: ["--agent", "--auto-advance", "--expected-revision", "--instruction-text", "--instruction-text-file", "--mission-id", "--no-auto-advance", "--objective-agent", "--objective-id", "--objective-model", "--objective-reasoning-effort", "--resource", "--session-key", "--summary", "--summary-file", "--summary-request", "--title"],
     fileFlags: ["--instruction-text-file", "--summary-file"],
     requiresSessionKey: false,
     cliCacheOptionalSessionKey: false,
@@ -146076,6 +146076,7 @@ function overlordMcpToolCatalog({ defaultAgent }) {
           agent: rawText("--objective-agent"),
           model: rawText("--objective-model"),
           reasoningEffort: rawText("--objective-reasoning-effort"),
+          resourceKey: rawText("--resource"),
           expectedRevision: {
             flag: "--expected-revision",
             kind: "positiveInteger",
@@ -146090,15 +146091,16 @@ function overlordMcpToolCatalog({ defaultAgent }) {
               "summaryRequest",
               "autoAdvance",
               "instructionText",
-              "agent"
+              "agent",
+              "resourceKey"
             ],
             min: 1,
-            error: "Provide title, summary, summaryRequest, autoAdvance, instructionText, and/or agent"
+            error: "Provide title, summary, summaryRequest, autoAdvance, instructionText, agent, and/or resourceKey"
           }
         ]
       },
       title: "Update objective",
-      description: "Use this to rewrite an objective title in any state, turn auto-advance on or off, edit instruction text or the human-facing summary on a draft objective, request a generated summary on a draft objective, and/or reassign the objective to another agent or to a person (agent manual, alias human).",
+      description: "Use this to rewrite an objective title in any state, turn auto-advance on or off, edit instruction text or the human-facing summary on a draft objective, request a generated summary on a draft objective, reassign it to an agent or a person (agent manual, alias human), or change the resource of an unstarted objective.",
       inputSchema: objectSchema({
         objectiveId: stringProperty("Objective UUID or display id."),
         title: stringProperty("Replacement objective title. An empty string clears the custom title and restores instruction-derived presentation."),
@@ -146113,6 +146115,7 @@ function overlordMcpToolCatalog({ defaultAgent }) {
         agent: stringProperty("Agent to assign, such as codex or claude, or manual (alias human) so a person does the objective instead of an agent. Manual objectives are never launched and the Run Queue holds them until an agent is assigned. Changing agent clears any model or reasoning effort not passed alongside it, so send all three together (the agent\u2019s defaultModel and defaultReasoningEffort from the catalog when the person names only the agent)."),
         model: stringProperty("Optional model identifier for the agent named in agent. Requires agent; rejected for manual. Must be a model the workspace agent catalog lists for that agent (overlord_render_queue or overlord_list_agent_catalog), else 400 unknown_model."),
         reasoningEffort: stringProperty("Optional reasoning-effort setting for the agent named in agent. Requires agent; rejected for manual. Must be one of the reasoningOptions of the model (the one sent, else the agent\u2019s default model), else 400 unsupported_reasoning_effort."),
+        resourceKey: stringProperty("Linked project resource key. Allowed on draft or submitted objectives without an in-flight execution request. An empty string clears the assignment so the project default applies. The response includes the resulting resourceKey. An unknown key returns the linked keys."),
         expectedRevision: {
           type: "integer",
           minimum: 1,
@@ -176760,7 +176763,7 @@ async function launchObjective(objectiveRef, body2) {
   const db = requireDatabaseClient();
   const { id: preflightObjectiveId } = await resolveObjectiveIdForRest({ ref: objectiveRef, db });
   const preflightObjective = await db.get(
-    "SELECT workspace_id FROM objectives WHERE id = ? AND deleted_at IS NULL",
+    "SELECT workspace_id, mission_id FROM objectives WHERE id = ? AND deleted_at IS NULL",
     [preflightObjectiveId]
   );
   if (!preflightObjective) throw new ApiError(404, "Objective not found");
@@ -176790,11 +176793,17 @@ async function launchObjective(objectiveRef, body2) {
       permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
       db: tx
     });
+    if (tx.dialect === "postgres") {
+      await tx.get("SELECT id FROM missions WHERE id = ? FOR NO KEY UPDATE", [
+        preflightObjective.mission_id
+      ]);
+    }
+    const objectiveLock = tx.dialect === "postgres" ? " FOR NO KEY UPDATE" : "";
     const objective = await tx.get(
       `SELECT id, workspace_id, project_id, mission_id, title, instruction_text, state,
                 assigned_agent, model, reasoning_effort, launch_config_json, resource_key, revision
            FROM objectives
-          WHERE id = ? AND deleted_at IS NULL`,
+          WHERE id = ? AND deleted_at IS NULL${objectiveLock}`,
       [objectiveId]
     );
     if (!objective) throw new ApiError(404, "Objective not found");
@@ -180556,7 +180565,19 @@ async function assertObjectiveResourceKeyOnProject(db, projectId, resourceKey) {
     [projectId, normalized]
   );
   if (!row) {
-    throw new ApiError(409, `Project resource key "${normalized}" is not linked to this project.`);
+    const linked = await db.all(
+      `SELECT DISTINCT resource_key FROM project_resources
+        WHERE project_id = ? AND deleted_at IS NULL
+        ORDER BY resource_key`,
+      [projectId]
+    );
+    const guidance = linked.length ? `Linked keys: ${linked.map(({ resource_key }) => JSON.stringify(resource_key)).join(", ")}.` : "This project has no linked resource keys.";
+    throw new ApiError(
+      409,
+      `Project resource key "${normalized}" is not linked to this project. ${guidance}`,
+      void 0,
+      "objective_resource_not_linked"
+    );
   }
   return normalized;
 }
@@ -184690,6 +184711,32 @@ async function updateObjectiveTx(idRef, body2, options = {}) {
       changed.push("reasoning_effort");
     }
     if (body2.resourceKey !== void 0) {
+      if (options.origin?.kind === "agent") {
+        if (!isObjectiveStateIn(existing.state, QUEUED_OBJECTIVE_STATES)) {
+          throw new ApiError(
+            409,
+            `An agent can change the resource only on draft or submitted objectives. This objective is "${existing.state}".`,
+            void 0,
+            "objective_resource_not_editable"
+          );
+        }
+        const inFlightStatuses = [...ACTIVE_EXECUTION_REQUEST_STATUSES, "launched"];
+        const request = await tx.get(
+          `SELECT id FROM execution_requests
+            WHERE objective_id = ? AND deleted_at IS NULL
+              AND status IN (${inFlightStatuses.map(() => "?").join(", ")})
+            LIMIT 1`,
+          [id, ...inFlightStatuses]
+        );
+        if (request) {
+          throw new ApiError(
+            409,
+            "This objective already has an execution request. Cancel or disconnect the run before changing its resource.",
+            void 0,
+            "objective_resource_not_editable"
+          );
+        }
+      }
       const nextResourceKey = await assertObjectiveResourceKeyOnProject(
         tx,
         existing.project_id,
@@ -187209,6 +187256,10 @@ var import_node_crypto30 = require("node:crypto");
 
 // ../packages/core/service/dispatch-queue-request.ts
 async function dispatchQueueRequest(ctx, objective, entryId, idempotencyKey2, target, now2) {
+  const current = await ctx.db.get(
+    "SELECT resource_key FROM objectives WHERE id = ?",
+    [objective.id]
+  );
   const resolved = await resolveLaunchConfig({
     ctx,
     objectiveLaunchConfigJson: objective.launch_config_json,
@@ -187216,7 +187267,7 @@ async function dispatchQueueRequest(ctx, objective, entryId, idempotencyKey2, ta
     agentKey: objective.assigned_agent,
     userConfigs: target.agentConfigs,
     projectId: objective.project_id,
-    objectiveResourceKey: objective.resource_key
+    objectiveResourceKey: current?.resource_key ?? null
   });
   const request = await createExecutionRequest({
     ctx,
@@ -188460,6 +188511,18 @@ async function objectiveUpdateFromFlags(body2, assertDraft) {
   if (hasFlag(body2, "--title")) {
     update.title = strFlag(body2, "--title") ?? "";
   }
+  if (hasFlag(body2, "--resource")) {
+    const resourceKey = strFlag(body2, "--resource");
+    if (resourceKey === void 0) {
+      throw new ApiError(
+        400,
+        "--resource requires a key or an explicit empty string",
+        void 0,
+        "invalid_input"
+      );
+    }
+    update.resourceKey = resourceKey;
+  }
   if (hasFlag(body2, "--instruction-text") || hasFlag(body2, "--instruction-text-file")) {
     await assertDraft("instruction text");
     update.instructionText = resolveInput(body2, "--instruction-text", "--instruction-text-file") ?? "";
@@ -188495,10 +188558,10 @@ async function objectiveUpdateFromFlags(body2, assertDraft) {
   Object.assign(update, objectiveAssignmentUpdate(body2));
   const expectedRevision2 = integerFlag(body2, "--expected-revision", { min: 1 });
   if (expectedRevision2 !== void 0) update.expectedRevision = expectedRevision2;
-  if (autoAdvance === void 0 && update.instructionText === void 0 && update.title === void 0 && update.summary === void 0 && update.assignedAgent === void 0 && !summaryRequest) {
+  if (autoAdvance === void 0 && update.instructionText === void 0 && update.title === void 0 && update.summary === void 0 && update.assignedAgent === void 0 && update.resourceKey === void 0 && !summaryRequest) {
     throw new ApiError(
       400,
-      "Provide at least one of --title, --summary/--summary-file, --summary-request, --auto-advance/--no-auto-advance, --instruction-text/--instruction-text-file, or --objective-agent"
+      "Provide at least one of --title, --summary/--summary-file, --summary-request, --auto-advance/--no-auto-advance, --instruction-text/--instruction-text-file, --objective-agent, or --resource"
     );
   }
   return { update, wantsSummaryRequest: summaryRequest, placement };
@@ -198898,7 +198961,7 @@ var hostedMcpToolDefinitions = catalog.map(
 
 // ../mcp/dispatch.ts
 var MCP_PROTOCOL_VERSION = "2025-11-25";
-var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.109" } };
+var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.110" } };
 var HOSTED_SERVER_BRANDING = {
   title: "Overlord",
   websiteUrl: "https://www.ovld.ai",
@@ -199732,24 +199795,6 @@ var KnowledgebaseOAuth = class {
 // connections/profile.ts
 var import_node_crypto38 = require("node:crypto");
 
-// connections/errors.ts
-var statusByCode = {
-  // Retained for older account-connection clients.
-  chat_unavailable: 404,
-  not_found: 404,
-  provider_not_available: 404,
-  invalid_request: 400,
-  limit_exceeded: 429,
-  provider_not_ready: 503,
-  credential_rejected: 422,
-  provider_unavailable: 502
-};
-var ConnectionError = class extends ServiceError {
-  constructor(code) {
-    super(code.replaceAll("_", " "), code, statusByCode[code]);
-  }
-};
-
 // connections/credential-rows.ts
 var REFRESH_LEASE_MS = 15e3;
 var ACCESS_EXPIRY_SKEW_MS = 6e4;
@@ -199879,6 +199924,24 @@ async function refreshLeased(db, row, lockOwner, options) {
   }
   await options.persist(grant);
 }
+
+// connections/errors.ts
+var statusByCode = {
+  // Retained for older account-connection clients.
+  chat_unavailable: 404,
+  not_found: 404,
+  provider_not_available: 404,
+  invalid_request: 400,
+  limit_exceeded: 429,
+  provider_not_ready: 503,
+  credential_rejected: 422,
+  provider_unavailable: 502
+};
+var ConnectionError = class extends ServiceError {
+  constructor(code) {
+    super(code.replaceAll("_", " "), code, statusByCode[code]);
+  }
+};
 
 // connections/oauth-flow.ts
 var import_node_crypto37 = require("node:crypto");
@@ -210014,7 +210077,7 @@ async function dispatchProjectRunQueues(db, projectId) {
     [projectId]
   );
   const objectiveRows = await db.all(
-    `SELECT o.id, o.state, o.instruction_text, o.assigned_agent, o.model, o.reasoning_effort, o.launch_config_json, o.resource_key, o.mission_id, o.project_id, o.workspace_id, o.deleted_at FROM objectives o WHERE o.id IN (${entries.map(() => "?").join(",") || "''"})`,
+    `SELECT o.id, o.state, o.instruction_text, o.assigned_agent, o.model, o.reasoning_effort, o.launch_config_json, o.mission_id, o.project_id, o.workspace_id, o.deleted_at FROM objectives o WHERE o.id IN (${entries.map(() => "?").join(",") || "''"})`,
     entries.map((e5) => e5.objective_id)
   );
   const objectives = {};
