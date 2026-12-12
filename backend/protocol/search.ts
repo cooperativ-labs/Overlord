@@ -77,6 +77,38 @@ async function searchExactReference(body: ProtocolRequestBody, reference: string
   });
 }
 
+export async function readRankedProtocolSearch(body: ProtocolRequestBody) {
+  // Flags map onto the REST query names so every surface shares one parser
+  // and its validation. `--project-id` is a human project reference resolved
+  // below, so it never reaches the UUID-only `projectIds` check.
+  const options = parseMissionSearchOptions(
+    {
+      q: strFlag(body, '--query'),
+      statusTypes: strFlag(body, '--status'),
+      resourceKeys: strFlag(body, '--resource-key'),
+      dateField: strFlag(body, '--date-field'),
+      from: strFlag(body, '--from'),
+      to: strFlag(body, '--to'),
+      limit: strFlag(body, '--limit'),
+      entityTypes: strFlag(body, '--entity-types'),
+      objectiveStates: strFlag(body, '--objective-states'),
+      matchesPerResult: strFlag(body, '--matches-per-result')
+    },
+    { version: 3 }
+  );
+  const { projectRef, workspaceHint } = readProtocolAddress(body);
+  const limit = options.limit ?? 25;
+
+  // Ranked search spans the organization. It must not inherit the
+  // one workspace selected for ordinary protocol entity operations.
+  const search = {
+    ...options,
+    projectIds: await resolveSearchProjectId(projectRef, workspaceHint),
+    limit
+  };
+  return searchMissionsAcrossWorkspacesV3(search);
+}
+
 export const searchSubcommands: SubcommandTable = {
   search: {
     // Not enforced at dispatch: ranked and exact reference searches authorize per workspace or project.
@@ -99,35 +131,7 @@ export const searchSubcommands: SubcommandTable = {
       if (responseVersion !== 3) {
         throw new ApiError(400, '--response-version must be 3', undefined, 'invalid_input');
       }
-      // Flags map onto the REST query names so every surface shares one parser
-      // and its validation. `--project-id` is a human project reference resolved
-      // below, so it never reaches the UUID-only `projectIds` check.
-      const options = parseMissionSearchOptions(
-        {
-          q: strFlag(body, '--query'),
-          statusTypes: strFlag(body, '--status'),
-          resourceKeys: strFlag(body, '--resource-key'),
-          dateField: strFlag(body, '--date-field'),
-          from: strFlag(body, '--from'),
-          to: strFlag(body, '--to'),
-          limit: strFlag(body, '--limit'),
-          entityTypes: strFlag(body, '--entity-types'),
-          objectiveStates: strFlag(body, '--objective-states'),
-          matchesPerResult: strFlag(body, '--matches-per-result')
-        },
-        { version: 3 }
-      );
-      const { projectRef, workspaceHint } = readProtocolAddress(body);
-      const limit = options.limit ?? 25;
-
-      // Ranked search spans the organization. It must not inherit the
-      // one workspace selected for ordinary protocol entity operations.
-      const search = {
-        ...options,
-        projectIds: await resolveSearchProjectId(projectRef, workspaceHint),
-        limit
-      };
-      return searchMissionsAcrossWorkspacesV3(search);
+      return readRankedProtocolSearch(body);
     }
   }
 };

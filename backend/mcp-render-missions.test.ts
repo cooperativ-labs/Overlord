@@ -191,14 +191,21 @@ test('mission cards are one batched read that keeps order and names the ones tha
     async (subcommand, body) => {
       calls.push([subcommand, body]);
       return {
-        kind: 'mission_card_batch',
+        kind: 'mission_cards',
+        source: 'ids',
+        query: null,
+        totalMatched: null,
+        generatedAt: NOW.toISOString(),
         cards: ['coo:1', 'coo:3'].map(ref => card({ id: ref, displayId: ref })),
         missing: [{ ref: 'coo:2', reason: 'Mission not found: coo:2' }]
       };
     }
   );
   assert.deepEqual(calls, [
-    ['mission-cards', { flags: { '--mission-ids-json': '["coo:1","coo:2","coo:3"]' } }]
+    [
+      'mission-cards',
+      { flags: { '--view': 'cards', '--mission-ids-json': '["coo:1","coo:2","coo:3"]' } }
+    ]
   ]);
   const content = result.structuredContent as {
     cards: MissionCard[];
@@ -210,6 +217,22 @@ test('mission cards are one batched read that keeps order and names the ones tha
   );
   assert.equal(content.cards[0]!.url, 'https://app.example.test/projects/p-1/missions/m-1');
   assert.deepEqual(content.missing, [{ ref: 'coo:2', reason: 'Mission not found: coo:2' }]);
+  const { generatedAt, ...payload } = result.structuredContent;
+  assert.ok(typeof generatedAt === 'string' && !Number.isNaN(Date.parse(generatedAt)));
+  assert.deepEqual(payload, {
+    kind: 'mission_cards',
+    source: 'ids',
+    query: null,
+    cards: ['coo:1', 'coo:3'].map(ref =>
+      card({
+        id: ref,
+        displayId: ref,
+        url: 'https://app.example.test/projects/p-1/missions/m-1'
+      })
+    ),
+    missing: [{ ref: 'coo:2', reason: 'Mission not found: coo:2' }],
+    totalMatched: null
+  });
   assert.match(result.text, /Not shown:\n {2}coo:2: Mission not found: coo:2/);
   assert.match(result.text, /k7xm {2}executing {2}Pick the review order/);
 });
@@ -219,18 +242,22 @@ test('mission cards from a query show what search ranks highest', async () => {
     { query: 'payroll', status: 'execute,review', limit: 2 },
     { webBaseUrl: null, now: () => NOW },
     async (subcommand, body) => {
-      const flags = body.flags as Record<string, string>;
-      if (subcommand === 'search') {
-        assert.equal(flags['--status'], 'execute,review');
-        return {
-          version: 3,
-          results: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
-          totalMatchedBeforeLimit: 9
-        };
-      }
       assert.equal(subcommand, 'mission-cards');
-      const refs = JSON.parse(flags['--mission-ids-json']!) as string[];
-      return { kind: 'mission_card_batch', cards: refs.map(id => card({ id })), missing: [] };
+      assert.deepEqual(body.flags, {
+        '--view': 'cards',
+        '--query': 'payroll',
+        '--status': 'execute,review',
+        '--limit': '2'
+      });
+      return {
+        kind: 'mission_cards',
+        source: 'search',
+        query: 'payroll',
+        totalMatched: 9,
+        generatedAt: NOW.toISOString(),
+        cards: ['a', 'b'].map(id => card({ id })),
+        missing: []
+      };
     }
   );
   const content = result.structuredContent as { cards: MissionCard[]; totalMatched: number };
@@ -239,6 +266,16 @@ test('mission cards from a query show what search ranks highest', async () => {
     ['a', 'b']
   );
   assert.equal(content.totalMatched, 9);
+  const { generatedAt, ...payload } = result.structuredContent;
+  assert.ok(typeof generatedAt === 'string' && !Number.isNaN(Date.parse(generatedAt)));
+  assert.deepEqual(payload, {
+    kind: 'mission_cards',
+    source: 'search',
+    query: 'payroll',
+    cards: ['a', 'b'].map(id => card({ id })),
+    missing: [],
+    totalMatched: 9
+  });
   assert.match(result.text, /^Overlord: 2 missions for "payroll" \(9 matched\)/);
   await assert.rejects(
     renderMissionCards({ missionIds: ['a'], query: 'x' }, { webBaseUrl: null }, async () => ({})),
@@ -246,16 +283,24 @@ test('mission cards from a query show what search ranks highest', async () => {
   );
 });
 
-test('a query that finds nothing reads no cards', async () => {
+test('a query that finds nothing renders an empty cards view', async () => {
   const seen: string[] = [];
   const result = await renderMissionCards(
     { query: 'nothing' },
     { webBaseUrl: null, now: () => NOW },
     async subcommand => {
       seen.push(subcommand);
-      return { version: 3, results: [], totalMatchedBeforeLimit: 0 };
+      return {
+        kind: 'mission_cards',
+        source: 'search',
+        query: 'nothing',
+        cards: [],
+        missing: [],
+        totalMatched: 0,
+        generatedAt: NOW.toISOString()
+      };
     }
   );
-  assert.deepEqual(seen, ['search']);
+  assert.deepEqual(seen, ['mission-cards']);
   assert.match(result.text, /No missions to show\./);
 });

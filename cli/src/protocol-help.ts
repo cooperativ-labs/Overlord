@@ -959,13 +959,20 @@ mission-card:
 
 mission-cards:
   Purpose:
-    Read several missions as compact cards in one request.
+    Read compact mission cards by IDs or ranked query in one request.
   Flag details:
     --mission-ids-json <json> or --mission-ids-file <path|->
                                 JSON array of 1 to 25 mission UUIDs or display ids
+    --view cards                Return the cards view for IDs or a ranked query
+    --query <text>              With --view cards, select by ranked search
+    --project-id <ref>          With --query, filter by project
+    --workspace-id <ref>        With --query, narrow project selection
+    --status <csv>              With --query, filter by status type
+    --limit <n>                 With --query, 1..25 results, default 10
   Returns:
-    { kind: mission_card_batch, cards, missing }, both in request order; missing names each
-    reference that could not be read, with the reason.
+    The default returns { kind: mission_card_batch, cards, missing } in request order.
+    --view cards returns { kind: mission_cards, cards, source, query, missing,
+    totalMatched, generatedAt }. An ambiguous project returns project_selection_required.
 
 discuss-objective:
   Purpose:

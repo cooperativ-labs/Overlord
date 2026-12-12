@@ -9,7 +9,7 @@ import { CliError } from './errors.js';
 /**
  * Locate the conformance-manifest JSON Schema. The CLI package ships a copy
  * under `dist/contract`, but source checkouts also work — same resolution
- * order as `connectorsRoot()` in `connectors.ts`.
+ * order as `connectorsRoot()` in `connector-manifest.ts`.
  */
 function schemaPath(): string {
   const packaged = path.join(
@@ -61,7 +61,7 @@ type JsonSchema = {
  * `conformance-manifest.schema.yaml` uses (type/required/enum/pattern/
  * additionalProperties/properties/items/uniqueItems). Not a general-purpose
  * JSON Schema engine — scoped to this one schema, same philosophy as
- * `parseConnectorManifestYaml` in `connectors.ts`.
+ * `parseConnectorManifestYaml` in `connector-manifest.ts`.
  */
 export function validateAgainstSchema(
   value: unknown,

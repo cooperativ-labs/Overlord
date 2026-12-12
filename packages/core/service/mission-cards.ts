@@ -1,8 +1,10 @@
 import type { ObjectiveState, StatusType } from '@overlord/contract';
 import {
   type MissionCard,
+  type MissionCardBatch,
   type MissionCardContext,
   type MissionCardObjective,
+  type MissionCardsView,
   PROJECT_MISSION_SECTION_ORDER,
   PROJECT_REVIEW_PREVIEW_LIMIT,
   type ProjectMissionExclusion,
@@ -28,6 +30,42 @@ export type MissionCardReadAccess = {
   /** Open question and choice requests (`session:read`). */
   requests: boolean;
 };
+
+type MissionCardSelection =
+  | { refs: string[] }
+  | {
+      query: string;
+      limit: number;
+      search: () => Promise<{ results: Array<{ id: string }>; totalMatchedBeforeLimit: number }>;
+    };
+
+/** Compose the view using reads already scoped to the caller by the backend. */
+export async function readMissionCardsView(
+  selection: MissionCardSelection,
+  readCards: (refs: string[]) => Promise<MissionCardBatch>
+): Promise<MissionCardsView> {
+  let refs: string[];
+  let query: string | null = null;
+  let totalMatched: number | null = null;
+  if ('refs' in selection) {
+    refs = selection.refs;
+  } else {
+    query = selection.query;
+    const found = await selection.search();
+    refs = found.results.slice(0, selection.limit).map(result => result.id);
+    totalMatched = found.totalMatchedBeforeLimit;
+  }
+  const batch = refs.length > 0 ? await readCards(refs) : { cards: [], missing: [] };
+  return {
+    kind: 'mission_cards',
+    cards: batch.cards,
+    source: query === null ? 'ids' : 'search',
+    query,
+    missing: batch.missing,
+    totalMatched,
+    generatedAt: nowIso()
+  };
+}
 
 const OBJECTIVE_LABEL_LIMIT = 120;
 const EXCLUDED_STATUS_TYPES: readonly StatusType[] = ['draft', 'complete', 'blocked', 'cancelled'];

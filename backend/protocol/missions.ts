@@ -14,6 +14,7 @@ import {
 import { ServiceError } from '../../packages/core/service/errors.ts';
 import {
   readMissionCards,
+  readMissionCardsView,
   readProjectMissions
 } from '../../packages/core/service/mission-cards.ts';
 import { accessMissionRun, previewMissionRun } from '../../packages/core/service/mission-run.ts';
@@ -85,6 +86,7 @@ import {
   withDefaultAutoAdvance,
   withSummaryWarnings
 } from './objective-input.ts';
+import { readRankedProtocolSearch } from './search.ts';
 
 // ---- Mission and objective protocol subcommands ---------------------------
 //
@@ -171,8 +173,7 @@ function missionCardRefs(body: ProtocolRequestBody): string[] {
  * resolved and authorized like a `mission-card` read, so one that cannot be read is
  * reported in `missing`; the cards themselves are read once per owning workspace.
  */
-async function readMissionCardBatch(body: ProtocolRequestBody): Promise<MissionCardBatch> {
-  const refs = missionCardRefs(body);
+async function readMissionCardBatch(refs: string[]): Promise<MissionCardBatch> {
   const workspaceIds = (await callerWorkspaceMemberships()).map(scope => scope.workspaceId);
   const found = new Map<string, { ctx: ServiceContext; missionId: string }>();
   const reasons = new Map<string, string>();
@@ -234,6 +235,54 @@ async function readMissionCardBatch(body: ProtocolRequestBody): Promise<MissionC
     else batch.missing.push({ ref, reason: reasons.get(ref) ?? 'Not found.' });
   }
   return batch;
+}
+
+const MISSION_CARD_QUERY_FLAGS = [
+  '--query',
+  '--project-id',
+  '--workspace-id',
+  '--status',
+  '--limit'
+];
+
+async function readMissionCardsCommand(body: ProtocolRequestBody) {
+  const queryFlags = MISSION_CARD_QUERY_FLAGS.filter(flag => hasFlag(body, flag));
+  if (!hasFlag(body, '--view')) {
+    if (queryFlags.length > 0) {
+      throw new ApiError(400, 'Query flags require --view cards', undefined, 'invalid_input');
+    }
+    return readMissionCardBatch(missionCardRefs(body));
+  }
+  if (strFlag(body, '--view') !== 'cards') {
+    throw new ApiError(400, '--view must be cards', undefined, 'invalid_input');
+  }
+  const hasRefs = hasFlag(body, '--mission-ids-json') || hasFlag(body, '--mission-ids-file');
+  if (hasRefs) {
+    if (queryFlags.length > 0) {
+      throw new ApiError(
+        400,
+        'Pass mission IDs or query flags, not both',
+        undefined,
+        'invalid_input'
+      );
+    }
+    return readMissionCardsView({ refs: missionCardRefs(body) }, readMissionCardBatch);
+  }
+
+  const query = requireFlagValue(strFlag(body, '--query')?.trim(), '--query');
+  if (hasFlag(body, '--limit')) requireFlag(body, '--limit');
+  const limit = integerFlag(body, '--limit', { min: 1, max: MISSION_CARD_BATCH_MAX }) ?? 10;
+  return readMissionCardsView(
+    {
+      query,
+      limit,
+      search: () =>
+        readRankedProtocolSearch({
+          flags: { ...body.flags, '--query': query, '--limit': String(limit) }
+        })
+    },
+    readMissionCardBatch
+  );
 }
 
 export const missionSubcommands: SubcommandTable = {
@@ -416,7 +465,7 @@ export const missionSubcommands: SubcommandTable = {
     permission: PERMISSIONS.MISSION_READ,
     projectAutomation: 'denied',
     dispatchGate: 'handler',
-    handler: (_ctx, body) => readMissionCardBatch(body)
+    handler: (_ctx, body) => readMissionCardsCommand(body)
   },
 
   'mission-card': {

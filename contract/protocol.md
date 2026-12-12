@@ -743,6 +743,15 @@ model, reasoning effort, open questions and queue membership. Instructions are n
 repeated references are read once, and a reference that cannot be resolved or authorized is
 reported in `missing` with its reason without failing the others. Each reference is resolved
 and authorized in its own owning workspace.
+
+`mission-cards --view cards` returns the `MissionCardsView` of `@overlord/contract/mcp-render`
+for either those references or a non-blank `--query` (ADR 0162). Query mode uses the ordering,
+status types and project selection of ranked `search` v3. It accepts `--project-id`,
+`--workspace-id` for resolving the project, `--status` and `--limit` (1 to 25, default 10).
+The view reports `source`, `query`, `totalMatched` before limiting, and `generatedAt`.
+For explicit IDs, `query` and `totalMatched` are null. Protocol returns relative card routes
+and null URLs. Hosted MCP adds public URLs, applies its widget size budget and renders text.
+
 `project-missions` returns sections in the order review, execute, next. Review is ordered by
 `status_entered_at` (else `updated_at`) newest first; execute and next are in board order
 (status position, then `board_position`). Every section carries its full total and pages with

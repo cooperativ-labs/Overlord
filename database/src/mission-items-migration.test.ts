@@ -26,6 +26,9 @@ import {
  * `mission-items.postgres-conformance.test.ts`.
  */
 
+/** ADR 0155: clears narrative prose that has no published evidence basis. */
+const NARRATIVE_RETIREMENT_VERSION = '20261211210000';
+
 const FILE = `${MISSION_ITEMS_MIGRATION_VERSION}_mission_items.sql`;
 const read = (dialect: 'sqlite' | 'postgres') =>
   readFileSync(new URL(`../${dialect}/migrations/${FILE}`, import.meta.url), 'utf8');
@@ -112,12 +115,15 @@ test('a summary row accepts generated_by agent and rejects unknown authors', asy
        (mission_id, workspace_id, project_id, status, generated_by, headline, created_at, updated_at)
      VALUES (?, ?, ?, 'composed', 'gemini', 'Kept', ?, ?)`
   ).run(FIXTURE_IDS.missionId, FIXTURE_IDS.workspaceId, FIXTURE_IDS.projectId, now, now);
-  migrateDatabase(db);
+  const summary = () =>
+    db.prepare(`SELECT headline, generated_by, content_revision FROM mission_summaries`).get();
 
-  const kept = db
-    .prepare(`SELECT headline, generated_by, content_revision FROM mission_summaries`)
-    .get() as Record<string, unknown>;
-  assert.deepEqual(kept, { headline: 'Kept', generated_by: 'gemini', content_revision: 0 });
+  // Legacy prose survives every migration up to its retirement.
+  migrateDatabase(db, { stopBeforeVersion: NARRATIVE_RETIREMENT_VERSION });
+  assert.deepEqual(summary(), { headline: 'Kept', generated_by: 'gemini', content_revision: 0 });
+
+  migrateDatabase(db);
+  assert.deepEqual(summary(), { headline: '', generated_by: 'gemini', content_revision: 1 });
   db.prepare(`UPDATE mission_summaries SET generated_by = 'agent'`).run();
   assert.throws(
     () => db.prepare(`UPDATE mission_summaries SET generated_by = 'robot'`).run(),
@@ -245,7 +251,7 @@ test('the backfill crosses batch boundaries', async () => {
   });
 });
 
-test('the storage drop preserves narrative and item decisions after backfill', async () => {
+test('the storage drop preserves narrative until its retirement, and item decisions throughout', async () => {
   const db = openBeforeMissionItems();
   await seedMissionItemsFixture(createSqliteClient(db));
   migrateDatabase(db, { stopBeforeVersion: '20261115160000' });
@@ -260,16 +266,51 @@ test('the storage drop preserves narrative and item decisions after backfill', a
   delete before.risks_json;
   delete before.suggestions_json;
   const items = db.prepare(SELECT_FIXTURE_ITEMS_SQL).all();
-  migrateDatabase(db);
+  migrateDatabase(db, { stopBeforeVersion: NARRATIVE_RETIREMENT_VERSION });
   // ADR 0076 keeps the prose and provenance verbatim and reads it as legacy: no
   // coverage basis, last changed at its stored time.
-  assert.deepEqual(db.prepare('SELECT * FROM mission_summaries').get(), {
+  const legacy = db.prepare('SELECT * FROM mission_summaries').get() as Record<string, unknown>;
+  const legacyRevision = Number(legacy.revision);
+  assert.deepEqual(legacy, {
     ...before,
     evidence_revision: 0,
     published_evidence_revision: null,
     narrative_published_at: null,
     narrative_changed_at: now
   });
+  assert.deepEqual(db.prepare(SELECT_FIXTURE_ITEMS_SQL).all(), items);
+
+  // ADR 0155 clears that prose and its provenance, and records the change.
+  migrateDatabase(db);
+  const retired = db.prepare('SELECT * FROM mission_summaries').get() as Record<string, unknown>;
+  assert.deepEqual(retired, {
+    ...legacy,
+    headline: '',
+    summary_markdown: '',
+    narrative_delivery_id: null,
+    narrative_objective_id: null,
+    content_revision: 8,
+    revision: legacyRevision + 1,
+    updated_at: retired.updated_at,
+    narrative_changed_at: retired.narrative_changed_at
+  });
+  assert.ok(String(retired.narrative_changed_at) > now);
+  assert.deepEqual(
+    db
+      .prepare(
+        `SELECT entity_id, operation, entity_revision, source FROM entity_changes
+          WHERE entity_type = 'mission_summary'`
+      )
+      .all(),
+    [
+      {
+        entity_id: FIXTURE_IDS.missionId,
+        operation: 'update',
+        entity_revision: retired.revision,
+        source: 'migration'
+      }
+    ]
+  );
   assert.deepEqual(db.prepare(SELECT_FIXTURE_ITEMS_SQL).all(), items);
   assert.equal(
     db.prepare(`SELECT name FROM sqlite_schema WHERE name = 'human_action_resolutions'`).get(),

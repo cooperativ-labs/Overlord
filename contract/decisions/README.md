@@ -202,3 +202,5 @@ record and the index disagree.
 - [0159 — Share branch planning and CLI mission creation](0159-share-branch-planning-and-cli-mission-creation.md)
 - [0160 — Assign announcement board identities before reads](0160-assign-announcement-board-identities-before-reads.md)
 - [0161 — Batch the mission card read](0161-batch-the-mission-card-read.md)
+- [0162 — Assemble the mission cards view in core](0162-assemble-mission-cards-view-in-core.md)
+- [0163 — Retire the APNs categories preference alias](0163-retire-apns-categories-preference-alias.md)

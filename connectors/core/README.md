@@ -51,17 +51,19 @@ The same rendering path carries the local MCP shim. `scripts/overlord-mcp.mjs` i
 single source for the stdio MCP bridge that Codex, Cursor, and Antigravity install;
 `ovld agent-setup <agent>` substitutes `__OVERLORD_ADAPTER_KEY__` with the adapter key
 (`DEFAULT_AGENT` and `serverInfo.name`) and writes the result into the adapter's install
-path. There are no adapter-local copies to keep in step. Two constraints hold when
-editing it:
+path. There are no adapter-local copies to keep in step.
+
+The committed `overlord-mcp.mjs` is itself a generated bundle. Edit the source modules in
+`scripts/overlord-mcp/` (`transport`, `tools`, `dispatch`, `hooks`, `status-line`, wired up
+by `index`), then run `yarn connectors:mcp-tools`. `yarn connectors:check` fails when the
+bundle is stale. Two constraints hold:
 
 - It must stay a standalone runnable `.mjs`. The rendered file is copied into the
   user's home and started directly by the harness, so it may not import anything
-  repo-local or require a build step.
-- Its `tools` array is generated from the shared catalog in
-  `packages/contract/src/mcp-tools.ts` (between the `BEGIN`/`END GENERATED MCP TOOL
-  CATALOG` markers). Edit tool schemas there and run `yarn connectors:mcp-tools`;
-  `yarn connectors:check` fails on drift, and `backend/mcp.test.ts` asserts the shim
-  publishes the catalog verbatim (minus `outputSchema`).
+  repo-local or require a build step at install time.
+- Its tool list comes from the shared catalog in `packages/contract/src/mcp-tools.ts`,
+  which is bundled in. Edit tool schemas there, not in the shim; `backend/mcp.test.ts`
+  asserts the shim publishes the catalog verbatim (minus `outputSchema`).
 
 Post-tool mutation capture uses the same ownership model. The single
 `scripts/capture-change-hook.sh` template is rendered with the adapter key into the existing
@@ -76,7 +78,8 @@ directories contain the native registrations, fixtures, and managed paths, but n
 
 - `overlord-mission/SKILL.md` — shared mission lifecycle workflow.
 - `overlord-mission/reference/` — shared protocol, context, device, MCP/API, and shell-escaping references.
-- `scripts/overlord-mcp.mjs` — shared local MCP shim, rendered per adapter.
+- `scripts/overlord-mcp/` — source modules of the shared local MCP shim.
+- `scripts/overlord-mcp.mjs` — the bundled shim (generated), rendered per adapter.
 - `scripts/capture-change-hook.sh` — shared post-tool mutation callback, rendered into each
   supporting adapter's native managed path.
 - `scripts/hook-event.sh` — shared lifecycle callback for Codex prompt submission and Cursor

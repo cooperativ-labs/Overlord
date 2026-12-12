@@ -32,6 +32,13 @@ const { emitNotification } =
   await import('../packages/core/service/notifications/notifications.ts');
 const { NotificationDispatcher } = notificationTestables;
 
+function apnsMode(
+  result: Awaited<ReturnType<typeof getNotificationPreferences>>,
+  type: string
+): string | undefined {
+  return result.preferences.find(entry => entry.type === type && entry.transport === 'apns')?.mode;
+}
+
 const REGISTRATION = {
   deviceToken: 'aabbccdd11223344',
   environment: 'sandbox' as const,
@@ -137,40 +144,27 @@ test('defaults every category to alert and merges partial preference updates', a
   });
   assert.equal(defaults.enabled, true);
   assert.deepEqual(
-    defaults.categories.map(entry => entry.mode),
-    ['alert', 'alert', 'alert', 'alert']
+    defaults.preferences.filter(entry => entry.transport === 'apns').map(entry => entry.mode),
+    ['alert', 'alert', 'alert', 'alert', 'alert', 'alert'],
+    'four mission types and two conversation types push by default'
   );
 
   const merged = await withRequestContextAsync(async () => {
     setActiveProfileId('operator-user');
     return updateNotificationPreferences({
-      categories: [{ category: 'mission_complete', mode: 'silent' }]
+      preferences: [{ type: 'mission_complete', transport: 'apns', mode: 'silent' }]
     });
   });
   assert.equal(merged.enabled, true);
+  assert.equal(apnsMode(merged, 'mission_complete'), 'silent');
   assert.equal(
-    merged.categories.find(entry => entry.category === 'mission_complete')?.mode,
-    'silent'
-  );
-  assert.equal(
-    merged.categories.find(entry => entry.category === 'agent_question')?.mode,
+    apnsMode(merged, 'agent_question'),
     'alert',
-    'an omitted category keeps its stored value'
+    'an omitted type keeps its stored value'
   );
 
   await withRequestContextAsync(async () => {
     setActiveProfileId('operator-user');
-    await assert.rejects(
-      () => updateNotificationPreferences({ categories: [{ category: 'nope', mode: 'alert' }] }),
-      { status: 400 }
-    );
-    await assert.rejects(
-      () =>
-        updateNotificationPreferences({
-          categories: [{ category: 'agent_question', mode: 'vibrate' }]
-        }),
-      { status: 400 }
-    );
     await assert.rejects(() => updateNotificationPreferences({ enabled: 'yes' }), { status: 400 });
   });
 });
@@ -188,10 +182,7 @@ test('uses catalog type and transport pairs as the canonical preference shape', 
     ),
     { type: 'chat_needs_answer', transport: 'apns', mode: 'alert' }
   );
-  assert.ok(
-    defaults.categories.every(entry => !entry.category.startsWith('chat_')),
-    'the legacy APNs categories alias stays mission-only'
-  );
+  assert.deepEqual(Object.keys(defaults).sort(), ['enabled', 'preferences']);
   assert.deepEqual(
     defaults.preferences.find(
       entry => entry.type === 'agent_started' && entry.transport === 'realtime'
@@ -290,7 +281,7 @@ test('the master switch suppresses every category without touching stored modes'
   });
   assert.equal(restored.enabled, true);
   assert.equal(
-    restored.categories.find(entry => entry.category === 'mission_complete')?.mode,
+    apnsMode(restored, 'mission_complete'),
     'silent',
     'the master switch must not overwrite per-category modes'
   );
@@ -605,7 +596,7 @@ test('the unified dispatcher sends an alert push, and sends nothing for an off p
     mock.restoreAll();
 
     await updateNotificationPreferences({
-      categories: [{ category: 'agent_question', mode: 'off' }]
+      preferences: [{ type: 'agent_question', transport: 'apns', mode: 'off' }]
     });
     const none = fakeApns([]);
     assert.equal((await run()).status, 'succeeded', 'an off category completes, not retries');

@@ -98,6 +98,28 @@ describe('REST boundary', () => {
     });
   });
 
+  it('accepts and returns only preference rows for notification preferences', async () => {
+    const put = (body: unknown) =>
+      fetch(`${baseUrl}/api/profile/notification-preferences`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` },
+        body: JSON.stringify(body)
+      });
+    // The retired APNs-only alias (ADR 0163) is refused, not silently dropped.
+    const alias = await put({ categories: [{ category: 'mission_complete', mode: 'off' }] });
+    assert.equal(alias.status, 400);
+
+    const row = { type: 'mission_complete', transport: 'apns', mode: 'silent' };
+    const updated = await put({ preferences: [row] });
+    assert.equal(updated.status, 200);
+    const result = (await updated.json()) as { preferences: (typeof row)[] };
+    assert.deepEqual(Object.keys(result).sort(), ['enabled', 'preferences']);
+    assert.deepEqual(
+      result.preferences.find(entry => entry.type === row.type && entry.transport === 'apns'),
+      row
+    );
+  });
+
   it('applies the agent-session routers’ own body limits, not the app-level 100 KB one', async () => {
     const post = (path: string, bytes: number, authorization?: string) =>
       fetch(`${baseUrl}${path}`, {

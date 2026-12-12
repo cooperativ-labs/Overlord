@@ -1690,6 +1690,11 @@ test('every render tool result, text and structured content together, stays unde
       const refs = body.flags?.['--mission-ids-json'];
       assert.ok(typeof refs === 'string');
       return {
+        kind: 'mission_cards',
+        source: 'ids',
+        query: null,
+        totalMatched: null,
+        generatedAt: context.now().toISOString(),
         cards: (JSON.parse(refs) as string[]).map(ref => oversizedCard(Number(ref.slice(2)))),
         missing: []
       };

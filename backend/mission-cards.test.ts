@@ -1,6 +1,7 @@
 import type {
   MissionCard,
   MissionCardBatch,
+  MissionCardsView,
   ProjectMissionsView
 } from '@overlord/contract/mcp-render';
 import assert from 'node:assert/strict';
@@ -297,7 +298,69 @@ test('mission-cards reads several references at once and names the unreadable on
   })) as { card: MissionCard };
   assert.deepEqual(batch.cards[1], card);
 
+  const view = (await runProtocolSubcommand('mission-cards', {
+    flags: { '--view': 'cards', '--mission-ids-file': '-' },
+    fileInputs: { '--mission-ids-file': JSON.stringify([second.displayId, 'coo:999999', first.id]) }
+  })) as MissionCardsView;
+  assert.deepEqual(view, {
+    ...batch,
+    kind: 'mission_cards',
+    source: 'ids',
+    query: null,
+    totalMatched: null,
+    generatedAt: view.generatedAt
+  });
+
   for (const refs of [[], [''], 'coo:1', Array.from({ length: 26 }, (_, i) => `coo:${i}`)]) {
     await assert.rejects(read(refs), /JSON array/);
+  }
+});
+
+test('mission-cards query applies ranked filters and keeps the count before limiting', async () => {
+  const project = await createProject({ name: 'Cards search' });
+  const { byType } = await statusesOf(project.id);
+  for (const suffix of ['Alpha', 'Beta', 'Gamma']) {
+    const mission = await createMission({
+      projectId: project.id,
+      firstObjective: `Cobalt ${suffix}`
+    });
+    await updateMission(mission.id, {
+      title: `Cobalt ${suffix}`,
+      statusId: byType(suffix === 'Gamma' ? 'review' : 'execute').id
+    });
+  }
+  const flags = {
+    '--project-id': project.id,
+    '--query': 'Cobalt',
+    '--status': 'execute',
+    '--limit': '1'
+  };
+  const ranked = (await runProtocolSubcommand('search', { flags })) as {
+    results: Array<{ id: string }>;
+  };
+  const view = (await runProtocolSubcommand('mission-cards', {
+    flags: { ...flags, '--view': 'cards', '--query': ' Cobalt ' }
+  })) as MissionCardsView;
+  assert.equal(view.kind, 'mission_cards');
+  assert.equal(view.source, 'search');
+  assert.equal(view.query, 'Cobalt');
+  assert.equal(view.totalMatched, 2);
+  assert.deepEqual(
+    view.cards.map(card => card.id),
+    ranked.results.map(result => result.id)
+  );
+  assert.equal(view.cards[0]?.url, null);
+  assert.deepEqual(view.missing, []);
+
+  for (const invalid of [
+    { ...flags },
+    { ...flags, '--view': 'unknown' },
+    { ...flags, '--view': 'cards', '--limit': '26' },
+    { ...flags, '--view': 'cards', '--query': ' ' },
+    { ...flags, '--view': 'cards', '--mission-ids-json': '["coo:1"]' }
+  ]) {
+    await assert.rejects(runProtocolSubcommand('mission-cards', { flags: invalid }), {
+      status: 400
+    });
   }
 });

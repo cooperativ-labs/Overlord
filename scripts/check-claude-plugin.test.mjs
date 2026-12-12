@@ -50,7 +50,7 @@ assert.ok(fs.existsSync(path.join(plugin, 'skills/overlord-mission/reference/cli
 // Hooks are mcp_tool calls to the bundled hooks server; no shell hook ships.
 const shim = fs.readFileSync(path.join(plugin, 'scripts/overlord-mcp.mjs'), 'utf8');
 assert.ok(!shim.includes('__OVERLORD_ADAPTER_KEY__'));
-assert.ok(shim.includes("const DEFAULT_AGENT = 'claude';"));
+assert.ok(shim.includes("DEFAULT_AGENT = 'claude';"));
 const mcp = JSON.parse(fs.readFileSync(path.join(plugin, '.mcp.json'), 'utf8'));
 assert.deepEqual(mcp.mcpServers['overlord-hooks'].args.at(-1), '--hooks');
 const hooksText = fs.readFileSync(path.join(plugin, 'hooks/hooks.json'), 'utf8');

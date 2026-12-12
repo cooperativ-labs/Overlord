@@ -15,6 +15,10 @@
     "dist/index.js",
     "dist/index.js.map",
     "dist/connectors/**",
+    "!dist/connectors/*.js",
+    "!dist/connectors/*.js.map",
+    "!dist/connectors/*.d.ts",
+    "!dist/connectors/*.d.ts.map",
     "dist/contract/**",
     "scripts/postinstall.mjs"
   ],

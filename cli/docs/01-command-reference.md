@@ -266,7 +266,7 @@ value formats, conditional requirements, and examples.
 | `list-items` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id`, `--kind`, `--query`, `--limit`, `--offset` |
 | `load-context` | — | `--workspace-id`, `--mission-id`, `--execution-target-id`, `--objective-id` |
 | `mission-card` | `--mission-id` | `--objective-id` |
-| `mission-cards` | `--mission-ids-json` or `--mission-ids-file` | — |
+| `mission-cards` | `--mission-ids-json` or `--mission-ids-file` or `--query` | `--view`, `--project-id`, `--workspace-id`, `--status`, `--limit` |
 | `mission-items` | `--session-key` | `--mission-id`, `--objective-id`, `--limit`, `--offset` |
 | `mission-run` | `--action` | `--mission-id`, `--objective-id`, `--objectives-json`, `--objectives-file`, `--reviews-json`, `--reviews-file`, `--parallelism`, `--run-id`, `--approve-review` |
 | `mission-status` | — | `--mission-id`, `--objective-id`, `--cursor`, `--wait-ms` |
@@ -342,7 +342,7 @@ value formats, conditional requirements, and examples.
 | `list-items`                 | List live open risks, human actions and suggested objectives of a project or one mission with full detail, without a session; blocking human actions first                                                     |
 | `load-context`               | Read mission context without creating a session                                                                                                                                                                |
 | `mission-card`               | Read one mission as a compact card: status, progress from objective states, live context, objectives (ADR 0130)                                                                                                |
-| `mission-cards`              | Read 1 to 25 missions as compact cards in one request, naming any that cannot be read (ADR 0161)                                                                                                               |
+| `mission-cards`              | Read 1 to 25 missions as compact cards in one request. Use `--view cards --query <text>` for ranked results or `--view cards` with IDs for the same view in request order. |
 | `mission-items`              | Read all open items of the attached session's mission with full text and detail; blocking human actions first                                                                                                  |
 | `mission-run`                | Preview and coordinate a bounded, ordered mission run.                                                                                                                                                         |
 | `mission-status`             | Read mission lifecycle state or wait for a change from a saved cursor.                                                                                                                                         |

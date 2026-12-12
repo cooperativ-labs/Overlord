@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 13.0.1
+  version: 14.0.1
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 184.2.0
+  x-overlord-contract-version: 185.0.1
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -2400,7 +2400,7 @@ paths:
       tags: [meta]
       x-overlord-permission: authenticated
       x-overlord-edition: both
-      x-overlord-consumers: [mobile]
+      x-overlord-consumers: [cli, mobile]
       summary: The caller's authorization snapshot
       description: >-
         Read-only projection of the request's organization and workspace authorization; it never changes
@@ -2434,7 +2434,9 @@ paths:
         bucket. No RBAC action is evaluated: this grants the first membership. Answers `MetaDto` computed
         from the request's pre-onboarding authorization snapshot, so over HTTP `organization` and
         `workspace` are null and `workspaces` is empty while `organizations` lists the new organization
-        with `isActive: false`; clients re-read `GET /api/meta`.
+        with `isActive: false`. A token bound to no organization gets an empty `organizations` as well,
+        here and from `GET /api/meta`. Clients re-read `GET /api/meta` or, as `ovld org-setup` does for
+        either credential, `GET /api/authorized-workspaces`.
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       requestBody:
         required: true
@@ -5257,8 +5259,7 @@ paths:
       summary: Read the caller's notification preferences
       description: >-
         Profile-owned; no RBAC action is evaluated. Every eligible type and transport pair is listed,
-        absent rows reading as the type's default mode. `categories` is the APNs-only projection kept for
-        released iOS builds.
+        absent rows reading as the type's default mode.
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       responses:
         '200':
@@ -5280,7 +5281,8 @@ paths:
       description: >-
         Profile-owned. A partial merge despite the method: omitted pairs keep their stored mode. Every
         entry is validated before anything is written; an unknown type, transport, mode or ineligible type
-        and transport pair answers 400. An empty body answers the current preferences.
+        and transport pair, or an unknown member, answers 400. An empty body answers the current
+        preferences.
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       requestBody:
         required: true
@@ -16575,7 +16577,7 @@ components:
         mode: { $ref: '#/components/schemas/NotificationMode' }
     NotificationPreferencesDto:
       type: object
-      required: [ enabled, preferences, categories ]
+      required: [ enabled, preferences ]
       properties:
         enabled:
           type: boolean
@@ -16584,18 +16586,10 @@ components:
           type: array
           description: Every type with each of its eligible transports, in catalog order.
           items: { $ref: '#/components/schemas/NotificationPreferenceDto' }
-        categories:
-          type: array
-          description: APNs-only projection for released iOS builds (absent rows read `alert`).
-          items:
-            type: object
-            required: [ category, mode ]
-            properties:
-              category: { $ref: '#/components/schemas/PushNotificationCategory' }
-              mode: { $ref: '#/components/schemas/NotificationMode' }
     UpdateNotificationPreferencesBody:
       type: object
-      description: Partial; every member is optional and the three are applied in order.
+      description: Partial; both members are optional and are applied in order. Any other member answers 400.
+      additionalProperties: false
       properties:
         enabled:
           type: boolean
@@ -16606,15 +16600,6 @@ components:
           description: Each entry must name a known type, an eligible transport for it and a known mode (400
             otherwise).
           items: { $ref: '#/components/schemas/NotificationPreferenceDto' }
-        categories:
-          type: array
-          description: Deprecated APNs-only alias; each entry sets that category's `apns` mode.
-          items:
-            type: object
-            required: [ category, mode ]
-            properties:
-              category: { $ref: '#/components/schemas/PushNotificationCategory' }
-              mode: { $ref: '#/components/schemas/NotificationMode' }
     ApnsEnvironment:
       type: string
       enum: [ sandbox, production ]

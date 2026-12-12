@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 
-import { setTomlScalar } from './connectors.js';
+import { setTomlScalar } from './connectors/codex-config.js';
 import { writeFileAtomicallyPreservingMode } from './local-file-storage.js';
 import { asRecordOrNull } from './records.js';
 

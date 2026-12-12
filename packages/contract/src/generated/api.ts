@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "184.2.0";
+export const contractVersion = "185.0.1";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "13.0.1";
+export const apiVersion = "14.0.1";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -3929,18 +3929,11 @@ export interface NotificationPreferencesDto {
    * Every type with each of its eligible transports, in catalog order.
    */
   preferences: NotificationPreferenceDto[];
-  /**
-   * APNs-only projection for released iOS builds (absent rows read `alert`).
-   */
-  categories: Array<{
-    category: PushNotificationCategory;
-    mode: NotificationMode;
-  }>;
 }
-export const notificationPreferencesDtoSchema: z.ZodType<NotificationPreferencesDto> = z.object({ "enabled": z.boolean(), "preferences": z.array(notificationPreferenceDtoSchema), "categories": z.array(z.object({ "category": pushNotificationCategorySchema, "mode": notificationModeSchema })) });
+export const notificationPreferencesDtoSchema: z.ZodType<NotificationPreferencesDto> = z.object({ "enabled": z.boolean(), "preferences": z.array(notificationPreferenceDtoSchema) });
 
 /**
- * Partial; every member is optional and the three are applied in order.
+ * Partial; both members are optional and are applied in order. Any other member answers 400.
  */
 export interface UpdateNotificationPreferencesBody {
   /**
@@ -3951,15 +3944,8 @@ export interface UpdateNotificationPreferencesBody {
    * Each entry must name a known type, an eligible transport for it and a known mode (400 otherwise).
    */
   preferences?: NotificationPreferenceDto[];
-  /**
-   * Deprecated APNs-only alias; each entry sets that category's `apns` mode.
-   */
-  categories?: Array<{
-    category: PushNotificationCategory;
-    mode: NotificationMode;
-  }>;
 }
-export const updateNotificationPreferencesBodySchema: z.ZodType<UpdateNotificationPreferencesBody> = z.object({ "enabled": z.exactOptional(z.boolean()), "preferences": z.exactOptional(z.array(notificationPreferenceDtoSchema)), "categories": z.exactOptional(z.array(z.object({ "category": pushNotificationCategorySchema, "mode": notificationModeSchema }))) });
+export const updateNotificationPreferencesBodySchema: z.ZodType<UpdateNotificationPreferencesBody> = z.strictObject({ "enabled": z.exactOptional(z.boolean()), "preferences": z.exactOptional(z.array(notificationPreferenceDtoSchema)) });
 
 /**
  * Trimmed before comparison; anything else answers 400.
@@ -10172,7 +10158,7 @@ export const apiOperations = {
     permission: "authenticated",
     permissionCandidates: [],
     edition: "both",
-    consumers: ["mobile"],
+    consumers: ["cli","mobile"],
     extension: null,
     security: [{"sessionCookie":[]},{"sessionBearer":[]},{"userToken":[]}],
     parameters: { path: null, query: null, header: null },

@@ -15,7 +15,9 @@ import { runOvld } from '../../../test/support/cli.ts';
  * its own `ovld serve` against a scratch SQLite database and mints a
  * USER_TOKEN directly in that database (bypassing the better-auth login UI),
  * so `--if-needed`/zero-membership behavior can be asserted without a manual
- * login step. Gated the same way as the sibling suite.
+ * login step. One case signs up for a session bearer instead, the credential
+ * `ovld auth login` stores, because the two see different memberships. Gated
+ * the same way as the sibling suite.
  */
 const protocolE2e = process.env.OVLD_PROTOCOL_E2E === '1' ? test : test.skip;
 
@@ -81,7 +83,9 @@ before(async () => {
         ...process.env,
         OVERLORD_WEB_HOST: '127.0.0.1',
         OVERLORD_WEB_PORT: String(PORT),
-        OVERLORD_SQLITE_PATH: sqlitePath
+        OVERLORD_SQLITE_PATH: sqlitePath,
+        BETTER_AUTH_SECRET: 'test-better-auth-secret-32-chars-min',
+        BETTER_AUTH_URL: BACKEND_URL
       },
       stdio: 'ignore'
     }
@@ -116,35 +120,135 @@ function clientEnv(userId: string): NodeJS.ProcessEnv {
   };
 }
 
+/** Sign up over HTTP and return the session bearer `ovld auth login` would store. */
+async function signUpForSession(userId: string): Promise<string> {
+  const response = await fetch(`${BACKEND_URL}/api/auth/sign-up/email`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: BACKEND_URL },
+    body: JSON.stringify({
+      name: userId,
+      email: `${userId}@overlord.local`,
+      password: randomBytes(16).toString('hex')
+    })
+  });
+  assert.equal(response.status, 200, await response.text());
+  const token = response.headers.get('set-auth-token')?.trim();
+  assert.ok(token, 'expected sign-up to return a session bearer');
+  return token;
+}
+
+/** The organization and workspace the profile actually belongs to, read from the database. */
+function readMembership(userId: string) {
+  const db = new Database(sqlitePath, { readonly: true });
+  try {
+    return db
+      .prepare(
+        `SELECT o.id AS organizationId, o.name AS organizationName,
+                w.id AS workspaceId, w.slug AS workspaceSlug, w.name AS workspaceName
+           FROM workspace_users wu
+           JOIN workspaces w ON w.id = wu.workspace_id
+           JOIN organizations o ON o.id = w.organization_id
+           JOIN "user" u ON u.id = wu.profile_id
+          WHERE u.email = ?`
+      )
+      .all(`${userId}@overlord.local`) as {
+      organizationId: string;
+      organizationName: string;
+      workspaceId: string;
+      workspaceSlug: string;
+      workspaceName: string;
+    }[];
+  } finally {
+    db.close();
+  }
+}
+
+/** Onboard with `env` and check that the report matches the membership that was created. */
+async function assertOnboards(
+  userId: string,
+  env: NodeJS.ProcessEnv,
+  logoPath?: string
+): Promise<void> {
+  const args = [
+    'org-setup',
+    '--org-name',
+    'E2E Org',
+    '--workspace-name',
+    'E2E Workspace',
+    '--no-input',
+    '--json'
+  ];
+  if (logoPath) args.push('--logo', logoPath);
+  const setup = await runOvld({
+    args,
+    env
+  });
+  assert.equal(setup.exitCode, 0, setup.stderr);
+
+  const memberships = readMembership(userId);
+  assert.equal(memberships.length, 1);
+  const [membership] = memberships;
+  assert.equal(membership?.organizationName, 'E2E Org');
+  assert.equal(membership?.workspaceName, 'E2E Workspace');
+  assert.deepEqual(JSON.parse(setup.stdout), {
+    organization: { id: membership?.organizationId, name: 'E2E Org' },
+    workspace: {
+      id: membership?.workspaceId,
+      slug: membership?.workspaceSlug,
+      name: 'E2E Workspace'
+    },
+    logoWarning: null
+  });
+}
+
 protocolE2e(
   'ovld org-setup onboards a zero-membership profile into a new org + workspace',
   async () => {
-    const env = clientEnv('e2e-onboard-user');
-
-    const setup = await runOvld({
-      args: [
-        'org-setup',
-        '--org-name',
-        'E2E Org',
-        '--workspace-name',
-        'E2E Workspace',
-        '--no-input',
-        '--json'
-      ],
-      env
-    });
-    assert.equal(setup.exitCode, 0, setup.stderr);
-
-    const result = JSON.parse(setup.stdout) as {
-      organization: { id: string; name: string };
-      workspace: { id: string; slug: string; name: string } | null;
-      logoWarning: string | null;
-    };
-    assert.equal(result.organization.name, 'E2E Org');
-    assert.equal(result.workspace?.name, 'E2E Workspace');
-    assert.equal(result.logoWarning, null);
+    const userId = 'e2e-onboard-user';
+    await assertOnboards(userId, clientEnv(userId));
   }
 );
+
+protocolE2e('ovld org-setup onboards a signed-in session with no memberships', async () => {
+  const userId = 'e2e-session-user';
+  await assertOnboards(userId, {
+    OVERLORD_ALLOW_CONFIG_WRITE: '1',
+    OVERLORD_BACKEND_URL: BACKEND_URL,
+    OVERLORD_USER_TOKEN: await signUpForSession(userId)
+  });
+});
+
+protocolE2e('ovld org-setup uploads a PNG logo for a signed-in session', async () => {
+  const userId = 'e2e-session-logo-user';
+  const logoPath = path.join(repoRoot, 'docs/src/assets/overlord-logo.png');
+  await assertOnboards(
+    userId,
+    {
+      OVERLORD_ALLOW_CONFIG_WRITE: '1',
+      OVERLORD_BACKEND_URL: BACKEND_URL,
+      OVERLORD_USER_TOKEN: await signUpForSession(userId)
+    },
+    logoPath
+  );
+
+  const db = new Database(sqlitePath, { readonly: true });
+  try {
+    const row = db
+      .prepare(
+        `SELECT o.settings_json AS settingsJson
+           FROM organizations o
+           JOIN workspaces w ON w.organization_id = o.id
+           JOIN workspace_users wu ON wu.workspace_id = w.id
+           JOIN "user" u ON u.id = wu.profile_id
+          WHERE u.email = ?`
+      )
+      .get(`${userId}@overlord.local`) as { settingsJson: string } | undefined;
+    assert.ok(row);
+    assert.match(JSON.parse(row.settingsJson).logoUrl, /^\/api\/storage\/organization-images\//);
+  } finally {
+    db.close();
+  }
+});
 
 protocolE2e('ovld org-setup --if-needed is a no-op once memberships already exist', async () => {
   const env = clientEnv('e2e-if-needed-user');
@@ -168,14 +272,18 @@ protocolE2e(
   'ovld org-setup without --if-needed errors once memberships already exist',
   async () => {
     const env = clientEnv('e2e-already-member-user');
-    await runOvld({ args: ['org-setup', '--org-name', 'First Org', '--no-input', '--json'], env });
+    const first = await runOvld({
+      args: ['org-setup', '--org-name', 'First Org', '--no-input', '--json'],
+      env
+    });
+    assert.equal(first.exitCode, 0, first.stderr);
 
     const second = await runOvld({
       args: ['org-setup', '--org-name', 'Second Org', '--no-input', '--json'],
       env
     });
     assert.notEqual(second.exitCode, 0);
-    assert.match(second.stderr, /already belong to at least one organization/);
+    assert.match(second.stderr, /already belong to a workspace/);
   }
 );
 

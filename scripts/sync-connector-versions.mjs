@@ -115,15 +115,19 @@ function readMcpServerInfoVersion({ relPath, serverName }) {
 function updateMcpServerInfo({ relPath, serverName, version }) {
   const absPath = resolve(root, relPath);
   const source = readFileSync(absPath, 'utf8');
+  // Replace only the version value: the bundled shim must stay byte-identical to what
+  // scripts/generate-mcp-tool-catalog.mts prints for the same version.
   const pattern = new RegExp(
-    `serverInfo:\\s*\\{\\s*name:\\s*'${serverName}',\\s*version:\\s*'[^']+'\\s*\\}`
+    `(serverInfo:\\s*\\{\\s*name:\\s*'${serverName}',\\s*version:\\s*')[^']+('\\s*\\})`
   );
-  const replacement = `serverInfo: { name: '${serverName}', version: '${version}' }`;
   if (!pattern.test(source)) {
     throw new Error(`Could not find serverInfo block for ${serverName} in ${relPath}`);
   }
   const oldVersion = readMcpServerInfoVersion({ relPath, serverName });
-  writeFileSync(absPath, source.replace(pattern, replacement));
+  writeFileSync(
+    absPath,
+    source.replace(pattern, (_match, before, after) => `${before}${version}${after}`)
+  );
   return { relPath, oldVersion, newVersion: version };
 }
 
@@ -218,7 +222,9 @@ function parseArgs(argv) {
 
 function main() {
   const options = parseArgs(process.argv.slice(2));
-  const actionCount = [options.sync, options.check, options.bump, options.set].filter(Boolean).length;
+  const actionCount = [options.sync, options.check, options.bump, options.set].filter(
+    Boolean
+  ).length;
 
   if (actionCount === 0) {
     options.sync = true;

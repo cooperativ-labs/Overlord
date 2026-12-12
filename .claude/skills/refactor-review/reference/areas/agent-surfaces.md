@@ -68,13 +68,14 @@ README, and their absence there is a documentation finding.
 
 ### MCP shim rendering
 The local shim maps snake_case tool arguments onto `ovld protocol` kebab-case flags. Since
-2026-07-29 there is exactly one source — `connectors/core/scripts/overlord-mcp.mjs` — rendered per
+2026-07-29 there is exactly one shim — `connectors/core/scripts/overlord-mcp.mjs`, bundled from the modules in
+`connectors/core/scripts/overlord-mcp/` by `yarn connectors:mcp-tools` — rendered per
 adapter at setup time by `cli/src/connector-core-render.ts`, with the adapter key substituted for
 `__OVERLORD_ADAPTER_KEY__`. Check that the duplication has not returned:
 
 ```bash
 ls connectors/adapters/*/scripts/overlord-mcp.mjs 2>/dev/null   # expect: no matches
-wc -l connectors/core/scripts/overlord-mcp.mjs
+wc -l connectors/core/scripts/overlord-mcp/*.mjs
 ```
 
 A reappearing adapter-local copy is a finding. So is adapter-specific logic added to the core file

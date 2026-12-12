@@ -91,11 +91,16 @@ export function isClaudePluginEnabled(configDir: string): boolean {
 
 /**
  * Read the hooks server's state from `claude mcp get`. Claude prints a `Status:` line such as
- * `✔ Connected`, `✘ Failed to connect` or `⏸ Pending approval`.
+ * `✔ Connected`, `✘ Failed to connect` or `⏸ Pending approval`. In a folder the user has not
+ * trusted it skips the health check and prints `- Not checked (folder not trusted; …)`, which
+ * says nothing about whether the server connects.
  */
-export function parseClaudeMcpStatus(output: string): 'connected' | 'not-connected' | 'missing' {
+export function parseClaudeMcpStatus(
+  output: string
+): 'connected' | 'not-connected' | 'not-checked' | 'missing' {
   if (/no mcp server (?:named|found)|not found/i.test(output)) return 'missing';
   const status = /status:\s*(.*)$/im.exec(output)?.[1] ?? '';
+  if (/\bnot checked\b/i.test(status)) return 'not-checked';
   if (/\bconnected\b/i.test(status) && !/fail|not connected|disconnected/i.test(status)) {
     return 'connected';
   }
@@ -146,7 +151,13 @@ export function inspectClaudeHookHealth({
   if (checkServer) {
     const get = run(['mcp', 'get', CLAUDE_HOOKS_SERVER]);
     const state = get.error ? 'missing' : parseClaudeMcpStatus(`${get.stdout}\n${get.stderr}`);
-    if (state !== 'connected') {
+    if (state === 'not-checked') {
+      warnings.push(
+        `Claude Code did not check the Overlord hooks MCP server (${CLAUDE_HOOKS_SERVER}) ` +
+          'because this folder is not trusted. To check it, run `ovld doctor` from a folder ' +
+          'you have trusted in Claude Code.'
+      );
+    } else if (state !== 'connected') {
       problems.push(
         `The Overlord hooks MCP server (${CLAUDE_HOOKS_SERVER}) is ` +
           `${state === 'missing' ? 'not registered' : 'not connected'}. Re-run ` +

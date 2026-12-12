@@ -29,6 +29,7 @@ import { recordChange } from './change-feed.js';
 import { listObjectiveFileChanges } from './changes.js';
 import type { ServiceContext } from './context.js';
 import { resolveMissionId, resolveObjectiveRef, resolveProjectId } from './context.js';
+import { isUniqueViolation } from './db-errors.js';
 import {
   applyDeferredWorkEligibility,
   deriveDeterministicActionCandidates
@@ -42,7 +43,6 @@ import {
   findReceiptBySession,
   historicalSessionDeliveryId,
   insertFinalizationReceipt,
-  isUniqueViolation,
   parseOperationId,
   receiptResult
 } from './delivery-finalization.js';

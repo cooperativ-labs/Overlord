@@ -21,6 +21,49 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [185.0.1] - 2026-12-12
+
+### Version
+
+- Patch contract version 185.0.1, from 185.0.0.
+
+Contract impact: patch. OpenAPI (14.0.1) lists `cli` as a consumer of
+`getAuthorizedWorkspaces`: `ovld org-setup` reads its memberships from there
+before and after onboarding, because the `postOnboarding` response reflects the
+caller's authorization from before the call and never selects the new
+organization. The `postOnboarding` description also states what a token bound to
+no organization receives. No route, schema, permission, Protocol, MCP or data
+change.
+
+## [185.0.0] - 2026-12-12
+
+### Version
+
+- Major contract version 185.0.0, from 184.3.0.
+
+Contract impact: major. ADR 0163 retires the APNs-only `categories` projection
+from the notification preferences response and the `categories` update alias
+from the PUT body, which ADR 0156 had kept for the Swift app. Clients read and
+write `preferences` rows with transport `apns` instead. The PUT body is now
+closed: `categories`, or any other unknown member, answers 400 (OpenAPI 14.0.0).
+Stored preferences, the `enabled` master switch and push delivery are unchanged,
+and there is no data migration. The web and desktop SPA and the current Swift
+app already use `preferences`; an iPhone or iPad build that predates this change
+cannot load its notification settings until it is updated. CLI, Protocol, MCP
+and connectors are unaffected.
+
+## [184.3.0] - 2026-12-12
+
+### Version
+
+- Minor contract version 184.3.0, from 184.2.0.
+
+Contract impact: minor. ADR 0162 adds an opt-in `mission-cards --view cards`
+mode for explicit IDs or ranked queries. Core assembles the view using the
+existing authorized search and batch reads. Hosted MCP uses one Protocol call
+for either input and keeps the existing text and widget payload. Existing
+explicit-ID callers continue to receive `mission_card_batch` by default.
+
 ## [184.2.0] - 2026-12-12
 
 ### Version

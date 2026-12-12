@@ -1,4 +1,4 @@
-contractVersion: "184.1.1"
+contractVersion: "185.0.0"
 componentType: extension
 componentKey: everhour
 label: "Everhour Time Tracking"

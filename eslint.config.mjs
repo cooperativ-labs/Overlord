@@ -21,6 +21,9 @@ export default [
       // (see scripts/generate-harness-capabilities.mjs)
       'cli/src/agent-session/catalog.generated.ts',
       'cli/src/agent-session/codec-registry.generated.ts',
+      // Local MCP shim bundled from connectors/core/scripts/overlord-mcp/
+      // (see scripts/generate-mcp-tool-catalog.mts)
+      'connectors/core/scripts/overlord-mcp.mjs',
       // REST types, Zod schemas and operation table generated from
       // contract/api/openapi.yaml (see scripts/generate-api-contract.mjs)
       'packages/contract/src/generated/**',

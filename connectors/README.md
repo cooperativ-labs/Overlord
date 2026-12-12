@@ -101,14 +101,14 @@ where a mechanism is absent, whether the gap is a decision or simply unported wo
 contributor adding an adapter can tell signal from neglect. Source of truth for the
 "ships" columns is each adapter's `conformance-manifest.yaml`.
 
-| Adapter       | Commands      | Hooks                                                 | Local MCP shim | MCP config        | Rules    | Objective launch resume |
-| ------------- | ------------- | ----------------------------------------------------- | -------------- | ----------------- | -------- | ------------- |
-| `claude`      | `commands/`   | `hooks/hooks.json` (3 types)                          | —              | —                 | —        | —             |
-| `codex`       | —             | `.codex-plugin/hooks.json` + `scripts/*.sh` (2 types) | rendered       | `.mcp.json`       | —        | yes           |
-| `cursor`      | `commands/`   | `hooks/*.sh` (4 types)                                | rendered       | `mcp.json`        | `rules/` | —             |
-| `antigravity` | `skills/*.md` | `hooks.json` + `hooks/*.sh` (3 types)                 | rendered       | `mcp_config.json` | —        | —             |
-| `pi`          | —             | `extensions/overlord.ts` (input/tool/session events)  | —              | —                 | —        | yes           |
-| `codex-app-server` | —         | none — control plane, see below                       | —              | —                 | —        | —             |
+| Adapter            | Commands      | Hooks                                                 | Local MCP shim | MCP config        | Rules    | Objective launch resume |
+| ------------------ | ------------- | ----------------------------------------------------- | -------------- | ----------------- | -------- | ----------------------- |
+| `claude`           | `commands/`   | `hooks/hooks.json` (3 types)                          | —              | —                 | —        | —                       |
+| `codex`            | —             | `.codex-plugin/hooks.json` + `scripts/*.sh` (2 types) | rendered       | `.mcp.json`       | —        | yes                     |
+| `cursor`           | `commands/`   | `hooks/*.sh` (4 types)                                | rendered       | `mcp.json`        | `rules/` | —                       |
+| `antigravity`      | `skills/*.md` | `hooks.json` + `hooks/*.sh` (3 types)                 | rendered       | `mcp_config.json` | —        | —                       |
+| `pi`               | —             | `extensions/overlord.ts` (input/tool/session events)  | —              | —                 | —        | yes                     |
+| `codex-app-server` | —             | none — control plane, see below                       | —              | —                 | —        | —                       |
 
 Intentional omissions:
 
@@ -148,8 +148,8 @@ work as its own mission rather than folding it into a docs change:
 The local MCP shim and post-tool capture callback are **generated**, not committed per
 adapter. `ovld agent-setup` renders their core sources with the adapter key substituted:
 
-- [`core/scripts/overlord-mcp.mjs`](core/scripts/overlord-mcp.mjs) becomes the local MCP
-  shim for Codex, Cursor, and Antigravity, and Claude's `overlord-hooks` server (`--hooks`).
+- [`core/scripts/overlord-mcp.mjs`](core/scripts/overlord-mcp.mjs) (bundled from
+  [`core/scripts/overlord-mcp/`](core/scripts/overlord-mcp/)) becomes the local MCP shim for Codex, Cursor, and Antigravity, and Claude's `overlord-hooks` server (`--hooks`).
 - [`core/scripts/capture-change-hook.sh`](core/scripts/capture-change-hook.sh) becomes
   Codex's `scripts/post-tool-use-hook.sh` and Cursor's `hooks/overlord-post-tool-use.sh`.
   Claude reaches the same `ovld protocol capture-change` through its hooks server.

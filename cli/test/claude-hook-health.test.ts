@@ -17,6 +17,7 @@ import { inspectConnector, setupConnector } from '../src/connectors.ts';
 
 const CONNECTED = `${CLAUDE_HOOKS_SERVER}:\n  Scope: Dynamic config\n  Status: ✔ Connected\n  Type: stdio\n`;
 const FAILED = `${CLAUDE_HOOKS_SERVER}:\n  Status: ✘ Failed to connect\n`;
+const NOT_CHECKED = `${CLAUDE_HOOKS_SERVER}:\n  Status: - Not checked (folder not trusted; run \`claude\` here)\n`;
 const MISSING = `No MCP server named "${CLAUDE_HOOKS_SERVER}". Configured servers: none`;
 
 function fakeClaude({
@@ -65,8 +66,21 @@ test('claude mcp get output is read as connected, not connected, or missing', ()
     parseClaudeMcpStatus(`${CLAUDE_HOOKS_SERVER}:\n  Status: ⏸ Pending approval\n`),
     'not-connected'
   );
+  assert.equal(parseClaudeMcpStatus(NOT_CHECKED), 'not-checked');
   assert.equal(parseClaudeMcpStatus(MISSING), 'missing');
   assert.equal(parseClaudeMcpStatus(''), 'missing');
+});
+
+test('a hooks server Claude did not check is a warning, not an error', () => {
+  const configDir = configDirWithPlugin(true);
+  try {
+    const health = inspectClaudeHookHealth({ configDir, run: fakeClaude({ mcpGet: NOT_CHECKED }) });
+    assert.deepEqual(health.problems, []);
+    assert.equal(health.warnings.length, 1);
+    assert.match(health.warnings[0] as string, /not trusted/);
+  } finally {
+    rmSync(configDir, { recursive: true, force: true });
+  }
 });
 
 test('a Claude Code older than 2.1.328 is an error that names the update and the CLI fallback', () => {
@@ -200,7 +214,7 @@ test('setup removes the obsolete Claude hook scripts it installed, keeps modifie
     assert.ok(existsSync(path.join(installPath, '.mcp.json')));
     assert.match(
       readFileSync(path.join(installPath, 'scripts/overlord-mcp.mjs'), 'utf8'),
-      /const DEFAULT_AGENT = 'claude';/
+      /\bDEFAULT_AGENT = 'claude';/
     );
     // Setup ends with the hook health check.
     assert.ok(result.warnings.some(warning => warning.includes('not connected')));

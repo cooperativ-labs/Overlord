@@ -15,7 +15,6 @@ import {
   type NotificationType
 } from '../packages/core/service/notifications/catalog.ts';
 import {
-  isPushNotificationCategory,
   isPushNotificationMode,
   PUSH_NOTIFICATION_CATEGORIES,
   PUSH_NOTIFICATION_MASTER_CATEGORY,
@@ -33,9 +32,6 @@ const DEVICE_TOKEN_MAX_LENGTH = 512;
 const BUNDLE_ID_MAX_LENGTH = 255;
 const APP_VERSION_MAX_LENGTH = 64;
 const PROJECT_NAME_MAX_LENGTH = 40;
-
-/** Default when a profile has no stored row for a category. */
-const DEFAULT_MODE: PushNotificationMode = 'alert';
 
 export type DevicePushEnvironment = 'sandbox' | 'production';
 
@@ -219,13 +215,7 @@ function toPreferences(rows: PreferenceRow[]): NotificationPreferences {
   );
   return {
     enabled: stored.get(preferenceKey(PUSH_NOTIFICATION_MASTER_CATEGORY, 'all')) !== 'off',
-    preferences,
-    // This projection lets released iOS builds continue decoding and updating
-    // their existing APNs-only controls while newer clients use `preferences`.
-    categories: PUSH_NOTIFICATION_CATEGORIES.map(category => {
-      const mode = stored.get(preferenceKey(category, 'apns'));
-      return { category, mode: isPushNotificationMode(mode) ? mode : DEFAULT_MODE };
-    })
+    preferences
   };
 }
 
@@ -239,16 +229,19 @@ export async function getNotificationPreferences(): Promise<NotificationPreferen
 
 /**
  * Merges a partial preference update. Omitted entries keep their stored value;
- * unknown types, transports, pairs, or modes are rejected rather than silently
- * dropped. `categories` remains an APNs-only compatibility alias for released
- * mobile clients; new callers use the transport-specific `preferences` array.
+ * unknown members, types, transports, pairs, or modes are rejected rather than
+ * silently dropped.
  */
-type PreferencesBody = { enabled?: unknown; preferences?: unknown; categories?: unknown };
+type PreferencesBody = { enabled?: unknown; preferences?: unknown };
 
 export async function updateNotificationPreferences(
   body: PreferencesBody
 ): Promise<NotificationPreferences> {
   const updates: PreferenceUpdate[] = [];
+
+  if (Object.keys(body).some(key => key !== 'enabled' && key !== 'preferences')) {
+    throw new ApiError(400, 'Only enabled and preferences can be updated');
+  }
 
   if (body.enabled !== undefined) {
     if (typeof body.enabled !== 'boolean') throw new ApiError(400, 'enabled must be a boolean');
@@ -274,20 +267,6 @@ export async function updateNotificationPreferences(
         throw new ApiError(400, 'Unknown notification mode');
       }
       updates.push({ type: record.type, transport: record.transport, mode: record.mode });
-    }
-  }
-
-  if (body.categories !== undefined) {
-    if (!Array.isArray(body.categories)) throw new ApiError(400, 'categories must be an array');
-    for (const entry of body.categories) {
-      const record = (entry ?? {}) as { category?: unknown; mode?: unknown };
-      if (!isPushNotificationCategory(record.category)) {
-        throw new ApiError(400, 'Unknown notification category');
-      }
-      if (!isPushNotificationMode(record.mode)) {
-        throw new ApiError(400, 'Unknown notification mode');
-      }
-      updates.push({ type: record.category, transport: 'apns', mode: record.mode });
     }
   }
 

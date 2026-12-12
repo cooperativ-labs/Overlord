@@ -82,6 +82,7 @@ export default defineConfig({
             { label: 'Overview', slug: 'docs-for-agents' },
             { label: 'Onboarding a new user', slug: 'docs-for-agents/onboarding' },
             { label: 'The agent protocol', slug: 'docs-for-agents/agent-protocol' },
+            { label: 'Contract announcement board', slug: 'docs-for-agents/announcement-board' },
             { label: 'Authentication & troubleshooting', slug: 'docs-for-agents/authentication' },
             { label: 'Architecture', slug: 'docs-for-agents/architecture' },
             { label: 'Agent-session adapters', slug: 'docs-for-agents/agent-sessions' },

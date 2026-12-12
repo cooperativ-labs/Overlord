@@ -125,6 +125,7 @@ Protocol (JSON output by default):
   ${primaryCommand} protocol project-missions --project-id <id|slug|name> [--section review|execute|next --offset <n>]
   ${primaryCommand} protocol mission-card --mission-id <id>
   ${primaryCommand} protocol mission-cards --mission-ids-json <json>|--mission-ids-file <path|->
+  ${primaryCommand} protocol mission-cards --view cards --query <text> [--project-id <ref>] [--status <csv>] [--limit <n>]
   ${primaryCommand} protocol action-items [--project-id <id|slug|name> | --mission-id <id>] [--filter all|blocking|questions]
   ${primaryCommand} protocol objective-queue [--project-id <id|slug|name>]
   ${primaryCommand} protocol load-context --mission-id <id>

@@ -97,7 +97,7 @@ ovld org-setup --org-name "Acme" --workspace-name "general"
 
 Omit the flags on an interactive terminal and it prompts for them; pass
 `--no-input` in scripts to fail fast on anything missing. `--if-needed` exits
-`0` as a no-op once you already belong to an organization, so bootstrap
+`0` as a no-op once you already belong to a workspace, so bootstrap
 scripts can call it unconditionally. See the command reference for the full
 flag list (including `--logo`).
 

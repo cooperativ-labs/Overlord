@@ -1,6 +1,5 @@
 import {
   type MissionCard,
-  type MissionCardBatch,
   missionCardContextText,
   type MissionCardsView,
   type ProjectMissionSection,
@@ -9,7 +8,6 @@ import {
 
 import type { ProtocolRequestBody } from '../backend/protocol.ts';
 
-import { isRecord } from './records.ts';
 import {
   absoluteUrl,
   integerArg,
@@ -26,7 +24,7 @@ export { isRenderedToolResult, type RenderedToolResult };
 /**
  * The two mission render tools (ADR 0130): `overlord_render_mission_cards` and
  * `overlord_render_project_missions`. Both read through Protocol (`mission-cards`,
- * `project-missions`, `search`), so RBAC and project resolution are exactly the
+ * `project-missions`), so RBAC and project resolution are exactly the
  * Protocol's. Each returns a {@link RenderedToolResult}: standalone text for a client
  * without widgets plus the compact structured content the widget draws.
  */
@@ -47,7 +45,6 @@ export type RenderContext = {
  */
 export const STRUCTURED_CONTENT_BUDGET = 110_000;
 export const MAX_RENDERED_CARDS = 25;
-const DEFAULT_QUERY_LIMIT = 10;
 
 function body(flags: Record<string, string>): ProtocolRequestBody {
   return { flags };
@@ -237,9 +234,7 @@ export async function renderMissionCards(
     throw new Error('Pass missionIds or query, not both');
   }
 
-  let refs: string[];
-  let source: MissionCardsView['source'];
-  let totalMatched: number | null = null;
+  const flags: Record<string, string> = { '--view': 'cards' };
   if (rawIds !== undefined) {
     if (
       !Array.isArray(rawIds) ||
@@ -249,58 +244,31 @@ export async function renderMissionCards(
     ) {
       throw new Error(`missionIds must be 1 to ${MAX_RENDERED_CARDS} mission ids`);
     }
-    refs = [...new Set(rawIds.map(id => (id as string).trim()))];
-    source = 'ids';
+    flags['--mission-ids-json'] = JSON.stringify([...new Set(rawIds.map(id => id.trim()))]);
   } else if (query !== null) {
-    const limit = integerArg(args, 'limit', 1, MAX_RENDERED_CARDS) ?? DEFAULT_QUERY_LIMIT;
-    const projectId = stringArg(args, 'projectId');
-    const workspaceId = stringArg(args, 'workspaceId');
-    const status = stringArg(args, 'status');
-    const found = await run(
-      'search',
-      body({
-        '--query': query,
-        '--limit': String(limit),
-        ...(projectId ? { '--project-id': projectId } : {}),
-        ...(workspaceId ? { '--workspace-id': workspaceId } : {}),
-        ...(status ? { '--status': status } : {})
-      })
-    );
-    const selection = selectionResult(found);
-    if (selection) return selection;
-    const results = isRecord(found) && Array.isArray(found.results) ? found.results : [];
-    refs = results
-      .filter(isRecord)
-      .map(result => result.id)
-      .filter((id): id is string => typeof id === 'string')
-      .slice(0, limit);
-    totalMatched =
-      isRecord(found) && typeof found.totalMatchedBeforeLimit === 'number'
-        ? found.totalMatchedBeforeLimit
-        : null;
-    source = 'search';
+    flags['--query'] = query;
+    const limit = integerArg(args, 'limit', 1, MAX_RENDERED_CARDS);
+    if (limit !== null) flags['--limit'] = String(limit);
+    for (const [argument, flag] of [
+      ['projectId', '--project-id'],
+      ['workspaceId', '--workspace-id'],
+      ['status', '--status']
+    ] as const) {
+      const value = stringArg(args, argument);
+      if (value) flags[flag] = value;
+    }
   } else {
     throw new Error('Pass missionIds, or query to show what a search finds');
   }
 
-  // A search that found nothing has no references to read.
-  const batch =
-    refs.length > 0
-      ? ((await run(
-          'mission-cards',
-          body({ '--mission-ids-json': JSON.stringify(refs) })
-        )) as MissionCardBatch)
-      : { cards: [], missing: [] };
-
-  const view = fitMissionCards({
-    kind: 'mission_cards',
-    cards: batch.cards.map(card => withUrl(card, context.webBaseUrl)),
-    source,
-    query,
-    missing: batch.missing,
-    totalMatched,
-    generatedAt: new Date().toISOString()
+  const result = await run('mission-cards', body(flags));
+  const selection = selectionResult(result);
+  if (selection) return selection;
+  const view = result as MissionCardsView;
+  const fitted = fitMissionCards({
+    ...view,
+    cards: view.cards.map(card => withUrl(card, context.webBaseUrl))
   });
   const now = context.now?.() ?? new Date();
-  return rendered(missionCardsText(view, now), view as unknown as Record<string, unknown>);
+  return rendered(missionCardsText(fitted, now), fitted);
 }

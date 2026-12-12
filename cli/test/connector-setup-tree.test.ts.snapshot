@@ -1,0 +1,2428 @@
+exports[`antigravity: dry run and setup without the harness CLI 1`] = `
+## doctor before
+{
+  "agentKey": "antigravity",
+  "installed": false,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryName": "agy",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "antigravity",
+  "agentIdentifier": "antigravity",
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryFound": false,
+  "binaryName": "agy",
+  "dryRun": true,
+  "warnings": [
+    "Agent binary \\"agy\\" not found on PATH. The connector is installed; install agy to launch this agent."
+  ]
+}
+would-write harness-capabilities.yaml
+would-write CAPABILITIES.md
+would-write plugin.json
+would-write assets/logo.png
+would-write mcp_config.json
+would-write hooks.json
+would-write +x hooks/overlord-pre-invocation.sh
+would-write +x hooks/overlord-post-tool-use.sh
+would-write +x hooks/overlord-stop.sh
+would-write README.md
+would-write prompt-wrapper.md
+would-write scripts/overlord-mcp.mjs
+would-write skills/attach.md
+would-write skills/connect.md
+would-write skills/create.md
+would-write skills/prompt.md
+would-write skills/discuss-objective.md
+would-write skills/add-objectives.md
+would-write skills/load.md
+would-write skills/record-work.md
+would-write skills/overlord-mission/SKILL.md
+would-write skills/overlord-mission/reference/cli.md
+would-write skills/overlord-mission/reference/record-work.md
+would-write skills/overlord-mission/reference/context.md
+would-write skills/overlord-mission/reference/devices.md
+would-write skills/overlord-mission/reference/mcp.md
+would-write skills/overlord-mission/reference/shell-escaping.md
+## result
+{
+  "agentKey": "antigravity",
+  "agentIdentifier": "antigravity",
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryFound": false,
+  "binaryName": "agy",
+  "dryRun": false,
+  "warnings": [
+    "Agent binary \\"agy\\" not found on PATH. The connector is installed; install agy to launch this agent."
+  ]
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written plugin.json
+written assets/logo.png
+written mcp_config.json
+written hooks.json
+written +x hooks/overlord-pre-invocation.sh
+written +x hooks/overlord-post-tool-use.sh
+written +x hooks/overlord-stop.sh
+written README.md
+written prompt-wrapper.md
+written scripts/overlord-mcp.mjs
+written skills/attach.md
+written skills/connect.md
+written skills/create.md
+written skills/prompt.md
+written skills/discuss-objective.md
+written skills/add-objectives.md
+written skills/load.md
+written skills/record-work.md
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## doctor after
+{
+  "agentKey": "antigravity",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryName": "agy",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## home
+.gemini/config/plugins/overlord/CAPABILITIES.md (managed source)
+.gemini/config/plugins/overlord/README.md (managed source)
+.gemini/config/plugins/overlord/assets/logo.png (managed source)
+.gemini/config/plugins/overlord/harness-capabilities.yaml (managed source)
+.gemini/config/plugins/overlord/hooks.json (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-post-tool-use.sh (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-pre-invocation.sh (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-stop.sh (managed source)
+.gemini/config/plugins/overlord/mcp_config.json (managed source)
+.gemini/config/plugins/overlord/plugin.json (managed source)
+.gemini/config/plugins/overlord/prompt-wrapper.md (managed source)
+.gemini/config/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
+.gemini/config/plugins/overlord/skills/add-objectives.md (managed source)
+.gemini/config/plugins/overlord/skills/attach.md (managed source)
+.gemini/config/plugins/overlord/skills/connect.md (managed source)
+.gemini/config/plugins/overlord/skills/create.md (managed source)
+.gemini/config/plugins/overlord/skills/discuss-objective.md (managed source)
+.gemini/config/plugins/overlord/skills/load.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.gemini/config/plugins/overlord/skills/prompt.md (managed source)
+.gemini/config/plugins/overlord/skills/record-work.md (managed source)
+.ovld/connectors/antigravity.json
+  | {
+  |   "agentKey": "antigravity",
+  |   "agentIdentifier": "antigravity",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`antigravity: first setup and doctor 1`] = `
+## result
+{
+  "agentKey": "antigravity",
+  "agentIdentifier": "antigravity",
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "agy",
+  "dryRun": false,
+  "warnings": [
+    "1 file(s) in <sandbox>/home/.gemini/config/plugins/overlord are not managed by Overlord, and the agent may load them as part of the plugin: skills/user-skill/SKILL.md. Setup left them in place.",
+    "agy 0.1.0 is older than 1.5.4: its hook payloads carry no event name, so Overlord cannot capture prompts or file edits in Antigravity. Run \`agy update\`."
+  ]
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written plugin.json
+written assets/logo.png
+written mcp_config.json
+written hooks.json
+written +x hooks/overlord-pre-invocation.sh
+written +x hooks/overlord-post-tool-use.sh
+written +x hooks/overlord-stop.sh
+written README.md
+written prompt-wrapper.md
+written scripts/overlord-mcp.mjs
+written skills/attach.md
+written skills/connect.md
+written skills/create.md
+written skills/prompt.md
+written skills/discuss-objective.md
+written skills/add-objectives.md
+written skills/load.md
+written skills/record-work.md
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## harness CLI calls
+[
+  "agy --version"
+]
+## doctor
+{
+  "agentKey": "antigravity",
+  "installed": true,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryName": "agy",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [
+    "1 file(s) in <sandbox>/home/.gemini/config/plugins/overlord are not managed by Overlord, and the agent may load them as part of the plugin: skills/user-skill/SKILL.md. Remove them unless you added them on purpose."
+  ],
+  "warnings": [
+    "agy 0.1.0 is older than 1.5.4: its hook payloads carry no event name, so Overlord cannot capture prompts or file edits in Antigravity. Run \`agy update\`."
+  ]
+}
+## doctor harness CLI calls
+[
+  "agy --version"
+]
+## home
+.gemini/config/plugins/overlord/CAPABILITIES.md (managed source)
+.gemini/config/plugins/overlord/README.md (managed source)
+.gemini/config/plugins/overlord/assets/logo.png (managed source)
+.gemini/config/plugins/overlord/harness-capabilities.yaml (managed source)
+.gemini/config/plugins/overlord/hooks.json (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-post-tool-use.sh (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-pre-invocation.sh (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-stop.sh (managed source)
+.gemini/config/plugins/overlord/mcp_config.json (managed source)
+.gemini/config/plugins/overlord/plugin.json (managed source)
+.gemini/config/plugins/overlord/prompt-wrapper.md (managed source)
+.gemini/config/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
+.gemini/config/plugins/overlord/skills/add-objectives.md (managed source)
+.gemini/config/plugins/overlord/skills/attach.md (managed source)
+.gemini/config/plugins/overlord/skills/connect.md (managed source)
+.gemini/config/plugins/overlord/skills/create.md (managed source)
+.gemini/config/plugins/overlord/skills/discuss-objective.md (managed source)
+.gemini/config/plugins/overlord/skills/load.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.gemini/config/plugins/overlord/skills/prompt.md (managed source)
+.gemini/config/plugins/overlord/skills/record-work.md (managed source)
+.gemini/config/plugins/overlord/skills/user-skill/SKILL.md
+  | # User skill
+  | 
+.ovld/connectors/antigravity.json
+  | {
+  |   "agentKey": "antigravity",
+  |   "agentIdentifier": "antigravity",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`antigravity: repeat setup removes obsolete managed files 1`] = `
+## doctor before
+{
+  "agentKey": "antigravity",
+  "installed": true,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryName": "agy",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [
+    "3 file(s) in <sandbox>/home/.gemini/config/plugins/overlord are not managed by Overlord, and the agent may load them as part of the plugin: obsolete/modified.txt, obsolete/unchanged.txt, skills/user-skill/SKILL.md. Remove them unless you added them on purpose.",
+    "Undeclared managed file recorded in install state: obsolete/unchanged.txt",
+    "Undeclared managed file recorded in install state: obsolete/modified.txt",
+    "Undeclared managed file recorded in install state: ../outside.txt"
+  ],
+  "warnings": [
+    "agy 0.1.0 is older than 1.5.4: its hook payloads carry no event name, so Overlord cannot capture prompts or file edits in Antigravity. Run \`agy update\`."
+  ]
+}
+## dry run
+{
+  "agentKey": "antigravity",
+  "agentIdentifier": "antigravity",
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "agy",
+  "dryRun": true,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt",
+    "3 file(s) in <sandbox>/home/.gemini/config/plugins/overlord are not managed by Overlord, and the agent may load them as part of the plugin: obsolete/modified.txt, obsolete/unchanged.txt, skills/user-skill/SKILL.md. Setup left them in place.",
+    "agy 0.1.0 is older than 1.5.4: its hook payloads carry no event name, so Overlord cannot capture prompts or file edits in Antigravity. Run \`agy update\`."
+  ]
+}
+would-remove obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged plugin.json
+unchanged assets/logo.png
+unchanged mcp_config.json
+unchanged hooks.json
+unchanged +x hooks/overlord-pre-invocation.sh
+unchanged +x hooks/overlord-post-tool-use.sh
+unchanged +x hooks/overlord-stop.sh
+unchanged README.md
+unchanged prompt-wrapper.md
+unchanged scripts/overlord-mcp.mjs
+unchanged skills/attach.md
+unchanged skills/connect.md
+unchanged skills/create.md
+unchanged skills/prompt.md
+unchanged skills/discuss-objective.md
+unchanged skills/add-objectives.md
+unchanged skills/load.md
+unchanged skills/record-work.md
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+## dry run harness CLI calls
+[
+  "agy --version"
+]
+## result
+{
+  "agentKey": "antigravity",
+  "agentIdentifier": "antigravity",
+  "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "agy",
+  "dryRun": false,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt",
+    "2 file(s) in <sandbox>/home/.gemini/config/plugins/overlord are not managed by Overlord, and the agent may load them as part of the plugin: obsolete/modified.txt, skills/user-skill/SKILL.md. Setup left them in place.",
+    "agy 0.1.0 is older than 1.5.4: its hook payloads carry no event name, so Overlord cannot capture prompts or file edits in Antigravity. Run \`agy update\`."
+  ]
+}
+removed obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged plugin.json
+unchanged assets/logo.png
+unchanged mcp_config.json
+unchanged hooks.json
+unchanged +x hooks/overlord-pre-invocation.sh
+unchanged +x hooks/overlord-post-tool-use.sh
+unchanged +x hooks/overlord-stop.sh
+unchanged README.md
+unchanged prompt-wrapper.md
+unchanged scripts/overlord-mcp.mjs
+unchanged skills/attach.md
+unchanged skills/connect.md
+unchanged skills/create.md
+unchanged skills/prompt.md
+unchanged skills/discuss-objective.md
+unchanged skills/add-objectives.md
+unchanged skills/load.md
+unchanged skills/record-work.md
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+## harness CLI calls
+[
+  "agy --version"
+]
+## home
+.gemini/config/plugins/outside.txt
+  | shipped by an older connector
+  | 
+.gemini/config/plugins/overlord/CAPABILITIES.md (managed source)
+.gemini/config/plugins/overlord/README.md (managed source)
+.gemini/config/plugins/overlord/assets/logo.png (managed source)
+.gemini/config/plugins/overlord/harness-capabilities.yaml (managed source)
+.gemini/config/plugins/overlord/hooks.json (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-post-tool-use.sh (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-pre-invocation.sh (managed source)
++x .gemini/config/plugins/overlord/hooks/overlord-stop.sh (managed source)
+.gemini/config/plugins/overlord/mcp_config.json (managed source)
+.gemini/config/plugins/overlord/obsolete/modified.txt
+  | shipped by an older connector
+  | user edit
+  | 
+.gemini/config/plugins/overlord/plugin.json (managed source)
+.gemini/config/plugins/overlord/prompt-wrapper.md (managed source)
+.gemini/config/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
+.gemini/config/plugins/overlord/skills/add-objectives.md (managed source)
+.gemini/config/plugins/overlord/skills/attach.md (managed source)
+.gemini/config/plugins/overlord/skills/connect.md (managed source)
+.gemini/config/plugins/overlord/skills/create.md (managed source)
+.gemini/config/plugins/overlord/skills/discuss-objective.md (managed source)
+.gemini/config/plugins/overlord/skills/load.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.gemini/config/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.gemini/config/plugins/overlord/skills/prompt.md (managed source)
+.gemini/config/plugins/overlord/skills/record-work.md (managed source)
+.gemini/config/plugins/overlord/skills/user-skill/SKILL.md
+  | # User skill
+  | 
+.ovld/connectors/antigravity.json
+  | {
+  |   "agentKey": "antigravity",
+  |   "agentIdentifier": "antigravity",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.gemini/config/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`claude: dry run and setup without the harness CLI 1`] = `
+## doctor before
+{
+  "agentKey": "claude",
+  "installed": false,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryName": "claude",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "claude",
+  "agentIdentifier": "claude",
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryFound": false,
+  "binaryName": "claude",
+  "dryRun": true,
+  "warnings": [
+    "Agent binary \\"claude\\" not found on PATH. The connector is installed; install claude to launch this agent.",
+    "Would write Claude marketplace manifest at <sandbox>/home/.ovld/claude/marketplace/.claude-plugin/marketplace.json.",
+    "Would run \`claude plugin marketplace add\` and \`claude plugin install overlord@overlord-local\` when the Claude CLI is available."
+  ]
+}
+would-write harness-capabilities.yaml
+would-write CAPABILITIES.md
+would-write .claude-plugin/plugin.json
+would-write README.md
+would-write commands/add-objectives.md
+would-write commands/attach.md
+would-write commands/connect.md
+would-write commands/create.md
+would-write commands/discuss-objective.md
+would-write commands/load.md
+would-write commands/prompt.md
+would-write commands/record-work.md
+would-write .mcp.json
+would-write hooks/hooks.json
+would-write scripts/overlord-mcp.mjs
+would-write skills/overlord-mission/SKILL.md
+would-write skills/overlord-mission/reference/cli.md
+would-write skills/overlord-mission/reference/record-work.md
+would-write skills/overlord-mission/reference/context.md
+would-write skills/overlord-mission/reference/devices.md
+would-write skills/overlord-mission/reference/mcp.md
+would-write skills/overlord-mission/reference/shell-escaping.md
+would-write prompt-wrapper.md
+## result
+{
+  "agentKey": "claude",
+  "agentIdentifier": "claude",
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryFound": false,
+  "binaryName": "claude",
+  "dryRun": false,
+  "warnings": [
+    "Agent binary \\"claude\\" not found on PATH. The connector is installed; install claude to launch this agent.",
+    "Claude CLI not found on PATH — wrote the marketplace but could not install the plugin. Run \`claude plugin marketplace add <sandbox>/home/.ovld/claude/marketplace\` then \`claude plugin install overlord@overlord-local\` once Claude Code is installed."
+  ]
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written .claude-plugin/plugin.json
+written README.md
+written commands/add-objectives.md
+written commands/attach.md
+written commands/connect.md
+written commands/create.md
+written commands/discuss-objective.md
+written commands/load.md
+written commands/prompt.md
+written commands/record-work.md
+written .mcp.json
+written hooks/hooks.json
+written scripts/overlord-mcp.mjs
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+written prompt-wrapper.md
+## doctor after
+{
+  "agentKey": "claude",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryName": "claude",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## home
+.ovld/claude/marketplace/.claude-plugin/marketplace.json
+  | {
+  |   "name": "overlord-local",
+  |   "owner": {
+  |     "name": "Cooperativ"
+  |   },
+  |   "metadata": {
+  |     "description": "Overlord local plugin marketplace."
+  |   },
+  |   "plugins": [
+  |     {
+  |       "name": "overlord",
+  |       "source": "./plugins/overlord",
+  |       "description": "Overlord mission protocol workflow for Claude Code."
+  |     }
+  |   ]
+  | }
+  | 
+.ovld/claude/marketplace/plugins/overlord/.claude-plugin/plugin.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/.mcp.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/CAPABILITIES.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/README.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/add-objectives.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/attach.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/connect.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/create.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/discuss-objective.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/load.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/prompt.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/record-work.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/harness-capabilities.yaml (managed source)
+.ovld/claude/marketplace/plugins/overlord/hooks/hooks.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/prompt-wrapper.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.ovld/connectors/claude.json
+  | {
+  |   "agentKey": "claude",
+  |   "agentIdentifier": "claude",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`claude: first setup and doctor 1`] = `
+## result
+{
+  "agentKey": "claude",
+  "agentIdentifier": "claude",
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "claude",
+  "dryRun": false,
+  "warnings": []
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written .claude-plugin/plugin.json
+written README.md
+written commands/add-objectives.md
+written commands/attach.md
+written commands/connect.md
+written commands/create.md
+written commands/discuss-objective.md
+written commands/load.md
+written commands/prompt.md
+written commands/record-work.md
+written .mcp.json
+written hooks/hooks.json
+written scripts/overlord-mcp.mjs
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+written prompt-wrapper.md
+## harness CLI calls
+[
+  "claude plugin marketplace add <sandbox>/home/.ovld/claude/marketplace",
+  "claude plugin install overlord@overlord-local --scope user",
+  "claude --version",
+  "claude mcp get plugin:overlord:overlord-hooks"
+]
+## doctor
+{
+  "agentKey": "claude",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryName": "claude",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## doctor harness CLI calls
+[
+  "claude --version",
+  "claude mcp get plugin:overlord:overlord-hooks"
+]
+## home
+.claude/settings.json
+  | {"enabledPlugins":{"overlord@overlord-local":true},"theme":"dark"}
+  | 
+.ovld/claude/marketplace/.claude-plugin/marketplace.json
+  | {
+  |   "name": "overlord-local",
+  |   "owner": {
+  |     "name": "Cooperativ"
+  |   },
+  |   "metadata": {
+  |     "description": "Overlord local plugin marketplace."
+  |   },
+  |   "plugins": [
+  |     {
+  |       "name": "overlord",
+  |       "source": "./plugins/overlord",
+  |       "description": "Overlord mission protocol workflow for Claude Code."
+  |     }
+  |   ]
+  | }
+  | 
+.ovld/claude/marketplace/plugins/overlord/.claude-plugin/plugin.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/.mcp.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/CAPABILITIES.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/README.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/add-objectives.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/attach.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/connect.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/create.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/discuss-objective.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/load.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/prompt.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/record-work.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/harness-capabilities.yaml (managed source)
+.ovld/claude/marketplace/plugins/overlord/hooks/hooks.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/prompt-wrapper.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.ovld/connectors/claude.json
+  | {
+  |   "agentKey": "claude",
+  |   "agentIdentifier": "claude",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`claude: repeat setup removes obsolete managed files 1`] = `
+## doctor before
+{
+  "agentKey": "claude",
+  "installed": true,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryName": "claude",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [
+    "Undeclared managed file recorded in install state: obsolete/unchanged.txt",
+    "Undeclared managed file recorded in install state: obsolete/modified.txt",
+    "Undeclared managed file recorded in install state: ../outside.txt"
+  ],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "claude",
+  "agentIdentifier": "claude",
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "claude",
+  "dryRun": true,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt",
+    "Would write Claude marketplace manifest at <sandbox>/home/.ovld/claude/marketplace/.claude-plugin/marketplace.json.",
+    "Would run \`claude plugin marketplace add\` and \`claude plugin install overlord@overlord-local\` when the Claude CLI is available."
+  ]
+}
+would-remove obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged .claude-plugin/plugin.json
+unchanged README.md
+unchanged commands/add-objectives.md
+unchanged commands/attach.md
+unchanged commands/connect.md
+unchanged commands/create.md
+unchanged commands/discuss-objective.md
+unchanged commands/load.md
+unchanged commands/prompt.md
+unchanged commands/record-work.md
+unchanged .mcp.json
+unchanged hooks/hooks.json
+unchanged scripts/overlord-mcp.mjs
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+unchanged prompt-wrapper.md
+## dry run harness CLI calls
+[]
+## result
+{
+  "agentKey": "claude",
+  "agentIdentifier": "claude",
+  "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "claude",
+  "dryRun": false,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt"
+  ]
+}
+removed obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged .claude-plugin/plugin.json
+unchanged README.md
+unchanged commands/add-objectives.md
+unchanged commands/attach.md
+unchanged commands/connect.md
+unchanged commands/create.md
+unchanged commands/discuss-objective.md
+unchanged commands/load.md
+unchanged commands/prompt.md
+unchanged commands/record-work.md
+unchanged .mcp.json
+unchanged hooks/hooks.json
+unchanged scripts/overlord-mcp.mjs
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+unchanged prompt-wrapper.md
+## harness CLI calls
+[
+  "claude plugin marketplace add <sandbox>/home/.ovld/claude/marketplace",
+  "claude plugin marketplace update overlord-local",
+  "claude plugin install overlord@overlord-local --scope user",
+  "claude plugin update overlord@overlord-local",
+  "claude --version",
+  "claude mcp get plugin:overlord:overlord-hooks"
+]
+## home
+.claude/settings.json
+  | {"enabledPlugins":{"overlord@overlord-local":true},"theme":"dark"}
+  | 
+.ovld/claude/marketplace/.claude-plugin/marketplace.json
+  | {
+  |   "name": "overlord-local",
+  |   "owner": {
+  |     "name": "Cooperativ"
+  |   },
+  |   "metadata": {
+  |     "description": "Overlord local plugin marketplace."
+  |   },
+  |   "plugins": [
+  |     {
+  |       "name": "overlord",
+  |       "source": "./plugins/overlord",
+  |       "description": "Overlord mission protocol workflow for Claude Code."
+  |     }
+  |   ]
+  | }
+  | 
+.ovld/claude/marketplace/plugins/outside.txt
+  | shipped by an older connector
+  | 
+.ovld/claude/marketplace/plugins/overlord/.claude-plugin/plugin.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/.mcp.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/CAPABILITIES.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/README.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/add-objectives.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/attach.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/connect.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/create.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/discuss-objective.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/load.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/prompt.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/commands/record-work.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/harness-capabilities.yaml (managed source)
+.ovld/claude/marketplace/plugins/overlord/hooks/hooks.json (managed source)
+.ovld/claude/marketplace/plugins/overlord/obsolete/modified.txt
+  | shipped by an older connector
+  | user edit
+  | 
+.ovld/claude/marketplace/plugins/overlord/prompt-wrapper.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.ovld/connectors/claude.json
+  | {
+  |   "agentKey": "claude",
+  |   "agentIdentifier": "claude",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.ovld/claude/marketplace/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`codex-app-server: dry run and setup without the harness CLI 1`] = `
+## doctor before
+{
+  "agentKey": "codex-app-server",
+  "installed": false,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryName": "codex",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "codex-app-server",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryFound": false,
+  "binaryName": "codex",
+  "dryRun": true,
+  "warnings": [
+    "Agent binary \\"codex\\" not found on PATH. The connector is installed; install codex to launch this agent."
+  ]
+}
+would-write harness-capabilities.yaml
+would-write CAPABILITIES.md
+would-write README.md
+would-write codec/codex-app-server.codec.yaml
+## result
+{
+  "agentKey": "codex-app-server",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryFound": false,
+  "binaryName": "codex",
+  "dryRun": false,
+  "warnings": [
+    "Agent binary \\"codex\\" not found on PATH. The connector is installed; install codex to launch this agent."
+  ]
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written README.md
+written codec/codex-app-server.codec.yaml
+## doctor after
+{
+  "agentKey": "codex-app-server",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryName": "codex",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## home
+.ovld/codex-app-server/CAPABILITIES.md (managed source)
+.ovld/codex-app-server/README.md (managed source)
+.ovld/codex-app-server/codec/codex-app-server.codec.yaml (managed source)
+.ovld/codex-app-server/harness-capabilities.yaml (managed source)
+.ovld/connectors/codex-app-server.json
+  | {
+  |   "agentKey": "codex-app-server",
+  |   "agentIdentifier": "codex",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`codex-app-server: first setup and doctor 1`] = `
+## result
+{
+  "agentKey": "codex-app-server",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryFound": true,
+  "binaryName": "codex",
+  "dryRun": false,
+  "warnings": []
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written README.md
+written codec/codex-app-server.codec.yaml
+## harness CLI calls
+[]
+## doctor
+{
+  "agentKey": "codex-app-server",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryName": "codex",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## doctor harness CLI calls
+[]
+## home
+.ovld/codex-app-server/CAPABILITIES.md (managed source)
+.ovld/codex-app-server/README.md (managed source)
+.ovld/codex-app-server/codec/codex-app-server.codec.yaml (managed source)
+.ovld/codex-app-server/harness-capabilities.yaml (managed source)
+.ovld/connectors/codex-app-server.json
+  | {
+  |   "agentKey": "codex-app-server",
+  |   "agentIdentifier": "codex",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`codex-app-server: repeat setup removes obsolete managed files 1`] = `
+## doctor before
+{
+  "agentKey": "codex-app-server",
+  "installed": true,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryName": "codex",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [
+    "Undeclared managed file recorded in install state: obsolete/unchanged.txt",
+    "Undeclared managed file recorded in install state: obsolete/modified.txt",
+    "Undeclared managed file recorded in install state: ../outside.txt"
+  ],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "codex-app-server",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryFound": true,
+  "binaryName": "codex",
+  "dryRun": true,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt"
+  ]
+}
+would-remove obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged README.md
+unchanged codec/codex-app-server.codec.yaml
+## dry run harness CLI calls
+[]
+## result
+{
+  "agentKey": "codex-app-server",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  "binaryFound": true,
+  "binaryName": "codex",
+  "dryRun": false,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt"
+  ]
+}
+removed obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged README.md
+unchanged codec/codex-app-server.codec.yaml
+## harness CLI calls
+[]
+## home
+.ovld/codex-app-server/CAPABILITIES.md (managed source)
+.ovld/codex-app-server/README.md (managed source)
+.ovld/codex-app-server/codec/codex-app-server.codec.yaml (managed source)
+.ovld/codex-app-server/harness-capabilities.yaml (managed source)
+.ovld/codex-app-server/obsolete/modified.txt
+  | shipped by an older connector
+  | user edit
+  | 
+.ovld/connectors/codex-app-server.json
+  | {
+  |   "agentKey": "codex-app-server",
+  |   "agentIdentifier": "codex",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.ovld/codex-app-server",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+.ovld/outside.txt
+  | shipped by an older connector
+  | 
+`;
+
+exports[`codex: dry run and setup without the harness CLI 1`] = `
+## doctor before
+{
+  "agentKey": "codex",
+  "installed": false,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryName": "codex",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "codex",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryFound": false,
+  "binaryName": "codex",
+  "dryRun": true,
+  "warnings": [
+    "Agent binary \\"codex\\" not found on PATH. The connector is installed; install codex to launch this agent.",
+    "Would update Codex marketplace at <sandbox>/home/.agents/plugins/marketplace.json.",
+    "Would merge protocol permission rules into <sandbox>/home/.codex/rules/default.rules.",
+    "Would configure Overlord permissions in <sandbox>/home/.codex/config.toml.",
+    "Would run \`codex plugin add overlord@overlord-local\` when the Codex CLI is available."
+  ]
+}
+would-write harness-capabilities.yaml
+would-write CAPABILITIES.md
+would-write .codex-plugin/plugin.json
+would-write .codex-plugin/hooks.json
+would-write .mcp.json
+would-write README.md
+would-write assets/icon.png
+would-write assets/logo.png
+would-write assets/screenshot.svg
+would-write prompt-wrapper.md
+would-write scripts/overlord-mcp.mjs
+would-write +x scripts/post-tool-use-hook.sh
+would-write +x scripts/user-prompt-submit-hook.sh
+would-write skills/overlord-mission/SKILL.md
+would-write skills/overlord-mission/reference/cli.md
+would-write skills/overlord-mission/reference/record-work.md
+would-write skills/overlord-mission/reference/context.md
+would-write skills/overlord-mission/reference/devices.md
+would-write skills/overlord-mission/reference/mcp.md
+would-write skills/overlord-mission/reference/shell-escaping.md
+## result
+{
+  "agentKey": "codex",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryFound": false,
+  "binaryName": "codex",
+  "dryRun": false,
+  "warnings": [
+    "Agent binary \\"codex\\" not found on PATH. The connector is installed; install codex to launch this agent.",
+    "Codex CLI not found on PATH — wrote the marketplace but could not install the plugin. Run \`codex plugin add overlord@overlord-local\` once Codex is installed."
+  ]
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written .codex-plugin/plugin.json
+written .codex-plugin/hooks.json
+written .mcp.json
+written README.md
+written assets/icon.png
+written assets/logo.png
+written assets/screenshot.svg
+written prompt-wrapper.md
+written scripts/overlord-mcp.mjs
+written +x scripts/post-tool-use-hook.sh
+written +x scripts/user-prompt-submit-hook.sh
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## doctor after
+{
+  "agentKey": "codex",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryName": "codex",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## home
+.agents/plugins/marketplace.json
+  | {
+  |   "name": "overlord-local",
+  |   "interface": {
+  |     "displayName": "Overlord Local Plugins"
+  |   },
+  |   "plugins": [
+  |     {
+  |       "name": "overlord",
+  |       "source": {
+  |         "source": "local",
+  |         "path": "./.codex/plugins/overlord"
+  |       },
+  |       "policy": {
+  |         "installation": "AVAILABLE",
+  |         "authentication": "ON_INSTALL"
+  |       },
+  |       "category": "Productivity"
+  |     }
+  |   ]
+  | }
+  | 
+.codex/config.toml
+  | default_permissions = "overlord"
+  | 
+  | [features]
+  | js_repl = false
+  | network_proxy = true
+  | 
+  | [permissions.overlord]
+  | description = "Workspace access with ovld.ai network access."
+  | extends = ":workspace"
+  | 
+  | [permissions.overlord.network]
+  | enabled = true
+  | 
+  | [permissions.overlord.network.domains]
+  | "**.ovld.ai" = "allow"
+  | 
+.codex/plugins/overlord/.codex-plugin/hooks.json (managed source)
+.codex/plugins/overlord/.codex-plugin/plugin.json (managed source)
+.codex/plugins/overlord/.mcp.json (managed source)
+.codex/plugins/overlord/CAPABILITIES.md (managed source)
+.codex/plugins/overlord/README.md (managed source)
+.codex/plugins/overlord/assets/icon.png (managed source)
+.codex/plugins/overlord/assets/logo.png (managed source)
+.codex/plugins/overlord/assets/screenshot.svg (managed source)
+.codex/plugins/overlord/harness-capabilities.yaml (managed source)
+.codex/plugins/overlord/prompt-wrapper.md (managed source)
+.codex/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
++x .codex/plugins/overlord/scripts/post-tool-use-hook.sh (managed source)
++x .codex/plugins/overlord/scripts/user-prompt-submit-hook.sh (managed source)
+.codex/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.codex/rules/default.rules
+  | # overlord:permissions:start
+  | prefix_rule(
+  |   pattern = ["npx", "overlord", "protocol"],
+  |   decision = "allow",
+  |   justification = "Allow all Overlord protocol commands without prompts.",
+  | )
+  | 
+  | prefix_rule(
+  |   pattern = ["ovld", "protocol"],
+  |   decision = "allow",
+  |   justification = "Allow all Overlord protocol commands without prompts.",
+  | )
+  | # overlord:permissions:end
+  | 
+.ovld/connectors/codex.json
+  | {
+  |   "agentKey": "codex",
+  |   "agentIdentifier": "codex",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`codex: export and setup without permission configuration 1`] = `
+## export
+{
+  "agentKey": "codex",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/export",
+  "binaryFound": true,
+  "binaryName": "codex",
+  "dryRun": false,
+  "warnings": []
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written .codex-plugin/plugin.json
+written .codex-plugin/hooks.json
+written .mcp.json
+written README.md
+written assets/icon.png
+written assets/logo.png
+written assets/screenshot.svg
+written prompt-wrapper.md
+written scripts/overlord-mcp.mjs
+written +x scripts/post-tool-use-hook.sh
+written +x scripts/user-prompt-submit-hook.sh
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## export harness CLI calls
+[]
+## export tree
+.codex-plugin/hooks.json (managed source)
+.codex-plugin/plugin.json (managed source)
+.mcp.json (managed source)
+CAPABILITIES.md (managed source)
+README.md (managed source)
+assets/icon.png (managed source)
+assets/logo.png (managed source)
+assets/screenshot.svg (managed source)
+harness-capabilities.yaml (managed source)
+prompt-wrapper.md (managed source)
+scripts/overlord-mcp.mjs (managed source)
++x scripts/post-tool-use-hook.sh (managed source)
++x scripts/user-prompt-submit-hook.sh (managed source)
+skills/overlord-mission/SKILL.md (managed source)
+skills/overlord-mission/reference/cli.md (managed source)
+skills/overlord-mission/reference/context.md (managed source)
+skills/overlord-mission/reference/devices.md (managed source)
+skills/overlord-mission/reference/mcp.md (managed source)
+skills/overlord-mission/reference/record-work.md (managed source)
+skills/overlord-mission/reference/shell-escaping.md (managed source)
+## setup without permissions
+[
+  "Codex will skip the Overlord UserPromptSubmit, PostToolUse hook(s) until you approve them. Open Codex, run \`/hooks\`, and approve the Overlord hooks."
+]
+## config.toml
+model = "gpt-5"
+
+[features]
+js_repl = true
+
+[permissions.personal]
+extends = ":workspace"
+
+`;
+
+exports[`codex: first setup and doctor 1`] = `
+## result
+{
+  "agentKey": "codex",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "codex",
+  "dryRun": false,
+  "warnings": [
+    "Codex will skip the Overlord UserPromptSubmit, PostToolUse hook(s) until you approve them. Open Codex, run \`/hooks\`, and approve the Overlord hooks."
+  ]
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written .codex-plugin/plugin.json
+written .codex-plugin/hooks.json
+written .mcp.json
+written README.md
+written assets/icon.png
+written assets/logo.png
+written assets/screenshot.svg
+written prompt-wrapper.md
+written scripts/overlord-mcp.mjs
+written +x scripts/post-tool-use-hook.sh
+written +x scripts/user-prompt-submit-hook.sh
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## harness CLI calls
+[
+  "codex plugin add overlord@overlord-local",
+  "codex --version"
+]
+## doctor
+{
+  "agentKey": "codex",
+  "installed": true,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryName": "codex",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [
+    "Codex will skip the Overlord UserPromptSubmit, PostToolUse hook(s) until you approve them. Open Codex, run \`/hooks\`, and approve the Overlord hooks."
+  ],
+  "warnings": []
+}
+## doctor harness CLI calls
+[
+  "codex --version"
+]
+## home
+.agents/plugins/marketplace.json
+  | {
+  |   "name": "user-marketplace",
+  |   "interface": {
+  |     "displayName": "User Plugins"
+  |   },
+  |   "plugins": [
+  |     {
+  |       "name": "user-plugin"
+  |     },
+  |     {
+  |       "name": "overlord",
+  |       "source": {
+  |         "source": "local",
+  |         "path": "./.codex/plugins/overlord"
+  |       },
+  |       "policy": {
+  |         "installation": "AVAILABLE",
+  |         "authentication": "ON_INSTALL"
+  |       },
+  |       "category": "Productivity"
+  |     }
+  |   ]
+  | }
+  | 
+.codex/AGENTS.md
+  | # My instructions
+  | 
+.codex/config.toml
+  | default_permissions = "overlord"
+  | 
+  | model = "gpt-5"
+  | 
+  | [features]
+  | js_repl = false
+  | network_proxy = true
+  | 
+  | [permissions.personal]
+  | extends = ":workspace"
+  | 
+  | [permissions.overlord]
+  | description = "Workspace access with ovld.ai network access."
+  | extends = ":workspace"
+  | 
+  | [permissions.overlord.network]
+  | enabled = true
+  | 
+  | [permissions.overlord.network.domains]
+  | "**.ovld.ai" = "allow"
+  | 
+.codex/plugins/overlord/.codex-plugin/hooks.json (managed source)
+.codex/plugins/overlord/.codex-plugin/plugin.json (managed source)
+.codex/plugins/overlord/.mcp.json (managed source)
+.codex/plugins/overlord/CAPABILITIES.md (managed source)
+.codex/plugins/overlord/README.md (managed source)
+.codex/plugins/overlord/assets/icon.png (managed source)
+.codex/plugins/overlord/assets/logo.png (managed source)
+.codex/plugins/overlord/assets/screenshot.svg (managed source)
+.codex/plugins/overlord/harness-capabilities.yaml (managed source)
+.codex/plugins/overlord/prompt-wrapper.md (managed source)
+.codex/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
++x .codex/plugins/overlord/scripts/post-tool-use-hook.sh (managed source)
++x .codex/plugins/overlord/scripts/user-prompt-submit-hook.sh (managed source)
+.codex/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.codex/rules/default.rules
+  | prefix_rule(pattern = ["ls"], decision = "allow")
+  | 
+  | # overlord:permissions:start
+  | prefix_rule(
+  |   pattern = ["npx", "overlord", "protocol"],
+  |   decision = "allow",
+  |   justification = "Allow all Overlord protocol commands without prompts.",
+  | )
+  | 
+  | prefix_rule(
+  |   pattern = ["ovld", "protocol"],
+  |   decision = "allow",
+  |   justification = "Allow all Overlord protocol commands without prompts.",
+  | )
+  | # overlord:permissions:end
+  | 
+.ovld/connectors/codex.json
+  | {
+  |   "agentKey": "codex",
+  |   "agentIdentifier": "codex",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`codex: repeat setup removes obsolete managed files 1`] = `
+## doctor before
+{
+  "agentKey": "codex",
+  "installed": true,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryName": "codex",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [
+    "Undeclared managed file recorded in install state: obsolete/unchanged.txt",
+    "Undeclared managed file recorded in install state: obsolete/modified.txt",
+    "Undeclared managed file recorded in install state: ../outside.txt",
+    "Codex will skip the Overlord UserPromptSubmit, PostToolUse hook(s) until you approve them. Open Codex, run \`/hooks\`, and approve the Overlord hooks."
+  ],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "codex",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "codex",
+  "dryRun": true,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt",
+    "Would update Codex marketplace at <sandbox>/home/.agents/plugins/marketplace.json.",
+    "Would merge protocol permission rules into <sandbox>/home/.codex/rules/default.rules.",
+    "Would configure Overlord permissions in <sandbox>/home/.codex/config.toml.",
+    "Would run \`codex plugin add overlord@overlord-local\` when the Codex CLI is available."
+  ]
+}
+would-remove obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged .codex-plugin/plugin.json
+unchanged .codex-plugin/hooks.json
+unchanged .mcp.json
+unchanged README.md
+unchanged assets/icon.png
+unchanged assets/logo.png
+unchanged assets/screenshot.svg
+unchanged prompt-wrapper.md
+unchanged scripts/overlord-mcp.mjs
+unchanged +x scripts/post-tool-use-hook.sh
+unchanged +x scripts/user-prompt-submit-hook.sh
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+## dry run harness CLI calls
+[]
+## result
+{
+  "agentKey": "codex",
+  "agentIdentifier": "codex",
+  "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  "binaryFound": true,
+  "binaryName": "codex",
+  "dryRun": false,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt",
+    "Codex will skip the Overlord UserPromptSubmit, PostToolUse hook(s) until you approve them. Open Codex, run \`/hooks\`, and approve the Overlord hooks."
+  ]
+}
+removed obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged .codex-plugin/plugin.json
+unchanged .codex-plugin/hooks.json
+unchanged .mcp.json
+unchanged README.md
+unchanged assets/icon.png
+unchanged assets/logo.png
+unchanged assets/screenshot.svg
+unchanged prompt-wrapper.md
+unchanged scripts/overlord-mcp.mjs
+unchanged +x scripts/post-tool-use-hook.sh
+unchanged +x scripts/user-prompt-submit-hook.sh
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+## harness CLI calls
+[
+  "codex plugin add overlord@overlord-local",
+  "codex --version"
+]
+## home
+.agents/plugins/marketplace.json
+  | {
+  |   "name": "user-marketplace",
+  |   "interface": {
+  |     "displayName": "User Plugins"
+  |   },
+  |   "plugins": [
+  |     {
+  |       "name": "user-plugin"
+  |     },
+  |     {
+  |       "name": "overlord",
+  |       "source": {
+  |         "source": "local",
+  |         "path": "./.codex/plugins/overlord"
+  |       },
+  |       "policy": {
+  |         "installation": "AVAILABLE",
+  |         "authentication": "ON_INSTALL"
+  |       },
+  |       "category": "Productivity"
+  |     }
+  |   ]
+  | }
+  | 
+.codex/AGENTS.md
+  | # My instructions
+  | 
+.codex/config.toml
+  | default_permissions = "overlord"
+  | 
+  | model = "gpt-5"
+  | 
+  | [features]
+  | js_repl = false
+  | network_proxy = true
+  | 
+  | [permissions.personal]
+  | extends = ":workspace"
+  | 
+  | [permissions.overlord]
+  | description = "Workspace access with ovld.ai network access."
+  | extends = ":workspace"
+  | 
+  | [permissions.overlord.network]
+  | enabled = true
+  | 
+  | [permissions.overlord.network.domains]
+  | "**.ovld.ai" = "allow"
+  | 
+.codex/plugins/outside.txt
+  | shipped by an older connector
+  | 
+.codex/plugins/overlord/.codex-plugin/hooks.json (managed source)
+.codex/plugins/overlord/.codex-plugin/plugin.json (managed source)
+.codex/plugins/overlord/.mcp.json (managed source)
+.codex/plugins/overlord/CAPABILITIES.md (managed source)
+.codex/plugins/overlord/README.md (managed source)
+.codex/plugins/overlord/assets/icon.png (managed source)
+.codex/plugins/overlord/assets/logo.png (managed source)
+.codex/plugins/overlord/assets/screenshot.svg (managed source)
+.codex/plugins/overlord/harness-capabilities.yaml (managed source)
+.codex/plugins/overlord/obsolete/modified.txt
+  | shipped by an older connector
+  | user edit
+  | 
+.codex/plugins/overlord/prompt-wrapper.md (managed source)
+.codex/plugins/overlord/scripts/overlord-mcp.mjs (managed source)
++x .codex/plugins/overlord/scripts/post-tool-use-hook.sh (managed source)
++x .codex/plugins/overlord/scripts/user-prompt-submit-hook.sh (managed source)
+.codex/plugins/overlord/skills/overlord-mission/SKILL.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/context.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.codex/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.codex/rules/default.rules
+  | prefix_rule(pattern = ["ls"], decision = "allow")
+  | 
+  | # overlord:permissions:start
+  | prefix_rule(
+  |   pattern = ["npx", "overlord", "protocol"],
+  |   decision = "allow",
+  |   justification = "Allow all Overlord protocol commands without prompts.",
+  | )
+  | 
+  | prefix_rule(
+  |   pattern = ["ovld", "protocol"],
+  |   decision = "allow",
+  |   justification = "Allow all Overlord protocol commands without prompts.",
+  | )
+  | # overlord:permissions:end
+  | 
+.ovld/connectors/codex.json
+  | {
+  |   "agentKey": "codex",
+  |   "agentIdentifier": "codex",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.codex/plugins/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`cursor: dry run and setup without the harness CLI 1`] = `
+## doctor before
+{
+  "agentKey": "cursor",
+  "installed": false,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryName": "agent",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "cursor",
+  "agentIdentifier": "cursor",
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryFound": false,
+  "binaryName": "agent",
+  "dryRun": true,
+  "warnings": [
+    "Agent binary \\"agent\\" not found on PATH. The connector is installed; install agent to launch this agent.",
+    "Would merge beforeSubmitPrompt, postToolUse, stop hooks into <sandbox>/home/.cursor/hooks.json.",
+    "Would add Shell(ovld protocol:*) to <sandbox>/home/.cursor/settings.json."
+  ]
+}
+would-write harness-capabilities.yaml
+would-write CAPABILITIES.md
+would-write .cursor-plugin/plugin.json
+would-write README.md
+would-write commands/add-objectives.md
+would-write commands/attach.md
+would-write commands/connect.md
+would-write commands/create.md
+would-write commands/discuss-objective.md
+would-write commands/load.md
+would-write commands/prompt.md
+would-write commands/record-work.md
+would-write +x hooks/overlord-user-prompt-submit.sh
+would-write +x hooks/overlord-post-tool-use.sh
+would-write +x hooks/overlord-stop.sh
+would-write mcp.json
+would-write prompt-wrapper.md
+would-write rules/overlord-local.mdc
+would-write scripts/overlord-mcp.mjs
+would-write skills/overlord-mission/SKILL.md
+would-write skills/overlord-mission/reference/cli.md
+would-write skills/overlord-mission/reference/record-work.md
+would-write skills/overlord-mission/reference/context.md
+would-write skills/overlord-mission/reference/devices.md
+would-write skills/overlord-mission/reference/mcp.md
+would-write skills/overlord-mission/reference/shell-escaping.md
+## result
+{
+  "agentKey": "cursor",
+  "agentIdentifier": "cursor",
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryFound": false,
+  "binaryName": "agent",
+  "dryRun": false,
+  "warnings": [
+    "Agent binary \\"agent\\" not found on PATH. The connector is installed; install agent to launch this agent."
+  ]
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written .cursor-plugin/plugin.json
+written README.md
+written commands/add-objectives.md
+written commands/attach.md
+written commands/connect.md
+written commands/create.md
+written commands/discuss-objective.md
+written commands/load.md
+written commands/prompt.md
+written commands/record-work.md
+written +x hooks/overlord-user-prompt-submit.sh
+written +x hooks/overlord-post-tool-use.sh
+written +x hooks/overlord-stop.sh
+written mcp.json
+written prompt-wrapper.md
+written rules/overlord-local.mdc
+written scripts/overlord-mcp.mjs
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## doctor after
+{
+  "agentKey": "cursor",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryName": "agent",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## home
+.cursor/hooks.json
+  | {
+  |   "version": 1,
+  |   "hooks": {
+  |     "beforeSubmitPrompt": [
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-user-prompt-submit.sh"
+  |       }
+  |     ],
+  |     "postToolUse": [
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-post-tool-use.sh",
+  |         "matcher": "Shell|Write|Edit|MultiEdit|NotebookEdit|StrReplace"
+  |       }
+  |     ],
+  |     "stop": [
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-stop.sh",
+  |         "loop_limit": 1
+  |       }
+  |     ]
+  |   }
+  | }
+  | 
+.cursor/plugins/local/overlord/.cursor-plugin/plugin.json (managed source)
+.cursor/plugins/local/overlord/CAPABILITIES.md (managed source)
+.cursor/plugins/local/overlord/README.md (managed source)
+.cursor/plugins/local/overlord/commands/add-objectives.md (managed source)
+.cursor/plugins/local/overlord/commands/attach.md (managed source)
+.cursor/plugins/local/overlord/commands/connect.md (managed source)
+.cursor/plugins/local/overlord/commands/create.md (managed source)
+.cursor/plugins/local/overlord/commands/discuss-objective.md (managed source)
+.cursor/plugins/local/overlord/commands/load.md (managed source)
+.cursor/plugins/local/overlord/commands/prompt.md (managed source)
+.cursor/plugins/local/overlord/commands/record-work.md (managed source)
+.cursor/plugins/local/overlord/harness-capabilities.yaml (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-post-tool-use.sh (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-stop.sh (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-user-prompt-submit.sh (managed source)
+.cursor/plugins/local/overlord/mcp.json (managed source)
+.cursor/plugins/local/overlord/prompt-wrapper.md (managed source)
+.cursor/plugins/local/overlord/rules/overlord-local.mdc (managed source)
+.cursor/plugins/local/overlord/scripts/overlord-mcp.mjs (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/SKILL.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/context.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.cursor/settings.json
+  | {
+  |   "permissions": {
+  |     "allow": [
+  |       "Shell(ovld protocol:*)"
+  |     ]
+  |   }
+  | }
+  | 
+.ovld/connectors/cursor.json
+  | {
+  |   "agentKey": "cursor",
+  |   "agentIdentifier": "cursor",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`cursor: first setup and doctor 1`] = `
+## result
+{
+  "agentKey": "cursor",
+  "agentIdentifier": "cursor",
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryFound": true,
+  "binaryName": "agent",
+  "dryRun": false,
+  "warnings": []
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written .cursor-plugin/plugin.json
+written README.md
+written commands/add-objectives.md
+written commands/attach.md
+written commands/connect.md
+written commands/create.md
+written commands/discuss-objective.md
+written commands/load.md
+written commands/prompt.md
+written commands/record-work.md
+written +x hooks/overlord-user-prompt-submit.sh
+written +x hooks/overlord-post-tool-use.sh
+written +x hooks/overlord-stop.sh
+written mcp.json
+written prompt-wrapper.md
+written rules/overlord-local.mdc
+written scripts/overlord-mcp.mjs
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## harness CLI calls
+[]
+## doctor
+{
+  "agentKey": "cursor",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryName": "agent",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## doctor harness CLI calls
+[]
+## home
+.cursor/hooks.json
+  | {
+  |   "version": 1,
+  |   "hooks": {
+  |     "stop": [
+  |       {
+  |         "command": "user-stop.sh"
+  |       },
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-stop.sh",
+  |         "loop_limit": 1
+  |       }
+  |     ],
+  |     "beforeShellExecution": [
+  |       {
+  |         "command": "user.sh"
+  |       }
+  |     ],
+  |     "beforeSubmitPrompt": [
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-user-prompt-submit.sh"
+  |       }
+  |     ],
+  |     "postToolUse": [
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-post-tool-use.sh",
+  |         "matcher": "Shell|Write|Edit|MultiEdit|NotebookEdit|StrReplace"
+  |       }
+  |     ]
+  |   }
+  | }
+  | 
+.cursor/plugins/local/overlord/.cursor-plugin/plugin.json (managed source)
+.cursor/plugins/local/overlord/CAPABILITIES.md (managed source)
+.cursor/plugins/local/overlord/README.md (managed source)
+.cursor/plugins/local/overlord/commands/add-objectives.md (managed source)
+.cursor/plugins/local/overlord/commands/attach.md (managed source)
+.cursor/plugins/local/overlord/commands/connect.md (managed source)
+.cursor/plugins/local/overlord/commands/create.md (managed source)
+.cursor/plugins/local/overlord/commands/discuss-objective.md (managed source)
+.cursor/plugins/local/overlord/commands/load.md (managed source)
+.cursor/plugins/local/overlord/commands/prompt.md (managed source)
+.cursor/plugins/local/overlord/commands/record-work.md (managed source)
+.cursor/plugins/local/overlord/harness-capabilities.yaml (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-post-tool-use.sh (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-stop.sh (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-user-prompt-submit.sh (managed source)
+.cursor/plugins/local/overlord/mcp.json (managed source)
+.cursor/plugins/local/overlord/prompt-wrapper.md (managed source)
+.cursor/plugins/local/overlord/rules/overlord-local.mdc (managed source)
+.cursor/plugins/local/overlord/scripts/overlord-mcp.mjs (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/SKILL.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/context.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.cursor/settings.json
+  | {
+  |   "editor": {
+  |     "tabSize": 2
+  |   },
+  |   "permissions": {
+  |     "allow": [
+  |       "Shell(ls)",
+  |       "Shell(ovld protocol:*)"
+  |     ],
+  |     "deny": [
+  |       "Shell(rm)"
+  |     ]
+  |   }
+  | }
+  | 
+.ovld/connectors/cursor.json
+  | {
+  |   "agentKey": "cursor",
+  |   "agentIdentifier": "cursor",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`cursor: repeat setup removes obsolete managed files 1`] = `
+## doctor before
+{
+  "agentKey": "cursor",
+  "installed": true,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryName": "agent",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [
+    "Undeclared managed file recorded in install state: obsolete/unchanged.txt",
+    "Undeclared managed file recorded in install state: obsolete/modified.txt",
+    "Undeclared managed file recorded in install state: ../outside.txt"
+  ],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "cursor",
+  "agentIdentifier": "cursor",
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryFound": true,
+  "binaryName": "agent",
+  "dryRun": true,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt"
+  ]
+}
+would-remove obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged .cursor-plugin/plugin.json
+unchanged README.md
+unchanged commands/add-objectives.md
+unchanged commands/attach.md
+unchanged commands/connect.md
+unchanged commands/create.md
+unchanged commands/discuss-objective.md
+unchanged commands/load.md
+unchanged commands/prompt.md
+unchanged commands/record-work.md
+unchanged +x hooks/overlord-user-prompt-submit.sh
+unchanged +x hooks/overlord-post-tool-use.sh
+unchanged +x hooks/overlord-stop.sh
+unchanged mcp.json
+unchanged prompt-wrapper.md
+unchanged rules/overlord-local.mdc
+unchanged scripts/overlord-mcp.mjs
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+## dry run harness CLI calls
+[]
+## result
+{
+  "agentKey": "cursor",
+  "agentIdentifier": "cursor",
+  "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  "binaryFound": true,
+  "binaryName": "agent",
+  "dryRun": false,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt"
+  ]
+}
+removed obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged .cursor-plugin/plugin.json
+unchanged README.md
+unchanged commands/add-objectives.md
+unchanged commands/attach.md
+unchanged commands/connect.md
+unchanged commands/create.md
+unchanged commands/discuss-objective.md
+unchanged commands/load.md
+unchanged commands/prompt.md
+unchanged commands/record-work.md
+unchanged +x hooks/overlord-user-prompt-submit.sh
+unchanged +x hooks/overlord-post-tool-use.sh
+unchanged +x hooks/overlord-stop.sh
+unchanged mcp.json
+unchanged prompt-wrapper.md
+unchanged rules/overlord-local.mdc
+unchanged scripts/overlord-mcp.mjs
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+## harness CLI calls
+[]
+## home
+.cursor/hooks.json
+  | {
+  |   "version": 1,
+  |   "hooks": {
+  |     "stop": [
+  |       {
+  |         "command": "user-stop.sh"
+  |       },
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-stop.sh",
+  |         "loop_limit": 1
+  |       }
+  |     ],
+  |     "beforeShellExecution": [
+  |       {
+  |         "command": "user.sh"
+  |       }
+  |     ],
+  |     "beforeSubmitPrompt": [
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-user-prompt-submit.sh"
+  |       }
+  |     ],
+  |     "postToolUse": [
+  |       {
+  |         "command": "plugins/local/overlord/hooks/overlord-post-tool-use.sh",
+  |         "matcher": "Shell|Write|Edit|MultiEdit|NotebookEdit|StrReplace"
+  |       }
+  |     ]
+  |   }
+  | }
+  | 
+.cursor/plugins/local/outside.txt
+  | shipped by an older connector
+  | 
+.cursor/plugins/local/overlord/.cursor-plugin/plugin.json (managed source)
+.cursor/plugins/local/overlord/CAPABILITIES.md (managed source)
+.cursor/plugins/local/overlord/README.md (managed source)
+.cursor/plugins/local/overlord/commands/add-objectives.md (managed source)
+.cursor/plugins/local/overlord/commands/attach.md (managed source)
+.cursor/plugins/local/overlord/commands/connect.md (managed source)
+.cursor/plugins/local/overlord/commands/create.md (managed source)
+.cursor/plugins/local/overlord/commands/discuss-objective.md (managed source)
+.cursor/plugins/local/overlord/commands/load.md (managed source)
+.cursor/plugins/local/overlord/commands/prompt.md (managed source)
+.cursor/plugins/local/overlord/commands/record-work.md (managed source)
+.cursor/plugins/local/overlord/harness-capabilities.yaml (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-post-tool-use.sh (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-stop.sh (managed source)
++x .cursor/plugins/local/overlord/hooks/overlord-user-prompt-submit.sh (managed source)
+.cursor/plugins/local/overlord/mcp.json (managed source)
+.cursor/plugins/local/overlord/obsolete/modified.txt
+  | shipped by an older connector
+  | user edit
+  | 
+.cursor/plugins/local/overlord/prompt-wrapper.md (managed source)
+.cursor/plugins/local/overlord/rules/overlord-local.mdc (managed source)
+.cursor/plugins/local/overlord/scripts/overlord-mcp.mjs (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/SKILL.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/cli.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/context.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/devices.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/mcp.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/record-work.md (managed source)
+.cursor/plugins/local/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.cursor/settings.json
+  | {
+  |   "editor": {
+  |     "tabSize": 2
+  |   },
+  |   "permissions": {
+  |     "allow": [
+  |       "Shell(ls)",
+  |       "Shell(ovld protocol:*)"
+  |     ],
+  |     "deny": [
+  |       "Shell(rm)"
+  |     ]
+  |   }
+  | }
+  | 
+.ovld/connectors/cursor.json
+  | {
+  |   "agentKey": "cursor",
+  |   "agentIdentifier": "cursor",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.cursor/plugins/local/overlord",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+`;
+
+exports[`pi: dry run and setup without the harness CLI 1`] = `
+## doctor before
+{
+  "agentKey": "pi",
+  "installed": false,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryName": "pi",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "pi",
+  "agentIdentifier": "pi",
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryFound": false,
+  "binaryName": "pi",
+  "dryRun": true,
+  "warnings": [
+    "Agent binary \\"pi\\" not found on PATH. The connector is installed; install pi to launch this agent."
+  ]
+}
+would-write harness-capabilities.yaml
+would-write CAPABILITIES.md
+would-write README.md
+would-write extensions/overlord.ts
+would-write prompt-wrapper.md
+would-write skills/overlord-mission/SKILL.md
+would-write skills/overlord-mission/reference/cli.md
+would-write skills/overlord-mission/reference/record-work.md
+would-write skills/overlord-mission/reference/context.md
+would-write skills/overlord-mission/reference/devices.md
+would-write skills/overlord-mission/reference/mcp.md
+would-write skills/overlord-mission/reference/shell-escaping.md
+## result
+{
+  "agentKey": "pi",
+  "agentIdentifier": "pi",
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryFound": false,
+  "binaryName": "pi",
+  "dryRun": false,
+  "warnings": [
+    "Agent binary \\"pi\\" not found on PATH. The connector is installed; install pi to launch this agent."
+  ]
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written README.md
+written extensions/overlord.ts
+written prompt-wrapper.md
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## doctor after
+{
+  "agentKey": "pi",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryName": "pi",
+  "binaryFound": false,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## home
+.ovld/connectors/pi.json
+  | {
+  |   "agentKey": "pi",
+  |   "agentIdentifier": "pi",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.pi/agent",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+.pi/agent/CAPABILITIES.md (managed source)
+.pi/agent/README.md (managed source)
+.pi/agent/extensions/overlord.ts (managed source)
+.pi/agent/harness-capabilities.yaml (managed source)
+.pi/agent/prompt-wrapper.md (managed source)
+.pi/agent/skills/overlord-mission/SKILL.md (managed source)
+.pi/agent/skills/overlord-mission/reference/cli.md (managed source)
+.pi/agent/skills/overlord-mission/reference/context.md (managed source)
+.pi/agent/skills/overlord-mission/reference/devices.md (managed source)
+.pi/agent/skills/overlord-mission/reference/mcp.md (managed source)
+.pi/agent/skills/overlord-mission/reference/record-work.md (managed source)
+.pi/agent/skills/overlord-mission/reference/shell-escaping.md (managed source)
+`;
+
+exports[`pi: first setup and doctor 1`] = `
+## result
+{
+  "agentKey": "pi",
+  "agentIdentifier": "pi",
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryFound": true,
+  "binaryName": "pi",
+  "dryRun": false,
+  "warnings": []
+}
+written harness-capabilities.yaml
+written CAPABILITIES.md
+written README.md
+written extensions/overlord.ts
+written prompt-wrapper.md
+written skills/overlord-mission/SKILL.md
+written skills/overlord-mission/reference/cli.md
+written skills/overlord-mission/reference/record-work.md
+written skills/overlord-mission/reference/context.md
+written skills/overlord-mission/reference/devices.md
+written skills/overlord-mission/reference/mcp.md
+written skills/overlord-mission/reference/shell-escaping.md
+## harness CLI calls
+[]
+## doctor
+{
+  "agentKey": "pi",
+  "installed": true,
+  "healthy": true,
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryName": "pi",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [],
+  "warnings": []
+}
+## doctor harness CLI calls
+[]
+## home
+.ovld/connectors/pi.json
+  | {
+  |   "agentKey": "pi",
+  |   "agentIdentifier": "pi",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.pi/agent",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+.pi/agent/CAPABILITIES.md (managed source)
+.pi/agent/README.md (managed source)
+.pi/agent/extensions/overlord.ts (managed source)
+.pi/agent/harness-capabilities.yaml (managed source)
+.pi/agent/prompt-wrapper.md (managed source)
+.pi/agent/settings.json
+  | {"theme":"dark"}
+  | 
+.pi/agent/skills/overlord-mission/SKILL.md (managed source)
+.pi/agent/skills/overlord-mission/reference/cli.md (managed source)
+.pi/agent/skills/overlord-mission/reference/context.md (managed source)
+.pi/agent/skills/overlord-mission/reference/devices.md (managed source)
+.pi/agent/skills/overlord-mission/reference/mcp.md (managed source)
+.pi/agent/skills/overlord-mission/reference/record-work.md (managed source)
+.pi/agent/skills/overlord-mission/reference/shell-escaping.md (managed source)
+`;
+
+exports[`pi: repeat setup removes obsolete managed files 1`] = `
+## doctor before
+{
+  "agentKey": "pi",
+  "installed": true,
+  "healthy": false,
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryName": "pi",
+  "binaryFound": true,
+  "staleContractVersion": false,
+  "problems": [
+    "Undeclared managed file recorded in install state: obsolete/unchanged.txt",
+    "Undeclared managed file recorded in install state: obsolete/modified.txt",
+    "Undeclared managed file recorded in install state: ../outside.txt"
+  ],
+  "warnings": []
+}
+## dry run
+{
+  "agentKey": "pi",
+  "agentIdentifier": "pi",
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryFound": true,
+  "binaryName": "pi",
+  "dryRun": true,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt"
+  ]
+}
+would-remove obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged README.md
+unchanged extensions/overlord.ts
+unchanged prompt-wrapper.md
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+## dry run harness CLI calls
+[]
+## result
+{
+  "agentKey": "pi",
+  "agentIdentifier": "pi",
+  "installPath": "<sandbox>/home/.pi/agent",
+  "binaryFound": true,
+  "binaryName": "pi",
+  "dryRun": false,
+  "warnings": [
+    "Preserved modified obsolete managed file: obsolete/modified.txt",
+    "Refusing to remove obsolete managed path outside install root: ../outside.txt"
+  ]
+}
+removed obsolete/unchanged.txt
+unchanged harness-capabilities.yaml
+unchanged CAPABILITIES.md
+unchanged README.md
+unchanged extensions/overlord.ts
+unchanged prompt-wrapper.md
+unchanged skills/overlord-mission/SKILL.md
+unchanged skills/overlord-mission/reference/cli.md
+unchanged skills/overlord-mission/reference/record-work.md
+unchanged skills/overlord-mission/reference/context.md
+unchanged skills/overlord-mission/reference/devices.md
+unchanged skills/overlord-mission/reference/mcp.md
+unchanged skills/overlord-mission/reference/shell-escaping.md
+## harness CLI calls
+[]
+## home
+.ovld/connectors/pi.json
+  | {
+  |   "agentKey": "pi",
+  |   "agentIdentifier": "pi",
+  |   "contractVersion": "<declared>",
+  |   "installPath": "<sandbox>/home/.pi/agent",
+  |   "installedAt": "<timestamp>",
+  |   "files": "<every managed file with its sha256>"
+  | }
+.pi/agent/CAPABILITIES.md (managed source)
+.pi/agent/README.md (managed source)
+.pi/agent/extensions/overlord.ts (managed source)
+.pi/agent/harness-capabilities.yaml (managed source)
+.pi/agent/obsolete/modified.txt
+  | shipped by an older connector
+  | user edit
+  | 
+.pi/agent/prompt-wrapper.md (managed source)
+.pi/agent/settings.json
+  | {"theme":"dark"}
+  | 
+.pi/agent/skills/overlord-mission/SKILL.md (managed source)
+.pi/agent/skills/overlord-mission/reference/cli.md (managed source)
+.pi/agent/skills/overlord-mission/reference/context.md (managed source)
+.pi/agent/skills/overlord-mission/reference/devices.md (managed source)
+.pi/agent/skills/overlord-mission/reference/mcp.md (managed source)
+.pi/agent/skills/overlord-mission/reference/record-work.md (managed source)
+.pi/agent/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.pi/outside.txt
+  | shipped by an older connector
+  | 
+`;

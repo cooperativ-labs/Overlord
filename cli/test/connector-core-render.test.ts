@@ -349,8 +349,8 @@ test('rendered MCP shims differ from the core source only by the adapter key', (
     assert.equal(rendered, coreSource.replaceAll(CONNECTOR_ADAPTER_KEY_PLACEHOLDER, adapterKey));
     assert.ok(!rendered.includes(CONNECTOR_ADAPTER_KEY_PLACEHOLDER));
     assert.ok(rendered.startsWith('#!/usr/bin/env node\n'));
-    assert.ok(rendered.includes(`const DEFAULT_AGENT = '${adapterKey}';`));
-    assert.ok(rendered.includes(`serverInfo: { name: 'overlord-${adapterKey}',`));
+    assert.ok(rendered.includes(`DEFAULT_AGENT = '${adapterKey}';`));
+    assert.ok(rendered.includes(`name: 'overlord-${adapterKey}',`));
     assert.ok(!rendered.includes("from '../"), 'shim must stay standalone (no repo-local imports)');
   }
 });

@@ -1,6 +1,6 @@
 # Overlord contract
 
-> Contract version: **184.2.0**
+> Contract version: **185.0.1**
 >
 > Status: the production baseline is `169.2.1`; approvals are recorded under [releases/](releases/README.md) (section 7)
 

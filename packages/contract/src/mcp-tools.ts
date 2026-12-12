@@ -2,8 +2,8 @@
  * The one Overlord MCP tool catalog: names, titles, descriptions, input/output
  * schemas, and safety annotations. Both MCP surfaces project it — the hosted
  * server (`mcp/tool-catalog.ts`, which adds widget `_meta`) and the local
- * connector shim (`connectors/core/scripts/overlord-mcp.mjs`, whose `tools`
- * array is generated from this module by `scripts/generate-mcp-tool-catalog.mts`).
+ * connector shim (`connectors/core/scripts/overlord-mcp.mjs`, which
+ * `scripts/generate-mcp-tool-catalog.mts` bundles with this module).
  * Edit tool schemas here, never in either surface.
  */
 import {

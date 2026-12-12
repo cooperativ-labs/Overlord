@@ -33,12 +33,13 @@ Never hand-edit those version fields in multiple files. Update `connectors/VERSI
 ## Required workflow
 
 1. Finish the connector code/doc changes first.
-2. Run the version sync script:
+2. If you edited `connectors/core/scripts/overlord-mcp/` or `packages/contract/src/mcp-tools.ts`, run `yarn connectors:mcp-tools` to rebuild the bundled shim.
+3. Run the version sync script:
    - For normal connector changes that users should reinstall: `yarn connectors:version:bump`
    - To propagate an already-chosen version without bumping: `yarn connectors:version:sync`
-3. Verify sync status: `yarn connectors:version:check`
-4. Include the version bump in the same change set as the connector edits.
-5. Mention the new connector version in your delivery summary so users know to re-run `ovld agent-setup <agent>`.
+4. Verify sync status: `yarn connectors:version:check`
+5. Include the version bump in the same change set as the connector edits.
+6. Mention the new connector version in your delivery summary so users know to re-run `ovld agent-setup <agent>`.
 
 ## Commands
 

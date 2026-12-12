@@ -51,9 +51,10 @@ Required content:
 
 Source location:
 
-- `connectors/core/scripts/overlord-mcp.mjs`
+- `connectors/core/scripts/overlord-mcp/` — source modules; edit these
+- `connectors/core/scripts/overlord-mcp.mjs` — the standalone bundle built from them by `yarn connectors:mcp-tools`; never edit by hand
 
-Codex, Cursor, and Antigravity each install a local stdio MCP bridge that delegates to `ovld protocol`. All three are rendered from this one core script at `ovld agent-setup` time: the adapter key is substituted for `__OVERLORD_ADAPTER_KEY__` in `DEFAULT_AGENT` and `serverInfo.name`. Adapter directories contain no committed copy — edit the core file.
+Codex, Cursor, and Antigravity each install a local stdio MCP bridge that delegates to `ovld protocol`. All three are rendered from this one core script at `ovld agent-setup` time: the adapter key is substituted for `__OVERLORD_ADAPTER_KEY__` in `DEFAULT_AGENT` and `serverInfo.name`. Adapter directories contain no committed copy.
 
 Requirements:
 

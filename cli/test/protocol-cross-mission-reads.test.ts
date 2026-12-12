@@ -124,6 +124,15 @@ test('CLI cross-mission reads preserve bindings and state; subsequent update and
       await run(subcommand, ['--mission-id', target.missionDisplayId]);
       assert.equal(requests.at(-1)!.body.flags?.['--objective-id'], undefined);
     }
+    await run('mission-cards', ['--view', 'cards', '--query', target.missionDisplayId]);
+    assert.equal(requests.at(-1)!.body.flags?.['--objective-id'], undefined);
+    const cardsView = responses.at(-1) as { kind: string; cards: Array<{ id: string }> };
+    assert.equal(cardsView.kind, 'mission_cards');
+    assert.deepEqual(
+      cardsView.cards.map(card => card.id),
+      [target.missionId]
+    );
+
     const crossContext = responses.find(
       result =>
         (result as { mission?: { displayId: string } }).mission?.displayId ===

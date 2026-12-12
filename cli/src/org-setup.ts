@@ -1,4 +1,4 @@
-import type { MetaDto } from '@overlord/contract';
+import type { AuthorizedWorkspaceDiscoveryDto } from '@overlord/contract';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -37,6 +37,23 @@ function promptText({
 
 const DEFAULT_WORKSPACE_NAME = 'general';
 
+const LOGO_CONTENT_TYPES: Readonly<Record<string, string>> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp'
+};
+
+/**
+ * The caller's memberships. Read from the authorization projection rather than `GET /api/meta`
+ * because a token minted before onboarding is bound to no organization, and `/api/meta` lists
+ * nothing for it even after the caller has joined a workspace.
+ */
+function readMemberships(runtime: CliRuntime): Promise<AuthorizedWorkspaceDiscoveryDto> {
+  return runtime.backend.get<AuthorizedWorkspaceDiscoveryDto>('/api/authorized-workspaces');
+}
+
 /**
  * `ovld org-setup`: creates an organization + first workspace for an
  * authenticated user with zero workspace memberships, via the same
@@ -55,16 +72,16 @@ export async function runOrgSetupCommand({
   const ifNeeded = flagBoolean(parsed.flags, '--if-needed');
   const interactive = !noInput && process.stdin.isTTY;
 
-  const existingMeta = await runtime.backend.get<MetaDto>('/api/meta');
-  if (existingMeta.organizations.length > 0) {
+  const existing = await readMemberships(runtime);
+  if (existing.workspaces.length > 0) {
     if (ifNeeded) {
-      if (json) printJson({ skipped: true, reason: 'already has organization memberships' });
-      else console.log('Already a member of an organization — nothing to do (--if-needed).');
+      if (json) printJson({ skipped: true, reason: 'already has a workspace membership' });
+      else console.log('Already a member of a workspace — nothing to do (--if-needed).');
       return;
     }
     throw new CliError({
       message:
-        'You already belong to at least one organization, so `ovld org-setup` does not apply.\n' +
+        'You already belong to a workspace, so `ovld org-setup` does not apply.\n' +
         'Use `ovld create-project` to add a project to an existing workspace instead.'
     });
   }
@@ -95,7 +112,7 @@ export async function runOrgSetupCommand({
     if (workspaceSlug === suggestSlug(workspaceName)) workspaceSlug = undefined;
   }
 
-  const meta = await runtime.backend.post<MetaDto>({
+  await runtime.backend.post({
     path: '/api/onboarding',
     body: {
       organizationName,
@@ -104,11 +121,28 @@ export async function runOrgSetupCommand({
     }
   });
 
-  const organization = meta.organization;
-  const workspace = meta.workspace;
-  if (!organization) {
-    throw new CliError({ message: 'Onboarding succeeded but returned no organization.' });
+  // The onboarding response reflects the caller's authorization from before the call, so it never
+  // selects the new organization or workspace. Onboarding requires zero memberships, so the only
+  // membership now is the one it created.
+  const created = await readMemberships(runtime);
+  const membership = created.workspaces[0];
+  if (!membership) {
+    throw new CliError({
+      message: 'Onboarding succeeded, but the new workspace is not listed in your memberships yet.'
+    });
   }
+  const organization = {
+    id: membership.organizationId,
+    // A token bound to no organization is not shown the organization itself.
+    name:
+      created.organizations.find(candidate => candidate.id === membership.organizationId)?.name ??
+      organizationName.trim()
+  };
+  const workspace = {
+    id: membership.workspaceId,
+    slug: membership.slug,
+    name: membership.name
+  };
 
   const logoPath = flagValue(parsed.flags, '--logo');
   let logoWarning: string | null = null;
@@ -116,9 +150,16 @@ export async function runOrgSetupCommand({
     try {
       const resolvedPath = path.resolve(logoPath);
       const bytes = readFileSync(resolvedPath);
+      const contentType = LOGO_CONTENT_TYPES[path.extname(resolvedPath).toLowerCase()];
+      if (!contentType) {
+        throw new CliError({
+          message: 'Logo must be a PNG, JPEG, GIF, or WebP image.'
+        });
+      }
       const stored = await runtime.backend.postRaw<{ url: string }>({
         path: '/api/uploads/organization-images',
         body: bytes,
+        contentType,
         filename: path.basename(resolvedPath)
       });
       await runtime.backend.patch({
@@ -136,6 +177,6 @@ export async function runOrgSetupCommand({
   }
 
   console.log(`Created organization "${organization.name}" (${organization.id})`);
-  if (workspace) console.log(`Created workspace "${workspace.name}" (${workspace.slug})`);
+  console.log(`Created workspace "${workspace.name}" (${workspace.slug})`);
   if (logoWarning) console.warn(`Warning: logo upload failed — ${logoWarning}`);
 }

@@ -27,7 +27,6 @@ exactly what this routine looks for.
 | File | Lines | Why it is a standing candidate |
 |---|---:|---|
 | `cli/src/commands.ts` | ~2460 | Long `if (subcommand === …)` dispatch mixed with per-command logic |
-| `cli/src/connectors.ts` | ~870 | Connector staging, rendering, install paths |
 | `cli/src/runner-service.ts` | ~710 | Runner daemon lifecycle and queue polling |
 | `cli/src/change-ledger.ts` | ~500 | Objective-scoped evidence lifecycle, batching, and acknowledgements |
 
