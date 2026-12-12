@@ -1,4 +1,5 @@
 import { planRunQueueDispatch } from '@overlord/automations';
+import { QUEUED_OBJECTIVE_STATES } from '@overlord/contract';
 import { OBJECTIVE_LAUNCHED_AT_ASSIGNMENT } from '@overlord/core/service/objective-lifecycle-timestamps';
 import type { DatabaseClient } from '@overlord/database';
 
@@ -7,6 +8,7 @@ import { dispatchQueueRequest } from '../packages/core/service/dispatch-queue-re
 import { accessMissionRun } from '../packages/core/service/mission-run.ts';
 import { findSiblingLockHolders } from '../packages/core/service/objective-parallelism.ts';
 import { lockMissionObjectiveQueue } from '../packages/core/service/objective-queue.ts';
+import { sqlObjectiveStates } from '../packages/core/service/objective-state-sql.ts';
 import { resolveLaunchExecutionTarget } from '../packages/core/service/project-execution-target.ts';
 import {
   blockRunQueueEntry,
@@ -285,7 +287,7 @@ export async function dispatchProjectRunQueues(
         if (objective.state === 'launching')
           await resetWedgedLaunchingObjective(tx, objective.id, now);
         await tx.run(
-          `UPDATE objectives SET state = 'launching', ${OBJECTIVE_LAUNCHED_AT_ASSIGNMENT}, updated_at = ?, revision = revision + 1 WHERE id = ? AND state IN ('draft','submitted')`,
+          `UPDATE objectives SET state = 'launching', ${OBJECTIVE_LAUNCHED_AT_ASSIGNMENT}, updated_at = ?, revision = revision + 1 WHERE id = ? AND state IN (${sqlObjectiveStates(QUEUED_OBJECTIVE_STATES)})`,
           [now, now, objective.id]
         );
         const target = await resolveLaunchExecutionTarget({ ctx, projectId: objective.project_id });

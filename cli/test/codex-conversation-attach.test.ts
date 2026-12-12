@@ -8,7 +8,7 @@ import {
   readCodexAttachReceipt,
   writeSessionState
 } from '../src/agent-session/codex-app-server/state.ts';
-import { runProtocolCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
 test('attach receipts and repeated native attach keys stay isolated by Codex launch', async t => {

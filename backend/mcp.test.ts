@@ -1687,9 +1687,12 @@ test('every render tool result, text and structured content together, stays unde
     { missionIds: Array.from({ length: 25 }, (_, index) => `m-${index}`) },
     context,
     async (_subcommand, body) => {
-      const missionId = body.flags?.['--mission-id'];
-      assert.ok(typeof missionId === 'string');
-      return { card: oversizedCard(Number(missionId.slice(2))) };
+      const refs = body.flags?.['--mission-ids-json'];
+      assert.ok(typeof refs === 'string');
+      return {
+        cards: (JSON.parse(refs) as string[]).map(ref => oversizedCard(Number(ref.slice(2)))),
+        missing: []
+      };
     }
   );
 

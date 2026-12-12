@@ -6,7 +6,7 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { createBackendClient } from '../cli/src/backend-client.ts';
-import { runProtocolCommand } from '../cli/src/commands.ts';
+import { runProtocolCommand } from '../cli/src/commands/protocol.ts';
 import { buildLaunchPlan } from '../cli/src/launch.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
 import {

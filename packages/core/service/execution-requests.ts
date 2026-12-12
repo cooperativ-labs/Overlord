@@ -1,7 +1,8 @@
 import {
   type AgentLaunchFlagDto,
   formatAgentLaunchFlagText,
-  type ObjectiveState,
+  isObjectiveStateIn,
+  LAUNCHABLE_OBJECTIVE_STATES,
   parseObjectiveRef,
   PROJECT_RESOURCE_BRANCH_CAPABILITY,
   PROJECT_RESOURCE_CONFLICT_CAPABILITY,
@@ -65,13 +66,8 @@ export { asRecord, parseMetadataJson };
 
 export const ACTIVE_EXECUTION_REQUEST_STATUSES = ['queued', 'claimed', 'launching'] as const;
 // Objective states from which a run may still proceed (create a request, claim a
-// queued request, or remain a candidate for stale-launch expiry). One concept,
-// one list — referenced directly in the SQL below so it never drifts.
-export const LAUNCHABLE_OBJECTIVE_STATES: readonly ObjectiveState[] = [
-  'draft',
-  'submitted',
-  'launching'
-];
+// queued request, or remain a candidate for stale-launch expiry).
+export { LAUNCHABLE_OBJECTIVE_STATES };
 const CLAIM_TTL_MS = 15 * 60 * 1000;
 const LAUNCH_ATTACH_TTL_MS = 15 * 60 * 1000;
 // How long a request may sit in `launching` before expiry reclaims it. The window
@@ -561,11 +557,7 @@ export async function createExecutionRequest({
       409
     );
   }
-  if (
-    !LAUNCHABLE_OBJECTIVE_STATES.includes(
-      objective.state as (typeof LAUNCHABLE_OBJECTIVE_STATES)[number]
-    )
-  ) {
+  if (!isObjectiveStateIn(objective.state, LAUNCHABLE_OBJECTIVE_STATES)) {
     throw new ServiceError(
       `Objective is not launchable from state: ${objective.state}`,
       'objective_not_launchable',
@@ -902,7 +894,10 @@ export async function claimNextExecutionRequest({
           ctx: txCtx,
           projectId: candidate.project_id,
           source: mutation.input as ProjectResourceReadSource,
-          actor: candidate.requested_by_workspace_user_id,
+          // Queue admission already checked the requester's token scope. Claim
+          // rechecks the requester's live role and source, using the runner only
+          // to verify that this is the target that can perform the operation.
+          actor: { actorWorkspaceUserId: candidate.requested_by_workspace_user_id },
           access: mutation.capability === WRITE_PROJECT_RESOURCE ? 'write' : 'read'
         });
         if (!source || mutation.input.executionTargetId !== target.executionTargetId) {

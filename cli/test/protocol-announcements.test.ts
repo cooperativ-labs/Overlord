@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 import type { ProtocolRequestBody } from '../../backend/protocol/flags.ts';
 import { repeatedFlagValues } from '../src/args.ts';
-import { runProtocolCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 import { writeCachedSessionKey } from '../src/session-key.ts';
 
@@ -32,7 +32,7 @@ await bindWebappDatabaseClient({ client: database.db });
 const { requireDatabaseClient } = await import('../../backend/db.ts');
 const { createMission, createProject } = await import('../../backend/repository.ts');
 const { runProtocolSubcommand } = await import('../../backend/protocol.ts');
-const { assignNewProjectResourceIdentity } =
+const { createWorkspaceResource } =
   await import('../../packages/core/service/workspace-resources.ts');
 
 const server = createServer((request, response) => {
@@ -75,19 +75,15 @@ async function agent(name: string, sharedResource: string | null) {
   ))!;
   const projectResourceId = randomUUID();
   const now = new Date().toISOString();
+  const resource =
+    sharedResource ?? (await createWorkspaceResource(db, { workspaceId, label: 'repo', now }));
   await db.run(
     `INSERT INTO project_resources
        (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status,
-        created_at, updated_at)
-     VALUES (?, ?, ?, 'repo', 'repo', TRUE, 'read_write', 'active', ?, ?)`,
-    [projectResourceId, workspaceId, project.id, now, now]
+        created_at, updated_at, workspace_resource_id)
+     VALUES (?, ?, ?, 'repo', 'repo', TRUE, 'read_write', 'active', ?, ?, ?)`,
+    [projectResourceId, workspaceId, project.id, now, now, resource]
   );
-  const resource = await assignNewProjectResourceIdentity(db, {
-    workspaceId,
-    projectResourceId,
-    workspaceResourceId: sharedResource,
-    now
-  });
   return { resource, projectId: project.id, ...(await attachParticipant(project.id, name, 'cli')) };
 }
 

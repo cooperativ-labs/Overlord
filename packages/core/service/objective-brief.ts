@@ -30,6 +30,7 @@ import {
   deriveTitleFromInstructionText,
   lintAuthoredObjectiveSummary
 } from '@overlord/automations';
+import { isObjectiveStateIn, QUEUED_OBJECTIVE_STATES } from '@overlord/contract';
 import { bindBool, type DatabaseClient } from '@overlord/database';
 import { createHash } from 'node:crypto';
 
@@ -41,6 +42,7 @@ import {
   type ServiceContext
 } from './context.js';
 import { ServiceError } from './errors.js';
+import { sqlObjectiveStates } from './objective-state-sql.js';
 import {
   assessObjectiveSummaryPlacement,
   OBJECTIVE_FIELDS_SWAPPED_CODE
@@ -1173,7 +1175,7 @@ export async function listObjectiveBriefCatchUpCandidates(
   const rows = await db.all<{ id: string }>(
     `SELECT id FROM objectives
       WHERE deleted_at IS NULL
-        AND state IN ('draft', 'submitted')
+        AND state IN (${sqlObjectiveStates(QUEUED_OBJECTIVE_STATES)})
         AND instruction_author_kind = 'agent'
         AND summary IS NULL
         AND summary_status IS NULL
@@ -1209,7 +1211,7 @@ export async function markObjectiveBriefCatchUpPending(
     const state = await tx.db.get<{ state: string }>('SELECT state FROM objectives WHERE id = ?', [
       row.id
     ]);
-    if (!state || (state.state !== 'draft' && state.state !== 'submitted')) return false;
+    if (!state || !isObjectiveStateIn(state.state, QUEUED_OBJECTIVE_STATES)) return false;
     const written = await writeObjectiveBriefPatch({
       ctx: { ...tx, workspace: { ...tx.workspace, id: row.workspace_id } },
       row,

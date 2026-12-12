@@ -289,7 +289,11 @@ for (const adapter of ['sqlite', 'postgres'] as const) {
               b = await fixture();
             const otherProject = await createProject({ ctx, name: 'Other' });
             const foreign = await fixture(otherProject.id);
-            const denied: ServiceContext = { ...ctx, canUpdateMissionItems: async () => false };
+            const denied: ServiceContext = {
+              ...ctx,
+              actorTokenId: 'scoped-token',
+              actorTokenScopes: ['mission:read']
+            };
             const result = await deliverSession({
               ctx: denied,
               missionId: a.mission.id,

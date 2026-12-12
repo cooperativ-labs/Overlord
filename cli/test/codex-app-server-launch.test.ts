@@ -45,7 +45,7 @@ import {
   removeImplicitTrustEntry,
   snapshotTrustEntries
 } from '../src/agent-session/codex-app-server/trust.ts';
-import { shouldRefuseInlineRunnerLaunch } from '../src/commands.ts';
+import { shouldRefuseInlineRunnerLaunch } from '../src/commands/runner.ts';
 import { buildLaunchPlan } from '../src/launch.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 

@@ -583,6 +583,7 @@ export function buildWebappServiceContext(
     workspace: { id: workspace.id, slug: workspace.slug, name: workspace.name },
     actorWorkspaceUserId: getActorWorkspaceUserId(),
     actorTokenId: getActiveTokenId(),
+    actorTokenScopes: getActiveTokenScopes(),
     allowedProjectIds: getActiveTokenProjectIds(),
     source: 'webapp',
     clientDevice: getClientDeviceIdentity()
@@ -614,6 +615,7 @@ export async function buildWebappServiceContextForWorkspace(
     workspace,
     actorWorkspaceUserId,
     actorTokenId: getActiveTokenId(),
+    actorTokenScopes: getActiveTokenScopes(),
     allowedProjectIds: getActiveTokenProjectIds(),
     source: 'webapp',
     clientDevice: getClientDeviceIdentity()

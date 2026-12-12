@@ -17,6 +17,7 @@ import { migratePostgres } from './migrate-postgres.js';
  */
 
 const VERSION = '20261211120000';
+const REPAIR_VERSION = '20261212120000';
 const FILE = `${VERSION}_workspace_resources.sql`;
 const read = (dialect: 'sqlite' | 'postgres') =>
   readFileSync(new URL(`../${dialect}/migrations/${FILE}`, import.meta.url), 'utf8');
@@ -93,6 +94,50 @@ async function seedPreMigration(client: DatabaseClient): Promise<Seeded> {
 
 function iso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : String(value);
+}
+
+async function seedMissingLiveIdentity(client: DatabaseClient): Promise<void> {
+  await client.run(
+    `INSERT INTO project_resources
+       (id, workspace_id, project_id, resource_key, status, created_at, updated_at, revision)
+     VALUES ('res-legacy', 'ws-a', 'proj-a2', 'legacy', 'active', ?, ?, 3)`,
+    [STAMP, STAMP]
+  );
+}
+
+async function assertRepair(client: DatabaseClient, seeded: Seeded): Promise<void> {
+  const rows = await client.all<{
+    id: string;
+    identity: string;
+    identity_deleted_at: unknown;
+    resource_deleted_at: unknown;
+    revision: number;
+    updated_at: unknown;
+  }>(
+    `SELECT pr.id, wr.id AS identity, wr.deleted_at AS identity_deleted_at,
+             pr.deleted_at AS resource_deleted_at, pr.revision, pr.updated_at
+        FROM project_resources pr
+        JOIN workspace_resources wr ON wr.id = pr.workspace_resource_id
+                                   AND wr.workspace_id = pr.workspace_id
+       WHERE pr.id IN (?, ?)
+       ORDER BY pr.id`,
+    [seeded.deletedId, 'res-legacy']
+  );
+  assert.deepEqual(
+    rows.map(row => row.id),
+    [seeded.deletedId, 'res-legacy']
+  );
+  for (const row of rows) {
+    assert.match(row.identity, UUID);
+    assert.equal(row.identity_deleted_at === null, row.resource_deleted_at === null);
+    assert.equal(Number(row.revision), 3);
+    assert.equal(iso(row.updated_at), STAMP);
+  }
+  assert.notEqual(rows[0]!.identity, rows[1]!.identity);
+  assert.equal(
+    await client.get('SELECT id FROM project_resources WHERE workspace_resource_id IS NULL'),
+    undefined
+  );
 }
 
 async function assertBackfill(client: DatabaseClient, seeded: Seeded): Promise<void> {
@@ -192,27 +237,30 @@ describe('workspace resources migration', () => {
     }
   });
 
-  it('[sqlite] backfills one distinct identity per live resource', async () => {
+  it('[sqlite] backfills distinct identities for live resources and tombstones', async () => {
     const Database = loadBetterSqlite3();
     const raw = new Database(':memory:');
     raw.pragma('foreign_keys = ON');
     migrateDatabase(raw, { stopBeforeVersion: VERSION });
     const client = createSqliteClient(raw);
     const seeded = await seedPreMigration(client);
-    migrateDatabase(raw);
+    migrateDatabase(raw, { stopBeforeVersion: REPAIR_VERSION });
     await assertBackfill(client, seeded);
+    await seedMissingLiveIdentity(client);
+    migrateDatabase(raw);
+    await assertRepair(client, seeded);
     // Re-running the runner is a no-op.
     migrateDatabase(raw);
     const total = await client.get<{ total: number }>(
       `SELECT COUNT(*) AS total FROM workspace_resources`
     );
-    assert.equal(Number(total?.total), seeded.liveIds.length);
+    assert.equal(Number(total?.total), seeded.liveIds.length + 2);
     await client.close();
   });
 
   const connectionString = process.env.TEST_DATABASE_URL?.trim();
   it(
-    '[postgres] backfills one distinct identity per live resource',
+    '[postgres] backfills distinct identities for live resources and tombstones',
     { skip: !connectionString },
     async () => {
       const pg = await import('pg');
@@ -228,8 +276,11 @@ describe('workspace resources migration', () => {
       try {
         await migratePostgres(client, { stopBeforeVersion: VERSION });
         const seeded = await seedPreMigration(client);
-        await migratePostgres(client);
+        await migratePostgres(client, { stopBeforeVersion: REPAIR_VERSION });
         await assertBackfill(client, seeded);
+        await seedMissingLiveIdentity(client);
+        await migratePostgres(client);
+        await assertRepair(client, seeded);
       } finally {
         await client.close();
         await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);

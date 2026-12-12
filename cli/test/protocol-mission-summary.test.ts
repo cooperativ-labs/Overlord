@@ -4,7 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { resolveProtocolFileInputs, runProtocolCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
+import { resolveProtocolFileInputs } from '../src/commands/protocol-inputs.ts';
 import { CliError, missionSummaryConflictOutput } from '../src/errors.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 

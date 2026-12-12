@@ -26,7 +26,7 @@ import { createMissionWithObjectives } from './missions.js';
 import { createProject } from './projects.js';
 import { attachSession } from './protocol.js';
 import { seedServiceOperator } from './test-helpers.js';
-import { assignNewProjectResourceIdentity } from './workspace-resources.js';
+import { createWorkspaceResource } from './workspace-resources.js';
 
 /**
  * Announcement board storage and Protocol operations (coo:1478, ADR 0134) on
@@ -104,19 +104,31 @@ async function insertResource(
 ): Promise<string> {
   const id = randomUUID();
   const now = new Date().toISOString();
+  const identity =
+    workspaceResourceId ??
+    (await createWorkspaceResource(ctx.db, {
+      workspaceId: ctx.workspace.id,
+      label: key,
+      now
+    }));
   await ctx.db.run(
     `INSERT INTO project_resources
        (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status,
-        created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'read_write', 'active', ?, ?)`,
-    [id, ctx.workspace.id, projectId, key, key, bindBool(ctx.db.dialect, isPrimary), now, now]
+        created_at, updated_at, workspace_resource_id)
+     VALUES (?, ?, ?, ?, ?, ?, 'read_write', 'active', ?, ?, ?)`,
+    [
+      id,
+      ctx.workspace.id,
+      projectId,
+      key,
+      key,
+      bindBool(ctx.db.dialect, isPrimary),
+      now,
+      now,
+      identity
+    ]
   );
-  return assignNewProjectResourceIdentity(ctx.db, {
-    workspaceId: ctx.workspace.id,
-    projectResourceId: id,
-    workspaceResourceId,
-    now
-  });
+  return identity;
 }
 
 type Agent = {
@@ -752,6 +764,40 @@ for (const factory of factories) {
           'announcement_resource_not_found',
           404
         );
+      } finally {
+        await teardown();
+      }
+    });
+
+    it('fails without assigning an identity when listing a resource with a missing link', async () => {
+      const { client, teardown } = await factory.create();
+      try {
+        const { ctxA } = await seedBoard(client);
+        const project = await createProject({ ctx: ctxA, name: `Missing link ${randomUUID()}` });
+        await insertResource(ctxA, { projectId: project.id, key: 'repo' });
+        const agent = await attachAgent(ctxA, project.id, 'Missing link');
+        const input = { sessionKey: agent.sessionKey, targetBranch: 'main' };
+        assert.equal((await listAnnouncements(ctxA, input)).board.resourceKey, 'repo');
+
+        await client.run(
+          'UPDATE project_resources SET workspace_resource_id = NULL WHERE project_id = ?',
+          [project.id]
+        );
+        const before = await client.get('SELECT COUNT(*) AS total FROM workspace_resources');
+        await rejectsWithCode(
+          listAnnouncements(ctxA, input),
+          'workspace_resource_identity_missing',
+          500
+        );
+        assert.deepEqual(
+          await client.get('SELECT COUNT(*) AS total FROM workspace_resources'),
+          before
+        );
+        const resource = await client.get<{ workspace_resource_id: string | null }>(
+          'SELECT workspace_resource_id FROM project_resources WHERE project_id = ?',
+          [project.id]
+        );
+        assert.equal(resource?.workspace_resource_id, null);
       } finally {
         await teardown();
       }

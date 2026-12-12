@@ -458,13 +458,8 @@ for (const adapter of conformanceAdapters()) {
           await import('../packages/core/service/protocol.ts');
         const { createSessionChannel, endChannel } =
           await import('../packages/core/service/agent-session/channels.ts');
-        const {
-          createRequest,
-          resolveRequest,
-          cancelRequest,
-          releaseRequestToTerminal,
-          releaseExpiredRequests
-        } = await import('../packages/core/service/agent-session/requests.ts');
+        const { createRequest, resolveRequest, releaseRequestToTerminal, releaseExpiredRequests } =
+          await import('../packages/core/service/agent-session/requests.ts');
         const { closeMissionItemAsPerson, restoreMissionItemAsPerson } =
           await import('./mission-item-resolutions.ts');
         const { persistDeliveryPresentation, readDeliveryComposeContext } =
@@ -515,7 +510,7 @@ for (const adapter of conformanceAdapters()) {
           objectiveId: other.id
         });
         for (const kind of ['question', 'choice'] as const) {
-          for (const transition of ['resolved', 'cancelled', 'released', 'timeout'] as const) {
+          for (const transition of ['resolved', 'released', 'timeout'] as const) {
             const request = await createRequest({
               ctx,
               channel,
@@ -526,7 +521,6 @@ for (const adapter of conformanceAdapters()) {
             });
             if (transition === 'resolved')
               await resolveRequest({ ctx, requestId: request.id, resolution: { text: 'Proceed' } });
-            if (transition === 'cancelled') await cancelRequest({ ctx, requestId: request.id });
             if (transition === 'released')
               await releaseRequestToTerminal({ ctx, requestId: request.id, reason: 'interrupt' });
             if (transition === 'timeout') await releaseExpiredRequests({ ctx });

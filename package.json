@@ -131,7 +131,8 @@
     "connectors:antigravity:check": "node --import tsx scripts/check-antigravity-plugin.mts",
     "connectors:mcp-tools": "node --import tsx scripts/generate-mcp-tool-catalog.mts",
     "connectors:mcp-tools:check": "node --import tsx scripts/generate-mcp-tool-catalog.mts --check",
-    "connectors:check": "yarn connectors:version:check && yarn connectors:capabilities:check && yarn connectors:mcp-tools:check && yarn connectors:claude:check && yarn connectors:antigravity:check",
+    "connectors:commands:check": "node --import tsx scripts/check-connector-commands.mts",
+    "connectors:check": "yarn connectors:version:check && yarn connectors:capabilities:check && yarn connectors:mcp-tools:check && yarn connectors:commands:check && yarn connectors:claude:check && yarn connectors:antigravity:check",
     "mcp-ui:build": "yarn workspace @overlord/mcp-ui build"
   },
   "dependencies": {

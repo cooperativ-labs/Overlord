@@ -1,4 +1,4 @@
-contractVersion: "184.1.6"
+contractVersion: "184.2.0"
 componentType: connector
 componentKey: codex
 label: "Codex Connector"
@@ -14,7 +14,7 @@ connector:
   harnessCapabilities:
     path: connectors/adapters/codex/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "cfc632a40ee6cb88a0f4fc94312677a7892f5c0fff90d4ff68e1e26c79585deb"
+    digest: "f83a6ae12828ab1acc0cc043ef6b5e31147774fdab21cf743b3eb97955a9400d"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.codex/plugins/overlord"
   managedFiles:
@@ -30,6 +30,7 @@ connector:
     - "prompt-wrapper.md"
     - "scripts/overlord-mcp.mjs"
     - "scripts/post-tool-use-hook.sh"
+    # Rendered from core/scripts/hook-event.sh at setup.
     - "scripts/user-prompt-submit-hook.sh"
     - "skills/overlord-mission/SKILL.md"
     - "skills/overlord-mission/reference/cli.md"

@@ -124,7 +124,7 @@ async function dispatchCommand({
         throw new CliError({ message: 'Usage: ovld protocol <subcommand> [flags]' });
       }
       const { openCliRuntime } = await import('./runtime.js');
-      const { runProtocolCommand } = await import('./commands.js');
+      const { runProtocolCommand } = await import('./commands/protocol.js');
       await runProtocolCommand({
         runtime: openCliRuntime(),
         subcommand,
@@ -137,7 +137,7 @@ async function dispatchCommand({
     case 'create':
     case 'prompt': {
       const { openCliRuntime } = await import('./runtime.js');
-      const { runCreationCommand } = await import('./commands.js');
+      const { runCreationCommand } = await import('./commands/creation.js');
       await runCreationCommand({
         runtime: openCliRuntime(),
         subcommand: command,
@@ -155,7 +155,7 @@ async function dispatchCommand({
         });
       }
       const { openCliRuntime } = await import('./runtime.js');
-      const { runProtocolCommand } = await import('./commands.js');
+      const { runProtocolCommand } = await import('./commands/protocol.js');
       await runProtocolCommand({
         runtime: openCliRuntime(),
         subcommand: 'create',

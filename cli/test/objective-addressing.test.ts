@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { runManagementCommand, runProtocolCommand } from '../src/commands.ts';
+import { runManagementCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
 type PostedBody = { flags: Record<string, string | boolean> };

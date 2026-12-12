@@ -1,3 +1,4 @@
+import { isObjectiveStateIn, QUEUED_OBJECTIVE_STATES } from '@overlord/contract';
 import { createHash } from 'node:crypto';
 
 import { resolveObjectiveRef, type ServiceContext } from './context.js';
@@ -106,7 +107,11 @@ async function makePlan(
   const steps = ordered.map(objectiveId => {
     const index = rows.findIndex(o => o.id === objectiveId);
     const row = rows[index];
-    if (!row || !['draft', 'submitted'].includes(row.state) || !row.instruction_text.trim())
+    if (
+      !row ||
+      !isObjectiveStateIn(row.state, QUEUED_OBJECTIVE_STATES) ||
+      !row.instruction_text.trim()
+    )
       throw conflict('Selected objective must be an unstarted objective with instructions');
     const entry = entries.find(e => e.objectiveId === row.id);
     const queue = queues.find(q => q.id === entry?.queueId);
@@ -118,7 +123,7 @@ async function makePlan(
       for (const follower of rows.slice(index + 1))
         if (
           !ordered.includes(follower.id) &&
-          ['draft', 'submitted'].includes(follower.state) &&
+          isObjectiveStateIn(follower.state, QUEUED_OBJECTIVE_STATES) &&
           follower.instruction_text.trim() &&
           !entries.some(e => e.objectiveId === follower.id)
         )
@@ -211,7 +216,7 @@ async function advance(
     }
     unfinished = true;
     if (progress.requests[id]) {
-      if (['draft', 'submitted'].includes(row.state)) return 'launch_interrupted:' + id;
+      if (isObjectiveStateIn(row.state, QUEUED_OBJECTIVE_STATES)) return 'launch_interrupted:' + id;
       const request = await ctx.db.get<{ status: string }>(
         'SELECT status FROM execution_requests WHERE id=? AND deleted_at IS NULL',
         [progress.requests[id]]
@@ -224,7 +229,7 @@ async function advance(
     if (fingerprint(row) !== step.fingerprint) return 'objective_changed:' + id;
     if (!row.assigned_agent || isManualAgentKey(row.assigned_agent)) return 'manual:' + id;
     if (active >= limit) return 'parallelism';
-    if (!['draft', 'submitted'].includes(row.state)) return 'objective_busy:' + id;
+    if (!isObjectiveStateIn(row.state, QUEUED_OBJECTIVE_STATES)) return 'objective_busy:' + id;
     const lock = ctx.db.dialect === 'postgres' ? ' FOR UPDATE' : '';
     // Lock the existing queue before its entry, as queue mutation operations do.
     if (step.queueId) {

@@ -4553,28 +4553,19 @@ async function callOverlordTool(name, args) {
       totalMatched = found?.totalMatchedBeforeLimit ?? null;
     }
 
-    // Resolve each card in its owning workspace through the CLI, keeping input order.
-    const responses = await Promise.all(
-      refs.map(ref => runProtocol('mission-card', { 'mission-id': ref }))
-    );
-    const cards = [];
-    const missing = [];
-    for (const [index, response] of responses.entries()) {
-      const card = response.structuredContent?.card;
-      if (card) cards.push(card);
-      else {
-        missing.push({
-          ref: refs[index],
-          reason: response.isError ? response.content[0].text : 'Not found.'
-        });
-      }
+    // One Protocol read resolves every card and names the references it could not.
+    let batch = { cards: [], missing: [] };
+    if (refs.length > 0) {
+      const response = await runProtocol('mission-cards', { 'mission-ids-json': refs });
+      if (response.isError) return response;
+      batch = response.structuredContent;
     }
     return jsonToolResult({
       kind: 'mission_cards',
-      cards,
+      cards: batch.cards,
       source: query ? 'search' : 'ids',
       query,
-      missing,
+      missing: batch.missing,
       totalMatched,
       generatedAt: new Date().toISOString()
     });
@@ -5160,7 +5151,7 @@ async function handleMessage(message) {
         capabilities: STATUS_LINE_ENABLED
           ? { tools: { listChanged: false }, resources: { listChanged: false } }
           : { tools: { listChanged: false } },
-        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.105' }
+        serverInfo: { name: 'overlord-__OVERLORD_ADAPTER_KEY__', version: '0.3.108' }
       }
     });
     return;

@@ -1,4 +1,8 @@
-import { parseObjectiveRef } from '@overlord/contract';
+import {
+  isObjectiveStateIn,
+  PARALLEL_BLOCKING_OBJECTIVE_STATES,
+  parseObjectiveRef
+} from '@overlord/contract';
 import {
   type BranchDecision,
   type BranchIsolation,
@@ -400,12 +404,6 @@ function resolveLaunchResourceKey({
   return deriveProjectResourceKey({ directoryPath: options.workingDirectory });
 }
 
-// Objective states that hold the sibling-execution slot. Mirrors
-// `PARALLEL_BLOCKING_OBJECTIVE_STATES` in the Automations Layer's objective
-// lifecycle rules; the Runner Layer reads them off the mission DTO rather than
-// importing the automations package.
-const PARALLEL_BLOCKING_OBJECTIVE_STATES = ['launching', 'executing', 'pending_delivery'];
-
 const DEFAULT_PRIMARY_RESOURCE_KEY = 'primary';
 
 function readString(value: unknown): string {
@@ -493,7 +491,7 @@ export async function resolveBranchIsolation({
   const hasLiveSibling = objectives.some(
     candidate =>
       !matchesPin(candidate) &&
-      PARALLEL_BLOCKING_OBJECTIVE_STATES.includes(readString(candidate.state)) &&
+      isObjectiveStateIn(readString(candidate.state), PARALLEL_BLOCKING_OBJECTIVE_STATES) &&
       canonical(candidate.resourceKey) === selfResourceKey
   );
   return hasLiveSibling ? { objectiveKey } : null;

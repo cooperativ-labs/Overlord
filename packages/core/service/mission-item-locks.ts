@@ -1,27 +1,14 @@
-import { defaultAuthorizer, makeActor, PERMISSIONS, type Role } from '@overlord/auth';
+import { PERMISSIONS } from '@overlord/auth';
 import type { DatabaseClient } from '@overlord/database';
 
+import { workspaceActorHasPermission } from './actor-permissions.js';
 import type { ServiceContext } from './context.js';
 import { projectAllowed } from './context.js';
 import { lockMissionObjectiveQueue } from './objective-queue.js';
 import { sqlPlaceholders } from './util.js';
 
-export async function canCloseForeignItems(ctx: ServiceContext): Promise<boolean> {
-  if (ctx.canUpdateMissionItems) return ctx.canUpdateMissionItems();
-  // Non-HTTP callers have no token consent snapshot; never guess token authority.
-  if (!ctx.actorWorkspaceUserId || ctx.actorTokenId) return false;
-  const roles = await ctx.db.all<{ role_key: Role }>(
-    `SELECT role_key FROM role_assignments
-    WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-    [ctx.workspace.id, ctx.actorWorkspaceUserId]
-  );
-  return defaultAuthorizer.can(
-    makeActor(
-      ctx.actorWorkspaceUserId,
-      roles.map(r => r.role_key)
-    ),
-    PERMISSIONS.MISSION_UPDATE
-  ).allowed;
+export function canCloseForeignItems(ctx: ServiceContext): Promise<boolean> {
+  return workspaceActorHasPermission(ctx, ctx, PERMISSIONS.MISSION_UPDATE);
 }
 
 class RetryMissionSet extends Error {}

@@ -15,9 +15,8 @@ import { ServiceError } from './errors.js';
 import { findPrimaryProjectResource } from './projects.js';
 import { seedServiceOperator } from './test-helpers.js';
 import {
-  assignNewProjectResourceIdentity,
   bindVerifiedProviderRepository,
-  ensureProjectResourceWorkspaceResource,
+  createWorkspaceResource,
   githubRepositoryFullNameFromUrl,
   linkProjectResourceToWorkspaceResource,
   listWorkspaceResourceProjectLinks
@@ -125,8 +124,7 @@ async function insertResource(
     key,
     label = key,
     isPrimary = true,
-    sources,
-    assignIdentity = true
+    sources
   }: {
     workspaceId: string;
     projectId: string;
@@ -134,17 +132,27 @@ async function insertResource(
     label?: string;
     isPrimary?: boolean;
     sources: SourceInput[];
-    assignIdentity?: boolean;
   }
 ): Promise<string> {
   const id = randomUUID();
   const now = ISO();
+  const workspaceResourceId = await createWorkspaceResource(client, { workspaceId, label, now });
   await client.run(
     `INSERT INTO project_resources
        (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status,
-        created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'read_write', 'active', ?, ?)`,
-    [id, workspaceId, projectId, key, label, bindBool(client.dialect, isPrimary), now, now]
+        created_at, updated_at, workspace_resource_id)
+     VALUES (?, ?, ?, ?, ?, ?, 'read_write', 'active', ?, ?, ?)`,
+    [
+      id,
+      workspaceId,
+      projectId,
+      key,
+      label,
+      bindBool(client.dialect, isPrimary),
+      now,
+      now,
+      workspaceResourceId
+    ]
   );
   for (const source of sources) {
     const isLocal = 'path' in source;
@@ -165,9 +173,6 @@ async function insertResource(
         now
       ]
     );
-  }
-  if (assignIdentity) {
-    await assignNewProjectResourceIdentity(client, { workspaceId, projectResourceId: id, now });
   }
   return id;
 }
@@ -515,45 +520,6 @@ for (const factory of factories) {
           [plain]
         );
         assert.deepEqual({ ...carried }, { provider: 'github', provider_repository_id: '77' });
-      } finally {
-        await teardown();
-      }
-    });
-
-    it('assigns an identity lazily to rows written without one', async () => {
-      const { client, teardown } = await factory.create();
-      try {
-        const target = await insertTarget(client, WS_A);
-        const resourceId = await insertResource(client, {
-          workspaceId: WS_A,
-          projectId: await insertProject(client, WS_A),
-          key: 'legacy',
-          sources: [{ targetId: target, path: '/legacy' }],
-          assignIdentity: false
-        });
-        assert.equal(await identityOf(client, resourceId), null);
-        const before = await client.get<{ revision: number }>(
-          `SELECT revision FROM project_resources WHERE id = ?`,
-          [resourceId]
-        );
-        const assigned = await ensureProjectResourceWorkspaceResource(client, {
-          workspaceId: WS_A,
-          projectResourceId: resourceId
-        });
-        assert.equal(await identityOf(client, resourceId), assigned);
-        assert.equal(
-          await ensureProjectResourceWorkspaceResource(client, {
-            workspaceId: WS_A,
-            projectResourceId: resourceId
-          }),
-          assigned,
-          'idempotent'
-        );
-        const after = await client.get<{ revision: number }>(
-          `SELECT revision FROM project_resources WHERE id = ?`,
-          [resourceId]
-        );
-        assert.equal(Number(after?.revision), Number(before?.revision), 'bookkeeping only');
       } finally {
         await teardown();
       }

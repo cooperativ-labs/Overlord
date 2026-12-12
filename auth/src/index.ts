@@ -22,6 +22,7 @@ export type {
   TokenScope
 } from './rbac/index.js';
 export {
+  actorHasPermission,
   Authorizer,
   can,
   DEFAULT_ROLE_DEFINITIONS,

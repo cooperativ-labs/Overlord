@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import ts from 'typescript';
 
-import { resolveProtocolFileInputs, runProtocolCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
+import { resolveProtocolFileInputs } from '../src/commands/protocol-inputs.ts';
 import { printProtocolHelp, SUPPORTED_PROTOCOL_SUBCOMMANDS } from '../src/protocol-help.ts';
 
 function help(subcommand?: string): string {

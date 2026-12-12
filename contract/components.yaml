@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '184.1.6'
+contractVersion: '184.2.0'
 
 components:
   protocol:
@@ -670,7 +670,7 @@ interactionSurfaces:
       - 'Hosted MCP must not expose local filesystem/worktree inspection, runner queue claiming, execution target mutation, or branch-action tools'
       - 'MCP Apps widget resources (ADR 0129) use ui://overlord/* URIs, text/html;profile=mcp-app, an empty CSP and prefersBorder, and one self-contained HTML file built by packages/mcp-ui (resources/read errors when it is not built, ADR 0143); a widget renders its tool result and may call this server''s own tools through the host (same auth, RBAC and host confirmation) and the portable ui/update-model-context, ui/message, ui/open-link and ui/request-display-mode requests; no third-party frames, credentials, secrets, own network requests, or host-specific bridges'
       - 'Client UI capability (ADR 0129): initialize reads capabilities.extensions["io.modelcontextprotocol/ui"] and issues an Mcp-Session-Id; a session without it gets tools/list without _meta.ui (the only widget link a tool carries, ADR 0143), no widget resources, and render results without UI metadata; a request without a held session keeps the metadata and is never refused'
-      - 'Mission render tools (ADR 0130): overlord_render_mission_cards (ui://overlord/mission-cards.html) and overlord_render_project_missions (ui://overlord/project-missions.html) are read-only, read through Protocol mission-card, project-missions and search, and return standalone text plus compact structuredContent under 110,000 characters; overlord_search_missions and overlord_load_mission_context mount no widget, and the mission-list and objective-viewer templates are retired'
+      - 'Mission render tools (ADR 0130): overlord_render_mission_cards (ui://overlord/mission-cards.html) and overlord_render_project_missions (ui://overlord/project-missions.html) are read-only, read through Protocol mission-cards, project-missions and search, and return standalone text plus compact structuredContent under 110,000 characters; overlord_search_missions and overlord_load_mission_context mount no widget, and the mission-list and objective-viewer templates are retired'
       - 'Human action items (ADR 0131): overlord_render_human_action_items (ui://overlord/action-items.html) is read-only and reads Protocol action-items across the caller''s projects, one project or one mission; overlord_restore_items (Protocol restore-items) and overlord_answer_request (Protocol answer-request, the POST /api/agent-requests/{id}/resolve path with its revision compare-and-set) are write tools without widgets that the widget calls only on an explicit person action'
       - 'Objective queue (ADR 0132): overlord_render_queue (ui://overlord/objective-queue.html) is read-only and reads Protocol objective-queue (queued executions in order with each objective''s settings, revision, run settings and the workspace agent catalog); the widget writes through overlord_update_objective (agent, model and effort together with expectedRevision; catalog-checked, 409 objective_conflict when stale), overlord_reorder_run_queue and overlord_queue_objective remove, each followed by a re-read'
 

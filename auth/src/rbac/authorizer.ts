@@ -103,6 +103,15 @@ export function makeActor(workspaceUserId: string, roles: Role[]): Actor {
   return { workspaceUserId, roles };
 }
 
+/** A token can only restrict the permissions its owner holds in this workspace. */
+export function actorHasPermission(
+  actor: Actor,
+  action: Permission,
+  tokenScopes: readonly string[] | null
+): boolean {
+  return defaultAuthorizer.can(actor, action).allowed && tokenScopeAllows(tokenScopes, action);
+}
+
 /**
  * Whether a token's scope grants permit an action.
  *

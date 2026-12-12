@@ -106,7 +106,9 @@ This connector is intentionally reviewable against the four connector layers in 
 - `skills/overlord-mission/SKILL.md` — Codex adapter template with a `<!-- @connector-core -->` marker; setup interpolates shared core content at install time.
 - `.codex-plugin/hooks.json` — `UserPromptSubmit` follow-up capture through
   `ovld protocol hook-event` and local objective-ledger capture through `ovld protocol
-  capture-change`. The installed `scripts/post-tool-use-hook.sh` is rendered from the shared
+  capture-change`. Setup renders `scripts/user-prompt-submit-hook.sh` from the shared
+  `connectors/core/scripts/hook-event.sh`. The callback needs Bash and `ovld`.
+  The installed `scripts/post-tool-use-hook.sh` is rendered from the shared
   `connectors/core/scripts/capture-change-hook.sh`; there is no adapter-local implementation.
   Only a path normalized by the Codex codec as `file.edited` records
   non-exclusive `declared_edit`/`direct` evidence; normalized read, search, and fetch callbacks are

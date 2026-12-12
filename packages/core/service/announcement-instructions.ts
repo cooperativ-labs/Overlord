@@ -1,3 +1,4 @@
+import { selectAnnouncementResource } from './announcement-board-selection.js';
 import type { ProjectResourceManifestEntry } from './project-resource-manifest.js';
 
 /**
@@ -8,10 +9,12 @@ import type { ProjectResourceManifestEntry } from './project-resource-manifest.j
  */
 export function announcementBoardInstructions({
   style,
-  resources
+  resources,
+  objectiveResourceKey
 }: {
   style: 'cli' | 'mcp';
   resources: ProjectResourceManifestEntry[];
+  objectiveResourceKey: string | null;
 }): string | null {
   if (resources.length === 0) return null;
   const mcp = style === 'mcp';
@@ -25,7 +28,11 @@ export function announcementBoardInstructions({
   const ask = mcp ? 'ask it in this conversation' : 'raise it with `ovld protocol ask`';
 
   return [
-    boardResourceLine(mcp, resources),
+    boardResourceLine(
+      mcp,
+      resources.map(resource => resource.resourceKey),
+      objectiveResourceKey
+    ),
     '',
     `When your work will change a contract rule or introduce an ADR, ${list} the rule, expected change and applicable version or ADR claims. Claims are optional. Describe expected decisions even when the repository has no ADRs. Follow its version convention. Name the version file (and field when needed) or ADR directory relative to the repository root, and include each ADR’s expected decision. Before finalizing, list again and read relevant threads with ${action('show')}. Use ${action('reply')} for a concrete conflict, question or answer. Use ${action('update')} if the expected change or decision moves.`,
     '',
@@ -38,18 +45,23 @@ export function announcementBoardInstructions({
 }
 
 /** Which resource selects the board, in the caller's input vocabulary. */
-function boardResourceLine(mcp: boolean, resources: ProjectResourceManifestEntry[]): string {
+function boardResourceLine(
+  mcp: boolean,
+  resourceKeys: string[],
+  objectiveResourceKey: string | null
+): string {
   const select = (key: string) => (mcp ? `\`resourceKey: "${key}"\`` : `\`--resource-key ${key}\``);
-  const current = resources.find(resource => resource.isCurrent);
-  if (resources.length === 1) {
-    return `Board resource: \`${resources[0]!.resourceKey}\`, selected automatically.`;
+  const selection = selectAnnouncementResource(resourceKeys, objectiveResourceKey);
+  if (selection.kind === 'selected') {
+    const others = resourceKeys.filter(key => key !== selection.key);
+    const board = `Board resource: \`${selection.key}\`, selected automatically.`;
+    return others.length === 0
+      ? board
+      : `${board} For a change in another repository, choose its board with ${select('<key>')} on list and post: ${others.map(key => `\`${key}\``).join(', ')}.`;
   }
-  const others = resources
-    .filter(resource => resource !== current)
-    .map(resource => `\`${resource.resourceKey}\``)
-    .join(', ');
-  if (!current) {
-    return `This project links several boards. Choose one with ${select('<key>')} on list and post: ${others}.`;
+  const available = resourceKeys.map(key => `\`${key}\``).join(', ');
+  if (selection.kind === 'unknown') {
+    return `The objective's board resource \`${selection.key}\` is no longer linked. Choose a board with ${select(resourceKeys.length === 1 ? resourceKeys[0]! : '<key>')} on list and post. Available: ${available}.`;
   }
-  return `Board resource: \`${current.resourceKey}\`; pass ${select(current.resourceKey)} on list and post. For a change in another repository, pass its key instead: ${others}.`;
+  return `This project links several boards. Choose one with ${select('<key>')} on list and post: ${available}.`;
 }

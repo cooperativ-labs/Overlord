@@ -24,6 +24,19 @@ import {
  */
 
 const connectionString = process.env.TEST_DATABASE_URL;
+/** The first migration after the backfill, which drops the legacy item storage. */
+const STORAGE_DROP_VERSION = '20261115160000';
+/** ADR 0155: clears narrative prose that has no published evidence basis. */
+const NARRATIVE_RETIREMENT_VERSION = '20261211210000';
+
+const SELECT_SUMMARY_SQL = `SELECT headline, generated_by, content_revision, narrative_delivery_id
+   FROM mission_summaries`;
+const LEGACY_SUMMARY = {
+  headline: 'Kept',
+  generated_by: 'gemini',
+  content_revision: 0,
+  narrative_delivery_id: null
+};
 
 async function freshDatabase(url: string) {
   const pg = await import('pg');
@@ -57,7 +70,7 @@ describe('mission items migration [postgres]', { skip: !connectionString }, () =
          VALUES (?, ?, ?, 'composed', 'gemini', 'Kept', now(), now())`,
         [FIXTURE_IDS.missionId, FIXTURE_IDS.workspaceId, FIXTURE_IDS.projectId]
       );
-      await migratePostgres(client);
+      await migratePostgres(client, { stopBeforeVersion: STORAGE_DROP_VERSION });
 
       const rows = await client.all<Record<string, unknown>>(SELECT_FIXTURE_ITEMS_SQL);
       assert.deepEqual(summariseItems(rows), [...EXPECTED_MISSION_ITEMS].sort(compareExpected));
@@ -66,17 +79,19 @@ describe('mission items migration [postgres]', { skip: !connectionString }, () =
         assert.equal(row.resolved_by_kind, closed ? 'person' : null, `${row.text}`);
         assert.equal(row.resolved_at === null, !closed, `${row.text}`);
       }
+      assert.deepEqual(await client.get(SELECT_SUMMARY_SQL), LEGACY_SUMMARY);
 
-      const summary = await client.get<Record<string, unknown>>(
-        `SELECT headline, generated_by, content_revision, narrative_delivery_id
-           FROM mission_summaries`
-      );
-      assert.deepEqual(summary, {
-        headline: 'Kept',
-        generated_by: 'gemini',
-        content_revision: 0,
-        narrative_delivery_id: null
+      // Legacy prose survives every migration up to its retirement.
+      await migratePostgres(client, { stopBeforeVersion: NARRATIVE_RETIREMENT_VERSION });
+      assert.deepEqual(await client.get(SELECT_SUMMARY_SQL), LEGACY_SUMMARY);
+
+      await migratePostgres(client);
+      assert.deepEqual(await client.get(SELECT_SUMMARY_SQL), {
+        ...LEGACY_SUMMARY,
+        headline: '',
+        content_revision: 1
       });
+      assert.deepEqual(await client.all(SELECT_FIXTURE_ITEMS_SQL), rows);
       await client.run(`UPDATE mission_summaries SET generated_by = 'agent'`);
       await assert.rejects(client.run(`UPDATE mission_summaries SET generated_by = 'robot'`));
       assert.equal(

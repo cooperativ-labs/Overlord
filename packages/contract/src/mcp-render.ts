@@ -131,6 +131,13 @@ export type MissionCardsView = {
   generatedAt: string;
 };
 
+/** The Protocol `mission-cards` read: cards and unreadable references, in request order. */
+export type MissionCardBatch = {
+  kind: 'mission_card_batch';
+  cards: MissionCard[];
+  missing: MissionCardsView['missing'];
+};
+
 /** The section order of the project view. */
 export const PROJECT_MISSION_SECTION_ORDER: readonly ProjectMissionSectionKey[] = [
   'review',

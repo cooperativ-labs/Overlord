@@ -1,0 +1,215 @@
+import { PROTOCOL_COMMANDS } from '@overlord/contract';
+
+import { flagValue, parseArgs, rejectOversizedInlineJson } from '../args.js';
+import {
+  CliError,
+  isUnlinkableExecutionRequestError,
+  missionSummaryConflictOutput,
+  REFUSAL_PREDICATES,
+  refusalOutput
+} from '../errors.js';
+import { resolveNativeSessionId } from '../native-session.js';
+import {
+  attemptKindFor,
+  markAttemptAccepted,
+  prepareOperationAttempt,
+  settleFailedAttempt
+} from '../operation-attempts.js';
+import { printJson, printKeyValue } from '../output.js';
+import { hasProtocolSubcommandHelp, printProtocolHelp } from '../protocol-help.js';
+import { type CliRuntime } from '../runtime.js';
+
+import { protocolHandlers } from './protocol-handlers.js';
+import { resolveProtocolFileInputs } from './protocol-inputs.js';
+import {
+  applyCaptureBinding,
+  prepareProtocolScope,
+  pruneProtocolScratch,
+  recordCodexReceipt,
+  recordProtocolSession,
+  supplyCachedSessionKey
+} from './protocol-session.js';
+import { asRecord } from './shared.js';
+
+export async function runProtocolCommand({
+  runtime,
+  subcommand,
+  args,
+  stdin,
+  primaryCommand = 'ovld'
+}: {
+  runtime: CliRuntime;
+  subcommand: string;
+  args: string[];
+  stdin?: string;
+  primaryCommand?: string;
+}): Promise<void> {
+  const parsed = parseArgs(args);
+  if (subcommand === 'help' || subcommand === '--help' || subcommand === '-h') {
+    const requestedSubcommand = parsed.positional[0];
+    if (requestedSubcommand && !hasProtocolSubcommandHelp(requestedSubcommand)) {
+      throw new CliError({
+        message: `Unknown protocol subcommand: ${requestedSubcommand}\nRun \`${primaryCommand} protocol help\` for usage.`
+      });
+    }
+    printProtocolHelp({ primaryCommand, subcommand: requestedSubcommand });
+    return;
+  }
+  if (parsed.flags.has('--help') || args.includes('-h')) {
+    if (!hasProtocolSubcommandHelp(subcommand)) {
+      throw new CliError({
+        message: `Unknown protocol subcommand: ${subcommand}\nRun \`${primaryCommand} protocol help\` for usage.`
+      });
+    }
+    printProtocolHelp({ primaryCommand, subcommand });
+    return;
+  }
+
+  const command = Object.hasOwn(PROTOCOL_COMMANDS, subcommand)
+    ? PROTOCOL_COMMANDS[subcommand]
+    : undefined;
+  const attemptKind = attemptKindFor(subcommand);
+  if (command?.transport === 'protocol') {
+    const unknownFlags = [...parsed.flags.keys()].filter(
+      flag =>
+        flag !== '--json' && !command.flags.includes(flag) && !command.cliOnlyFlags.includes(flag)
+    );
+    if (unknownFlags.length > 0) {
+      throw new CliError({
+        message: `Unknown protocol flag(s) for ${subcommand}: ${unknownFlags.join(', ')}`
+      });
+    }
+  }
+  rejectOversizedInlineJson({ flags: parsed.flags });
+
+  const workingDirectory = process.cwd();
+  const flags = Object.fromEntries(parsed.flags);
+  delete flags['--json'];
+  const handler = command ? protocolHandlers[subcommand] : undefined;
+  handler?.normalizeFlags?.({ args, flags });
+  const { missionId, objectiveRef, exactCodexAttach, codexControlPlane } = prepareProtocolScope({
+    subcommand,
+    parsed,
+    flags,
+    command,
+    workingDirectory
+  });
+  const context = {
+    runtime,
+    subcommand,
+    parsed,
+    flags,
+    stdin,
+    workingDirectory,
+    missionId,
+    objectiveRef
+  };
+  if (handler?.beforeFiles && (await handler.beforeFiles(context))) return;
+
+  const { fileInputs } = await resolveProtocolFileInputs({
+    flags: parsed.flags,
+    stdin
+  });
+  if (handler?.local) {
+    await handler.local(context);
+    return;
+  }
+
+  supplyCachedSessionKey(context, command);
+  const request = { ...context, fileInputs };
+  const recordAttemptResult = handler?.beforeAttempt?.(request);
+  pruneProtocolScratch(workingDirectory);
+
+  // Retry identity is fixed and saved before anything is sent (ADR 0075), from
+  // the request as the caller wrote it, before local evidence is appended.
+  const attempt = attemptKind
+    ? prepareOperationAttempt({
+        kind: attemptKind,
+        flags,
+        fileInputs,
+        positional: parsed.positional,
+        backendUrl: runtime.backend.baseUrl
+      })
+    : null;
+
+  const prepared = handler?.prepareRequest ? await handler.prepareRequest(request) : undefined;
+  if (prepared && 'handled' in prepared) return;
+  const launchObjectiveEnv = applyCaptureBinding(context);
+
+  const protocolBody = {
+    args,
+    positional: parsed.positional,
+    flags,
+    fileInputs,
+    externalSessionId:
+      exactCodexAttach?.rootThreadId ??
+      flagValue(parsed.flags, '--external-session-id') ??
+      (codexControlPlane && subcommand === 'attach'
+        ? undefined
+        : resolveNativeSessionId({
+            explicit: undefined,
+            agent: flagValue(parsed.flags, '--agent') ?? 'unknown',
+            missionId: missionId ?? 'unknown',
+            workingDirectory,
+            objectiveId: objectiveRef
+          }))
+  };
+
+  const protocolPath = `/api/protocol/${encodeURIComponent(subcommand)}`;
+  let result: unknown;
+  try {
+    result = await runtime.backend.post<unknown>({
+      path: protocolPath,
+      body: protocolBody
+    });
+  } catch (error) {
+    if (attempt) {
+      settleFailedAttempt(attempt, error);
+      const refusal = refusalOutput(error, REFUSAL_PREDICATES.finalization);
+      if (refusal) printJson(refusal);
+    }
+    // Agent-pod / `agp` recovers OVERLORD_EXECUTION_REQUEST_ID from the launch
+    // script. If the runner already cleared that request, attach would otherwise
+    // fail before writeActiveSession, and the objective capture hook would stay inert.
+    if (
+      subcommand === 'attach' &&
+      typeof flags['--execution-request-id'] === 'string' &&
+      isUnlinkableExecutionRequestError(error)
+    ) {
+      delete flags['--execution-request-id'];
+      result = await runtime.backend.post<unknown>({
+        path: protocolPath,
+        body: { ...protocolBody, flags }
+      });
+    } else {
+      // A stale summary base rejected the whole delivery. Print the fresh
+      // baseline on stdout so the agent can rewrite and deliver again.
+      const conflict = missionSummaryConflictOutput(error);
+      if (conflict) printJson(conflict);
+      // A draft refusal (ADR 0078) carries the fresh draft and revision; print it
+      // so the agent rebases instead of guessing.
+      const draftRefusal = refusalOutput(error, REFUSAL_PREDICATES.reportDraft);
+      if (draftRefusal) printJson(draftRefusal);
+      const boardRefusal = subcommand.startsWith('announcement-')
+        ? refusalOutput(error, REFUSAL_PREDICATES.announcement)
+        : null;
+      if (boardRefusal) printJson(boardRefusal);
+      throw error;
+    }
+  }
+
+  if (attempt) markAttemptAccepted(attempt, result);
+  const resultRecord = asRecord(result);
+  handler?.afterResponse?.(resultRecord);
+  recordCodexReceipt(flags, resultRecord, exactCodexAttach);
+  recordAttemptResult?.(resultRecord);
+  recordProtocolSession(context, resultRecord, launchObjectiveEnv);
+  handler?.afterSession?.(context, resultRecord);
+  prepared?.finalize();
+
+  if (typeof resultRecord.missionId === 'string') {
+    printKeyValue({ MISSION_ID: resultRecord.missionId });
+  }
+  if (handler?.output && (await handler.output(context, result, resultRecord))) return;
+  printJson(result);
+}

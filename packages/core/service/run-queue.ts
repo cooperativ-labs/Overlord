@@ -4,12 +4,18 @@ import type {
   RunQueueDto,
   RunQueueEntryDto
 } from '@overlord/contract';
+import {
+  ACTIVE_OBJECTIVE_STATES,
+  isObjectiveStateIn,
+  QUEUED_OBJECTIVE_STATES
+} from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 
 import { insertEntityChange } from './change-feed.js';
 import { runQueueDiagnosticCode } from './dispatch-diagnostics.js';
 import { ServiceError } from './errors.js';
 import { lockMissionObjectiveQueue } from './objective-queue.js';
+import { sqlObjectiveStates } from './objective-state-sql.js';
 import { isTruthyFlag, newId, nowIso } from './util.js';
 import { enqueueWorkerJob } from './worker-jobs.js';
 
@@ -213,7 +219,7 @@ async function seedRunningPredecessors(
     `SELECT o.id, o.workspace_id FROM objectives o
       WHERE o.mission_id = ? AND o.deleted_at IS NULL AND o.position < ?
         AND (
-          o.state IN ('executing', 'pending_delivery')
+          o.state IN (${sqlObjectiveStates(ACTIVE_OBJECTIVE_STATES)})
           OR (o.state = 'launching' AND EXISTS (
             SELECT 1 FROM execution_requests er
              WHERE er.objective_id = o.id AND er.deleted_at IS NULL
@@ -427,9 +433,6 @@ export async function retireEmptyRunQueues(
   return retired;
 }
 
-/** Objective states that have not started and may still be sequenced. */
-const SEQUENCEABLE_OBJECTIVE_STATES = new Set(['draft', 'submitted']);
-
 /**
  * Write Run Queue order through to a mission's objective positions.
  *
@@ -474,13 +477,14 @@ async function rewriteMissionPositions(
   const movedToEnd = options.moveToEndObjectiveId
     ? rows.find(
         row =>
-          row.id === options.moveToEndObjectiveId && SEQUENCEABLE_OBJECTIVE_STATES.has(row.state)
+          row.id === options.moveToEndObjectiveId &&
+          isObjectiveStateIn(row.state, QUEUED_OBJECTIVE_STATES)
       )
     : undefined;
   const movable = rows.filter(
     row =>
       row !== movedToEnd &&
-      SEQUENCEABLE_OBJECTIVE_STATES.has(row.state) &&
+      isObjectiveStateIn(row.state, QUEUED_OBJECTIVE_STATES) &&
       row.queue_entry_id &&
       (row.queue_state === 'waiting' || row.queue_state === 'blocked')
   );
@@ -510,7 +514,7 @@ async function rewriteMissionPositions(
   // `position >= 0` constraint.
   for (let i = 0; i < changedRows.length; i++) {
     const result = await db.run(
-      "UPDATE objectives SET position = ? WHERE id = ? AND state IN ('draft', 'submitted')",
+      `UPDATE objectives SET position = ? WHERE id = ? AND state IN (${sqlObjectiveStates(QUEUED_OBJECTIVE_STATES)})`,
       [maxPosition + 2 + i, changedRows[i]!.id]
     );
     if (result.changes !== 1)
@@ -823,8 +827,7 @@ export async function enqueueRunQueueEntry(
     }
     const id = newId();
     const now = nowIso();
-    const alreadyRunning =
-      objective.state === 'executing' || objective.state === 'pending_delivery';
+    const alreadyRunning = isObjectiveStateIn(objective.state, ACTIVE_OBJECTIVE_STATES);
     const request = alreadyRunning
       ? await tx.get<{ id: string }>(
           'SELECT id FROM execution_requests WHERE objective_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1',
@@ -868,7 +871,7 @@ export async function enqueueRunQueueEntry(
       const followers = await tx.all<{ id: string }>(
         `SELECT o.id FROM objectives o
           WHERE o.mission_id = ? AND o.deleted_at IS NULL AND o.position > ?
-            AND o.state IN ('draft', 'submitted')
+            AND o.state IN (${sqlObjectiveStates(QUEUED_OBJECTIVE_STATES)})
             AND TRIM(o.instruction_text) <> ''
             AND NOT EXISTS (
               SELECT 1 FROM run_queue_entries e WHERE e.objective_id = o.id AND e.deleted_at IS NULL
@@ -1206,7 +1209,7 @@ export async function removeRunQueueEntry(
       await rewriteMissionPositions(
         tx,
         row.mission_id,
-        resultingState && SEQUENCEABLE_OBJECTIVE_STATES.has(resultingState)
+        resultingState && isObjectiveStateIn(resultingState, QUEUED_OBJECTIVE_STATES)
           ? { moveToEndObjectiveId: row.objective_id }
           : {}
       );

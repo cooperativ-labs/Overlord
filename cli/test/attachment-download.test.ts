@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { runProtocolCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
 test('attachment download saves authenticated bytes without exposing or overwriting credentials', async () => {

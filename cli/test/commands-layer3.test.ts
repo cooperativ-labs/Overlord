@@ -17,7 +17,7 @@ import {
   readUnsyncedChangeEvidence,
   recordChangeLedgerHealth
 } from '../src/change-ledger.ts';
-import { runProtocolCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 import { readCachedSessionKey, writeCachedSessionKey } from '../src/session-key.ts';
 

@@ -20,7 +20,7 @@ import {
 } from './execution-targets.js';
 import { deriveProjectResourceKey } from './project-resource-key.js';
 import { isTruthyFlag, jsonTextFieldSql, newId, nowIso, slugify } from './util.js';
-import { assignNewProjectResourceIdentity } from './workspace-resources.js';
+import { createWorkspaceResource } from './workspace-resources.js';
 
 // REST DTOs generated from contract/api/openapi.yaml (ADR 0006).
 export { deriveProjectResourceKey } from './project-resource-key.js';
@@ -375,53 +375,56 @@ export async function addProjectResource({
   const now = nowIso();
   const id = newId();
 
-  if (isPrimary) {
-    await ctx.db.run(
-      `UPDATE project_resources SET is_primary = ?, updated_at = ?, revision = revision + 1
-         WHERE project_id = ? AND deleted_at IS NULL AND is_primary = ?`,
-      [bindBool(ctx.db.dialect, false), now, resolvedProjectId, bindBool(ctx.db.dialect, true)]
-    );
-  }
+  const resourceLabel = label?.trim() || path.basename(resolvedPath);
 
-  await ctx.db.run(
-    `INSERT INTO project_resources
-         (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status,
-          metadata_json, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
-    [
-      id,
-      ctx.workspace.id,
-      resolvedProjectId,
-      resolvedResourceKey,
-      label?.trim() || path.basename(resolvedPath),
-      bindBool(ctx.db.dialect, isPrimary),
-      resolvedAccessMode,
-      now,
+  await ctx.db.transaction(async tx => {
+    const workspaceResourceId = await createWorkspaceResource(tx, {
+      workspaceId: ctx.workspace.id,
+      label: resourceLabel || resolvedResourceKey,
       now
-    ]
-  );
-  await ctx.db.run(
-    `INSERT INTO project_resource_sources
-       (id, workspace_id, project_id, resource_id, execution_target_id, source_kind, descriptor_json,
-        created_at, updated_at, revision)
-     VALUES (?, ?, ?, ?, ?, 'local_checkout', ?, ?, ?, 1)`,
-    [
-      newId(),
-      ctx.workspace.id,
-      resolvedProjectId,
-      id,
-      executionTargetId,
-      JSON.stringify({ path: resolvedPath }),
-      now,
-      now
-    ]
-  );
-  // coo:1478: every new project resource gets its own workspace resource
-  // identity; sharing one across projects is always an explicit link.
-  await assignNewProjectResourceIdentity(ctx.db, {
-    workspaceId: ctx.workspace.id,
-    projectResourceId: id,
-    now
+    });
+    if (isPrimary) {
+      await tx.run(
+        `UPDATE project_resources SET is_primary = ?, updated_at = ?, revision = revision + 1
+           WHERE project_id = ? AND deleted_at IS NULL AND is_primary = ?`,
+        [bindBool(tx.dialect, false), now, resolvedProjectId, bindBool(tx.dialect, true)]
+      );
+    }
+
+    await tx.run(
+      `INSERT INTO project_resources
+           (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status,
+            metadata_json, created_at, updated_at, revision, workspace_resource_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'active', '{}', ?, ?, 1, ?)`,
+      [
+        id,
+        ctx.workspace.id,
+        resolvedProjectId,
+        resolvedResourceKey,
+        resourceLabel,
+        bindBool(tx.dialect, isPrimary),
+        resolvedAccessMode,
+        now,
+        now,
+        workspaceResourceId
+      ]
+    );
+    await tx.run(
+      `INSERT INTO project_resource_sources
+         (id, workspace_id, project_id, resource_id, execution_target_id, source_kind, descriptor_json,
+          created_at, updated_at, revision)
+       VALUES (?, ?, ?, ?, ?, 'local_checkout', ?, ?, ?, 1)`,
+      [
+        newId(),
+        ctx.workspace.id,
+        resolvedProjectId,
+        id,
+        executionTargetId,
+        JSON.stringify({ path: resolvedPath }),
+        now,
+        now
+      ]
+    );
   });
 
   // WS-D 2: write .overlord/project.json through the capability. A co-located
@@ -461,7 +464,7 @@ export async function addProjectResource({
     executionTargetId,
     resourceKey: resolvedResourceKey,
     type: 'local_directory',
-    label: label?.trim() || path.basename(resolvedPath),
+    label: resourceLabel,
     path: resolvedPath,
     isPrimary,
     accessMode: resolvedAccessMode,

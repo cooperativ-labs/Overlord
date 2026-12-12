@@ -117,6 +117,7 @@ import {
   AGENT_SESSION_CHANNEL_ROUTE_PREFIX,
   agentSessionRoutesOwnJsonBody
 } from './agent-session-routes.ts';
+import { AgentSessionSweepWorker } from './agent-session-sweep-worker.ts';
 import { auth, getAllowedBrowserOrigins, requireAuthenticatedSession } from './auth.ts';
 import { ChangeFeedRetentionWorker } from './change-feed-retention-worker.ts';
 import { createChatRouter } from './chat.ts';
@@ -2353,6 +2354,7 @@ export async function start(): Promise<void> {
     ...mutationPollLoops,
     runQueueDispatchWorker,
     terminalSessionObserver,
+    new AgentSessionSweepWorker(requireDatabaseClient),
     new ChangeFeedRetentionWorker()
   ];
   if (chatCloud()) {

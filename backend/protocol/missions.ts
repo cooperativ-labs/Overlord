@@ -1,5 +1,9 @@
 import { PERMISSIONS } from '@overlord/auth';
-import { PROJECT_MISSION_SECTION_ORDER } from '@overlord/contract/mcp-render';
+import {
+  type MissionCard,
+  type MissionCardBatch,
+  PROJECT_MISSION_SECTION_ORDER
+} from '@overlord/contract/mcp-render';
 
 import { listObjectiveFileChanges } from '../../packages/core/service/changes.ts';
 import {
@@ -7,6 +11,7 @@ import {
   resolveProjectId,
   type ServiceContext
 } from '../../packages/core/service/context.ts';
+import { ServiceError } from '../../packages/core/service/errors.ts';
 import {
   readMissionCards,
   readProjectMissions
@@ -28,13 +33,19 @@ import {
   recordWork
 } from '../../packages/core/service/protocol.ts';
 import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
-import { getActiveTokenProjectIds, requireDatabaseClient } from '../db.ts';
+import {
+  buildWebappServiceContextForWorkspace,
+  getActiveTokenProjectIds,
+  requireDatabaseClient,
+  serviceDatabaseClient
+} from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { launchObjective } from '../execution/launch.ts';
 import { resolveObjectiveIdForRest } from '../objective-ref.ts';
 import { assertObjectiveSettingsInCatalog } from '../objective-settings-validation.ts';
 import { actorCan, requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
 import {
+  callerWorkspaceMemberships,
   createInboxItem,
   deleteMissions,
   deleteObjectives,
@@ -45,7 +56,7 @@ import {
   updateObjectiveWithWarnings
 } from '../repository.ts';
 
-import { readProtocolAddress, resolveSessionId } from './addressing.ts';
+import { deriveProtocolWorkspaceId, readProtocolAddress, resolveSessionId } from './addressing.ts';
 import { type ArtifactInput, parseDeliveryPayloadEnvelope } from './delivery-payload.ts';
 import {
   boolFlag,
@@ -128,6 +139,101 @@ async function assertDraftOnProtocolSurface(
     );
   }
   return { instructionText: row.instruction_text ?? '' };
+}
+
+const MISSION_CARD_BATCH_MAX = 25;
+
+function missionCardRefs(body: ProtocolRequestBody): string[] {
+  const raw = parseJsonArrayInput<unknown>(
+    body,
+    '--mission-ids-json',
+    '--mission-ids-file',
+    'missionIds'
+  );
+  if (
+    raw === undefined ||
+    raw.length === 0 ||
+    raw.length > MISSION_CARD_BATCH_MAX ||
+    !raw.every(ref => typeof ref === 'string' && ref.trim() !== '')
+  ) {
+    throw new ApiError(
+      400,
+      `--mission-ids-json must be a JSON array of 1 to ${MISSION_CARD_BATCH_MAX} mission ids`,
+      undefined,
+      'invalid_input'
+    );
+  }
+  return [...new Set((raw as string[]).map(ref => ref.trim()))];
+}
+
+/**
+ * Compact cards for several mission references in one read (ADR 0161). Each reference is
+ * resolved and authorized like a `mission-card` read, so one that cannot be read is
+ * reported in `missing`; the cards themselves are read once per owning workspace.
+ */
+async function readMissionCardBatch(body: ProtocolRequestBody): Promise<MissionCardBatch> {
+  const refs = missionCardRefs(body);
+  const workspaceIds = (await callerWorkspaceMemberships()).map(scope => scope.workspaceId);
+  const found = new Map<string, { ctx: ServiceContext; missionId: string }>();
+  const reasons = new Map<string, string>();
+
+  for (const ref of refs) {
+    try {
+      const workspaceId = await deriveProtocolWorkspaceId(
+        readProtocolAddress({ flags: { '--mission-id': ref } }),
+        workspaceIds
+      );
+      if (!workspaceId) {
+        reasons.set(ref, `Mission not found: ${ref}`);
+        continue;
+      }
+      const workspaceUserId = await requireWorkspacePermission({
+        workspaceId,
+        permission: PERMISSIONS.MISSION_READ
+      });
+      const ctx = await buildWebappServiceContextForWorkspace(
+        workspaceId,
+        serviceDatabaseClient(),
+        workspaceUserId
+      );
+      const mission = await resolveMissionId(ctx, ref);
+      await requireProjectPermission({
+        projectId: mission.projectId,
+        permission: PERMISSIONS.OBJECTIVE_READ
+      });
+      found.set(ref, { ctx, missionId: mission.id });
+    } catch (error) {
+      // A refusal or a missing row belongs to this reference; anything else fails the read.
+      if (!(error instanceof ApiError || error instanceof ServiceError) || error.status >= 500) {
+        throw error;
+      }
+      reasons.set(ref, error.message);
+    }
+  }
+
+  const byWorkspace = new Map<string, { ctx: ServiceContext; missionIds: string[] }>();
+  for (const { ctx, missionId } of found.values()) {
+    const group = byWorkspace.get(ctx.workspace.id) ?? { ctx, missionIds: [] };
+    group.missionIds.push(missionId);
+    byWorkspace.set(ctx.workspace.id, group);
+  }
+  const cards = new Map<string, MissionCard>();
+  for (const [workspaceId, { ctx, missionIds }] of byWorkspace) {
+    const requests = await actorCan(PERMISSIONS.SESSION_READ, {
+      workspaceId,
+      workspaceUserId: ctx.actorWorkspaceUserId
+    });
+    const read = await readMissionCards(ctx, missionIds, { requests });
+    for (const card of read) cards.set(card.id, card);
+  }
+
+  const batch: MissionCardBatch = { kind: 'mission_card_batch', cards: [], missing: [] };
+  for (const ref of refs) {
+    const card = cards.get(found.get(ref)?.missionId ?? '');
+    if (card) batch.cards.push(card);
+    else batch.missing.push({ ref, reason: reasons.get(ref) ?? 'Not found.' });
+  }
+  return batch;
 }
 
 export const missionSubcommands: SubcommandTable = {
@@ -305,6 +411,14 @@ export const missionSubcommands: SubcommandTable = {
 
   // Compact card reads for the MCP render tools (ADR 0130). Read-only; requests
   // (open questions and choices) are counted only for a caller with session:read.
+  'mission-cards': {
+    // References may span workspaces; each is authorized in its own (ADR 0161).
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: 'denied',
+    dispatchGate: 'handler',
+    handler: (_ctx, body) => readMissionCardBatch(body)
+  },
+
   'mission-card': {
     permission: PERMISSIONS.MISSION_READ,
     projectAutomation: 'denied',

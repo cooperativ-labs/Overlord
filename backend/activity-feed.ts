@@ -8,6 +8,7 @@ import type {
   ActivityFeedQuestionItemDto,
   ObjectiveState
 } from '@overlord/contract';
+import { PARALLEL_BLOCKING_OBJECTIVE_STATES } from '@overlord/contract';
 import { formatObjectiveDisplayId } from '@overlord/database';
 
 import {
@@ -49,7 +50,7 @@ const DELIVERED_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
 const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 /** Objective states that make a mission live work worth a feed card. */
-const RUNNING_STATES = ['launching', 'executing', 'pending_delivery'] as const;
+const RUNNING_STATES = PARALLEL_BLOCKING_OBJECTIVE_STATES;
 
 function truncate(value: string | null | undefined, max: number): string {
   const text = (value ?? '').trim();

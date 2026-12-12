@@ -1,3 +1,4 @@
+import { PERMISSIONS } from '@overlord/auth';
 import { PROJECT_RESOURCE_READ_CAPABILITY } from '@overlord/contract';
 import {
   createPostgresSessionClient,
@@ -24,11 +25,14 @@ import { backendHostFingerprint } from './execution-targets.ts';
 import { executeLocalTargetMutation } from './local-target-mutation-runner.ts';
 import {
   completeLocalTargetMutationRequest,
+  createLocalTargetMutationRequest,
   parseLocalTargetMutation
 } from './local-target-mutations.ts';
 import {
   listProjectResourceReadCatalog,
-  resolveProjectResourceReadSource
+  READ_PROJECT_RESOURCE,
+  resolveProjectResourceReadSource,
+  WRITE_PROJECT_RESOURCE
 } from './project-resource-read-bindings.ts';
 import { createProject } from './projects.ts';
 import { parseRepositoryReadRequest, performRepositoryRead } from './repository-reads.ts';
@@ -245,6 +249,70 @@ for (const adapter of adapters) {
       }
     });
 
+    it('intersects resource read and write permissions with the requester token scope', async () => {
+      const { client, teardown } = await adapter.create();
+      let dirs: Awaited<ReturnType<typeof seedRemoteTarget>>['dirs'] | undefined;
+      try {
+        const ctx = await createServiceContext({ db: client, source: 'webapp' });
+        const { projectId, executionTargetId, dirs: checkouts } = await seedRemoteTarget(ctx);
+        dirs = checkouts;
+        const [resource] = await listProjectResourceReadCatalog(ctx, projectId);
+        assert.ok(resource?.canWrite);
+        const { sourceId, sourceRevision } = resource.sources[0]!;
+        const source = {
+          sourceId,
+          sourceRevision,
+          resourceKey: resource.resourceKey,
+          executionTargetId
+        };
+        const readOnly = {
+          ...ctx,
+          actorTokenId: 'scoped-token',
+          actorTokenScopes: [PERMISSIONS.PROJECT_READ]
+        };
+        const noProjectAccess = { ...readOnly, actorTokenScopes: [PERMISSIONS.MISSION_READ] };
+
+        assert.ok(await resolveProjectResourceReadSource({ ctx: readOnly, projectId, source }));
+        assert.equal(
+          (await listProjectResourceReadCatalog(readOnly, projectId))[0]?.canWrite,
+          false
+        );
+        assert.equal(
+          await resolveProjectResourceReadSource({ ctx: noProjectAccess, projectId, source }),
+          null
+        );
+        assert.equal(
+          await resolveProjectResourceReadSource({
+            ctx: readOnly,
+            projectId,
+            source,
+            access: 'write'
+          }),
+          null
+        );
+        for (const [requester, capability] of [
+          [noProjectAccess, READ_PROJECT_RESOURCE],
+          [readOnly, WRITE_PROJECT_RESOURCE]
+        ] as const) {
+          await assert.rejects(
+            createLocalTargetMutationRequest({
+              ctx: requester,
+              projectId,
+              executionTargetId,
+              kind: 'capability_call',
+              capability,
+              input: source
+            }),
+            (error: unknown) => error instanceof ServiceError && error.status === 403
+          );
+        }
+      } finally {
+        if (dirs)
+          for (const dir of Object.values(dirs)) rmSync(dir, { recursive: true, force: true });
+        await teardown();
+      }
+    });
+
     it('serves web resource reads through the owning native registration and clears queue content', async () => {
       const { client, teardown } = await adapter.create();
       let dirs: Awaited<ReturnType<typeof seedRemoteTarget>>['dirs'] | undefined;
@@ -299,7 +367,11 @@ for (const adapter of adapters) {
         const queue = new RunnerQueueProvider(
           { executionTargetId, deviceLabel: null, transport: 'runner_queue' },
           {
-            ctx,
+            ctx: {
+              ...ctx,
+              actorTokenId: 'scoped-read-token',
+              actorTokenScopes: [PERMISSIONS.PROJECT_READ]
+            },
             projectId,
             resourceKey: mobile.resourceKey,
             pollIntervalMs: 10,

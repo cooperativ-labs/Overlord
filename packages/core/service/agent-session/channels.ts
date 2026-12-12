@@ -11,6 +11,7 @@ import {
   hashSessionChannelToken,
   renewedExpiry
 } from './credential.js';
+import type { AgentRequestRow } from './requests.js';
 
 // REST DTOs generated from contract/api/openapi.yaml (ADR 0006).
 export type { AgentSessionChannelState } from '@overlord/contract';
@@ -108,15 +109,17 @@ export async function getChannel({
 /** Read the one durable channel bound to an attached agent session. */
 export async function getChannelForSession({
   ctx,
-  sessionId
+  sessionId,
+  lock = false
 }: {
   ctx: ServiceContext;
   sessionId: string;
+  lock?: boolean;
 }): Promise<AgentSessionChannelRow | null> {
   const row = await ctx.db.get<AgentSessionChannelRow>(
     `SELECT ${CHANNEL_COLUMNS} FROM agent_session_channels
        WHERE session_id = ? AND workspace_id = ? AND deleted_at IS NULL
-       ORDER BY updated_at DESC LIMIT 1`,
+       ORDER BY updated_at DESC LIMIT 1${lock && ctx.db.dialect === 'postgres' ? ' FOR UPDATE' : ''}`,
     [sessionId, ctx.workspace.id]
   );
   return row ?? null;
@@ -138,6 +141,8 @@ export const PROTOCOL_CHANNEL_LAUNCH_KIND = 'protocol';
  *
  * A session that already has a channel — a virtual gateway that realized one, or an earlier ask —
  * keeps it. A channel that ended is not revived: its session is gone, and so is its question.
+ * The caller's ask transaction holds the existing channel row through request creation so that
+ * a concurrent channel closure either wins before the ask checks the state or releases its request.
  */
 export async function ensureProtocolChannelForSession({
   ctx,
@@ -150,7 +155,7 @@ export async function ensureProtocolChannelForSession({
   projectId: string | null;
   agentIdentifier?: string | null;
 }): Promise<AgentSessionChannelRow | null> {
-  const existing = await getChannelForSession({ ctx, sessionId: session.id });
+  const existing = await getChannelForSession({ ctx, sessionId: session.id, lock: true });
   if (existing) return LIVE_STATES.includes(existing.state) ? existing : null;
 
   const now = nowIso();
@@ -487,8 +492,7 @@ export async function heartbeatChannel({
 
   await ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
-    const revision = existing.revision + 1;
-    await tx.run(
+    const updated = await tx.get<{ revision: number }>(
       `UPDATE agent_session_channels
           SET state = ?,
               last_heartbeat_at = ?,
@@ -498,8 +502,10 @@ export async function heartbeatChannel({
               native_session_id = COALESCE(?, native_session_id),
               adapter_version = COALESCE(?, adapter_version),
               updated_at = ?,
-              revision = ?
-        WHERE id = ?`,
+              revision = revision + 1
+        WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL
+          AND state IN ('preparing', 'online', 'degraded')
+        RETURNING revision`,
       [
         state,
         now,
@@ -509,16 +515,19 @@ export async function heartbeatChannel({
         nativeSessionId,
         adapterVersion,
         now,
-        revision,
-        channelId
+        channelId,
+        ctx.workspace.id
       ]
     );
+    if (!updated) {
+      throw new ServiceError('Session channel is no longer live', 'channel_not_live', 409);
+    }
     await recordChange({
       ctx: txCtx,
       entityType: 'agent_session_channel',
       entityId: channelId,
       operation: 'update',
-      entityRevision: revision,
+      entityRevision: updated.revision,
       projectId: existing.project_id,
       missionId: existing.mission_id,
       objectiveId: existing.objective_id,
@@ -530,7 +539,7 @@ export async function heartbeatChannel({
 }
 
 /**
- * End a channel cleanly, or record that it was lost.
+ * End a channel cleanly.
  *
  * Ending revokes the credential in the same transaction, which is what makes the local cache
  * removal on the CLI side a cleanup rather than a security control: even if a cached credential
@@ -544,23 +553,40 @@ export async function endChannel({
   ctx,
   channelId,
   reason = 'session_ended',
-  exitCode = null,
-  state = 'ended'
+  exitCode = null
 }: {
   ctx: ServiceContext;
   channelId: string;
   reason?: string;
   exitCode?: number | null;
-  state?: Extract<AgentSessionChannelState, 'ended' | 'lost'>;
 }): Promise<void> {
-  const existing = await getChannel({ ctx, channelId });
-  if (!LIVE_STATES.includes(existing.state)) return;
-  const now = nowIso();
+  await getChannel({ ctx, channelId });
+  await closeChannel({ ctx, channelId, reason, exitCode, now: nowIso(), expiredAt: null });
+}
 
-  await ctx.db.transaction(async tx => {
+async function closeChannel({
+  ctx,
+  channelId,
+  reason,
+  exitCode,
+  now,
+  expiredAt
+}: {
+  ctx: ServiceContext;
+  channelId: string;
+  reason: string;
+  exitCode: number | null;
+  now: string;
+  expiredAt: string | null;
+}): Promise<boolean> {
+  const state = expiredAt === null ? 'ended' : 'lost';
+  return ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
-    const revision = existing.revision + 1;
-    await tx.run(
+    // The guarded UPDATE locks the row and rechecks the lease after any
+    // concurrent heartbeat. Only the worker that closes it emits changes.
+    const channel = await tx.get<
+      Pick<AgentSessionChannelRow, 'revision' | 'project_id' | 'mission_id' | 'objective_id'>
+    >(
       `UPDATE agent_session_channels
           SET state = ?,
               ended_at = ?,
@@ -569,11 +595,27 @@ export async function endChannel({
               credential_revoked_at = ?,
               lease_expires_at = NULL,
               updated_at = ?,
-              revision = ?
-        WHERE id = ? AND revision = ?`,
-      [state, now, reason, exitCode, now, now, revision, channelId, existing.revision]
+              revision = revision + 1
+        WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL
+          AND state IN ('preparing', 'online', 'degraded')
+          ${expiredAt === null ? '' : 'AND lease_expires_at <= ?'}
+        RETURNING revision, project_id, mission_id, objective_id`,
+      [
+        state,
+        now,
+        reason,
+        exitCode,
+        now,
+        now,
+        channelId,
+        ctx.workspace.id,
+        ...(expiredAt === null ? [] : [expiredAt])
+      ]
     );
-    await tx.run(
+    if (!channel) return false;
+    const requests = await tx.all<
+      Pick<AgentRequestRow, 'id' | 'revision' | 'project_id' | 'mission_id' | 'objective_id'>
+    >(
       `UPDATE agent_requests
           SET status = 'released_to_terminal',
               released_reason = ?,
@@ -581,20 +623,35 @@ export async function endChannel({
               waiter_lease_expires_at = NULL,
               updated_at = ?,
               revision = revision + 1
-        WHERE channel_id = ? AND status = 'open'`,
-      [state === 'lost' ? 'channel_lost' : 'channel_ended', now, channelId]
+        WHERE channel_id = ? AND workspace_id = ? AND status = 'open' AND deleted_at IS NULL
+        RETURNING id, revision, project_id, mission_id, objective_id`,
+      [state === 'lost' ? 'channel_lost' : 'channel_ended', now, channelId, ctx.workspace.id]
     );
     await recordChange({
       ctx: txCtx,
       entityType: 'agent_session_channel',
       entityId: channelId,
       operation: 'update',
-      entityRevision: revision,
-      projectId: existing.project_id,
-      missionId: existing.mission_id,
-      objectiveId: existing.objective_id,
+      entityRevision: channel.revision,
+      projectId: channel.project_id,
+      missionId: channel.mission_id,
+      objectiveId: channel.objective_id,
       changedFields: ['state', 'ended_at', 'end_reason', 'credential_revoked_at']
     });
+    for (const request of requests) {
+      await recordChange({
+        ctx: txCtx,
+        entityType: 'agent_request',
+        entityId: request.id,
+        operation: 'update',
+        entityRevision: request.revision,
+        projectId: request.project_id,
+        missionId: request.mission_id,
+        objectiveId: request.objective_id,
+        changedFields: ['status', 'released_reason']
+      });
+    }
+    return true;
   });
 }
 
@@ -684,8 +741,19 @@ export async function expireLostChannels({
        LIMIT ?`,
     [ctx.workspace.id, now, limit]
   );
+  let expired = 0;
   for (const row of rows) {
-    await endChannel({ ctx, channelId: row.id, reason: 'lease_expired', state: 'lost' });
+    if (
+      await closeChannel({
+        ctx,
+        channelId: row.id,
+        reason: 'lease_expired',
+        exitCode: null,
+        now,
+        expiredAt: now
+      })
+    )
+      expired += 1;
   }
-  return rows.length;
+  return expired;
 }

@@ -30,8 +30,7 @@ const { createMission, createProject } = await import('./repository.ts');
 const { runProtocolSubcommand } = await import('./protocol.ts');
 const { dispatchMcpRequest } = await import('../mcp/server.ts');
 const { hostedMcpToolDefinitions } = await import('../mcp/tool-catalog.ts');
-const { assignNewProjectResourceIdentity } =
-  await import('../packages/core/service/workspace-resources.ts');
+const { createWorkspaceResource } = await import('../packages/core/service/workspace-resources.ts');
 
 const server = createServer((request, response) => {
   const chunks: Buffer[] = [];
@@ -154,19 +153,15 @@ async function attachedObjective(name: string, sharedResource: string | null) {
   ))!;
   const projectResourceId = randomUUID();
   const now = new Date().toISOString();
+  const resource =
+    sharedResource ?? (await createWorkspaceResource(db, { workspaceId, label: 'repo', now }));
   await db.run(
     `INSERT INTO project_resources
        (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status,
-        created_at, updated_at)
-     VALUES (?, ?, ?, 'repo', 'repo', TRUE, 'read_write', 'active', ?, ?)`,
-    [projectResourceId, workspaceId, project.id, now, now]
+        created_at, updated_at, workspace_resource_id)
+     VALUES (?, ?, ?, 'repo', 'repo', TRUE, 'read_write', 'active', ?, ?, ?)`,
+    [projectResourceId, workspaceId, project.id, now, now, resource]
   );
-  const resource = await assignNewProjectResourceIdentity(db, {
-    workspaceId,
-    projectResourceId,
-    workspaceResourceId: sharedResource,
-    now
-  });
   const mission = await createMission({ projectId: project.id, firstObjective: `${name} work` });
   const objectiveId = mission.objectives[0]!.displayId;
   const { sessionKey } = (await runProtocolSubcommand('attach', {

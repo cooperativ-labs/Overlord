@@ -728,7 +728,8 @@ Hosted and connector MCP expose the same operation as `overlord_mission_status(m
 
 ### Mission cards and the project mission view (ADR 0130)
 
-`project-missions --project-id <ref>` and `mission-card --mission-id <ref>` are read-only
+`project-missions --project-id <ref>`, `mission-card --mission-id <ref>` and
+`mission-cards --mission-ids-json <refs>` are read-only
 projections for the MCP render tools; they never create a session or change seen state.
 `mission-card` returns one compact card: the project's status name and type, the time the
 mission entered that status (`missions.status_entered_at`), progress counted from objective
@@ -737,6 +738,11 @@ delivery, launching, queued, entered review, all complete, idle), open human act
 question and choice requests and their sum `forYou`, the web app route, and every objective in
 position order with display id, short key, a label of at most 120 characters, state, agent,
 model, reasoning effort, open questions and queue membership. Instructions are never included.
+`mission-cards` returns the same cards for 1 to 25 references in one read (ADR 0161), as
+`{ kind: mission_card_batch, cards, missing }`. Both lists follow the order of the references,
+repeated references are read once, and a reference that cannot be resolved or authorized is
+reported in `missing` with its reason without failing the others. Each reference is resolved
+and authorized in its own owning workspace.
 `project-missions` returns sections in the order review, execute, next. Review is ordered by
 `status_entered_at` (else `updated_at`) newest first; execute and next are in board order
 (status position, then `board_position`). Every section carries its full total and pages with
@@ -815,7 +821,9 @@ and the target branch stays authoritative for landed versions, ADRs and contract
   board from `--target-branch` and the session project's resource: `--resource-key`, else the
   objective's bound resource key, else the project's only live resource. Several resources
   without a selection answer 400 `announcement_resource_selection_required` with
-  `details.resourceKeys`; an unknown key answers 404 `announcement_resource_not_found`.
+  `details.resourceKeys`. An unknown explicit or bound key answers 404
+  `announcement_resource_not_found`, even when a single other resource is linked. Pass its
+  key explicitly to select it. `announcement-list` reads the existing identity without writes.
 - **Identity.** Every command requires a live attached session (`--session-key`). The author
   of a post is the session's objective, and the originating session is recorded; a request
   cannot name another author, and `--mission-id`/`--objective-id`, when sent, must name the
@@ -917,8 +925,9 @@ and the target branch stays authoritative for landed versions, ADRs and contract
   prints `{ error, code, details }` on stdout, so the shim returns what hosted MCP returns.
 - **Attach guidance (ADR 0139).** When the session's project links at least one resource,
   `agentInstructions` of `attach` and `resume-follow-up` adds a "Contract announcement board"
-  section, worded for the connection method. It names the board resource (and the other keys
-  when there are several) and the six announcement actions, and applies to work that changes a
+  section, worded for the connection method. It uses the board selection rule above and lists
+  live keys when explicit selection is required or another board is available. It names the
+  six announcement actions and applies to work that changes a
   contract rule or introduces an ADR: list early and again before finalizing; announce the rule,
   expected change, decision and repository-relative claim paths; reply with concrete conflicts,
   questions or answers; retire a claim only with decisive target-commit evidence; clarify

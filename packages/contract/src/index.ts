@@ -458,6 +458,24 @@ export {
   parseObjectiveRef
 } from './objective-ref.js';
 export {
+  ACTIVE_OBJECTIVE_STATES,
+  type ActiveObjectiveResolution,
+  ATTACH_ACTIVE_STATE_RANK,
+  EDITABLE_NEXT_UP_OBJECTIVE_STATES,
+  EXECUTION_BEGUN_OBJECTIVE_STATES,
+  firstDraft,
+  isObjectiveStateIn,
+  LAUNCHABLE_OBJECTIVE_STATES,
+  nextUpDraft,
+  objectiveInstructionText,
+  PARALLEL_BLOCKING_OBJECTIVE_STATES,
+  QUEUE_LAUNCH_STATE_PREFERENCE,
+  QUEUED_OBJECTIVE_STATES,
+  resolveActiveObjective,
+  type SelectableObjective,
+  sortObjectivesByLifecycleOrder
+} from './objective-states.js';
+export {
   accessModeToResourcePathPermission,
   formatProjectResourcePathsFromManifest,
   formatResourcePathWithPermission,

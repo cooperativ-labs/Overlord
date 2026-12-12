@@ -2892,6 +2892,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@overlord/automations@workspace:automations"
   dependencies:
+    "@overlord/contract": "workspace:*"
     zod: "npm:^4.6.7"
   languageName: unknown
   linkType: soft

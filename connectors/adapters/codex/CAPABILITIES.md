@@ -6,7 +6,7 @@
 
 **Harness version verified** `0.171.0` · **range** `>=0.124.0` · **scheme** `semver`
 
-**Descriptor digest** `cfc632a40ee6cb88a0f4fc94312677a7892f5c0fff90d4ff68e1e26c79585deb`
+**Descriptor digest** `f83a6ae12828ab1acc0cc043ef6b5e31147774fdab21cf743b3eb97955a9400d`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -103,7 +103,7 @@ Latch can capture a native ID and transcript path through the Codex SessionStart
 
 **`plugin-hooks-fire-inside-app-server-threads`** — The installed Overlord Codex plugin's hooks run inside `codex app-server` threads too (spike coo:1325.gqfy: hook/started for userPromptSubmit and postToolUse inside app-server turns). When the `codex-app-server` adapter drives a session, a hook that still reported would capture every edit twice and could attribute a thread to whatever objective started the server. The supervisor starts the server with an allowlisted environment (no objective, mission or channel scope) plus OVERLORD_CONTROL_PLANE_SURFACE, and every Overlord callback exits before any work when that marker is set. In app-server mode only the adapter observes and answers, which also keeps `two-integration-surfaces-could-disagree` closed by construction.
 
-**`prompt-hook-inside-app-server-threads`** — The plugin's UserPromptSubmit callback writes the native-session alias and spawns `ovld protocol hook-event`; inside an Overlord-driven app server it must do neither, for the same reason as the PostToolUse callback.
+**`prompt-hook-inside-app-server-threads`** — The shared UserPromptSubmit wrapper forwards stdin to `ovld protocol hook-event`, which handles native-session correlation and follow-up capture. Inside an Overlord-driven app server the wrapper exits before reading stdin or spawning the CLI.
 
 **`subagent-hooks-share-the-root-session`** — Codex runs the plugin's hooks inside spawned subagents too. In 0.170 every thread of a session tree shares the root's agent-control identity, so a subagent's hook payload carries the root session's `session_id` plus `agent_id` (the child thread) and `agent_type` (its role) — codex-rs `core/src/hook_runtime.rs` and `core/src/agent/control.rs`; the 0.168 `InheritedSessionId` extension does the same for host-started child threads. The codec records `agent_id` as `subagentId`, so a user-started session's subagent work correlates with the parent session instead of appearing as a separate one. Not covered: a 0.170 fork (`/fork`) gets a new session id and correlates as its own session; release notes say 0.171 makes forks inherit the root session id, which has not been run here. SubagentStart and SubagentStop hooks exist but are not registered; the parent's tool calls already show the spawn.
 

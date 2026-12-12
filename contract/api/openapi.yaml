@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 13.0.0
+  version: 13.0.1
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 184.1.6
+  x-overlord-contract-version: 184.2.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -11324,7 +11324,8 @@ components:
           description: >-
             The workspace-wide identity this project resource links to (coo:1478). Projects that
             link their own resources to the same identity share it; `resourceKey`, sources and
-            access mode stay per project. Null only for a row no writer has assigned one yet.
+            access mode stay per project. Current writers and migrations assign this identity;
+            the response schema accepts null for compatibility.
           oneOf:
             - type: string
               format: uuid

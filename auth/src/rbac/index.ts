@@ -1,5 +1,6 @@
 export type { AuthorizationProvider } from './authorizer.js';
 export {
+  actorHasPermission,
   Authorizer,
   can,
   defaultAuthorizer,

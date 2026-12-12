@@ -1,13 +1,13 @@
 import {
-  defaultAuthorizer,
+  actorHasPermission,
   makeActor,
   type Permission,
-  Role,
-  type Role as RoleType,
+  type Role,
   tokenScopeAllows
 } from '@overlord/auth';
 import { type DatabaseClient } from '@overlord/database';
 
+import { loadWorkspaceActorRoles } from '../packages/core/service/actor-permissions.ts';
 import { projectAllowed } from '../packages/core/service/context.ts';
 
 import {
@@ -41,15 +41,9 @@ export async function loadActorRoles({
   workspaceId: string;
   workspaceUserId?: string | null;
   client?: DatabaseClient;
-}): Promise<RoleType[]> {
+}): Promise<Role[]> {
   if (!workspaceUserId) return [];
-  const rows = await client.all<{ role_key: string }>(
-    `SELECT role_key FROM role_assignments
-       WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL
-       ORDER BY role_key ASC`,
-    [workspaceId, workspaceUserId]
-  );
-  return rows.map(row => row.role_key as RoleType);
+  return loadWorkspaceActorRoles(client, workspaceId, workspaceUserId);
 }
 
 /**
@@ -84,11 +78,9 @@ export async function actorCan(
     return false;
   }
   const roles = authorizedWorkspace
-    ? (authorizedWorkspace.roleKeys as RoleType[])
+    ? (authorizedWorkspace.roleKeys as Role[])
     : await loadActorRoles({ workspaceId, workspaceUserId });
-  if (roles.length === 0) return false;
-  const actor = makeActor(workspaceUserId, roles);
-  return defaultAuthorizer.can(actor, action).allowed && tokenScopeAllows(tokenScopes, action);
+  return actorHasPermission(makeActor(workspaceUserId, roles), action, tokenScopes);
 }
 
 /**

@@ -470,6 +470,18 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     cliCacheOptionalSessionKey: false,
     cliObjectiveScope: false
   },
+  'mission-cards': {
+    transport: "protocol",
+    summary: "Read several missions as compact cards in one request",
+    requiredFlags: [["--mission-ids-json","--mission-ids-file"]],
+    optionalFlags: [],
+    cliOnlyFlags: [],
+    flags: ["--mission-ids-file","--mission-ids-json"],
+    fileFlags: ["--mission-ids-file"],
+    requiresSessionKey: false,
+    cliCacheOptionalSessionKey: false,
+    cliObjectiveScope: false
+  },
   'mission-items': {
     transport: "protocol",
     summary: "Page full open-item detail (--limit 1..200 --offset 0); requires a session",

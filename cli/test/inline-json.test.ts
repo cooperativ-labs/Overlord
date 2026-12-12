@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { MAX_INLINE_JSON_CHARS, parseArgs, rejectOversizedInlineJson } from '../src/args.ts';
-import { runProtocolCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
 test('rejectOversizedInlineJson allows compact inline JSON', () => {

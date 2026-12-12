@@ -21,6 +21,62 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [184.2.0] - 2026-12-12
+
+### Version
+
+- Minor contract version 184.2.0, from 184.1.9.
+
+Contract impact: minor. ADR 0161 adds the read-only Protocol command
+`mission-cards`, which returns the compact cards for 1 to 25 mission references,
+and the references it could not read, in request order. Hosted and local
+`overlord_render_mission_cards` use this one read instead of one `mission-card`
+read per reference. `mission-card`, the MCP tool inputs and the tool result shape
+are unchanged; no REST, database or client change. The backend ships before the
+connector shim.
+
+## [184.1.9] - 2026-12-12
+
+### Version
+
+- Patch contract version 184.1.9, from 184.1.8.
+
+Contract impact: patch. An announcement command refused for an ended or unknown
+session key now answers with the same `invalid_session` message as other
+session commands, including the follow-up recovery instruction for a key that
+ended at delivery, as protocol.md already describes. It replaces "The
+announcement board requires a live attached session". The status and error code
+are unchanged, and there is no API, flag, MCP or data change. Core now performs
+every session-key lookup in one place.
+
+## [184.1.8] - 2026-12-12
+
+### Version
+
+- Patch contract version 184.1.8, from 184.1.7.
+
+Contract impact: patch. Attach and resume guidance use the announcement
+commands' resource selection rule, including explicit selection after a stale
+objective binding. Resource writers assign workspace identities at insert and
+both database editions fill remaining missing links, including tombstones.
+Announcement listing performs no writes. OpenAPI clarifies the identity
+lifecycle while preserving the nullable response schema. CLI and MCP share
+the corrected Protocol behavior without flag or schema changes (ADR 0160).
+
+## [184.1.7] - 2026-12-12
+
+### Version
+
+- Patch contract version 184.1.7, from 184.1.6.
+
+Contract impact: patch. The objective-state rule sets and the unpinned
+active-objective selection move into `@overlord/contract`, imported by the
+Protocol, Service, Automations and Runner Layers; `protocol-commands.yaml` names
+the shared selection. The documented attach order is unchanged. `ovld launch`
+without `--objective-id` now follows it: it prefers a `submitted` objective over
+a draft, skips blank drafts and refuses two equally ranked active objectives.
+No API, protocol-command, MCP or data change.
+
 ## [184.1.6] - 2026-12-12
 
 ### Version

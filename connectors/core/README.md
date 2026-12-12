@@ -79,3 +79,5 @@ directories contain the native registrations, fixtures, and managed paths, but n
 - `scripts/overlord-mcp.mjs` — shared local MCP shim, rendered per adapter.
 - `scripts/capture-change-hook.sh` — shared post-tool mutation callback, rendered into each
   supporting adapter's native managed path.
+- `scripts/hook-event.sh` — shared lifecycle callback for Codex prompt submission and Cursor
+  prompt submission and Stop. Setup substitutes the adapter key and canonical event type.

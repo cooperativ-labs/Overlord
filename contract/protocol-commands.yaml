@@ -168,6 +168,7 @@ sessionLifecycle:
       - 'When --objective-id or --execution-request-id is present, attach pins to that objective and must not rediscover via mission state'
       - 'A pinned completed objective refuses attach and gives the follow-up recovery instruction for the caller connection method'
       - 'Without a pin, attach rediscovers in this order: the single executing, launching or pending_delivery objective (two equally ranked active objectives return 409 ambiguous_active_objective); then the first submitted objective; then the next runnable draft (first draft with instruction text); then the first draft; then the first unfinished objective — each by position, created_at, id (ADR 0056)'
+      - 'This selection is resolveActiveObjective in @overlord/contract, beside the named objective-state rule sets every component uses; ovld launch without --objective-id applies the same selection, including the ambiguity refusal'
       - 'Session commands (attach, connect, resume-follow-up, update, heartbeat, sync-changes, hook-event, ask, deliver) and launch/queue commands are denied for a project_automation USER_TOKEN (contract v151); it holds no session:attach, event:create, or execution_request:create grant, and the REST allowlist for that preset does not admit them'
     sideEffects:
       - creates-agent-session
@@ -960,6 +961,20 @@ missionDiscovery:
       - 'Returns { kind: mission_card, card } with the MissionCard of @overlord/contract/mcp-render: status id, project status name and type, statusEnteredAt, progress counted from objective states, live context, open human actions, open questions and forYou, route, and objectives in position order with display id, key, label, state, agent, model, reasoning effort, open questions and queue membership. Instructions are never included.'
       - 'Open question and choice requests are counted only when the caller holds session:read; otherwise openQuestions and forYou are null.'
 
+  mission-cards:
+    transport: protocol
+    cliSummary: 'Read several missions as compact cards in one request'
+    description: 'Read compact mission cards for several missions in one request for the MCP render tools (ADR 0161)'
+    readOnly: true
+    requiredFlags:
+      - --mission-ids-json | --mission-ids-file
+    responseShapeVersion: 1
+    sideEffects: []
+    rules:
+      - '--mission-ids-json or --mission-ids-file is a JSON array of 1 to 25 mission UUIDs or display ids; repeated references are read once. Anything else is invalid_input.'
+      - 'Each reference is resolved in its owning workspace and requires mission:read and objective:read there, as for mission-card. Project automation tokens are denied.'
+      - 'Returns { kind: mission_card_batch, cards, missing }. Both follow the order of the references; missing holds { ref, reason } for each reference that cannot be read, and never fails the others. Cards are the MissionCard of mission-card.'
+
   project-missions:
     transport: protocol
     cliSummary: 'Read a project''s review, execute and next missions as compact cards'
@@ -1255,7 +1270,7 @@ announcementBoard:
   # Shared bounds and vocabularies used by core, MCP and CLI help.
   inputContract: packages/contract/src/announcements.ts
   sharedRules:
-    - 'The session decides the author. --mission-id and --objective-id are optional; when given they must name the session''s own mission and objective (else 401 invalid_session). An ended or unknown session key answers 401 invalid_session.'
+    - 'The session decides the author. --mission-id and --objective-id are optional; when given they must name the session''s own mission and objective (else 401 invalid_session). An ended or unknown session key answers 401 invalid_session with the same message as other session commands; a key that ended at delivery gets the follow-up recovery instruction while its objective is complete and any named mission and objective are its own, worded by --connection-method, else the session connection method.'
     - 'Board selection for list and post: --resource-key, else the objective''s bound resource key, else the project''s only live resource. Several resources and no selection answer 400 announcement_resource_selection_required with details.resourceKeys; an unknown key or a project without resources answers 404 announcement_resource_not_found. --target-branch is the intended merge target; a leading refs/heads/ is dropped and whitespace is refused.'
     - 'Board access: an announcement is readable and writable only when the caller''s project links its workspace resource; an unknown, foreign-workspace or unlinked announcement answers the same 404 announcement_not_found. Access is checked before any collision lookup. Board access returns other objectives'' display id and title only; their details stay behind their project''s permissions.'
     - 'Claims: a version claim is { path, field?, impact?, version } where path is the repository-relative version file and version is arbitrary text stored exactly; an ADR claim is { path, number, title, expectedDecision } where path is the repository-relative ADR directory and number a non-negative integer (leading zeros are not significant). Paths drop ./, repeated and trailing slashes and convert backslashes; absolute paths and .. segments are 400 invalid_input. Unknown claim fields are 400 invalid_input. The per-kind claim cap applies per request. An announcement holds at most one active version per path and field.'
@@ -1277,6 +1292,7 @@ announcementBoard:
     responseShapeVersion: 1
     sideEffects: []
     rules:
+      - 'Uses the explicit resource key, then the objective binding, then the only live resource. An unknown explicit or bound key answers 404 announcement_resource_not_found. Reads the existing identity without writes.'
       - 'Requires mission:read. Response: responseShapeVersion 1, board { workspaceResourceId, resourceKey, targetBranch }, announcements, total, limit, offset (default 0), nextOffset. Order created_at then id; offset paging is live.'
 
   announcement-show:
@@ -1342,6 +1358,7 @@ announcementBoard:
     responseShapeVersion: 1
     sideEffects: [announcement_insert, announcement_claim_insert]
     rules:
+      - 'Selects the board using the same resource-key rules as announcement-list.'
       - 'Requires event:create. The rule and expected change are required. The expected decision is optional. Both claim arrays are optional: a decision-only post reserves nothing.'
       - 'The post and every claim are written in one transaction; any collision rolls back the whole post.'
       - '--client-request-id is scoped to the author objective. A retry with the same id and the same board, text and claims returns the original post with replayed true, also when retries race; the same id with a different body answers 409 announcement_request_conflict with details.announcementId.'

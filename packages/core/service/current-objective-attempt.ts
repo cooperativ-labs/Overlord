@@ -1,6 +1,9 @@
+import { PARALLEL_BLOCKING_OBJECTIVE_STATES } from '@overlord/contract';
+
+import { sqlObjectiveStates } from './objective-state-sql.js';
+
 // Both expressions are correlated to the outer objective (alias o).
-export const activeObjectiveAttemptSql =
-  "o.state IN ('launching', 'executing', 'pending_delivery')";
+export const activeObjectiveAttemptSql = `o.state IN (${sqlObjectiveStates(PARALLEL_BLOCKING_OBJECTIVE_STATES)})`;
 
 // Choose the attempt before interpreting its provider metadata. In particular,
 // a newer direct launch supersedes a mapped terminal from an older attempt.

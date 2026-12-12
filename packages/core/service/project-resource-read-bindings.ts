@@ -1,4 +1,4 @@
-import { defaultAuthorizer, makeActor, PERMISSIONS, type Role } from '@overlord/auth';
+import { PERMISSIONS } from '@overlord/auth';
 import {
   PROJECT_RESOURCE_BRANCH_CAPABILITY,
   PROJECT_RESOURCE_CONFLICT_CAPABILITY,
@@ -10,6 +10,7 @@ import {
 } from '@overlord/contract';
 import path from 'node:path';
 
+import { workspaceActorHasPermission, type WorkspacePermissionActor } from './actor-permissions.ts';
 import type { ServiceContext } from './context.ts';
 import { RUNNER_HEARTBEAT_STALE_MS } from './execution-target-runners.ts';
 import { asRecord, parseMetadataJson } from './records.ts';
@@ -50,25 +51,6 @@ export const PROJECT_RESOURCE_CONFLICT_OPERATIONS = [
   'conflict_abort',
   'conflict_continue'
 ] as const;
-
-async function actorCan(
-  ctx: ServiceContext,
-  actor: string,
-  permission: (typeof PERMISSIONS)[keyof typeof PERMISSIONS]
-): Promise<boolean> {
-  const roles = await ctx.db.all<{ role_key: Role }>(
-    `SELECT role_key FROM role_assignments
-      WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL`,
-    [ctx.workspace.id, actor]
-  );
-  return defaultAuthorizer.can(
-    makeActor(
-      actor,
-      roles.map(row => row.role_key)
-    ),
-    permission
-  ).allowed;
-}
 
 export async function listProjectResourceReadCatalog(
   ctx: ServiceContext,
@@ -173,9 +155,7 @@ export async function listProjectResourceReadCatalog(
     }
   }
 
-  const mayUpdate =
-    ctx.actorWorkspaceUserId !== null &&
-    (await actorCan(ctx, ctx.actorWorkspaceUserId, PERMISSIONS.PROJECT_UPDATE));
+  const mayUpdate = await workspaceActorHasPermission(ctx, ctx, PERMISSIONS.PROJECT_UPDATE);
   const resources = new Map<string, ProjectResourceReadCatalog[number]>();
   for (const row of rows) {
     let resource = resources.get(row.resource_id);
@@ -225,17 +205,17 @@ export async function resolveProjectResourceReadSource({
   ctx,
   projectId,
   source,
-  actor = ctx.actorWorkspaceUserId,
+  actor = ctx,
   access = 'read'
 }: {
   ctx: ServiceContext;
   projectId: string;
   source: ProjectResourceReadSource;
-  actor?: string | null;
+  actor?: WorkspacePermissionActor;
   /** `write` also requires `project:update` and a read-write resource (ADR 0117). */
   access?: 'read' | 'write';
 }): Promise<{ resourceId: string; repoPath: string } | null> {
-  if (!actor) return null;
+  if (!actor.actorWorkspaceUserId) return null;
   const row = (await ctx.db.get(
     `SELECT pr.id AS resource_id, pr.access_mode, s.descriptor_json
        FROM project_resource_sources s
@@ -254,7 +234,7 @@ export async function resolveProjectResourceReadSource({
         AND s.execution_target_id = ? AND s.id = ? AND s.revision = ?
         AND s.source_kind = 'local_checkout' AND s.deleted_at IS NULL`,
     [
-      actor,
+      actor.actorWorkspaceUserId,
       ctx.workspace.id,
       projectId,
       source.resourceKey,
@@ -269,7 +249,7 @@ export async function resolveProjectResourceReadSource({
   if (access === 'write' && row.access_mode === 'read') return null;
   // Queued reads and writes can outlive the HTTP authorization snapshot.
   if (
-    !(await actorCan(
+    !(await workspaceActorHasPermission(
       ctx,
       actor,
       access === 'write' ? PERMISSIONS.PROJECT_UPDATE : PERMISSIONS.PROJECT_READ

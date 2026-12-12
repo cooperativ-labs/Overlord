@@ -47,7 +47,6 @@ Commands:
 Options:
 
 - `--device-fingerprint <fp>` for advanced override.
-- `--poll-interval-ms <ms>` defaulting to 3000.
 - `--project-id <id>` to restrict claims.
 - `--branch <name>` to force a specific branch for this launch.
 - `--no-worktree` to bypass mission worktree preparation and run in the resolved directory.
@@ -67,7 +66,10 @@ MVP behavior:
   `OVERLORD_RUNNER_RELATION=adopted`. The target is resolved and authorized,
   never created; an unresolvable one fails the claim with
   `no_execution_target_registered`.
-- Poll the configured backend.
+- Poll the configured backend. `runner start` and `runner supervise` share one
+  loop: a long-poll claim reconnects immediately, and otherwise the next poll
+  follows a 5-second wait with ±10% jitter. `start` is the foreground form: it
+  writes no service state and does not exit when its executable is replaced.
 - Claim the oldest compatible request.
 - Resolve working directory.
 - Prepare a per-mission git branch in a per-mission worktree under `~/.ovld/worktrees`

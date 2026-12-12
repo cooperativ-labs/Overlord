@@ -183,20 +183,23 @@ test('the size budget pages the largest section instead of dropping missions', (
   assert.equal(review.total, 40);
 });
 
-test('mission cards keep order, de-duplicate ids, and name the ones that failed', async () => {
-  const seen: string[] = [];
+test('mission cards are one batched read that keeps order and names the ones that failed', async () => {
+  const calls: Array<[string, unknown]> = [];
   const result = await renderMissionCards(
     { missionIds: ['coo:1', 'coo:2', 'coo:1', 'coo:3'] },
     { webBaseUrl: 'https://app.example.test', now: () => NOW },
     async (subcommand, body) => {
-      assert.equal(subcommand, 'mission-card');
-      const ref = (body.flags as Record<string, string>)['--mission-id']!;
-      seen.push(ref);
-      if (ref === 'coo:2') throw new Error('Mission not found');
-      return { kind: 'mission_card', card: card({ id: ref, displayId: ref }) };
+      calls.push([subcommand, body]);
+      return {
+        kind: 'mission_card_batch',
+        cards: ['coo:1', 'coo:3'].map(ref => card({ id: ref, displayId: ref })),
+        missing: [{ ref: 'coo:2', reason: 'Mission not found: coo:2' }]
+      };
     }
   );
-  assert.deepEqual(seen, ['coo:1', 'coo:2', 'coo:3']);
+  assert.deepEqual(calls, [
+    ['mission-cards', { flags: { '--mission-ids-json': '["coo:1","coo:2","coo:3"]' } }]
+  ]);
   const content = result.structuredContent as {
     cards: MissionCard[];
     missing: Array<{ ref: string; reason: string }>;
@@ -205,8 +208,9 @@ test('mission cards keep order, de-duplicate ids, and name the ones that failed'
     content.cards.map(entry => entry.id),
     ['coo:1', 'coo:3']
   );
-  assert.deepEqual(content.missing, [{ ref: 'coo:2', reason: 'Mission not found' }]);
-  assert.match(result.text, /Not shown:\n {2}coo:2: Mission not found/);
+  assert.equal(content.cards[0]!.url, 'https://app.example.test/projects/p-1/missions/m-1');
+  assert.deepEqual(content.missing, [{ ref: 'coo:2', reason: 'Mission not found: coo:2' }]);
+  assert.match(result.text, /Not shown:\n {2}coo:2: Mission not found: coo:2/);
   assert.match(result.text, /k7xm {2}executing {2}Pick the review order/);
 });
 
@@ -215,16 +219,18 @@ test('mission cards from a query show what search ranks highest', async () => {
     { query: 'payroll', status: 'execute,review', limit: 2 },
     { webBaseUrl: null, now: () => NOW },
     async (subcommand, body) => {
+      const flags = body.flags as Record<string, string>;
       if (subcommand === 'search') {
-        assert.equal((body.flags as Record<string, string>)['--status'], 'execute,review');
+        assert.equal(flags['--status'], 'execute,review');
         return {
           version: 3,
           results: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
           totalMatchedBeforeLimit: 9
         };
       }
-      const ref = (body.flags as Record<string, string>)['--mission-id']!;
-      return { kind: 'mission_card', card: card({ id: ref }) };
+      assert.equal(subcommand, 'mission-cards');
+      const refs = JSON.parse(flags['--mission-ids-json']!) as string[];
+      return { kind: 'mission_card_batch', cards: refs.map(id => card({ id })), missing: [] };
     }
   );
   const content = result.structuredContent as { cards: MissionCard[]; totalMatched: number };
@@ -238,4 +244,18 @@ test('mission cards from a query show what search ranks highest', async () => {
     renderMissionCards({ missionIds: ['a'], query: 'x' }, { webBaseUrl: null }, async () => ({})),
     /not both/
   );
+});
+
+test('a query that finds nothing reads no cards', async () => {
+  const seen: string[] = [];
+  const result = await renderMissionCards(
+    { query: 'nothing' },
+    { webBaseUrl: null, now: () => NOW },
+    async subcommand => {
+      seen.push(subcommand);
+      return { version: 3, results: [], totalMatchedBeforeLimit: 0 };
+    }
+  );
+  assert.deepEqual(seen, ['search']);
+  assert.match(result.text, /No missions to show\./);
 });

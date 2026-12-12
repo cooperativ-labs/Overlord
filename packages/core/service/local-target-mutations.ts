@@ -10,6 +10,8 @@
 // stored result so `RunnerQueueProvider` can present the whole round trip as an
 // ordinary `LocalTargetCapabilities` call.
 
+import { PERMISSIONS } from '@overlord/auth';
+
 import { recordAnswerDeliveryResult } from './agent-session/answer-delivery.ts';
 import { fail } from './local-target/result.ts';
 import type {
@@ -24,6 +26,7 @@ import {
   type SendLatchMessageResult,
   toLocalTargetErrorCode
 } from './local-target/types.ts';
+import { workspaceActorHasPermission } from './actor-permissions.ts';
 import { recordChange } from './change-feed.ts';
 import type { ServiceContext } from './context.ts';
 import { resolveMissionId, resolveProjectId } from './context.ts';
@@ -38,7 +41,9 @@ import {
 import { forgetAbsentLatchProviderSessions } from './latch-provider-session.ts';
 import {
   PROJECT_RESOURCE_READ_JOB_KEY,
-  PROJECT_RESOURCE_WRITE_JOB_KEY
+  PROJECT_RESOURCE_WRITE_JOB_KEY,
+  READ_PROJECT_RESOURCE,
+  WRITE_PROJECT_RESOURCE
 } from './project-resource-read-bindings.ts';
 import { parseMetadataJson } from './records.ts';
 import { newId, nowIso } from './util.ts';
@@ -233,6 +238,13 @@ export async function createLocalTargetMutationRequest({
 }): Promise<{ id: string; reused: boolean; createdAt: string }> {
   const mission = missionId === null ? null : await resolveMissionId(ctx, missionId);
   const resolvedProjectId = await resolveProjectId(ctx, projectId);
+  if (capability === READ_PROJECT_RESOURCE || capability === WRITE_PROJECT_RESOURCE) {
+    const permission =
+      capability === WRITE_PROJECT_RESOURCE ? PERMISSIONS.PROJECT_UPDATE : PERMISSIONS.PROJECT_READ;
+    if (!(await workspaceActorHasPermission(ctx, ctx, permission))) {
+      throw new ServiceError(`Permission denied: ${permission}`, 'forbidden', 403);
+    }
+  }
   const objectiveId =
     mission === null ? null : await resolveMutationObjectiveId({ ctx, missionId: mission.id });
   const idempotencyKey = operationId?.trim() || null;

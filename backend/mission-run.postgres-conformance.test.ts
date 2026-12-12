@@ -85,7 +85,7 @@ for (const adapter of conformanceAdapters()) {
     assert.deepEqual(a, b);
     assert.deepEqual(Object.keys(a.progress.requests), [first, second]);
     assert.deepEqual(await inspect(a.runId), a);
-    const { runProtocolCommand } = await import('../cli/src/commands.ts');
+    const { runProtocolCommand } = await import('../cli/src/commands/protocol.ts');
     const { openCliRuntime } = await import('../cli/src/runtime.ts');
     const runtime = openCliRuntime();
     const { mock } = await import('node:test');

@@ -1,8 +1,10 @@
+import { ACTIVE_OBJECTIVE_STATES } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 import { formatObjectiveDisplayId } from '@overlord/database';
 import { createHash } from 'node:crypto';
 
 import { enqueueLiveActivityDispatchJob } from '../packages/core/service/live-activity-jobs.ts';
+import { sqlObjectiveStates } from '../packages/core/service/objective-state-sql.ts';
 import { isTruthyFlag, jsonTextFieldSql, newId, nowIso } from '../packages/core/service/util.ts';
 
 import { requireDatabaseClient, resolveActiveProfileId } from './db.ts';
@@ -409,7 +411,7 @@ async function loadPendingAsk(
         AND EXISTS (
           SELECT 1 FROM objectives ao
            WHERE ao.mission_id = e.mission_id AND ao.deleted_at IS NULL
-             AND ao.state IN ('executing', 'pending_delivery')
+             AND ao.state IN (${sqlObjectiveStates(ACTIVE_OBJECTIVE_STATES)})
              AND (e.objective_id IS NULL OR ao.id = e.objective_id)
         )
         AND NOT EXISTS (
@@ -447,7 +449,7 @@ export async function buildLiveActivityContentState(
   const rows = await db.all<SnapshotRow>(
     `SELECT m.id, m.title, m.display_id, p.name AS project_name, p.settings_json AS project_settings_json,
             m.updated_at, m.status_type,
-            EXISTS(SELECT 1 FROM objectives o WHERE o.mission_id = m.id AND o.deleted_at IS NULL AND o.state IN ('executing', 'pending_delivery')) AS has_executing_objective,
+            EXISTS(SELECT 1 FROM objectives o WHERE o.mission_id = m.id AND o.deleted_at IS NULL AND o.state IN (${sqlObjectiveStates(ACTIVE_OBJECTIVE_STATES)})) AS has_executing_objective,
             EXISTS(SELECT 1 FROM objectives o WHERE o.mission_id = m.id AND o.deleted_at IS NULL AND o.state = 'complete') AS has_completed_objective
        FROM missions m
        JOIN projects p ON p.id = m.project_id AND p.deleted_at IS NULL
@@ -470,7 +472,7 @@ export async function buildLiveActivityContentState(
        JOIN projects p ON p.id = m.project_id AND p.deleted_at IS NULL
        JOIN workspace_users wu ON wu.id = m.assigned_workspace_user_id
        JOIN workspaces w ON w.id = m.workspace_id AND w.deleted_at IS NULL
-      WHERE o.deleted_at IS NULL AND o.state IN ('executing', 'pending_delivery')
+      WHERE o.deleted_at IS NULL AND o.state IN (${sqlObjectiveStates(ACTIVE_OBJECTIVE_STATES)})
         AND wu.profile_id = ? AND wu.status = 'active' AND wu.deleted_at IS NULL
       ORDER BY o.updated_at DESC, o.id ASC`,
     [profileId]

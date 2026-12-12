@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "184.1.6";
+export const contractVersion = "184.2.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "13.0.0";
+export const apiVersion = "13.0.1";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -355,7 +355,7 @@ export interface ProjectResourceDto {
   executionTargetId: string | null;
   resourceKey: string;
   /**
-   * The workspace-wide identity this project resource links to (coo:1478). Projects that link their own resources to the same identity share it; `resourceKey`, sources and access mode stay per project. Null only for a row no writer has assigned one yet.
+   * The workspace-wide identity this project resource links to (coo:1478). Projects that link their own resources to the same identity share it; `resourceKey`, sources and access mode stay per project. Current writers and migrations assign this identity; the response schema accepts null for compatibility.
    */
   workspaceResourceId: string | null;
   /**

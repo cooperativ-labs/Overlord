@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { protocolAttachResponseSchema } from '../../contract/src/generated/api.js';
 
+import { listAnnouncements } from './announcements.js';
 import { ServiceError } from './errors.js';
 import { createMissionWithObjectives } from './missions.js';
 import { addProjectResource, createProject } from './projects.js';
@@ -326,10 +327,62 @@ test('board guidance names the resource to select and is absent without one', as
       const { agentInstructions } = await attach(linked.id);
       assert.ok(
         agentInstructions.includes(
-          connectionMethod === 'mcp' ? '`resourceKey: "web"`' : '`--resource-key web`'
+          connectionMethod === 'mcp' ? '`resourceKey: "<key>"`' : '`--resource-key <key>`'
         )
       );
-      assert.match(agentInstructions, /pass its key instead: `api`\./);
+      assert.match(agentInstructions, /This project links several boards.*`web`, `api`\./);
+    }
+  } finally {
+    await db.close();
+  }
+});
+
+test('a stale objective resource requires an explicit board even when only one remains', async () => {
+  const { db, ctx } = await createSeededServiceContext({ source: 'protocol' });
+  try {
+    const project = await createProject({ ctx, name: 'Renamed Board' });
+    const resource = await addProjectResource({
+      ctx,
+      projectId: project.id,
+      directoryPath: '/tmp/board-guidance-renamed',
+      resourceKey: 'renamed'
+    });
+    const { mission, objectives } = await createMissionWithObjectives({
+      ctx,
+      projectId: project.id,
+      objectives: [{ instructions: 'Work' }]
+    });
+    const objectiveId = objectives[0]!.id;
+    await db.run('UPDATE objectives SET resource_key = ? WHERE id = ?', ['old', objectiveId]);
+
+    for (const connectionMethod of ['cli', 'mcp']) {
+      const { sessionKey, agentInstructions } = await attachSession({
+        ctx,
+        missionId: mission.id,
+        objectiveId,
+        connectionMethod
+      });
+      assert.match(agentInstructions, /objective's board resource `old` is no longer linked/);
+      assert.doesNotMatch(agentInstructions, /selected automatically/);
+      assert.ok(
+        agentInstructions.includes(
+          connectionMethod === 'mcp' ? '`resourceKey: "renamed"`' : '`--resource-key renamed`'
+        )
+      );
+
+      const input = { sessionKey, targetBranch: 'main' };
+      await assert.rejects(listAnnouncements(ctx, input), {
+        code: 'announcement_resource_not_found',
+        status: 404
+      });
+      const listed = await listAnnouncements(ctx, { ...input, resourceKey: 'renamed' });
+      const row = await db.get<{ workspace_resource_id: string }>(
+        'SELECT workspace_resource_id FROM project_resources WHERE id = ?',
+        [resource.id]
+      );
+      assert.ok(row?.workspace_resource_id);
+      assert.equal(listed.board.workspaceResourceId, row.workspace_resource_id);
+      assert.equal(listed.board.resourceKey, 'renamed');
     }
   } finally {
     await db.close();

@@ -1,10 +1,30 @@
-export type ObjectiveLifecycleState =
-  | 'draft'
-  | 'submitted'
-  | 'launching'
-  | 'executing'
-  | 'pending_delivery'
-  | 'complete';
+import {
+  ACTIVE_OBJECTIVE_STATES,
+  EDITABLE_NEXT_UP_OBJECTIVE_STATES,
+  firstDraft,
+  isObjectiveStateIn,
+  LAUNCHABLE_OBJECTIVE_STATES,
+  nextUpDraft,
+  objectiveInstructionText,
+  type ObjectiveState,
+  PARALLEL_BLOCKING_OBJECTIVE_STATES,
+  QUEUED_OBJECTIVE_STATES,
+  sortObjectivesByLifecycleOrder
+} from '@overlord/contract';
+
+export {
+  ACTIVE_OBJECTIVE_STATES,
+  EDITABLE_NEXT_UP_OBJECTIVE_STATES,
+  firstDraft,
+  LAUNCHABLE_OBJECTIVE_STATES,
+  nextUpDraft,
+  objectiveInstructionText,
+  PARALLEL_BLOCKING_OBJECTIVE_STATES,
+  QUEUED_OBJECTIVE_STATES,
+  sortObjectivesByLifecycleOrder
+};
+
+export type ObjectiveLifecycleState = ObjectiveState;
 
 export type ObjectiveLifecycleObjective = {
   id: string;
@@ -219,7 +239,7 @@ export function planRunQueueDispatch(input: {
       // Already running — by a direct Run, or by this dispatcher on an earlier
       // tick. Reflect that and stop; none of the launch preconditions below
       // apply to work that has already started.
-      if (objective.state === 'executing' || objective.state === 'pending_delivery') {
+      if (isObjectiveStateIn(objective.state, ACTIVE_OBJECTIVE_STATES)) {
         actions.push({ action: 'mark_running', entryId: entry.id });
         break;
       }
@@ -292,39 +312,6 @@ export type ObjectiveLifecycleView<TObjective extends ObjectiveLifecycleObjectiv
   violations: ObjectiveLifecycleViolation[];
 };
 
-export const EDITABLE_NEXT_UP_OBJECTIVE_STATES = [
-  'draft',
-  'submitted',
-  'launching'
-] as const satisfies readonly ObjectiveLifecycleState[];
-
-/**
- * The reorderable, not-yet-launched states: the draft queue. `launching` is
- * deliberately excluded — a launch in flight holds its position.
- */
-export const QUEUED_OBJECTIVE_STATES = [
-  'draft',
-  'submitted'
-] as const satisfies readonly ObjectiveLifecycleState[];
-
-export const ACTIVE_OBJECTIVE_STATES = [
-  'executing',
-  'pending_delivery'
-] as const satisfies readonly ObjectiveLifecycleState[];
-
-/** States that occupy the sibling-execution lock (includes pre-attach launching). */
-export const PARALLEL_BLOCKING_OBJECTIVE_STATES = [
-  'launching',
-  'executing',
-  'pending_delivery'
-] as const satisfies readonly ObjectiveLifecycleState[];
-
-export const LAUNCHABLE_OBJECTIVE_STATES = [
-  'draft',
-  'submitted',
-  'launching'
-] as const satisfies readonly ObjectiveLifecycleState[];
-
 const NON_EMPTY_INSTRUCTION_STATES = new Set([
   'submitted',
   'launching',
@@ -337,11 +324,7 @@ function stateIn(
   state: string,
   states: readonly ObjectiveLifecycleState[]
 ): state is ObjectiveLifecycleState {
-  return (states as readonly string[]).includes(state);
-}
-
-export function objectiveInstructionText(objective: ObjectiveLifecycleObjective): string {
-  return objective.instructionText ?? objective.objective ?? '';
+  return isObjectiveStateIn(state, states);
 }
 
 export function objectiveHasInstructionText(objective: ObjectiveLifecycleObjective): boolean {
@@ -354,38 +337,6 @@ export function isEditableNextUpObjective(objective: ObjectiveLifecycleObjective
 
 export function isQueuedObjective(objective: ObjectiveLifecycleObjective): boolean {
   return stateIn(objective.state, QUEUED_OBJECTIVE_STATES);
-}
-
-/**
- * Next runnable draft: the first live `draft` with non-empty instruction text,
- * by `position`, then `createdAt`, then `id`. Skips `submitted` objectives
- * (being discussed) and saved blank drafts. Use only for *automatic* draft
- * selection (awaiting-approval notices, default attach after
- * active-state resolution). SQL mirrors: `state = 'draft' AND
- * TRIM(COALESCE(instruction_text, '')) <> '' ORDER BY position, created_at, id`.
- */
-export function nextUpDraft<TObjective extends ObjectiveLifecycleObjective>(
-  objectives: readonly TObjective[]
-): TObjective | null {
-  return (
-    sortObjectivesByLifecycleOrder(objectives).find(
-      objective => objective.state === 'draft' && objectiveHasInstructionText(objective)
-    ) ?? null
-  );
-}
-
-/**
- * First draft: the first live `draft` by position, blank allowed. Use for
- * editing, discuss-objective and the mission card's draft resource badge.
- * SQL mirrors: `state = 'draft' ORDER BY position, created_at, id LIMIT 1`.
- */
-export function firstDraft<TObjective extends ObjectiveLifecycleObjective>(
-  objectives: readonly TObjective[]
-): TObjective | null {
-  return (
-    sortObjectivesByLifecycleOrder(objectives).find(objective => objective.state === 'draft') ??
-    null
-  );
 }
 
 /**
@@ -438,18 +389,6 @@ export function shouldDiscardEmptiedObjective(
   if (attachmentCount > 0) return false;
   if (hasHistory) return false;
   return objective.state === 'draft';
-}
-
-export function sortObjectivesByLifecycleOrder<TObjective extends ObjectiveLifecycleObjective>(
-  objectives: readonly TObjective[]
-): TObjective[] {
-  return [...objectives].sort((a, b) => {
-    const byPosition = a.position - b.position;
-    if (byPosition !== 0) return byPosition;
-    const byCreatedAt = (a.createdAt ?? '').localeCompare(b.createdAt ?? '');
-    if (byCreatedAt !== 0) return byCreatedAt;
-    return a.id.localeCompare(b.id);
-  });
 }
 
 /**

@@ -797,7 +797,7 @@ One stable, project-scoped logical resource identity. Materialization details
 | `workspace_id`  | Id           | yes      | FK to `workspaces`.                                                                                                                                                        |
 | `project_id`    | Id           | yes      | FK to `projects`.                                                                                                                                                          |
 | `resource_key`  | text         | yes      | Stable slug identifying the logical resource within the project. Defaults from an explicit create/update input, else a slugified label, else a source descriptor basename. |
-| `workspace_resource_id` | Id   | no       | FK to `workspace_resources` in the same workspace (Postgres: `(workspace_id, workspace_resource_id)` → `workspace_resources (workspace_id, id)`; SQLite: insert/update triggers). The shared identity this project resource links to. Every writer assigns one; null only on tombstones and on rows written without one, which readers that need the identity assign lazily. |
+| `workspace_resource_id` | Id   | no       | FK to `workspace_resources` in the same workspace (Postgres: `(workspace_id, workspace_resource_id)` → `workspace_resources (workspace_id, id)`; SQLite: insert/update triggers). Writers supply the shared identity when inserting the row. The column remains physically nullable for compatibility. A missing identity after migration is an invariant violation; readers do not assign one. |
 | `label`         | text         | no       |                                                                                                                                                                            |
 | `is_primary`    | Bool         | yes      | The project-wide initial resource.                                                                                                                                         |
 | `status`        | text         | yes      | `active`, `archived`. Availability is target/source observation data, never identity lifecycle.                                                                            |
@@ -879,8 +879,10 @@ Rules:
   identity; both editions enforce it in the schema.
 - **Backfill.** Migration `20261211120000_workspace_resources` gave every live
   project resource its own identity, labelled from its label or key, without
-  changing the resource's `revision` or `updated_at`. Tombstoned resources
-  received none. Existing registrations were never merged.
+  changing the resource's `revision` or `updated_at`. Migration
+  `20261212120000_backfill_missing_workspace_resource_ids` fills all remaining
+  null links under the same rules, creating a tombstoned identity for each
+  tombstoned project resource. Existing identity links are preserved.
 
 ### `announcements`
 

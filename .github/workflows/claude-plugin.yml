@@ -8,6 +8,7 @@ on:
       - 'cli/**'
       - 'scripts/*claude-plugin*'
       - 'scripts/*harness*'
+      - 'scripts/check-connector-commands.mts'
       - 'scripts/sync-connector-versions.mjs'
       - 'test/fixtures/claude-plugin-evals/**'
       - 'package.json'

@@ -24,6 +24,7 @@ const EXPECTED_PERMISSIONS = {
   'mission-run': PERMISSIONS.MISSION_READ,
   'mission-status': PERMISSIONS.MISSION_READ,
   'mission-card': PERMISSIONS.MISSION_READ,
+  'mission-cards': PERMISSIONS.MISSION_READ,
   'project-missions': PERMISSIONS.MISSION_READ,
   'mission-items': PERMISSIONS.MISSION_READ,
   'close-items': PERMISSIONS.EVENT_CREATE,

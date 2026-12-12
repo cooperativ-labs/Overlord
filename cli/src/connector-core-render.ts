@@ -33,6 +33,63 @@ export const CONNECTOR_CORE_CAPTURE_CHANGE_HOOK_PATHS: Readonly<Record<string, s
     cursor: 'hooks/overlord-post-tool-use.sh'
   });
 
+const HOOK_EVENT_SOURCE = 'hook-event.sh';
+type CommandOverlay = {
+  directory: string;
+  argumentsFor: (command: string) => string;
+  agent: string;
+  frontmatter: 'claude' | 'description' | 'none';
+};
+
+const COMMAND_OVERLAYS: ReadonlyMap<string, CommandOverlay> = new Map<string, CommandOverlay>([
+  [
+    'claude',
+    {
+      directory: 'commands',
+      argumentsFor: () => '`$ARGUMENTS`',
+      agent: 'claude-code',
+      frontmatter: 'claude'
+    }
+  ],
+  [
+    'cursor',
+    {
+      directory: 'commands',
+      argumentsFor: command => `the text after \`/${command}\``,
+      agent: 'cursor',
+      frontmatter: 'none'
+    }
+  ],
+  [
+    'antigravity',
+    {
+      directory: 'skills',
+      argumentsFor: () => 'the command argument',
+      agent: 'antigravity',
+      frontmatter: 'description'
+    }
+  ]
+]);
+
+const CLAUDE_COMMAND_HINTS: ReadonlyMap<string, string> = new Map([
+  ['add-objectives', '<mission_id> <ordered objective steps>'],
+  ['attach', '<mission_id or objective_id>'],
+  ['connect', '<mission_id or objective_id>'],
+  ['create', '<objective or raw flags>'],
+  ['discuss-objective', '<mission_id or objective_id>'],
+  ['load', '<mission_id or objective_id>'],
+  ['prompt', '<objective or raw flags>'],
+  ['record-work', '[optional additional context]']
+]);
+
+const HOOK_EVENT_TYPES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  codex: { 'scripts/user-prompt-submit-hook.sh': 'UserPromptSubmit' },
+  cursor: {
+    'hooks/overlord-user-prompt-submit.sh': 'UserPromptSubmit',
+    'hooks/overlord-stop.sh': 'Stop'
+  }
+};
+
 /**
  * Locate `connectors/core/overlord-mission`. The CLI package ships a copy under
  * `dist/connectors`, but source checkouts and development overrides are also
@@ -72,6 +129,51 @@ export function connectorCoreRoot(): string {
  */
 export function connectorCoreScriptsRoot(coreRoot = connectorCoreRoot()): string {
   return path.join(path.dirname(coreRoot), 'scripts');
+}
+
+export function connectorCoreCommandsRoot(coreRoot = connectorCoreRoot()): string {
+  return path.join(path.dirname(coreRoot), 'commands');
+}
+
+export function connectorCommandDirectory(adapterKey: string): string | undefined {
+  return COMMAND_OVERLAYS.get(adapterKey)?.directory;
+}
+
+function commandName(adapterKey: string, relativePath: string): string | undefined {
+  const directory = connectorCommandDirectory(adapterKey);
+  if (!directory || path.posix.dirname(relativePath) !== directory) return undefined;
+  return /^([a-z][a-z0-9-]*)\.md$/.exec(path.posix.basename(relativePath))?.[1];
+}
+
+function renderConnectorCommand(adapterKey: string, command: string, coreRoot: string): string {
+  const overlay = COMMAND_OVERLAYS.get(adapterKey);
+  if (!overlay) {
+    throw new CliError({ message: `No command overlay for connector: ${adapterKey}` });
+  }
+  const sourcePath = path.join(connectorCoreCommandsRoot(coreRoot), `${command}.md`);
+  const source = readFileSync(sourcePath, 'utf8');
+  const description = /^---\ndescription: (.+)\n---\n/.exec(source)?.[1];
+  const body = stripMarkdownFrontmatter(source).trim();
+  if (!description || !body.includes('{{arguments}}')) {
+    throw new CliError({
+      message: `Connector command ${sourcePath} needs a description and {{arguments}}.`
+    });
+  }
+  const rendered = body
+    .replaceAll('{{arguments}}', () => overlay.argumentsFor(command))
+    .replaceAll('{{agent}}', overlay.agent);
+  if (/\{\{[a-z][a-z-]*\}\}/.test(rendered)) {
+    throw new CliError({ message: `Unknown placeholder in connector command ${sourcePath}.` });
+  }
+  if (overlay.frontmatter === 'none') return `${rendered}\n`;
+
+  const metadata = [`description: ${JSON.stringify(description)}`];
+  if (overlay.frontmatter === 'claude') {
+    const hint = CLAUDE_COMMAND_HINTS.get(command);
+    if (!hint) throw new CliError({ message: `Missing Claude argument hint for ${command}.` });
+    metadata.push(`argument-hint: ${JSON.stringify(hint)}`, 'disable-model-invocation: true');
+  }
+  return `---\n${metadata.join('\n')}\n---\n\n${rendered}\n`;
 }
 
 export function isConnectorCoreCaptureChangeHookPath({
@@ -260,6 +362,13 @@ export function managedFileSourceExists({
       path.join(connectorCoreScriptsRoot(coreRoot), CONNECTOR_CORE_CAPTURE_CHANGE_HOOK_SOURCE)
     );
   }
+  if (HOOK_EVENT_TYPES[adapterKey]?.[relativePath]) {
+    return existsSync(path.join(connectorCoreScriptsRoot(coreRoot), HOOK_EVENT_SOURCE));
+  }
+  const command = commandName(adapterKey, relativePath);
+  if (command) {
+    return existsSync(path.join(connectorCoreCommandsRoot(coreRoot), `${command}.md`));
+  }
   return existsSync(path.join(sourceDir, relativePath));
 }
 
@@ -288,6 +397,28 @@ export function resolveManagedFileContents({
 
   if (isConnectorCoreCaptureChangeHookPath({ adapterKey, relativePath })) {
     return Buffer.from(renderConnectorCaptureChangeHook({ adapterKey, coreRoot }), 'utf8');
+  }
+
+  const hookType = HOOK_EVENT_TYPES[adapterKey]?.[relativePath];
+  if (hookType) {
+    assertAdapterKey(adapterKey);
+    return Buffer.from(
+      renderConnectorCoreScript({
+        sourceName: HOOK_EVENT_SOURCE,
+        label: 'lifecycle hook',
+        substitutions: [
+          [CONNECTOR_ADAPTER_KEY_PLACEHOLDER, adapterKey],
+          ['__OVERLORD_HOOK_TYPE__', hookType]
+        ],
+        coreRoot
+      }),
+      'utf8'
+    );
+  }
+
+  const command = commandName(adapterKey, relativePath);
+  if (command) {
+    return Buffer.from(renderConnectorCommand(adapterKey, command, coreRoot), 'utf8');
   }
 
   if (isConnectorCoreSkillPath(relativePath)) {

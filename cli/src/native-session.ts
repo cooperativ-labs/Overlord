@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.js';
+import { writeOwnerOnlyFileAtomically } from './local-file-storage.js';
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -66,8 +67,7 @@ function readCachedNativeSessionId({
  * credential, which lives somewhere else entirely (`agent-session/channel.ts`) for exactly this
  * reason — so that no future reader can mistake this file for a grant.
  *
- * The connectors' prompt hooks write this same shape inline today. Centralizing the writer here
- * means the key derivation exists once rather than once per adapter shell script.
+ * The native prompt hook uses this cache to make its conversation available to later CLI calls.
  */
 export function writeNativeSessionId({
   agent,
@@ -88,25 +88,23 @@ export function writeNativeSessionId({
     ...(objectiveId?.trim() ? { objectiveId: objectiveId.trim() } : {}),
     externalSessionId
   });
-  const write = (filePath: string) => {
-    mkdirSync(path.dirname(filePath), { recursive: true });
-    writeFileSync(filePath, payload, 'utf8');
-  };
-  write(
+  writeOwnerOnlyFileAtomically(
     sessionCachePath({
       agent: agent.toLowerCase(),
       missionId,
       workingDirectory
-    })
+    }),
+    payload
   );
   if (objectiveId?.trim()) {
-    write(
+    writeOwnerOnlyFileAtomically(
       sessionCachePath({
         agent: agent.toLowerCase(),
         missionId,
         workingDirectory,
         objectiveId
-      })
+      }),
+      payload
     );
   }
 }

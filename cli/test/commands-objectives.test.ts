@@ -4,7 +4,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 
-import { queueableObjectiveId, runManagementCommand, runProtocolCommand } from '../src/commands.ts';
+import { runManagementCommand } from '../src/commands.ts';
+import { queueableObjectiveId } from '../src/commands/launch.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
 test('ovld add-cwd writes local project metadata after resource creation', async () => {

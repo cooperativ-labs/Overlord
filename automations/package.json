@@ -36,6 +36,7 @@
     "test": "tsx --test 'src/**/*.test.ts'"
   },
   "dependencies": {
+    "@overlord/contract": "workspace:*",
     "zod": "^4.6.7"
   },
   "license": "MIT"

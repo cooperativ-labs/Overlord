@@ -2025,7 +2025,7 @@ Specified in [authorization.md](authorization.md).
   read-only `overlord_render_mission_cards` (`ui://overlord/mission-cards.html`;
   explicit ids, or a search's top results) and `overlord_render_project_missions`
   (`ui://overlord/project-missions.html`). They read through Protocol
-  `mission-card`, `project-missions` and `search`, and answer with standalone
+  `mission-cards`, `project-missions` and `search` (ADR 0161), and answer with standalone
   text (the board 5 fallback) plus compact `structuredContent`
   (`@overlord/contract/mcp-render`) kept under 110,000 characters by paging
   a section, never by dropping missions silently. `Open in Overlord` links join

@@ -129,6 +129,20 @@ test('web reads use the exact project source on its owning runner and discard pr
   assert.equal(listed.status, 200);
   assert.equal(listed.headers.get('cache-control'), 'private, no-store');
   const catalog = (await listed.json()) as ProjectResourceReadCatalog;
+  assert.equal(catalog.find(resource => resource.resourceKey === 'repo')?.canWrite, true);
+  const scopedToken = await createUserToken({
+    label: 'Read-only project resource catalog',
+    scope: 'mission_lifecycle'
+  });
+  const scopedList = await fetch(url, {
+    headers: { Authorization: `Bearer ${scopedToken.secret}` }
+  });
+  assert.equal(scopedList.status, 200);
+  const scopedCatalog = (await scopedList.json()) as ProjectResourceReadCatalog;
+  assert.deepEqual(
+    scopedCatalog,
+    catalog.map(resource => ({ ...resource, canWrite: false }))
+  );
   assert.deepEqual(
     catalog.map(resource => resource.resourceKey),
     ['folder', 'nested', 'repo']

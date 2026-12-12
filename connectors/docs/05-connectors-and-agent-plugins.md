@@ -222,7 +222,16 @@ For agents with command/plugin support, provide commands for:
 - `record-work`
 - `spawn` or equivalent follow-up mission creation if useful
 
-Each command should call the same `ovld protocol` surface rather than duplicating behavior.
+Edit command descriptions and bodies in `connectors/core/commands/`. The
+renderer in `cli/src/connector-core-render.ts` supplies native paths, argument
+references, agent identifiers, and front matter for each adapter. Claude and
+Cursor install them as `commands/*.md`. Antigravity installs them as
+`skills/*.md`.
+
+Setup and plugin validation render directly from those sources. The
+`yarn connectors:commands:check` CI check verifies that every adapter manifest
+declares the full command set, rendering succeeds, and adapter-local copies
+have not been added.
 
 ## Hook Requirements
 

@@ -1,12 +1,7 @@
-import {
-  defaultAuthorizer,
-  makeActor,
-  type Permission,
-  PERMISSIONS,
-  type Role
-} from '@overlord/auth';
+import { type Permission, PERMISSIONS } from '@overlord/auth';
 import type { DatabaseClient } from '@overlord/database';
 
+import { workspaceActorHasPermission } from '../actor-permissions.js';
 import type { ServiceContext } from '../context.js';
 import { getProjectExecutionTargetSelection } from '../project-execution-target.js';
 
@@ -47,21 +42,14 @@ export class ChatAccess {
     );
     const out: ChatWorkspaceGrant[] = [];
     for (const row of rows) {
-      const roles = await this.db.all<{ role_key: string }>(
-        'SELECT role_key FROM role_assignments WHERE workspace_id = ? AND workspace_user_id = ? AND deleted_at IS NULL',
-        [row.workspace_id, row.workspace_user_id]
-      );
-      const actor = makeActor(
-        row.workspace_user_id,
-        roles.map(r => r.role_key as Role)
-      );
-      if (roles.length && defaultAuthorizer.can(actor, permission).allowed)
-        out.push({
-          workspaceId: row.workspace_id,
-          workspaceSlug: row.slug,
-          workspaceName: row.name,
-          workspaceUserId: row.workspace_user_id
-        });
+      const grant = {
+        workspaceId: row.workspace_id,
+        workspaceSlug: row.slug,
+        workspaceName: row.name,
+        workspaceUserId: row.workspace_user_id
+      };
+      const ctx = this.context(grant);
+      if (await workspaceActorHasPermission(ctx, ctx, permission)) out.push(grant);
     }
     return out;
   }

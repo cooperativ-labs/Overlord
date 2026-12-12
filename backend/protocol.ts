@@ -1,4 +1,4 @@
-import { type Permission, PERMISSIONS } from '@overlord/auth';
+import type { Permission, Role } from '@overlord/auth';
 import { PROTOCOL_FLAGS } from '@overlord/contract';
 
 import { resolveObjectiveRef, type ServiceContext } from '../packages/core/service/context.ts';
@@ -24,11 +24,11 @@ import {
   buildWebappServiceContext,
   buildWebappServiceContextForWorkspace,
   getActiveTokenProjectIds,
+  getAuthorizedWorkspace,
   getAuthorizedWorkspacesContext,
   serviceDatabaseClient
 } from './db.ts';
 import { ApiError } from './errors.ts';
-import { actorCan } from './rbac.ts';
 import {
   requireAnyWorkspacePermission,
   requirePermission,
@@ -200,11 +200,13 @@ export async function runProtocolSubcommand(
     if (entry.addressing !== 'objective-only') {
       await validateObjectiveAddressing({ ctx, address });
     }
-    ctx.canUpdateMissionItems = () =>
-      actorCan(PERMISSIONS.MISSION_UPDATE, {
-        workspaceId: ctx.workspace.id,
-        workspaceUserId: ctx.actorWorkspaceUserId
-      });
+    if (getAuthorizedWorkspacesContext()) {
+      const membership = getAuthorizedWorkspace(ctx.workspace.id);
+      ctx.actorRoleKeys =
+        membership && membership.workspaceUserId === ctx.actorWorkspaceUserId
+          ? (membership.roleKeys as Role[])
+          : [];
+    }
     return await entry.handler(ctx, body);
   } catch (error) {
     // A project name that matches in two workspaces is a question for the user,

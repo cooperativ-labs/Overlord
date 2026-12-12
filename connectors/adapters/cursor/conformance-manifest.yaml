@@ -1,4 +1,4 @@
-contractVersion: "184.1.6"
+contractVersion: "184.2.0"
 componentType: connector
 componentKey: cursor
 label: "Cursor Connector"
@@ -30,8 +30,10 @@ connector:
     - "commands/load.md"
     - "commands/prompt.md"
     - "commands/record-work.md"
+    # Rendered from core/scripts/hook-event.sh at setup.
     - "hooks/overlord-user-prompt-submit.sh"
     - "hooks/overlord-post-tool-use.sh"
+    # Rendered from core/scripts/hook-event.sh at setup.
     - "hooks/overlord-stop.sh"
     - "mcp.json"
     - "prompt-wrapper.md"

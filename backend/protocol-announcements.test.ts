@@ -15,12 +15,9 @@ const tempDir = mkdtempSync(path.join(tmpdir(), 'overlord-protocol-announcements
 const { bootstrapIntegrationTestDb } = await import('./test-helpers.ts');
 await bootstrapIntegrationTestDb({ sqlitePath: path.join(tempDir, 'webapp.sqlite') });
 
-const { requireDatabaseClient } = await import('./db.ts');
-const { createMission, createProject } = await import('./repository.ts');
+const { createMission, createProject, createProjectResource } = await import('./repository.ts');
 const { runProtocolSubcommand } = await import('./protocol.ts');
 const { ServiceError } = await import('../packages/core/service/errors.ts');
-const { assignNewProjectResourceIdentity } =
-  await import('../packages/core/service/workspace-resources.ts');
 
 after(() => {
   rmSync(tempDir, { recursive: true, force: true });
@@ -41,32 +38,14 @@ type View = {
   actions: { show: string; update: string | null };
 };
 
-async function linkResource(projectId: string, key: string, workspaceResourceId: string | null) {
-  const db = requireDatabaseClient();
-  const project = await db.get<{ workspace_id: string }>(
-    `SELECT workspace_id FROM projects WHERE id = ?`,
-    [projectId]
-  );
-  const id = randomUUID();
-  const now = new Date().toISOString();
-  await db.run(
-    `INSERT INTO project_resources
-       (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status,
-        created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 1, 'read_write', 'active', ?, ?)`,
-    [id, project!.workspace_id, projectId, key, key, now, now]
-  );
-  return assignNewProjectResourceIdentity(db, {
-    workspaceId: project!.workspace_id,
-    projectResourceId: id,
-    workspaceResourceId,
-    now
-  });
-}
-
 async function attachedObjective(name: string, resource: string | null) {
   const project = await createProject({ name: `${name} ${Date.now()}`, color: '#123456' });
-  const identity = await linkResource(project.id, 'repo', resource);
+  const { workspaceResourceId: identity } = await createProjectResource(project.id, {
+    resourceKey: 'repo',
+    sourceUrl: 'https://example.test/repo.git',
+    workspaceResourceId: resource
+  });
+  assert.ok(identity, 'the REST repository writer assigns an identity');
   const mission = await createMission({ projectId: project.id, firstObjective: `${name} work` });
   const objective = mission.objectives[0]!;
   const attached = (await runProtocolSubcommand('attach', {

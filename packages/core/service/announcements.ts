@@ -16,17 +16,13 @@ import {
 import { type DatabaseClient, formatObjectiveDisplayId } from '@overlord/database';
 import { createHash } from 'node:crypto';
 
-import {
-  requireProjectInScope,
-  resolveMissionId,
-  resolveObjectiveRef,
-  type ServiceContext
-} from './context.js';
+import { selectAnnouncementResource } from './announcement-board-selection.js';
+import { requireProjectInScope, type ServiceContext } from './context.js';
 import { isUniqueViolation } from './delivery-finalization.js';
 import { ServiceError } from './errors.js';
 import { compareSemanticVersions } from './semver.js';
-import { hashSessionKey, newId, nowIso, toIsoOrNull } from './util.js';
-import { ensureProjectResourceWorkspaceResource } from './workspace-resources.js';
+import { resolveSessionByKey } from './session-lookup.js';
+import { newId, nowIso, toIsoOrNull } from './util.js';
 
 /**
  * Agent announcement board (coo:1478, ADR 0134; contract/protocol.md
@@ -508,46 +504,12 @@ async function resolveAnnouncementCaller(
   ctx: ServiceContext,
   { sessionKey, missionRef, objectiveRef, connectionMethod }: AnnouncementCallerRef
 ): Promise<AnnouncementCaller> {
-  const session = await ctx.db.get<{
-    id: string;
-    mission_id: string;
-    objective_id: string;
-    project_id: string;
-    connection_method: string | null;
-  }>(
-    `SELECT id, mission_id, objective_id, project_id, connection_method
-       FROM agent_sessions
-      WHERE workspace_id = ? AND session_key_hash = ? AND deleted_at IS NULL AND ended_at IS NULL
-      ORDER BY started_at DESC LIMIT 1`,
-    [ctx.workspace.id, hashSessionKey(sessionKey)]
-  );
-  if (!session) {
-    throw new ServiceError(
-      'The announcement board requires a live attached session',
-      'invalid_session',
-      401
-    );
-  }
+  const session = await resolveSessionByKey(ctx, sessionKey, {
+    missionId: missionRef,
+    objectiveId: objectiveRef,
+    connectionMethod
+  });
   requireProjectInScope(ctx, session.project_id);
-  if (missionRef) {
-    const mission = await resolveMissionId(ctx, missionRef);
-    if (mission.id !== session.mission_id) {
-      throw new ServiceError('Session key does not match mission', 'invalid_session', 401);
-    }
-  }
-  if (objectiveRef) {
-    // Resolve without scoping to the session's mission, so naming another
-    // objective is reported as a session mismatch rather than a bad reference.
-    const objective = await resolveObjectiveRef({ ctx, ref: objectiveRef }).catch(
-      (error: unknown) => {
-        if (error instanceof ServiceError && error.code === 'objective_not_found') return null;
-        throw error;
-      }
-    );
-    if (!objective || objective.id !== session.objective_id) {
-      throw new ServiceError('Objective does not match session', 'invalid_session', 401);
-    }
-  }
   const objective = await ctx.db.get<{ resource_key: string | null }>(
     `SELECT resource_key FROM objectives WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
     [session.objective_id, ctx.workspace.id]
@@ -577,30 +539,30 @@ async function resolveCallerBoard(
   { resourceKey, targetBranch }: { resourceKey: string | null; targetBranch: string }
 ): Promise<CallerBoard> {
   const resources = await ctx.db.all<{
-    id: string;
     resource_key: string;
     workspace_resource_id: string | null;
   }>(
-    `SELECT id, resource_key, workspace_resource_id
+    `SELECT resource_key, workspace_resource_id
        FROM project_resources
       WHERE project_id = ? AND workspace_id = ? AND deleted_at IS NULL
       ORDER BY is_primary DESC, created_at ASC, id ASC`,
     [caller.projectId, ctx.workspace.id]
   );
   const resourceKeys = resources.map(resource => resource.resource_key);
-  const selectedKey =
-    resourceKey ??
-    caller.objectiveResourceKey ??
-    (resources.length === 1 ? resources[0]!.resource_key : null);
-  if (!selectedKey) {
-    if (resources.length === 0) {
-      throw new ServiceError(
-        'This project has no linked resources, so it has no announcement board',
-        'announcement_resource_not_found',
-        404,
-        { resourceKeys }
-      );
-    }
+  const selection = selectAnnouncementResource(
+    resourceKeys,
+    caller.objectiveResourceKey,
+    resourceKey
+  );
+  if (selection.kind === 'empty') {
+    throw new ServiceError(
+      'This project has no linked resources, so it has no announcement board',
+      'announcement_resource_not_found',
+      404,
+      { resourceKeys }
+    );
+  }
+  if (selection.kind === 'required') {
     throw new ServiceError(
       'This project links several resources; pass resourceKey to choose the board',
       'announcement_resource_selection_required',
@@ -608,22 +570,27 @@ async function resolveCallerBoard(
       { resourceKeys }
     );
   }
-  const resource = resources.find(candidate => candidate.resource_key === selectedKey);
-  if (!resource) {
+  if (selection.kind === 'unknown') {
     throw new ServiceError(
-      `This project has no resource "${selectedKey}"`,
+      `This project has no resource "${selection.key}"`,
       'announcement_resource_not_found',
       404,
       { resourceKeys }
     );
   }
-  const workspaceResourceId =
-    resource.workspace_resource_id ??
-    (await ensureProjectResourceWorkspaceResource(ctx.db, {
-      workspaceId: ctx.workspace.id,
-      projectResourceId: resource.id
-    }));
-  return { workspaceResourceId, resourceKey: resource.resource_key, targetBranch };
+  const resource = resources.find(candidate => candidate.resource_key === selection.key);
+  if (!resource?.workspace_resource_id) {
+    throw new ServiceError(
+      `Project resource "${selection.key}" is missing its workspace resource identity`,
+      'workspace_resource_identity_missing',
+      500
+    );
+  }
+  return {
+    workspaceResourceId: resource.workspace_resource_id,
+    resourceKey: selection.key,
+    targetBranch
+  };
 }
 
 type AnnouncementRow = {

@@ -957,6 +957,16 @@ mission-card:
   Returns:
     { kind: mission_card, card }. Open questions and forYou are null without session:read.
 
+mission-cards:
+  Purpose:
+    Read several missions as compact cards in one request.
+  Flag details:
+    --mission-ids-json <json> or --mission-ids-file <path|->
+                                JSON array of 1 to 25 mission UUIDs or display ids
+  Returns:
+    { kind: mission_card_batch, cards, missing }, both in request order; missing names each
+    reference that could not be read, with the reason.
+
 discuss-objective:
   Purpose:
     Mark the selected draft objective (or first draft by position) as submitted. Does not start execution — use attach.

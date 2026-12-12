@@ -1,3 +1,5 @@
+import { EXECUTION_BEGUN_OBJECTIVE_STATES } from '@overlord/contract';
+
 /**
  * SQL assignment fragments that stamp an objective's lifecycle moments.
  *
@@ -31,8 +33,4 @@ export const OBJECTIVE_REOPENED_AT_ASSIGNMENT = 'reopened_at = ?';
  * therefore stamps `reopened_at`. `launching → draft` (a wedged launch reset)
  * has not begun an execution run, so it is not a run boundary.
  */
-export const OBJECTIVE_REOPENABLE_STATES: readonly string[] = Object.freeze([
-  'executing',
-  'pending_delivery',
-  'complete'
-]);
+export const OBJECTIVE_REOPENABLE_STATES: readonly string[] = EXECUTION_BEGUN_OBJECTIVE_STATES;

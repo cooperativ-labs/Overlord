@@ -21,6 +21,7 @@ import {
   recordHookPrompt,
   resolveHookBinding
 } from './hook-binding.js';
+import { writeNativeSessionId } from './native-session.js';
 import { asRecord, asRecordOrNull } from './records.js';
 
 /**
@@ -50,6 +51,7 @@ export type NativeHookEventResult = {
     | 'unsupported_event'
     | 'unbound'
     | 'empty_prompt'
+    | 'initial_prompt'
     | 'repeated_prompt'
     | 'harness_notification'
     | 'stop_hook_active'
@@ -124,11 +126,12 @@ function isFalse(value: unknown): boolean {
  *
  * The protocol has two lifecycle hook types. Claude and Codex name them natively; Antigravity has
  * no per-submission prompt event, and carries the submitted prompt as `lastUserInput` on
- * `PreInvocation`. The connector codec says which native event is a prompt submission (its rule
- * kind is `prompt.submitted`), so that mapping is connector-owned rather than a name list here.
+ * `PreInvocation`. The codec maps prompt events. Cursor's native `stop` spelling maps to the
+ * lifecycle-only Stop event, which has no observation rule in the codec.
  */
 function canonicalHookType(codec: CodecSpec, nativeEvent: string | null): NativeHookType | null {
   if (isNativeHookType(nativeEvent)) return nativeEvent;
+  if (codec.adapter === 'cursor' && nativeEvent === 'stop') return 'Stop';
   const rule = findCodecRule(codec, nativeEvent);
   return rule?.kind === 'prompt.submitted' ? 'UserPromptSubmit' : null;
 }
@@ -152,7 +155,7 @@ function promptRule(codec: CodecSpec, nativeEvent: string | null): CodecEventRul
  * conversation. A native `UserPromptSubmit` is one submission per call and is never collapsed.
  */
 function isPerInvocationPromptEvent(rule: CodecEventRule | null): boolean {
-  return rule !== null && rule.native !== 'UserPromptSubmit';
+  return rule?.native === 'PreInvocation';
 }
 
 /**
@@ -189,6 +192,11 @@ const STOP_CONTINUE_DECISION: Readonly<Record<string, string>> = Object.freeze({
 });
 
 export function stopContinueOutput(agent: string, reason: string): Record<string, unknown> {
+  if (agent === 'cursor') {
+    return {
+      followup_message: `${reason} Complete the required verification and deliver the attached mission now.`
+    };
+  }
   return { decision: STOP_CONTINUE_DECISION[agent] ?? 'block', reason };
 }
 
@@ -224,7 +232,7 @@ export async function runNativeHookEvent({
   const codec = findAgentSessionCodec(normalizedAgent);
   if (!codec) return skip('no_codec');
   const payload = parseNativePayload(payloadRaw);
-  if (!payload || typeof payload !== 'object') return skip('no_payload');
+  if (!asRecordOrNull(payload)) return skip('no_payload');
 
   const nativeEvent = resolveNativeEventName(codec, payload);
   const nativeHookType = canonicalHookType(codec, nativeEvent);
@@ -234,7 +242,11 @@ export async function runNativeHookEvent({
   const hookType = hookTypeFlag ?? nativeHookType ?? nativeEvent;
   if (!isNativeHookType(hookType)) return skip('unsupported_event', hookType);
 
-  const nativeSessionId = resolveNativeSessionId(codec, payload);
+  const nativeSessionId =
+    resolveNativeSessionId(codec, payload) ??
+    (normalizedAgent === 'codex'
+      ? env.CODEX_SESSION_ID?.trim() || env.CODEX_THREAD_ID?.trim() || null
+      : null);
   // Scope gate: everything above is a bounded parse of the payload already in hand. Nothing
   // below runs for a session Overlord did not launch or attach.
   const binding = resolveHookBinding({
@@ -277,7 +289,41 @@ export async function runNativeHookEvent({
 
   if (hookType === 'UserPromptSubmit') {
     const rule = promptRule(codec, nativeEvent);
-    const prompt = stringOrNull(readPath(payload, rule?.promptPath ?? 'prompt'))?.trim() ?? '';
+    const prompt =
+      stringOrNull(readPath(payload, rule?.promptPath ?? 'prompt'))?.trim() ||
+      (normalizedAgent === 'cursor' ? stringOrNull(readPath(payload, 'message'))?.trim() : '') ||
+      '';
+    if (
+      nativeSessionId &&
+      binding.source === 'env' &&
+      (normalizedAgent === 'codex' || (normalizedAgent === 'cursor' && prompt))
+    ) {
+      try {
+        writeNativeSessionId({
+          agent: normalizedAgent,
+          missionId: binding.missionId,
+          objectiveId: binding.objectiveId,
+          workingDirectory: binding.workingDirectory,
+          externalSessionId: nativeSessionId
+        });
+      } catch {
+        // Correlation is best-effort. The native id is still available for this request.
+      }
+    }
+    const codexTurn = normalizedAgent === 'codex' ? readPath(payload, 'turn_number') : undefined;
+    const codexTurnNumber =
+      typeof codexTurn === 'number' && Number.isSafeInteger(codexTurn)
+        ? String(codexTurn)
+        : typeof codexTurn === 'string' && /^\d+$/.test(codexTurn)
+          ? codexTurn
+          : null;
+    const nativeTurnId = stringOrNull(readPath(payload, rule?.turnIdPath))?.trim();
+    if (
+      normalizedAgent === 'codex' &&
+      (codexTurnNumber === '0' || (!codexTurnNumber && !nativeTurnId))
+    ) {
+      return skip('initial_prompt', hookType);
+    }
     if (!prompt) return skip('empty_prompt', hookType);
     if (isHarnessNotificationPrompt(normalizedAgent, prompt)) {
       return skip('harness_notification', hookType);
@@ -289,9 +335,9 @@ export async function runNativeHookEvent({
         return skip('repeated_prompt', hookType);
       }
     }
-    const turnIndex = nativeSessionId
-      ? nextHookTurnIndex({ agent: normalizedAgent, nativeSessionId })
-      : null;
+    const turnIndex =
+      (normalizedAgent === 'codex' ? codexTurnNumber || nativeTurnId : null) ||
+      (nativeSessionId ? nextHookTurnIndex({ agent: normalizedAgent, nativeSessionId }) : null);
     // Prompt text travels as a file input, never as a flag: flags can end up in argv.
     const result = await post(turnIndex === null ? {} : { '--turn-index': String(turnIndex) }, {
       '--prompt-file': prompt
@@ -313,10 +359,15 @@ export async function runNativeHookEvent({
   // Stop: the delivery reminder. `stop_hook_active` means this stop already follows a block,
   // so answering again could loop; the reminder is also shown once per session and objective.
   // Antigravity spells the same guard `continuation_active` (agy 1.5.6): this stop already
-  // follows a continuation an earlier Stop hook requested.
+  // follows a continuation an earlier Stop hook requested. Cursor counts those loops.
+  const loopCount = readPath(payload, 'loop_count');
   if (
     isTrue(readPath(payload, 'stop_hook_active')) ||
-    isTrue(readPath(payload, 'continuation_active'))
+    isTrue(readPath(payload, 'continuation_active')) ||
+    (normalizedAgent === 'cursor' &&
+      typeof loopCount === 'number' &&
+      Number.isInteger(loopCount) &&
+      loopCount > 0)
   ) {
     return skip('stop_hook_active', hookType);
   }
@@ -346,11 +397,15 @@ export async function runNativeHookEvent({
   };
   if (!deliveryStatus.needed) return { ...base, hookOutput: {} };
   markStopReminder(binding.sessionKey, binding.objectiveId);
+  const fallbackReason =
+    normalizedAgent === 'cursor'
+      ? 'Pending Overlord delivery work detected.'
+      : 'This objective has not been delivered yet.';
   return {
     ...base,
     hookOutput: stopContinueOutput(
       normalizedAgent,
-      `[Overlord] ${deliveryStatus.reason ?? 'This objective has not been delivered yet.'}`
+      `[Overlord] ${deliveryStatus.reason ?? fallbackReason}`
     )
   };
 }

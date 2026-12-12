@@ -143,42 +143,6 @@ export async function createWorkspaceResource(
   return id;
 }
 
-/**
- * The workspace resource a project resource links to, assigning a new,
- * distinct one when the row has none yet (rows written before the identity
- * existed, or by a writer that does not assign one). The assignment is
- * identity bookkeeping: the project resource's revision is unchanged.
- */
-export async function ensureProjectResourceWorkspaceResource(
-  db: DatabaseClient,
-  { workspaceId, projectResourceId }: { workspaceId: string; projectResourceId: string }
-): Promise<string> {
-  const row = await readProjectResourceIdentity(db, { workspaceId, projectResourceId });
-  if (row.workspace_resource_id) return row.workspace_resource_id;
-
-  const workspaceResourceId = await createWorkspaceResource(db, {
-    workspaceId,
-    label: row.label?.trim() || row.resource_key
-  });
-  await db.run(
-    `UPDATE project_resources SET workspace_resource_id = ?
-      WHERE id = ? AND workspace_resource_id IS NULL`,
-    [workspaceResourceId, projectResourceId]
-  );
-  const linked = (await db.get(`SELECT workspace_resource_id FROM project_resources WHERE id = ?`, [
-    projectResourceId
-  ])) as { workspace_resource_id: string | null } | undefined;
-  if (linked?.workspace_resource_id && linked.workspace_resource_id !== workspaceResourceId) {
-    // A concurrent writer assigned one first; drop the unused identity.
-    await retireWorkspaceResourceIfUnlinked(db, {
-      workspaceId,
-      workspaceResourceId,
-      now: nowIso()
-    });
-  }
-  return linked?.workspace_resource_id ?? workspaceResourceId;
-}
-
 /** Live project resources linked to a workspace resource, oldest first. */
 export async function listWorkspaceResourceProjectLinks(
   db: DatabaseClient,
@@ -257,16 +221,12 @@ export async function linkProjectResourceToWorkspaceResource(
     workspaceId,
     projectResourceId,
     workspaceResourceId,
-    now = nowIso(),
-    countsAsEdit = true
+    now = nowIso()
   }: {
     workspaceId: string;
     projectResourceId: string;
     workspaceResourceId: string;
     now?: string;
-    /** False when the resource was inserted in this same write: its first
-     * identity is part of the insert, not a later edit of the row. */
-    countsAsEdit?: boolean;
   }
 ): Promise<WorkspaceResourceLinkResult> {
   const resource = await readProjectResourceIdentity(db, { workspaceId, projectResourceId });
@@ -314,12 +274,10 @@ export async function linkProjectResourceToWorkspaceResource(
   }
 
   await db.run(
-    countsAsEdit
-      ? `UPDATE project_resources
-            SET workspace_resource_id = ?, updated_at = ?, revision = revision + 1
-          WHERE id = ?`
-      : `UPDATE project_resources SET workspace_resource_id = ? WHERE id = ?`,
-    countsAsEdit ? [target.id, now, resource.id] : [target.id, resource.id]
+    `UPDATE project_resources
+        SET workspace_resource_id = ?, updated_at = ?, revision = revision + 1
+      WHERE id = ?`,
+    [target.id, now, resource.id]
   );
 
   if (previousId) {
@@ -380,10 +338,15 @@ export async function bindVerifiedProviderRepository(
   if (!provider || !repositoryId) {
     throw new ServiceError('A verified repository needs a provider and an ID', 'validation_error');
   }
-  const currentId = await ensureProjectResourceWorkspaceResource(db, {
-    workspaceId,
-    projectResourceId
-  });
+  const resource = await readProjectResourceIdentity(db, { workspaceId, projectResourceId });
+  const currentId = resource.workspace_resource_id;
+  if (!currentId) {
+    throw new ServiceError(
+      `Project resource "${resource.resource_key}" is missing its workspace resource identity`,
+      'workspace_resource_identity_missing',
+      500
+    );
+  }
   const holder = (await db.get(
     `SELECT id, workspace_id, label, provider, provider_repository_id
        FROM workspace_resources
@@ -422,37 +385,6 @@ export async function bindVerifiedProviderRepository(
     [provider, repositoryId, now, currentId]
   );
   return { workspaceResourceId: currentId, outcome: 'recorded' };
-}
-
-/**
- * Give a newly inserted project resource its identity: the explicitly
- * requested workspace resource when one is named, else a fresh one.
- */
-export async function assignNewProjectResourceIdentity(
-  db: DatabaseClient,
-  {
-    workspaceId,
-    projectResourceId,
-    workspaceResourceId = null,
-    now = nowIso()
-  }: {
-    workspaceId: string;
-    projectResourceId: string;
-    workspaceResourceId?: string | null;
-    now?: string;
-  }
-): Promise<string> {
-  if (workspaceResourceId) {
-    const result = await linkProjectResourceToWorkspaceResource(db, {
-      workspaceId,
-      projectResourceId,
-      workspaceResourceId,
-      now,
-      countsAsEdit: false
-    });
-    return result.workspaceResourceId;
-  }
-  return await ensureProjectResourceWorkspaceResource(db, { workspaceId, projectResourceId });
 }
 
 /**

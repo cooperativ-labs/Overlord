@@ -194,9 +194,9 @@ hazards:
   - id: prompt-hook-inside-app-server-threads
     severity: medium
     summary: >-
-      The plugin's UserPromptSubmit callback writes the native-session alias and spawns
-      `ovld protocol hook-event`; inside an Overlord-driven app server it must do neither, for
-      the same reason as the PostToolUse callback.
+      The shared UserPromptSubmit wrapper forwards stdin to `ovld protocol hook-event`,
+      which handles native-session correlation and follow-up capture. Inside an Overlord-driven
+      app server the wrapper exits before reading stdin or spawning the CLI.
     verification: verified
     mitigation: implemented
     fixture: fixtures/control-plane-surface-prompt-guard.json

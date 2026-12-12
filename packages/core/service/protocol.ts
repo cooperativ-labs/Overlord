@@ -1,11 +1,13 @@
-import { firstDraft, nextUpDraft, sortObjectivesByLifecycleOrder } from '@overlord/automations';
 import {
+  ACTIVE_OBJECTIVE_STATES,
   CAPTURE_GAP_CODES,
   type CaptureBindingState,
   type FileChangeSource,
+  isObjectiveStateIn,
   KNOWN_RISK_SHORT_RULE,
   MAX_CAPTURE_HEALTH_CODES,
-  type ReportDraftAttachBaselineV1
+  type ReportDraftAttachBaselineV1,
+  resolveActiveObjective
 } from '@overlord/contract';
 import { type DatabaseClient, UPDATE_EVENT_TYPES, UPDATE_PHASES } from '@overlord/database';
 import { createHash } from 'node:crypto';
@@ -137,7 +139,15 @@ import {
   sealDraft
 } from './report-draft.js';
 import { enqueueRunQueueDispatch, retireEmptyRunQueues } from './run-queue.js';
-import { generateSessionKey, hashSessionKey, newId, nowIso } from './util.js';
+import {
+  findSessionByKey,
+  followUpRecoveryInstruction,
+  type InstructionStyle,
+  instructionStyleFor,
+  resolveSessionByKey,
+  type SessionRow
+} from './session-lookup.js';
+import { generateSessionKey, newId, nowIso } from './util.js';
 import { enqueueWebhookEvent } from './webhook-events.js';
 import { enqueueDeliveryComposeJob } from './worker-jobs.js';
 import { resolveAgentMissionAssignee } from './workspace-members.js';
@@ -190,30 +200,10 @@ export type AttachResponse = Omit<
   directives: MissionEventSummary[];
 };
 
-type SessionRow = {
-  id: string;
-  mission_id: string;
-  objective_id: string;
-  phase: string;
-  delivery_state: string;
-  ended_at: string | null;
-  external_session_id: string | null;
-  connection_method: string | null;
-};
-
-/**
- * Which tool vocabulary the attach rules are written in (plan coo:1294 D7). A
- * caller on MCP has Overlord tools and payload fields, not `ovld` commands and
- * flags, so it must never be told to run a CLI command it does not have.
- */
-export type InstructionStyle = 'cli' | 'mcp';
+export { type InstructionStyle, instructionStyleFor };
 
 /** `--connection-method` values a caller may declare on attach and resume-follow-up. */
 export const ATTACH_CONNECTION_METHODS = ['cli', 'mcp'] as const;
-
-export function instructionStyleFor(connectionMethod: string | null | undefined): InstructionStyle {
-  return connectionMethod === 'mcp' ? 'mcp' : 'cli';
-}
 
 const INSTRUCTIONS_PRECEDENCE =
   'These instructions are authoritative for this session. Where an installed Overlord skill or plugin says otherwise, follow these.';
@@ -292,54 +282,23 @@ export function postDeliveryInstruction({
   return `Delivered; this session has ended. Do not continue implementation. ${followUpRecoveryInstruction({ style, missionDisplayId, objectiveDisplayId })}`;
 }
 
-function followUpRecoveryInstruction({
-  style,
-  missionDisplayId,
-  objectiveDisplayId
-}: {
-  style: InstructionStyle;
-  missionDisplayId: string;
-  objectiveDisplayId: string;
-}): string {
-  if (style === 'mcp') {
-    return 'If the user asks for more work on this objective, ask them to start follow-up work from Overlord.';
-  }
-  return `If the user asks for more work on this objective, first run \`ovld protocol resume-follow-up --mission-id ${missionDisplayId} --objective-id ${objectiveDisplayId} --summary "<what you will do>"\`, use the session key it returns, and deliver again when done.`;
-}
-
 function protocolWorkflow(style: InstructionStyle): string {
   return style === 'mcp' ? MCP_PROTOCOL_WORKFLOW : CLI_PROTOCOL_WORKFLOW;
 }
 
-function resolveActiveObjective(objectives: ObjectiveSummary[]): ObjectiveSummary {
-  const rankedStates = ['executing', 'launching', 'pending_delivery'] as const;
-  for (const state of rankedStates) {
-    const matches = objectives.filter(objective => objective.state === state);
-    if (matches.length > 1) {
-      throw new ServiceError(
-        'Multiple active objectives; pass --objective-id to attach',
-        'ambiguous_active_objective',
-        409
-      );
-    }
-    if (matches.length === 1) return matches[0]!;
+function requireActiveObjective(objectives: ObjectiveSummary[]): ObjectiveSummary {
+  const resolution = resolveActiveObjective(objectives);
+  if (resolution.kind === 'ambiguous') {
+    throw new ServiceError(
+      'Multiple active objectives; pass --objective-id to attach',
+      'ambiguous_active_objective',
+      409
+    );
   }
-
-  // No active objective. Attach is an explicit execution order, so an
-  // objective an agent already submitted for discussion wins (discuss → attach),
-  // then the next runnable draft (skips blank drafts), then the first draft,
-  // then any unfinished objective — each by position, created_at, id (coo:1274).
-  const ordered = sortObjectivesByLifecycleOrder(objectives);
-  const active =
-    ordered.find(o => o.state === 'submitted') ??
-    nextUpDraft(objectives) ??
-    firstDraft(objectives) ??
-    ordered.find(o => o.state !== 'complete');
-
-  if (!active) {
+  if (resolution.kind === 'none') {
     throw new ServiceError('No active objective found on mission', 'no_active_objective', 409);
   }
-  return active;
+  return resolution.objective;
 }
 
 /**
@@ -347,7 +306,7 @@ function resolveActiveObjective(objectives: ObjectiveSummary[]): ObjectiveSummar
  *
  * 1. Explicit `--objective-id` (UUID or display id) that belongs to this mission.
  * 2. Else the execution request's `objective_id`.
- * 3. Else today's `resolveActiveObjective`.
+ * 3. Else the shared `resolveActiveObjective` selection.
  *
  * When (1) or (2) is present, do not fall through to (3).
  */
@@ -369,7 +328,7 @@ async function resolvePinnedObjective({
   objectiveId?: string | null;
 }): Promise<ObjectiveSummary> {
   const explicit = objectiveId?.trim();
-  if (!explicit) return resolveActiveObjective(objectives);
+  if (!explicit) return requireActiveObjective(objectives);
 
   const resolved = await resolveObjectiveRef({ ctx, ref: explicit, missionId });
   const match = objectives.find(candidate => candidate.id === resolved.id);
@@ -427,53 +386,7 @@ async function resolvePinnedAttachObjective({
     return match;
   }
 
-  return resolveActiveObjective(objectives);
-}
-
-async function getSessionByKeyMaybeEnded(
-  ctx: ServiceContext,
-  sessionKey: string,
-  options: { includeEnded?: boolean } = {}
-): Promise<SessionRow | undefined> {
-  const hash = hashSessionKey(sessionKey);
-  const endedFilter = options.includeEnded ? '' : 'AND ended_at IS NULL';
-  return (await ctx.db.get(
-    `SELECT id, mission_id, objective_id, phase, delivery_state, ended_at, external_session_id,
-            connection_method
-       FROM agent_sessions
-       WHERE workspace_id = ? AND session_key_hash = ? AND deleted_at IS NULL ${endedFilter}
-       ORDER BY started_at DESC LIMIT 1`,
-    [ctx.workspace.id, hash]
-  )) as SessionRow | undefined;
-}
-
-async function getSessionByKey(
-  ctx: ServiceContext,
-  sessionKey: string,
-  mission: { id: string; displayId: string }
-): Promise<SessionRow> {
-  const row = await getSessionByKeyMaybeEnded(ctx, sessionKey, { includeEnded: true });
-
-  if (!row || row.ended_at) {
-    if (row?.mission_id === mission.id && row.delivery_state === 'delivered') {
-      const objective = (await listObjectives({ ctx, missionId: mission.id })).find(
-        candidate => candidate.id === row.objective_id
-      );
-      if (objective?.state === 'complete') {
-        throw new ServiceError(
-          `This protocol session ended at delivery. ${followUpRecoveryInstruction({
-            style: instructionStyleFor(row.connection_method),
-            missionDisplayId: mission.displayId,
-            objectiveDisplayId: objective.displayId
-          })}`,
-          'invalid_session',
-          401
-        );
-      }
-    }
-    throw new ServiceError('Invalid or expired session key', 'invalid_session', 401);
-  }
-  return row;
+  return requireActiveObjective(objectives);
 }
 
 async function getLatestSessionByExternalId({
@@ -989,7 +902,11 @@ async function contextForObjective({
       projectResourcesSection,
       // Attach and resume-follow-up only; context reads have no session to post with.
       announcementBoard: includeMissionSummary
-        ? announcementBoardInstructions({ style, resources: projectResources })
+        ? announcementBoardInstructions({
+            style,
+            resources: projectResources,
+            objectiveResourceKey: objective.resourceKey ?? null
+          })
         : null,
       missionSummary: missionSummary !== null,
       otherMissionOpenItems,
@@ -1117,10 +1034,10 @@ export async function attachSession({
   // via mission state — with two executing siblings that 409s as ambiguous.
   let resolvedObjectiveId = objectiveId;
   if (existingSessionKey?.trim() && !explicitPin) {
-    const existing = await getSessionByKey(ctx, existingSessionKey, mission);
-    if (existing.mission_id !== mission.id) {
-      throw new ServiceError('Session key belongs to a different mission', 'invalid_session', 401);
-    }
+    const existing = await resolveSessionByKey(ctx, existingSessionKey, {
+      missionId: mission.id,
+      missionMismatchMessage: 'Session key belongs to a different mission'
+    });
     resolvedObjectiveId = existing.objective_id;
   }
   const pinned = Boolean(resolvedObjectiveId?.trim() || executionRequestId?.trim());
@@ -1142,10 +1059,10 @@ export async function attachSession({
   const context = { mission, objective };
 
   if (existingSessionKey) {
-    const existing = await getSessionByKey(ctx, existingSessionKey, mission);
-    if (existing.mission_id !== context.mission.id) {
-      throw new ServiceError('Session key belongs to a different mission', 'invalid_session', 401);
-    }
+    const existing = await resolveSessionByKey(ctx, existingSessionKey, {
+      missionId: context.mission.id,
+      missionMismatchMessage: 'Session key belongs to a different mission'
+    });
     if (pinned && existing.objective_id !== objective.id) {
       throw new ServiceError(
         'Session key belongs to a different objective',
@@ -1500,14 +1417,11 @@ async function resolveFollowUpObjective({
   sessionKey?: string | null;
   externalSessionId?: string | null;
 }): Promise<{ objective: ObjectiveSummary | undefined; session: SessionRow | undefined }> {
-  const active =
-    objectives.find(objective =>
-      ['executing', 'pending_delivery', 'launching', 'submitted', 'draft'].includes(objective.state)
-    ) ?? undefined;
+  const active = objectives.find(objective => objective.state !== 'complete') ?? undefined;
   if (active) return { objective: active, session: undefined };
 
   const sessionFromKey = sessionKey
-    ? await getSessionByKeyMaybeEnded(ctx, sessionKey, { includeEnded: true })
+    ? await findSessionByKey(ctx, sessionKey, { includeEnded: true })
     : undefined;
   const objectiveFromKey = objectiveFromSession(objectives, sessionFromKey);
   if (objectiveFromKey) return { objective: objectiveFromKey, session: sessionFromKey };
@@ -1550,7 +1464,7 @@ async function stopHookDeliveryStatus({
   sessionId: string | null;
   deliveryStatus: HookDeliveryStatus;
 }> {
-  const session = sessionKey ? await getSessionByKeyMaybeEnded(ctx, sessionKey) : undefined;
+  const session = sessionKey ? await findSessionByKey(ctx, sessionKey) : undefined;
   if (!session) {
     return {
       eventId: null,
@@ -1647,10 +1561,10 @@ export async function recordHookEvent({
   });
 
   if (!session && sessionKey) {
-    session = await getSessionByKeyMaybeEnded(ctx, sessionKey, { includeEnded: true });
+    session = await findSessionByKey(ctx, sessionKey, { includeEnded: true });
   }
 
-  if (!session && objective && ['executing', 'pending_delivery'].includes(objective.state)) {
+  if (!session && objective && isObjectiveStateIn(objective.state, ACTIVE_OBJECTIVE_STATES)) {
     session = await getLatestSessionForObjective({
       ctx,
       objectiveId: objective.id,
@@ -1685,7 +1599,9 @@ export async function recordHookEvent({
   const eventId = newId();
   const now = nowIso();
   const phase =
-    objective && ['executing', 'pending_delivery'].includes(objective.state) ? 'execute' : 'review';
+    objective && isObjectiveStateIn(objective.state, ACTIVE_OBJECTIVE_STATES)
+      ? 'execute'
+      : 'review';
 
   await ctx.db.run(
     `INSERT INTO mission_events
@@ -1771,7 +1687,7 @@ export async function resumeFollowUp({
     }
 
     const activeObjective = objectives.find(objective =>
-      ['executing', 'pending_delivery'].includes(objective.state)
+      isObjectiveStateIn(objective.state, ACTIVE_OBJECTIVE_STATES)
     );
     if (activeObjective) {
       throw new ServiceError(
@@ -1935,10 +1851,7 @@ export async function heartbeatSession({
   note?: string | null;
 }): Promise<{ ok: true }> {
   const mission = await resolveMissionId(ctx, missionId);
-  const session = await getSessionByKey(ctx, sessionKey, mission);
-  if (session.mission_id !== mission.id) {
-    throw new ServiceError('Session key does not match mission', 'invalid_session', 401);
-  }
+  const session = await resolveSessionByKey(ctx, sessionKey, { missionId: mission.id });
 
   const now = nowIso();
   const fields = ['last_heartbeat_at = ?', 'updated_at = ?', 'revision = revision + 1'];
@@ -2585,7 +2498,7 @@ export async function syncChanges({
   // Delivery is non-blocking even when the ledger drain fails. Permit only
   // evidence recovery on delivered sessions; lifecycle writers still require
   // an active key and all callers retain the normal authorization boundary.
-  const session = await getSessionByKeyMaybeEnded(ctx, sessionKey, { includeEnded: true });
+  const session = await findSessionByKey(ctx, sessionKey, { includeEnded: true });
   if (!session || (session.ended_at && session.delivery_state !== 'delivered')) {
     throw new ServiceError('Invalid or expired session key', 'invalid_session', 401);
   }
@@ -2743,10 +2656,7 @@ export async function updateSession({
       write: draftWrite
     });
   }
-  const session = await getSessionByKey(ctx, sessionKey, mission);
-  if (session.mission_id !== mission.id) {
-    throw new ServiceError('Session key does not match mission', 'invalid_session', 401);
-  }
+  const session = await resolveSessionByKey(ctx, sessionKey, { missionId: mission.id });
 
   if (session.delivery_state === 'delivered' && !beginFollowUpWork) {
     throw deliveryBoundaryError();
@@ -2962,7 +2872,7 @@ async function updateSessionWithDraft({
       400
     );
   }
-  const session = await getSessionByKeyMaybeEnded(ctx, sessionKey, { includeEnded: true });
+  const session = await findSessionByKey(ctx, sessionKey, { includeEnded: true });
   if (!session) {
     throw new ServiceError('Invalid or expired session key', 'invalid_session', 401);
   }
@@ -3138,16 +3048,21 @@ export async function askQuestion({
   }
 
   const mission = await resolveMissionId(ctx, missionId);
-  const session = await getSessionByKey(ctx, sessionKey, mission);
-  if (session.mission_id !== mission.id) {
-    throw new ServiceError('Session key does not match mission', 'invalid_session', 401);
-  }
+  const session = await resolveSessionByKey(ctx, sessionKey, { missionId: mission.id });
 
   const now = nowIso();
   const eventId = newId();
 
   await ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
+    // A session without a launch channel uses a correlation-only channel for the ask.
+    // Resolve the channel before writing the ask's change-feed entry so closure can
+    // finish before we acquire any feed locks.
+    const channel = await ensureProtocolChannelForSession({
+      ctx: txCtx,
+      session,
+      projectId: mission.projectId
+    });
     await txCtx.db.run(
       `INSERT INTO mission_events
            (id, workspace_id, project_id, mission_id, objective_id, session_id,
@@ -3174,14 +3089,6 @@ export async function askQuestion({
       projectId: mission.projectId,
       missionId: mission.id,
       objectiveId: session.objective_id
-    });
-    // A launched session has no adapter channel (launch stopped minting them), so the ask
-    // opens the session's correlation-only channel on first need. Without it there is no
-    // `agent_requests` row, and the question can be read but never answered (ADR 0065).
-    const channel = await ensureProtocolChannelForSession({
-      ctx: txCtx,
-      session,
-      projectId: mission.projectId
     });
     if (channel) {
       const request = await createRequest({
@@ -3560,7 +3467,7 @@ export async function deliverSession({
   const mission = await resolveMissionId(ctx, missionId);
   // An ended session is resolved too: an accepted operation replays after the
   // session ended, before any requirement that execution is still live.
-  const session = await getSessionByKeyMaybeEnded(ctx, sessionKey, { includeEnded: true });
+  const session = await findSessionByKey(ctx, sessionKey, { includeEnded: true });
   if (!session) {
     throw new ServiceError('Invalid or expired session key', 'invalid_session', 401);
   }
@@ -4567,10 +4474,7 @@ export async function readAgentMissionItems({
   offset?: number;
 }) {
   const mission = await resolveMissionId(ctx, missionId);
-  const session = await getSessionByKey(ctx, sessionKey, mission);
-  if (session.mission_id !== mission.id) {
-    throw new ServiceError('Session key does not match mission', 'invalid_session', 401);
-  }
+  await resolveSessionByKey(ctx, sessionKey, { missionId: mission.id });
   if (
     !Number.isInteger(limit) ||
     limit < 1 ||
@@ -4623,10 +4527,7 @@ export async function closeAgentMissionItems({
     async tx => {
       const txCtx = { ...ctx, db: tx };
       const mission = await resolveMissionId(txCtx, missionId);
-      const session = await getSessionByKey(txCtx, sessionKey, mission);
-      if (session.mission_id !== mission.id) {
-        throw new ServiceError('Session key does not match mission', 'invalid_session', 401);
-      }
+      const session = await resolveSessionByKey(txCtx, sessionKey, { missionId: mission.id });
       if (session.delivery_state === 'delivered') {
         throw new ServiceError(
           'Resume follow-up work before closing items',
@@ -4673,13 +4574,13 @@ export async function readAgentProjectItems({
   return ctx.db.transaction(async db => {
     const txCtx = { ...ctx, db };
     const mission = await resolveMissionId(txCtx, missionId);
-    const session = await getSessionByKey(txCtx, sessionKey, mission);
-    if (session.mission_id !== mission.id || session.delivery_state === 'delivered') {
-      throw new ServiceError(
-        'Discovery requires a live matching attached session',
-        'invalid_session',
-        401
-      );
+    const discoveryRefusal = 'Discovery requires a live matching attached session';
+    const session = await resolveSessionByKey(txCtx, sessionKey, {
+      missionId: mission.id,
+      missionMismatchMessage: discoveryRefusal
+    });
+    if (session.delivery_state === 'delivered') {
+      throw new ServiceError(discoveryRefusal, 'invalid_session', 401);
     }
     if (objectiveId) {
       const objective = await resolveObjectiveRef({

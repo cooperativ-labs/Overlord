@@ -75,6 +75,8 @@ This connector is intentionally reviewable against the four connector layers in 
 - `skills/overlord-mission/SKILL.md` — Cursor adapter template with a `<!-- @connector-core -->` marker; setup interpolates shared core content at install time.
 - `commands/*.md` — slash commands for session routing, objective discussion, mission creation, and work recording.
 - `hooks/overlord-user-prompt-submit.sh` — `beforeSubmitPrompt` follow-up capture through `ovld protocol hook-event`.
+  Setup renders both this script and the Stop callback from `connectors/core/scripts/hook-event.sh`.
+  The callbacks need Bash and `ovld`.
 - `hooks/overlord-post-tool-use.sh` — forwards bound `postToolUse` payloads to local
   `capture-change`. Its installed body is rendered from the shared
   `connectors/core/scripts/capture-change-hook.sh`; there is no adapter-local implementation.

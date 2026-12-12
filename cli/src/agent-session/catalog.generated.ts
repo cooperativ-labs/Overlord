@@ -478,7 +478,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "codec": "codex",
     "integrationShape": "callback",
     "capabilityTier": 0,
-    "descriptorDigest": "cfc632a40ee6cb88a0f4fc94312677a7892f5c0fff90d4ff68e1e26c79585deb",
+    "descriptorDigest": "f83a6ae12828ab1acc0cc043ef6b5e31147774fdab21cf743b3eb97955a9400d",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Codex CLI",
@@ -637,7 +637,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "prompt-hook-inside-app-server-threads",
         "severity": "medium",
-        "summary": "The plugin's UserPromptSubmit callback writes the native-session alias and spawns `ovld protocol hook-event`; inside an Overlord-driven app server it must do neither, for the same reason as the PostToolUse callback.",
+        "summary": "The shared UserPromptSubmit wrapper forwards stdin to `ovld protocol hook-event`, which handles native-session correlation and follow-up capture. Inside an Overlord-driven app server the wrapper exits before reading stdin or spawning the CLI.",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -1297,7 +1297,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
   }
 ];
 
-export const HARNESS_CATALOG_DIGEST = '913e5b548b92cfa02779cfe21d5caef46fc8a22712388b3f8e45718dee5aaf54';
+export const HARNESS_CATALOG_DIGEST = 'cf61cba7f68a423a6113cbb58dff032b3c9a6b96d73a4e0fd054ccd50c2aa4cf';
 
 export function findHarnessDescriptor(adapter: string): HarnessDescriptor | undefined {
   return HARNESS_DESCRIPTORS.find(entry => entry.adapter === adapter);

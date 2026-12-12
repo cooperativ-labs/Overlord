@@ -200,3 +200,5 @@ record and the index disagree.
 - [0157 — Retire the standard push job type](0157-retire-standard-push-job-type.md)
 - [0158 — Shared MCP Protocol bindings](0158-shared-mcp-protocol-bindings.md)
 - [0159 — Share branch planning and CLI mission creation](0159-share-branch-planning-and-cli-mission-creation.md)
+- [0160 — Assign announcement board identities before reads](0160-assign-announcement-board-identities-before-reads.md)
+- [0161 — Batch the mission card read](0161-batch-the-mission-card-read.md)

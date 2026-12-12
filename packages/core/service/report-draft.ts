@@ -37,7 +37,8 @@ import {
 } from './delivery-report.js';
 import { ServiceError } from './errors.js';
 import { listObjectives } from './missions.js';
-import { hashSessionKey, newId } from './util.js';
+import { invalidSessionError, resolveSessionByKey } from './session-lookup.js';
+import { newId } from './util.js';
 
 /**
  * Durable draft delivery evidence (coo:1297 phase 4, contract ADR 0078).
@@ -1227,14 +1228,6 @@ export async function readReportDraftAttachBaseline(
   return { current, abandoned };
 }
 
-type SessionLookup = {
-  id: string;
-  mission_id: string;
-  objective_id: string;
-  ended_at: string | Date | null;
-  delivery_state: string | null;
-};
-
 export type ReportDraftInspection = {
   /** The normalized agent report this draft would seal into right now. */
   agentReport: DeliveryAgentReportV1;
@@ -1275,15 +1268,9 @@ export async function readReportDraft({
   includeWithdrawn?: boolean;
 }): Promise<ReportDraftReadResult> {
   const mission = await resolveMissionId(ctx, missionId);
-  const session = await ctx.db.get<SessionLookup>(
-    `SELECT id, mission_id, objective_id, ended_at, delivery_state FROM agent_sessions
-      WHERE workspace_id = ? AND session_key_hash = ? AND deleted_at IS NULL
-      ORDER BY started_at DESC LIMIT 1`,
-    [ctx.workspace.id, hashSessionKey(sessionKey)]
-  );
-  if (!session || session.mission_id !== mission.id) {
-    throw new ServiceError('Invalid or expired session key', 'invalid_session', 401);
-  }
+  const session = await resolveSessionByKey(ctx, sessionKey, { includeEnded: true });
+  // A foreign mission reads like an unknown key here.
+  if (session.mission_id !== mission.id) throw invalidSessionError();
   const own = await loadSessionDraft(ctx.db, session.id);
   let target = own;
   if (draftId && draftId !== own?.id) {

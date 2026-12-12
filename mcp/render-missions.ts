@@ -1,5 +1,6 @@
 import {
   type MissionCard,
+  type MissionCardBatch,
   missionCardContextText,
   type MissionCardsView,
   type ProjectMissionSection,
@@ -24,7 +25,7 @@ export { isRenderedToolResult, type RenderedToolResult };
 
 /**
  * The two mission render tools (ADR 0130): `overlord_render_mission_cards` and
- * `overlord_render_project_missions`. Both read through Protocol (`mission-card`,
+ * `overlord_render_project_missions`. Both read through Protocol (`mission-cards`,
  * `project-missions`, `search`), so RBAC and project resolution are exactly the
  * Protocol's. Each returns a {@link RenderedToolResult}: standalone text for a client
  * without widgets plus the compact structured content the widget draws.
@@ -225,11 +226,6 @@ export async function renderProjectMissions(
   return rendered(projectMissionsText(fitted, now), fitted as unknown as Record<string, unknown>);
 }
 
-function errorReason(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message || 'Could not be read.';
-}
-
 export async function renderMissionCards(
   args: Record<string, unknown>,
   context: RenderContext,
@@ -287,31 +283,21 @@ export async function renderMissionCards(
     throw new Error('Pass missionIds, or query to show what a search finds');
   }
 
-  const settled = await Promise.allSettled(
-    refs.map(ref => run('mission-card', body({ '--mission-id': ref })))
-  );
-  const cards: MissionCard[] = [];
-  const missing: MissionCardsView['missing'] = [];
-  settled.forEach((outcome, index) => {
-    const ref = refs[index]!;
-    if (outcome.status === 'rejected') {
-      missing.push({ ref, reason: errorReason(outcome.reason) });
-      return;
-    }
-    const value = outcome.value;
-    if (isRecord(value) && isRecord(value.card)) {
-      cards.push(withUrl(value.card as unknown as MissionCard, context.webBaseUrl));
-    } else {
-      missing.push({ ref, reason: 'Not found.' });
-    }
-  });
+  // A search that found nothing has no references to read.
+  const batch =
+    refs.length > 0
+      ? ((await run(
+          'mission-cards',
+          body({ '--mission-ids-json': JSON.stringify(refs) })
+        )) as MissionCardBatch)
+      : { cards: [], missing: [] };
 
   const view = fitMissionCards({
     kind: 'mission_cards',
-    cards,
+    cards: batch.cards.map(card => withUrl(card, context.webBaseUrl)),
     source,
     query,
-    missing,
+    missing: batch.missing,
     totalMatched,
     generatedAt: new Date().toISOString()
   });

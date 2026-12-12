@@ -133,7 +133,6 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
   runner: [
     '--project-id',
     '--objective-id',
-    '--poll-interval-ms',
     '--dry-run',
     '--branch',
     '--no-worktree',

@@ -80,7 +80,15 @@ import type {
   UserTokenDto,
   WorktreeDto
 } from '@overlord/contract';
-import { MISSION_EVIDENCE_LIST_LIMIT, normalizeAgentLaunchFlags } from '@overlord/contract';
+import {
+  ACTIVE_OBJECTIVE_STATES,
+  EXECUTION_BEGUN_OBJECTIVE_STATES,
+  isObjectiveStateIn,
+  MISSION_EVIDENCE_LIST_LIMIT,
+  normalizeAgentLaunchFlags,
+  PARALLEL_BLOCKING_OBJECTIVE_STATES,
+  QUEUED_OBJECTIVE_STATES
+} from '@overlord/contract';
 import type { CreatedGitHubRepositoryDto } from '@overlord/contract/ext/github';
 import {
   OBJECTIVE_COMPLETED_AT_ASSIGNMENT,
@@ -185,6 +193,7 @@ import {
   planQueuedObjectiveReorder,
   planReopenToQueueHead
 } from '../packages/core/service/objective-queue.ts';
+import { sqlObjectiveStates } from '../packages/core/service/objective-state-sql.ts';
 import {
   agentInstructionsFromProfileMetadata,
   avatarUrlFromProfileMetadata,
@@ -221,8 +230,8 @@ import {
 } from '../packages/core/service/util.ts';
 import { enqueueObjectiveBriefComposeJob } from '../packages/core/service/worker-jobs.ts';
 import {
-  assignNewProjectResourceIdentity,
   bindVerifiedProviderRepository,
+  createWorkspaceResource,
   getWorkspaceResource,
   githubRepositoryFullNameFromUrl,
   linkProjectResourceToWorkspaceResource,
@@ -2839,13 +2848,13 @@ async function findProjectResourceSource({
 async function authorizeWorkspaceResourceLink(
   db: DatabaseClient,
   { workspaceId, workspaceResourceId }: { workspaceId: string; workspaceResourceId: string }
-): Promise<void> {
+) {
   await getWorkspaceResource(db, { workspaceId, workspaceResourceId });
   const links = await listWorkspaceResourceProjectLinks(db, { workspaceId, workspaceResourceId });
   for (const projectId of new Set(links.map(link => link.projectId))) {
     try {
       await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ, db });
-      return;
+      return links;
     } catch (error) {
       if (!(error instanceof ApiError) || (error.status !== 404 && error.status !== 403)) {
         throw error;
@@ -2879,12 +2888,12 @@ async function insertProjectResource(
     : await resolveResourceExecutionTargetId(db, project.workspaceId, body.executionTargetId);
 
   const requestedWorkspaceResourceId = body.workspaceResourceId?.trim() || null;
-  if (requestedWorkspaceResourceId) {
-    await authorizeWorkspaceResourceLink(db, {
-      workspaceId: project.workspaceId,
-      workspaceResourceId: requestedWorkspaceResourceId
-    });
-  }
+  const identityLinks = requestedWorkspaceResourceId
+    ? await authorizeWorkspaceResourceLink(db, {
+        workspaceId: project.workspaceId,
+        workspaceResourceId: requestedWorkspaceResourceId
+      })
+    : [];
 
   const willBePrimary = body.isPrimary !== false;
   // coo:368: primary resources are always read & write; a non-primary resource
@@ -2904,10 +2913,27 @@ async function insertProjectResource(
   )) as { id: string } | undefined;
   const resourceId = existing?.id ?? newId();
   if (!existing) {
+    const sibling = identityLinks.find(link => link.projectId === project.id);
+    if (sibling) {
+      throw new ServiceError(
+        `Project resource "${sibling.resourceKey}" in this project already links to that workspace resource`,
+        'workspace_resource_already_linked',
+        409,
+        { projectResourceId: sibling.projectResourceId, resourceKey: sibling.resourceKey }
+      );
+    }
+    const workspaceResourceId =
+      requestedWorkspaceResourceId ??
+      (await createWorkspaceResource(db, {
+        workspaceId: project.workspaceId,
+        label: body.label?.trim() || resourceKey,
+        now
+      }));
     await db.run(
       `INSERT INTO project_resources
-         (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status, metadata_json, created_at, updated_at, revision)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', '{}', ?, ?, 1)`,
+         (id, workspace_id, project_id, resource_key, label, is_primary, access_mode, status,
+          metadata_json, created_at, updated_at, revision, workspace_resource_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', '{}', ?, ?, 1, ?)`,
       [
         resourceId,
         project.workspaceId,
@@ -2917,7 +2943,8 @@ async function insertProjectResource(
         bindBool(DATABASE_DIALECT, willBePrimary),
         resolvedAccessMode,
         now,
-        now
+        now,
+        workspaceResourceId
       ]
     );
   } else if (willBePrimary) {
@@ -2979,17 +3006,7 @@ async function insertProjectResource(
     );
   }
 
-  // coo:1478: a new resource gets its own workspace identity unless the caller
-  // names one to share; an existing resource keeps its identity unless the
-  // caller names a different one. Matching never uses labels, keys or paths.
-  if (!existing) {
-    await assignNewProjectResourceIdentity(db, {
-      workspaceId: project.workspaceId,
-      projectResourceId: resourceId,
-      workspaceResourceId: requestedWorkspaceResourceId,
-      now
-    });
-  } else if (requestedWorkspaceResourceId) {
+  if (existing && requestedWorkspaceResourceId) {
     await linkProjectResourceToWorkspaceResource(db, {
       workspaceId: project.workspaceId,
       projectResourceId: resourceId,
@@ -4014,7 +4031,7 @@ function selectMissionsSql(dialect: SqlDialect): string {
          -- keep reading as live work rather than going quiet until delivery.
          (SELECT COUNT(*) > 0 FROM objectives o
             WHERE o.mission_id = t.id AND o.deleted_at IS NULL
-              AND o.state IN ('executing', 'pending_delivery'))
+              AND o.state IN (${sqlObjectiveStates(ACTIVE_OBJECTIVE_STATES)}))
             AS has_executing_objective,
          (SELECT COUNT(*) > 0 FROM objectives o
             WHERE o.mission_id = t.id AND o.deleted_at IS NULL AND o.state = 'complete')
@@ -6812,7 +6829,7 @@ function selectInboxMissionsSql(workspacePlaceholders: string, dialect: SqlDiale
             AS completed_objective_count,
          (SELECT COUNT(*) > 0 FROM objectives o
             WHERE o.mission_id = t.id AND o.deleted_at IS NULL
-              AND o.state IN ('executing', 'pending_delivery'))
+              AND o.state IN (${sqlObjectiveStates(ACTIVE_OBJECTIVE_STATES)}))
             AS has_executing_objective,
          (SELECT COUNT(*) > 0 FROM objectives o
             WHERE o.mission_id = t.id AND o.deleted_at IS NULL AND o.state = 'complete')
@@ -6994,9 +7011,6 @@ export async function listObjectives(
   return rows.map(toObjectiveDto);
 }
 
-/** Active pipeline states a user can disconnect back to the next-up queue. */
-const DISCONNECT_FROM_STATES = ['launching', 'executing', 'pending_delivery'] as const;
-
 /**
  * Objective columns a Run Queue hold can be waiting on. Changing one of these
  * on a queued objective is exactly the human action `blocked` asks for, so it
@@ -7031,7 +7045,9 @@ async function applyObjectivePositionUpdates(
   }
 ): Promise<void> {
   const { workspaceId, missionId, projectId, rows, positionById, now } = options;
-  const stateGuard = options.requireQueuedState ? ` AND state IN ('draft', 'submitted')` : '';
+  const stateGuard = options.requireQueuedState
+    ? ` AND state IN (${sqlObjectiveStates(QUEUED_OBJECTIVE_STATES)})`
+    : '';
   const checkedRun = async (sql: string, params: unknown[]) => {
     const result = await tx.run(sql + stateGuard, params);
     if (options.requireQueuedState && result.changes !== 1) {
@@ -7384,8 +7400,7 @@ async function updateObjectiveTx(
       if (!instruction && resultingState !== 'draft') {
         throw new ApiError(400, 'Objective instruction is required');
       }
-      const lockedStates = ['executing', 'pending_delivery', 'complete'] as const;
-      if (lockedStates.includes(existing.state as (typeof lockedStates)[number])) {
+      if (isObjectiveStateIn(existing.state, EXECUTION_BEGUN_OBJECTIVE_STATES)) {
         throw new ApiError(400, 'Objective instruction cannot be edited once execution has begun');
       }
       fields.push('instruction_text = ?');
@@ -7672,7 +7687,8 @@ async function updateObjectiveTx(
     const disconnectingToQueue =
       (body.state === 'draft' || body.state === 'submitted') &&
       body.state !== existing.state &&
-      DISCONNECT_FROM_STATES.includes(existing.state as (typeof DISCONNECT_FROM_STATES)[number]);
+      // Active pipeline states a user can disconnect back to the next-up queue.
+      isObjectiveStateIn(existing.state, PARALLEL_BLOCKING_OBJECTIVE_STATES);
 
     // When a user manually moves an objective out of the launch pipeline
     // (completing it, or disconnecting it back to draft/submitted),

@@ -31,7 +31,7 @@ import { hostedMcpWidgetResources, readHostedMcpWidget } from './widgets.ts';
 const MCP_PROTOCOL_VERSION = '2025-11-25';
 
 // Kept in this exact shape so scripts/sync-connector-versions.mjs can find and bump it.
-const HOSTED_SERVER_IDENTITY = { serverInfo: { name: 'overlord', version: '0.3.105' } };
+const HOSTED_SERVER_IDENTITY = { serverInfo: { name: 'overlord', version: '0.3.108' } };
 
 // MCP 2025-11-25 Implementation display metadata. Without `icons`, agent apps fall back to a
 // favicon lookup on the server's domain, which can show a stale brand mark.

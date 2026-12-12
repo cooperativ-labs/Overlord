@@ -1,3 +1,5 @@
+import { ACTIVE_OBJECTIVE_STATES, LAUNCHABLE_OBJECTIVE_STATES } from '@overlord/contract';
+
 import type { ServiceContext } from '../context.js';
 import { ServiceError } from '../errors.js';
 
@@ -25,12 +27,9 @@ export const CONTROL_PLANE_LAUNCH_ADAPTERS: Readonly<Record<string, string>> = O
 });
 
 /** Objective states a launch channel may be minted for. Matches what a runner can launch. */
-const MINTABLE_OBJECTIVE_STATES = new Set([
-  'draft',
-  'submitted',
-  'launching',
-  'executing',
-  'pending_delivery'
+const MINTABLE_OBJECTIVE_STATES = new Set<string>([
+  ...LAUNCHABLE_OBJECTIVE_STATES,
+  ...ACTIVE_OBJECTIVE_STATES
 ]);
 
 export type ControlPlaneLaunchChannel = AgentSessionChannelBootstrap & {

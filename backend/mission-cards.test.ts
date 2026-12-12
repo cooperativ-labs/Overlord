@@ -1,4 +1,8 @@
-import type { MissionCard, ProjectMissionsView } from '@overlord/contract/mcp-render';
+import type {
+  MissionCard,
+  MissionCardBatch,
+  ProjectMissionsView
+} from '@overlord/contract/mcp-render';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -270,4 +274,30 @@ test('a mission card counts progress from objective states, never from status', 
   );
   assert.equal(card.route, `/projects/${project.id}/missions/${mission.id}`);
   assert.ok(!('instructionText' in (card.objectives[0] as object)));
+});
+
+test('mission-cards reads several references at once and names the unreadable ones', async () => {
+  const project = await createProject({ name: 'Batch' });
+  const first = await createMission({ projectId: project.id, firstObjective: 'One' });
+  const second = await createMission({ projectId: project.id, firstObjective: 'Two' });
+  const read = (refs: unknown) =>
+    runProtocolSubcommand('mission-cards', {
+      flags: { '--mission-ids-json': JSON.stringify(refs) }
+    }) as Promise<MissionCardBatch>;
+
+  const batch = await read([second.displayId, 'coo:999999', first.id, second.displayId]);
+  assert.equal(batch.kind, 'mission_card_batch');
+  assert.deepEqual(
+    batch.cards.map(card => card.id),
+    [second.id, first.id]
+  );
+  assert.deepEqual(batch.missing, [{ ref: 'coo:999999', reason: 'Mission not found: coo:999999' }]);
+  const { card } = (await runProtocolSubcommand('mission-card', {
+    flags: { '--mission-id': first.id }
+  })) as { card: MissionCard };
+  assert.deepEqual(batch.cards[1], card);
+
+  for (const refs of [[], [''], 'coo:1', Array.from({ length: 26 }, (_, i) => `coo:${i}`)]) {
+    await assert.rejects(read(refs), /JSON array/);
+  }
 });

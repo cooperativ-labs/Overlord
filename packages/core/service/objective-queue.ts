@@ -14,12 +14,13 @@
  * (launch, complete) do not take the lock; reorder therefore writes positions
  * with state-checked updates and rolls back when a row left the queue mid-flight.
  */
+import { isObjectiveStateIn, QUEUED_OBJECTIVE_STATES } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 
-export const QUEUED_OBJECTIVE_STATES = ['draft', 'submitted'] as const;
+export { QUEUED_OBJECTIVE_STATES };
 
 export function isQueuedObjectiveState(state: string): boolean {
-  return (QUEUED_OBJECTIVE_STATES as readonly string[]).includes(state);
+  return isObjectiveStateIn(state, QUEUED_OBJECTIVE_STATES);
 }
 
 export type QueueOrderRow = {

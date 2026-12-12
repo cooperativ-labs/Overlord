@@ -286,22 +286,27 @@ export async function createRequest({
     : bounded;
   await ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
-    await tx.run(
+    // Serialize the insert with channel closure. A request accepted just
+    // before closure must be visible to the transaction releasing the channel.
+    const inserted = await tx.get<
+      Pick<AgentRequestRow, 'project_id' | 'mission_id' | 'objective_id'>
+    >(
       `INSERT INTO agent_requests (
            id, workspace_id, project_id, mission_id, objective_id, channel_id, session_id,
            source_event_id, kind, native_request_id, native_call_id,
            summary, details_json, formatter_version, options_json, allows_free_text,
            status, expires_at, window_expires_at, window_basis, application_state,
            created_at, updated_at, revision
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 'open', ?, ?, ?, 'pending', ?, ?, 1)`,
+         )
+         SELECT ?, workspace_id, project_id, mission_id, objective_id, id, session_id,
+                ?, ?, ?, ?, ?, ?, 1, ?, ?, 'open', ?, ?, ?, 'pending', ?, ?, 1
+           FROM agent_session_channels
+          WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL
+            AND state IN ('preparing', 'online', 'degraded')
+          ${tx.dialect === 'postgres' ? 'FOR UPDATE' : ''}
+         RETURNING project_id, mission_id, objective_id`,
       [
         id,
-        channel.workspace_id,
-        channel.project_id,
-        channel.mission_id,
-        channel.objective_id,
-        channel.id,
-        channel.session_id,
         sourceEventId,
         kind,
         nativeRequestId,
@@ -314,18 +319,23 @@ export async function createRequest({
         windowExpiresAt,
         windowBasis,
         now,
-        now
+        now,
+        channel.id,
+        ctx.workspace.id
       ]
     );
+    if (!inserted) {
+      throw new ServiceError('Session channel is no longer live', 'channel_not_live', 409);
+    }
     await recordChange({
       ctx: txCtx,
       entityType: 'agent_request',
       entityId: id,
       operation: 'insert',
       entityRevision: 1,
-      projectId: channel.project_id,
-      missionId: channel.mission_id,
-      objectiveId: channel.objective_id
+      projectId: inserted.project_id,
+      missionId: inserted.mission_id,
+      objectiveId: inserted.objective_id
     });
   });
   return await getRequest({ ctx, requestId: id });
@@ -381,6 +391,8 @@ export async function acquireWaiterLease({
   return { leaseId, leaseExpiresAt, request: await getRequest({ ctx, requestId }) };
 }
 
+const REQUEST_EXPIRED_SQL = '(waiter_lease_expires_at <= ? OR window_expires_at <= ?)';
+
 /**
  * Release an open request to the terminal.
  *
@@ -398,23 +410,61 @@ export async function releaseRequestToTerminal({
   requestId: string;
   reason: ReleaseReason;
 }): Promise<{ released: boolean; request: AgentRequestRow }> {
-  const now = nowIso();
   const existing = await getRequest({ ctx, requestId });
-  const released = await ctx.db.transaction(async tx => {
+  const released = await releaseOpenRequest({
+    ctx,
+    existing,
+    reason,
+    now: nowIso(),
+    expiredAt: null
+  });
+  return { released, request: await getRequest({ ctx, requestId }) };
+}
+
+type RequestChangeIdentity = Pick<
+  AgentRequestRow,
+  'id' | 'revision' | 'project_id' | 'mission_id' | 'objective_id'
+>;
+
+async function releaseOpenRequest({
+  ctx,
+  existing,
+  reason,
+  now,
+  expiredAt
+}: {
+  ctx: ServiceContext;
+  existing: RequestChangeIdentity;
+  reason: ReleaseReason;
+  now: string;
+  expiredAt: string | null;
+}): Promise<boolean> {
+  return ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
+    // Waiter renewals do not change revision, so a sweep must also recheck expiry.
     const updated = await tx.run(
       `UPDATE agent_requests
           SET status = 'released_to_terminal', released_reason = ?,
               waiter_lease_id = NULL, waiter_lease_expires_at = NULL,
               updated_at = ?, revision = ?
-        WHERE id = ? AND status = 'open' AND revision = ?`,
-      [reason, now, existing.revision + 1, requestId, existing.revision]
+        WHERE id = ? AND workspace_id = ? AND status = 'open' AND revision = ?
+          AND deleted_at IS NULL
+          ${expiredAt === null ? '' : `AND ${REQUEST_EXPIRED_SQL}`}`,
+      [
+        reason,
+        now,
+        existing.revision + 1,
+        existing.id,
+        ctx.workspace.id,
+        existing.revision,
+        ...(expiredAt === null ? [] : [expiredAt, expiredAt])
+      ]
     );
     if (updated.changes === 0) return false;
     await recordChange({
       ctx: txCtx,
       entityType: 'agent_request',
-      entityId: requestId,
+      entityId: existing.id,
       operation: 'update',
       entityRevision: existing.revision + 1,
       projectId: existing.project_id,
@@ -424,7 +474,6 @@ export async function releaseRequestToTerminal({
     });
     return true;
   });
-  return { released, request: await getRequest({ ctx, requestId }) };
 }
 
 /** A control-plane harness reported that its own TUI resolved the durable native permission. */
@@ -636,49 +685,21 @@ export async function releaseExpiredRequests({
   now?: string;
   limit?: number;
 }): Promise<number> {
-  const rows = await ctx.db.all<{ id: string }>(
-    `SELECT id FROM agent_requests
+  const rows = await ctx.db.all<RequestChangeIdentity>(
+    `SELECT id, revision, project_id, mission_id, objective_id FROM agent_requests
        WHERE workspace_id = ? AND status = 'open' AND deleted_at IS NULL
-         AND (
-           (waiter_lease_expires_at IS NOT NULL AND waiter_lease_expires_at <= ?)
-           OR (window_expires_at IS NOT NULL AND window_expires_at <= ?)
-         )
+         AND ${REQUEST_EXPIRED_SQL}
        ORDER BY created_at ASC
        LIMIT ?`,
     [ctx.workspace.id, now, now, limit]
   );
   let released = 0;
-  for (const row of rows) {
-    const result = await releaseRequestToTerminal({
-      ctx,
-      requestId: row.id,
-      reason: 'timeout'
-    });
-    if (result.released) released += 1;
+  for (const existing of rows) {
+    if (await releaseOpenRequest({ ctx, existing, reason: 'timeout', now, expiredAt: now })) {
+      released += 1;
+    }
   }
   return released;
-}
-
-export async function cancelRequest({
-  ctx,
-  requestId,
-  reason = 'cancelled'
-}: {
-  ctx: ServiceContext;
-  requestId: string;
-  reason?: string;
-}): Promise<{ cancelled: boolean }> {
-  const now = nowIso();
-  return await ctx.db.transaction(async tx => {
-    const updated = await tx.run(
-      `UPDATE agent_requests
-          SET status = 'cancelled', released_reason = ?, waiter_lease_id = NULL,
-              waiter_lease_expires_at = NULL, updated_at = ?, revision = revision + 1
-        WHERE id = ? AND workspace_id = ? AND status = 'open'`,
-      [reason, now, requestId, ctx.workspace.id]
-    );
-    return { cancelled: updated.changes > 0 };
-  });
 }
 
 /** One member's dismissal of a request's notification (ADR 0063). */

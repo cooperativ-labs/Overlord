@@ -1,3 +1,4 @@
+import type { Role } from '@overlord/auth';
 import {
   type DatabaseClient,
   formatObjectiveDisplayId,
@@ -36,8 +37,10 @@ export type ServiceContext = {
    * this unset; the REST layer supplies the active token.
    */
   actorTokenId?: string | null;
-  /** Request authorizer, including immutable role and token-consent snapshots. */
-  canUpdateMissionItems?: () => Promise<boolean>;
+  /** Explicit token grants. Null is unrestricted, while an empty list denies all. */
+  actorTokenScopes?: readonly string[] | null;
+  /** Request role snapshot where required. Omit for a live role lookup. */
+  actorRoleKeys?: readonly Role[];
   /** Null for ordinary callers; empty for an automation token with no live projects. */
   allowedProjectIds?: readonly string[] | null;
   /** Client machine identity (browser/desktop/CLI). Required on hosted backends. */

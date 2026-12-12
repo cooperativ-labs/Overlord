@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { resolveProtocolFileInputs } from '../src/commands.ts';
+import { resolveProtocolFileInputs } from '../src/commands/protocol-inputs.ts';
 
 test('each file flag carries its own resolved payload', async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ovld-file-inputs-'));

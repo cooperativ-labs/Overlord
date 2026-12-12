@@ -19,7 +19,8 @@ import {
   readMissionSummaryBaseline
 } from './mission-summary-agent.js';
 import { lockMissionObjectiveQueue } from './objective-queue.js';
-import { hashSessionKey, nowIso, toIsoOrNull } from './util.js';
+import { invalidSessionError, resolveSessionByKey } from './session-lookup.js';
+import { nowIso, toIsoOrNull } from './util.js';
 import { lockMissionSummaryRow } from './worker-jobs.js';
 
 /**
@@ -180,29 +181,16 @@ async function bindPublication(
         400
       );
     }
-    const session = await db.get<{
-      id: string;
-      mission_id: string;
-      objective_id: string;
-      delivery_state: string | null;
-      ended_at: unknown;
-      model_identifier: string | null;
-    }>(
-      `SELECT id, mission_id, objective_id, delivery_state, ended_at, model_identifier
-         FROM agent_sessions
-        WHERE workspace_id = ? AND session_key_hash = ? AND deleted_at IS NULL`,
-      [ctx.workspace.id, hashSessionKey(sessionKey)]
-    );
+    const session = await resolveSessionByKey({ ...ctx, db }, sessionKey, { includeEnded: true });
     // Only the delivered session itself; an ended non-delivered or deleted
     // session never publishes.
     if (
-      !session ||
       session.id !== row.session_id ||
       session.mission_id !== mission.id ||
       session.objective_id !== row.objective_id ||
       session.delivery_state !== 'delivered'
     ) {
-      throw new ServiceError('Invalid or expired session key', 'invalid_session', 401);
+      throw invalidSessionError();
     }
     sessionModel = session.model_identifier;
   }

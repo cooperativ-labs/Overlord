@@ -220,14 +220,23 @@ export function nextHookTurnIndex({
   agent: string;
   nativeSessionId: string;
 }): number {
+  const dataDir = resolveGlobalDataDir();
   const filePath = path.join(
-    resolveGlobalDataDir(),
+    dataDir,
     TURN_DIR,
     digest(`${agent.toLowerCase()}\0${nativeSessionId}`)
   );
   let last = -1;
   try {
-    const raw = existsSync(filePath) ? readBoundedUtf8File(filePath, 64) : null;
+    const raw =
+      readBoundedUtf8File(filePath, 64) ??
+      // Retain the sequence of conversations started before this hook moved into the CLI.
+      (agent === 'cursor'
+        ? readBoundedUtf8File(
+            path.join(dataDir, 'cursor-user-prompt-hook', digest(nativeSessionId)),
+            64
+          )
+        : null);
     const parsed = raw === null ? Number.NaN : Number.parseInt(raw.trim(), 10);
     if (Number.isSafeInteger(parsed) && parsed >= 0) last = parsed;
   } catch {

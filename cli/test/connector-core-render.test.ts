@@ -25,13 +25,15 @@ import {
   CONNECTOR_CORE_CAPTURE_CHANGE_HOOK_SOURCE,
   CONNECTOR_CORE_MARKER,
   CONNECTOR_CORE_MCP_SHIM_RELATIVE_PATH,
+  connectorCoreCommandsRoot,
   connectorCoreRoot,
   connectorCoreScriptsRoot,
   managedFileSourceExists,
   renderConnectorCaptureChangeHook,
   renderConnectorMcpShim,
   renderConnectorSkill,
-  resolveManagedFileContents
+  resolveManagedFileContents,
+  stripMarkdownFrontmatter
 } from '../dist/connector-core-render.js';
 import {
   listAvailableConnectors,
@@ -99,6 +101,61 @@ test('setup installs rendered skill with core content and core references', () =
   }
 });
 
+test('setup renders all eight commands into each harness native command directory', () => {
+  const commands = [
+    'add-objectives',
+    'attach',
+    'connect',
+    'create',
+    'discuss-objective',
+    'load',
+    'prompt',
+    'record-work'
+  ];
+  assert.equal(
+    connectorCoreCommandsRoot(),
+    path.join(repoRoot, 'cli/dist/connectors/core/commands')
+  );
+
+  for (const [agentKey, directory, agent] of [
+    ['claude', 'commands', 'claude-code'],
+    ['cursor', 'commands', 'cursor'],
+    ['antigravity', 'skills', 'antigravity']
+  ] as const) {
+    const home = mkdtempSync(path.join(os.tmpdir(), `ovld-commands-${agentKey}-`));
+    try {
+      const { installPath } = setupConnector({ agentKey, home });
+      for (const command of commands) {
+        const installed = readFileSync(path.join(installPath, directory, `${command}.md`), 'utf8');
+        const core = readFileSync(path.join(connectorCoreCommandsRoot(), `${command}.md`), 'utf8');
+        const args = {
+          claude: '`$ARGUMENTS`',
+          cursor: `the text after \`/${command}\``,
+          antigravity: 'the command argument'
+        }[agentKey];
+        const expected = stripMarkdownFrontmatter(core)
+          .trim()
+          .replaceAll('{{arguments}}', () => args)
+          .replaceAll('{{agent}}', agent);
+        assert.equal(stripMarkdownFrontmatter(installed).trim(), expected);
+        assert.equal(installed.startsWith('---\ndescription:'), agentKey !== 'cursor');
+        assert.equal(installed.includes('argument-hint:'), agentKey === 'claude');
+        assert.equal(installed.includes('disable-model-invocation: true'), agentKey === 'claude');
+      }
+
+      const loadPath = path.join(installPath, directory, 'load.md');
+      const load = readFileSync(loadPath, 'utf8');
+      assert.match(load, /load-context --objective-id/);
+      assert.match(load, /discuss-objective/);
+      writeFileSync(loadPath, 'Stale command from a prior installation.\n');
+      setupConnector({ agentKey, home });
+      assert.equal(readFileSync(loadPath, 'utf8'), load);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  }
+});
+
 test('connectors install one mission skill that recognizes ticket terminology', () => {
   for (const agentKey of ['antigravity', 'claude', 'codex', 'cursor', 'pi'] as const) {
     const manifest = readConnectorManifest(agentKey);
@@ -158,6 +215,53 @@ test('Codex plugin fresh install and upgrade package the local bridge without ch
   assert.equal(JSON.parse(readFileSync(manifestPath, 'utf8')).version, plugin.version);
   assert.equal(readFileSync(authPath, 'utf8'), '{}\n');
   assert.equal(readFileSync(configPath, 'utf8'), 'model = "fixture"\n');
+});
+
+test('setup renders and executes Codex and Cursor lifecycle wrappers at their original paths', t => {
+  const home = mkdtempSync(path.join(process.env.OVERLORD_TMPDIR ?? os.tmpdir(), 'hook-wrapper-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const bin = path.join(home, 'bin');
+  mkdirSync(bin);
+  const spy = path.join(bin, 'ovld');
+  const payload = JSON.stringify({ prompt: '"quoted"\n${shell}', loop_count: 0 });
+  const log = path.join(home, 'hook-invocation');
+  writeFileSync(
+    spy,
+    '#!/bin/sh\nprintf "%s\\n" "$*" > "$LOG"\ncat >> "$LOG"\nprintf \'{"example":true}\\n\'\nexit "${EXIT_STATUS:-0}"\n',
+    { mode: 0o700 }
+  );
+  const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, LOG: log };
+
+  for (const [agentKey, hooks] of [
+    ['codex', [['scripts/user-prompt-submit-hook.sh', 'UserPromptSubmit']]],
+    [
+      'cursor',
+      [
+        ['hooks/overlord-user-prompt-submit.sh', 'UserPromptSubmit'],
+        ['hooks/overlord-stop.sh', 'Stop']
+      ]
+    ]
+  ] as const) {
+    const installed = setupConnector({ agentKey, home, configureCodexPermissions: false });
+    for (const [relativePath, hookType] of hooks) {
+      const hook = path.join(installed.installPath, relativePath);
+      assert.equal(statSync(hook).mode & 0o111, 0o111);
+      const invoke = (overrides = {}) =>
+        spawnSync(hook, { input: payload, encoding: 'utf8', env: { ...env, ...overrides } });
+      const result = invoke();
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.stdout, '{"example":true}\n');
+      assert.equal(
+        readFileSync(log, 'utf8'),
+        `protocol hook-event --agent ${agentKey} --hook-type ${hookType} --hook-output --payload-file -\n${payload}`
+      );
+      assert.equal(invoke({ EXIT_STATUS: '1' }).stdout, '{}\n');
+      assert.equal(invoke({ PATH: '/usr/bin:/bin' }).stdout, '{}\n');
+      rmSync(log);
+      assert.equal(invoke({ OVERLORD_CONTROL_PLANE_SURFACE: 'codex-app-server' }).stdout, '');
+      assert.equal(existsSync(log), false);
+    }
+  }
 });
 
 test('shipped adapter authoring examples conform to the protocol parsers', async () => {
@@ -295,10 +399,13 @@ if (command === 'project-missions') {
   console.log(JSON.stringify({ results: [{ id: 'coo:2' }, { id: 'coo:1' }],
     totalMatchedBeforeLimit: 3 }));
 } else {
-  assert.equal(command, 'mission-card');
-  assert.equal(flags[0], '--mission-id');
-  if (flags[1] === 'coo:missing') process.exit(1);
-  console.log(JSON.stringify({ kind: 'mission_card', card: { displayId: flags[1] } }));
+  assert.equal(command, 'mission-cards');
+  assert.equal(flags[0], '--mission-ids-json');
+  const refs = JSON.parse(flags[1]);
+  console.log(JSON.stringify({ kind: 'mission_card_batch',
+    cards: refs.filter(ref => ref !== 'coo:missing').map(displayId => ({ displayId })),
+    missing: refs.filter(ref => ref === 'coo:missing')
+      .map(ref => ({ ref, reason: 'Mission not found: ' + ref })) }));
 }
 `,
       { mode: 0o755 }
@@ -352,7 +459,9 @@ if (command === 'project-missions') {
           })
       );
       assert.deepEqual(replies.get(1).cards, [{ displayId: 'coo:1' }, { displayId: 'coo:2' }]);
-      assert.equal(replies.get(1).missing[0].ref, 'coo:missing');
+      assert.deepEqual(replies.get(1).missing, [
+        { ref: 'coo:missing', reason: 'Mission not found: coo:missing' }
+      ]);
       assert.deepEqual(replies.get(2).cards, [{ displayId: 'coo:2' }, { displayId: 'coo:1' }]);
       assert.equal(replies.get(2).totalMatched, 3);
       assert.deepEqual(replies.get(3), { kind: 'project_missions' });

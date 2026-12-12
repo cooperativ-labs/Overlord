@@ -7,7 +7,7 @@ import test from 'node:test';
 import type { ProtocolRequestBody } from '../../backend/protocol/flags.ts';
 import { readActiveMissionPointer } from '../src/active-mission.ts';
 import { readActiveSessions } from '../src/active-objective-sessions.ts';
-import { runProtocolCommand } from '../src/commands.ts';
+import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 import { readCachedSessionKey } from '../src/session-key.ts';
 

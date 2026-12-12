@@ -1,11 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import {
-  runRunnerOnce,
-  sanitizeRunnerFailureMessage,
-  shouldRefuseInlineRunnerLaunch
-} from '../src/commands.ts';
+import { sanitizeRunnerFailureMessage } from '../src/commands/launch-diagnostics.ts';
+import { runRunnerOnce, shouldRefuseInlineRunnerLaunch } from '../src/commands/runner.ts';
 
 test('headless runners reject only direct inline agent launches', () => {
   assert.equal(
