@@ -111,6 +111,13 @@ test('objective-queue lists entries in order with settings, revision and the cat
   assert.ok(all.queues.some(group => group.project.id === project.id));
 });
 
+test('objective-queue answers 404 for an unknown project', async () => {
+  await assert.rejects(view('No Such Project'), (error: unknown) => {
+    assert.equal((error as { status?: number }).status, 404);
+    return true;
+  });
+});
+
 test('update-objective refuses a model or level the catalog does not offer', async () => {
   const { project, objectives } = await queued(1);
   const objectiveId = objectives[0]!.id;
