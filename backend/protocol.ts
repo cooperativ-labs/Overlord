@@ -13,6 +13,7 @@ import { artifactSubcommands } from './protocol/artifacts.ts';
 import { authorizeProtocolWorkspace, protocolContextFor } from './protocol/context.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './protocol/flags.ts';
 import { itemSubcommands } from './protocol/items.ts';
+import { missionCardSubcommands } from './protocol/mission-cards.ts';
 import { missionSubcommands } from './protocol/missions.ts';
 import { objectiveQueueSubcommands } from './protocol/objective-queue.ts';
 import { ProjectSelectionRequiredError } from './protocol/project-refs.ts';
@@ -114,6 +115,7 @@ const SUBCOMMANDS = mergeSubcommandTables(
   sessionSubcommands,
   itemSubcommands,
   missionSubcommands,
+  missionCardSubcommands,
   searchSubcommands,
   runQueueSubcommands,
   objectiveQueueSubcommands,
