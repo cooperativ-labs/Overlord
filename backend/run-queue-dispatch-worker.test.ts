@@ -79,6 +79,10 @@ async function startObjectiveQueue(objectiveId: string): Promise<void> {
 test('a serial mission holds its second objective as waiting, and releases it when the sibling finishes', async () => {
   const project = await createProject({ name: `Serial dispatch ${Date.now()}` });
   const mission = await twoObjectiveMission(project.id, 'Serial');
+  // New missions default to parallel objectives (ADR 0166); this test needs the serial sibling lock.
+  bootstrap.db
+    .prepare('UPDATE missions SET allow_parallel_objectives = 0 WHERE id = ?')
+    .run(mission.missionId);
   // Queue before the sibling starts: queueing behind an already-running
   // sibling would seed it into the queue ahead (covered below), and the point
   // here is the sibling lock across a queue that does not hold the sibling.
@@ -274,6 +278,10 @@ test('mark_running reflects an objective started outside the queue and clears ev
 test('a waiting hold after a failed attempt clears the failure detail', async () => {
   const project = await createProject({ name: `Hold clears ${Date.now()}` });
   const mission = await twoObjectiveMission(project.id, 'Hold clears');
+  // New missions default to parallel objectives (ADR 0166); this test needs the serial sibling lock.
+  bootstrap.db
+    .prepare('UPDATE missions SET allow_parallel_objectives = 0 WHERE id = ?')
+    .run(mission.missionId);
   await postRunQueueEntry(project.id, { objectiveId: mission.second });
   await startObjectiveQueue(mission.second);
   bootstrap.db

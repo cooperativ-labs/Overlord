@@ -46,6 +46,10 @@ describe('local-target invoke dev proxy', () => {
     git('/tmp', ['init', '-q', '--bare', '-b', 'main', bare]);
     const primary = mkdtempSync(path.join('/tmp', 'ovld-invoke-primary-'));
     git(primary, ['init', '-q', '-b', 'main']);
+    // integrate creates a --no-ff merge commit through the provider, which does not
+    // inherit this helper's env; CI runners have no global git identity.
+    git(primary, ['config', 'user.name', 'Test']);
+    git(primary, ['config', 'user.email', 'test@example.com']);
     writeFileSync(path.join(primary, 'a.txt'), 'a\n');
     writeFileSync(path.join(primary, '.gitignore'), '.overlord/\n');
     git(primary, ['add', '.']);
