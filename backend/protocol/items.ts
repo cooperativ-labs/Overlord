@@ -22,7 +22,7 @@ import {
   type ServiceContext
 } from '../../packages/core/service/context.ts';
 import { LIST_ITEMS_DEFAULT_LIMIT, listOpenItems } from '../../packages/core/service/open-items.ts';
-import { buildWebappServiceContextForWorkspace, serviceDatabaseClient } from '../db.ts';
+import { serviceDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import {
   parseResolveItemsEntries,
@@ -30,10 +30,11 @@ import {
   resolveMissionItemsAsPerson,
   restoreMissionItemsAsPerson
 } from '../mission-item-resolutions.ts';
-import { actorCan, requireWorkspacePermission } from '../rbac.ts';
+import { requireWorkspacePermission } from '../rbac.ts';
 import { authorizedWorkspaceScopesInActiveOrganization } from '../repository.ts';
 
 import { readProtocolAddress } from './addressing.ts';
+import { ctxCan, protocolContextFor } from './context.ts';
 import {
   integerFlag,
   parseJsonArrayInput,
@@ -121,12 +122,10 @@ async function actionItemsSources(
     PERMISSIONS.MISSION_READ,
     client
   )) {
-    const workspaceCtx = await buildWebappServiceContextForWorkspace(
-      scope.workspaceId,
-      client,
-      scope.workspaceUserId
-    );
-    sources.push({ ctx: { ...workspaceCtx, source: 'protocol' }, filter: {} });
+    sources.push({
+      ctx: await protocolContextFor(scope.workspaceId, scope.workspaceUserId, client),
+      filter: {}
+    });
   }
   return { sources, scope: { kind: 'all', label: 'all projects' } };
 }
@@ -153,10 +152,7 @@ async function readActionItems(
   let requestsIncluded = true;
   let capped = false;
   for (const source of sources) {
-    const includeRequests = await actorCan(PERMISSIONS.SESSION_READ, {
-      workspaceId: source.ctx.workspace.id,
-      workspaceUserId: source.ctx.actorWorkspaceUserId
-    });
+    const includeRequests = await ctxCan(source.ctx, PERMISSIONS.SESSION_READ);
     if (!includeRequests) requestsIncluded = false;
     const read = await readWorkspaceActionItems(source.ctx, source.filter, { includeRequests });
     rows.push(...read.items);

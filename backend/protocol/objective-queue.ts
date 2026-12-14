@@ -13,12 +13,13 @@ import {
   readProjectObjectiveQueues
 } from '../../packages/core/service/queue-view.ts';
 import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
-import { buildWebappServiceContextForWorkspace, serviceDatabaseClient } from '../db.ts';
+import { serviceDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { actorCan, requireWorkspacePermission } from '../rbac.ts';
+import { requireWorkspacePermission } from '../rbac.ts';
 import { authorizedWorkspaceScopesInActiveOrganization } from '../repository.ts';
 
 import { readProtocolAddress } from './addressing.ts';
+import { ctxCan, protocolContextFor } from './context.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './flags.ts';
 
 // ---- Objective Queue (ADR 0132) ---------------------------------------------
@@ -84,14 +85,7 @@ async function queueSources(
     PERMISSIONS.OBJECTIVE_READ,
     client
   )) {
-    const workspaceCtx: ServiceContext = {
-      ...(await buildWebappServiceContextForWorkspace(
-        scope.workspaceId,
-        client,
-        scope.workspaceUserId
-      )),
-      source: 'protocol'
-    };
+    const workspaceCtx = await protocolContextFor(scope.workspaceId, scope.workspaceUserId, client);
     const projects = await projectsWithQueuedEntries(workspaceCtx);
     if (projects.length > 0) sources.push({ ctx: workspaceCtx, projects });
   }
@@ -113,9 +107,8 @@ export async function readObjectiveQueue(
   const catalogs: Record<string, QueueCatalog> = {};
   for (const source of sources) {
     const workspaceId = source.ctx.workspace.id;
-    const actor = { workspaceId, workspaceUserId: source.ctx.actorWorkspaceUserId };
-    const canEditSettings = await actorCan(PERMISSIONS.OBJECTIVE_UPDATE, actor);
-    const canManageQueue = await actorCan(PERMISSIONS.EXECUTION_REQUEST_CREATE, actor);
+    const canEditSettings = await ctxCan(source.ctx, PERMISSIONS.OBJECTIVE_UPDATE);
+    const canManageQueue = await ctxCan(source.ctx, PERMISSIONS.EXECUTION_REQUEST_CREATE);
     let any = false;
     for (const project of source.projects) {
       for (const group of await readProjectObjectiveQueues(source.ctx, project)) {

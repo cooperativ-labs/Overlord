@@ -34,17 +34,12 @@ import {
   recordWork
 } from '../../packages/core/service/protocol.ts';
 import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
-import {
-  buildWebappServiceContextForWorkspace,
-  getActiveTokenProjectIds,
-  requireDatabaseClient,
-  serviceDatabaseClient
-} from '../db.ts';
+import { getActiveTokenProjectIds, requireDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { launchObjective } from '../execution/launch.ts';
 import { resolveObjectiveIdForRest } from '../objective-ref.ts';
 import { assertObjectiveSettingsInCatalog } from '../objective-settings-validation.ts';
-import { actorCan, requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
+import { requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
 import {
   callerWorkspaceMemberships,
   createInboxItem,
@@ -58,6 +53,7 @@ import {
 } from '../repository.ts';
 
 import { deriveProtocolWorkspaceId, readProtocolAddress, resolveSessionId } from './addressing.ts';
+import { authorizeProtocolWorkspace, ctxCan } from './context.ts';
 import { type ArtifactInput, parseDeliveryPayloadEnvelope } from './delivery-payload.ts';
 import {
   boolFlag,
@@ -188,15 +184,7 @@ async function readMissionCardBatch(refs: string[]): Promise<MissionCardBatch> {
         reasons.set(ref, `Mission not found: ${ref}`);
         continue;
       }
-      const workspaceUserId = await requireWorkspacePermission({
-        workspaceId,
-        permission: PERMISSIONS.MISSION_READ
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(
-        workspaceId,
-        serviceDatabaseClient(),
-        workspaceUserId
-      );
+      const ctx = await authorizeProtocolWorkspace(workspaceId, PERMISSIONS.MISSION_READ);
       const mission = await resolveMissionId(ctx, ref);
       await requireProjectPermission({
         projectId: mission.projectId,
@@ -219,11 +207,8 @@ async function readMissionCardBatch(refs: string[]): Promise<MissionCardBatch> {
     byWorkspace.set(ctx.workspace.id, group);
   }
   const cards = new Map<string, MissionCard>();
-  for (const [workspaceId, { ctx, missionIds }] of byWorkspace) {
-    const requests = await actorCan(PERMISSIONS.SESSION_READ, {
-      workspaceId,
-      workspaceUserId: ctx.actorWorkspaceUserId
-    });
+  for (const { ctx, missionIds } of byWorkspace.values()) {
+    const requests = await ctxCan(ctx, PERMISSIONS.SESSION_READ);
     const read = await readMissionCards(ctx, missionIds, { requests });
     for (const card of read) cards.set(card.id, card);
   }
@@ -443,10 +428,9 @@ export const missionSubcommands: SubcommandTable = {
       for (const name of ['--cursor', '--wait-ms']) {
         if (hasFlag(body, name)) requireFlag(body, name);
       }
-      const scope = { workspaceId: ctx.workspace.id, workspaceUserId: ctx.actorWorkspaceUserId };
       const [answer, retryQueue] = await Promise.all([
-        actorCan(PERMISSIONS.SESSION_ATTACH, scope),
-        actorCan(PERMISSIONS.EXECUTION_REQUEST_CREATE, scope)
+        ctxCan(ctx, PERMISSIONS.SESSION_ATTACH),
+        ctxCan(ctx, PERMISSIONS.EXECUTION_REQUEST_CREATE)
       ]);
       return readMissionStatus(
         ctx,
@@ -477,10 +461,7 @@ export const missionSubcommands: SubcommandTable = {
         projectId: mission.projectId,
         permission: PERMISSIONS.OBJECTIVE_READ
       });
-      const requests = await actorCan(PERMISSIONS.SESSION_READ, {
-        workspaceId: ctx.workspace.id,
-        workspaceUserId: ctx.actorWorkspaceUserId
-      });
+      const requests = await ctxCan(ctx, PERMISSIONS.SESSION_READ);
       const [card] = await readMissionCards(ctx, [mission.id], { requests });
       if (!card) throw new ApiError(404, 'Mission not found');
       return { kind: 'mission_card', card };
@@ -507,10 +488,7 @@ export const missionSubcommands: SubcommandTable = {
       }
       const offset = integerFlag(body, '--offset', { min: 0 });
       const limit = integerFlag(body, '--limit', { min: 1, max: 100 });
-      const requests = await actorCan(PERMISSIONS.SESSION_READ, {
-        workspaceId: ctx.workspace.id,
-        workspaceUserId: ctx.actorWorkspaceUserId
-      });
+      const requests = await ctxCan(ctx, PERMISSIONS.SESSION_READ);
       return readProjectMissions(
         ctx,
         projectId,

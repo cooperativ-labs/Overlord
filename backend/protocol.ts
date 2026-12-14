@@ -10,6 +10,7 @@ import {
 } from './protocol/addressing.ts';
 import { announcementSubcommands } from './protocol/announcements.ts';
 import { artifactSubcommands } from './protocol/artifacts.ts';
+import { authorizeProtocolWorkspace, protocolContextFor } from './protocol/context.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './protocol/flags.ts';
 import { itemSubcommands } from './protocol/items.ts';
 import { missionSubcommands } from './protocol/missions.ts';
@@ -22,18 +23,12 @@ import { searchSubcommands } from './protocol/search.ts';
 import { sessionSubcommands } from './protocol/session.ts';
 import {
   buildWebappServiceContext,
-  buildWebappServiceContextForWorkspace,
   getActiveTokenProjectIds,
   getAuthorizedWorkspace,
-  getAuthorizedWorkspacesContext,
-  serviceDatabaseClient
+  getAuthorizedWorkspacesContext
 } from './db.ts';
 import { ApiError } from './errors.ts';
-import {
-  requireAnyWorkspacePermission,
-  requirePermission,
-  requireWorkspacePermission
-} from './rbac.ts';
+import { requireAnyWorkspacePermission, requirePermission } from './rbac.ts';
 import { callerWorkspaceMemberships } from './repository.ts';
 
 export type { ProtocolRequestBody } from './protocol/flags.ts';
@@ -66,15 +61,10 @@ async function buildProtocolContext(
         ? await requireAnyWorkspacePermission(permission)
         : [...authorized.workspaces].sort((a, b) => a.workspaceId.localeCompare(b.workspaceId))[0];
       if (!scope) throw new ApiError(404, 'Workspace not found');
-      const ctx = await buildWebappServiceContextForWorkspace(
-        scope.workspaceId,
-        serviceDatabaseClient(),
-        scope.workspaceUserId
-      );
       // Aggregate/account-owned protocol handlers require ServiceContext for
       // the shared service signature, but authorization/fan-out remains inside
       // the handler. This deterministic anchor is never an ambient default.
-      return { ...ctx, source: 'protocol' };
+      return protocolContextFor(scope.workspaceId, scope.workspaceUserId);
     }
     // Direct service tests and the loopback bootstrap surface have no request
     // authorization snapshot, so they resolve their process-local context here.
@@ -87,17 +77,10 @@ async function buildProtocolContext(
     }
     return { ...ctx, source: 'protocol' };
   }
-  const workspaceUserId = permission
-    ? await requireWorkspacePermission({ workspaceId, permission })
-    : (await callerWorkspaceMemberships()).find(scope => scope.workspaceId === workspaceId)
-        ?.workspaceUserId;
+  if (permission) return authorizeProtocolWorkspace(workspaceId, permission);
+  const workspaceUserId = scopes.find(scope => scope.workspaceId === workspaceId)?.workspaceUserId;
   if (!workspaceUserId) throw new ApiError(404, 'Workspace not found');
-  const ctx = await buildWebappServiceContextForWorkspace(
-    workspaceId,
-    serviceDatabaseClient(),
-    workspaceUserId
-  );
-  return { ...ctx, source: 'protocol' };
+  return protocolContextFor(workspaceId, workspaceUserId);
 }
 
 /** Validate the mission/objective pair even when a command uses the objective only as scope. */
