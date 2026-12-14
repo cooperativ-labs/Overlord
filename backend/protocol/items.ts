@@ -16,13 +16,8 @@ import {
   type ActionItemsScopeFilter,
   readWorkspaceActionItems
 } from '../../packages/core/service/action-items.ts';
-import {
-  resolveMissionId,
-  resolveProjectId,
-  type ServiceContext
-} from '../../packages/core/service/context.ts';
+import type { ServiceContext } from '../../packages/core/service/context.ts';
 import { LIST_ITEMS_DEFAULT_LIMIT, listOpenItems } from '../../packages/core/service/open-items.ts';
-import { serviceDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import {
   parseResolveItemsEntries,
@@ -30,11 +25,10 @@ import {
   resolveMissionItemsAsPerson,
   restoreMissionItemsAsPerson
 } from '../mission-item-resolutions.ts';
-import { requireWorkspacePermission } from '../rbac.ts';
-import { authorizedWorkspaceScopesInActiveOrganization } from '../repository.ts';
 
 import { readProtocolAddress } from './addressing.ts';
-import { ctxCan, protocolContextFor } from './context.ts';
+import { aggregateViewSources } from './aggregate-scope.ts';
+import { ctxCan } from './context.ts';
 import {
   integerFlag,
   parseJsonArrayInput,
@@ -77,57 +71,20 @@ async function actionItemsSources(
   ctx: ServiceContext,
   body: ProtocolRequestBody
 ): Promise<{ sources: ActionItemsSource[]; scope: ActionItemsScope }> {
-  const { missionRef, projectRef } = readProtocolAddress(body);
-  if (missionRef || projectRef) {
-    await requireWorkspacePermission({
-      workspaceId: ctx.workspace.id,
-      permission: PERMISSIONS.MISSION_READ
-    });
-    const mission = missionRef ? await resolveMissionId(ctx, missionRef) : null;
-    const projectId = mission ? mission.projectId : await resolveProjectId(ctx, projectRef!);
-    if (mission && projectRef && (await resolveProjectId(ctx, projectRef)) !== projectId) {
-      throw new ApiError(404, 'Mission not found in that project', undefined, 'mission_not_found');
-    }
-    const project = await ctx.db.get<{ name: string }>(
-      `SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL`,
-      [projectId]
-    );
-    if (!project) throw new ApiError(404, 'Project not found');
-    if (mission) {
-      const row = await ctx.db.get<{ display_id: string; title: string }>(
-        `SELECT display_id, title FROM missions WHERE id = ?`,
-        [mission.id]
-      );
-      return {
-        sources: [{ ctx, filter: { missionId: mission.id } }],
-        scope: {
-          kind: 'mission',
-          label: `${row?.display_id ?? ''} ${row?.title ?? ''}`.trim(),
-          projectId,
-          missionId: mission.id,
-          missionDisplayId: row?.display_id ?? ''
-        }
-      };
-    }
-    return {
-      sources: [{ ctx, filter: { projectId } }],
-      scope: { kind: 'project', label: project.name, projectId }
-    };
-  }
-
-  // A workspace without mission:read is out of scope; it never fails the others.
-  const client = serviceDatabaseClient();
-  const sources: ActionItemsSource[] = [];
-  for (const scope of await authorizedWorkspaceScopesInActiveOrganization(
-    PERMISSIONS.MISSION_READ,
-    client
-  )) {
-    sources.push({
-      ctx: await protocolContextFor(scope.workspaceId, scope.workspaceUserId, client),
-      filter: {}
-    });
-  }
-  return { sources, scope: { kind: 'all', label: 'all projects' } };
+  const { sources, scope } = await aggregateViewSources(ctx, body, PERMISSIONS.MISSION_READ, {
+    missions: true
+  });
+  return {
+    sources: sources.map(source => ({
+      ctx: source.ctx,
+      filter: source.missionId
+        ? { missionId: source.missionId }
+        : source.projectId
+          ? { projectId: source.projectId }
+          : {}
+    })),
+    scope
+  };
 }
 
 /**

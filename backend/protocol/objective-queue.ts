@@ -7,19 +7,15 @@ import type {
   QueueViewScope
 } from '@overlord/contract/mcp-render';
 
-import { resolveProjectId, type ServiceContext } from '../../packages/core/service/context.ts';
+import type { ServiceContext } from '../../packages/core/service/context.ts';
 import {
   projectsWithQueuedEntries,
   readProjectObjectiveQueues
 } from '../../packages/core/service/queue-view.ts';
 import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
-import { serviceDatabaseClient } from '../db.ts';
-import { ApiError } from '../errors.ts';
-import { requireWorkspacePermission } from '../rbac.ts';
-import { authorizedWorkspaceScopesInActiveOrganization } from '../repository.ts';
 
-import { readProtocolAddress } from './addressing.ts';
-import { ctxCan, protocolContextFor } from './context.ts';
+import { aggregateViewSources } from './aggregate-scope.ts';
+import { ctxCan } from './context.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './flags.ts';
 
 // ---- Objective Queue (ADR 0132) ---------------------------------------------
@@ -60,36 +56,25 @@ async function queueSources(
   ctx: ServiceContext,
   body: ProtocolRequestBody
 ): Promise<{ sources: QueueSource[]; scope: QueueViewScope }> {
-  const { projectRef } = readProtocolAddress(body);
-  if (projectRef) {
-    await requireWorkspacePermission({
-      workspaceId: ctx.workspace.id,
-      permission: PERMISSIONS.OBJECTIVE_READ
-    });
-    const projectId = await resolveProjectId(ctx, projectRef);
-    const project = await ctx.db.get<{ name: string }>(
-      'SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL',
-      [projectId]
-    );
-    if (!project) throw new ApiError(404, 'Project not found');
+  const { sources, scope } = await aggregateViewSources(ctx, body, PERMISSIONS.OBJECTIVE_READ, {
+    missions: false
+  });
+  if (scope.kind === 'project') {
     return {
-      sources: [{ ctx, projects: [{ id: projectId, name: project.name }] }],
-      scope: { kind: 'project', label: project.name, projectId }
+      sources: sources.map(source => ({
+        ctx: source.ctx,
+        projects: [{ id: scope.projectId, name: scope.label }]
+      })),
+      scope
     };
   }
-
-  // A workspace without objective:read is out of scope; it never fails the others.
-  const client = serviceDatabaseClient();
-  const sources: QueueSource[] = [];
-  for (const scope of await authorizedWorkspaceScopesInActiveOrganization(
-    PERMISSIONS.OBJECTIVE_READ,
-    client
-  )) {
-    const workspaceCtx = await protocolContextFor(scope.workspaceId, scope.workspaceUserId, client);
-    const projects = await projectsWithQueuedEntries(workspaceCtx);
-    if (projects.length > 0) sources.push({ ctx: workspaceCtx, projects });
+  // Only a workspace with queued work reports; the rest never appear.
+  const withQueues: QueueSource[] = [];
+  for (const source of sources) {
+    const projects = await projectsWithQueuedEntries(source.ctx);
+    if (projects.length > 0) withQueues.push({ ctx: source.ctx, projects });
   }
-  return { sources, scope: { kind: 'all', label: 'all projects' } };
+  return { sources: withQueues, scope: { kind: 'all', label: scope.label } };
 }
 
 /**

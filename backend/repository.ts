@@ -8753,3 +8753,27 @@ export async function revokeUserTokenSecret(rawToken: string): Promise<boolean> 
     return true;
   });
 }
+
+/** The name of a live (not deleted) project, or null when it is gone. Reads the one row by id. */
+export async function readLiveProjectName(
+  db: DatabaseClient,
+  projectId: string
+): Promise<string | null> {
+  const row = await db.get<{ name: string }>(
+    'SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL',
+    [projectId]
+  );
+  return row?.name ?? null;
+}
+
+/** The display id and title of a mission, for labelling a scope; null when the row is gone. */
+export async function readMissionLabel(
+  db: DatabaseClient,
+  missionId: string
+): Promise<{ displayId: string; title: string } | null> {
+  const row = await db.get<{ display_id: string; title: string }>(
+    'SELECT display_id, title FROM missions WHERE id = ?',
+    [missionId]
+  );
+  return row ? { displayId: row.display_id, title: row.title } : null;
+}
