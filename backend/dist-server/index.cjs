@@ -147364,7 +147364,6 @@ function defaultRequestContext() {
     activeTokenProjectIds: ACTIVE_TOKEN_PROJECT_IDS,
     clientDevice: null,
     authorizedWorkspaces: null,
-    resolvedWorkspaceId: null,
     activeWorkspace: defaultWorkspace
   };
 }
@@ -147387,7 +147386,6 @@ function mutateRequestContext(next) {
     store.activeTokenProjectIds = next.activeTokenProjectIds;
     store.clientDevice = next.clientDevice;
     store.authorizedWorkspaces = next.authorizedWorkspaces;
-    store.resolvedWorkspaceId = next.resolvedWorkspaceId;
     store.activeWorkspace = next.activeWorkspace;
     return;
   }
@@ -147424,11 +147422,10 @@ function getAuthorizedWorkspace(workspaceId2) {
     (workspace) => workspace.workspaceId === workspaceId2
   ) ?? null;
 }
-function setResolvedWorkspaceId(workspaceId2) {
+function assertWorkspaceInSnapshot(workspaceId2) {
   if (workspaceId2 && getAuthorizedWorkspacesContext() && !getAuthorizedWorkspace(workspaceId2)) {
     throw new Error("Resolved workspace is not authorized for this request");
   }
-  mutateRequestContext({ ...requestContext(), resolvedWorkspaceId: workspaceId2 });
 }
 function getActiveProfileId() {
   return requestContext().activeProfileId;
@@ -162430,8 +162427,8 @@ async function createMissionWithObjectives({
             assigned_workspace_user_id, due_datetime,
             created_by_kind, created_by_agent, created_by_session_id,
             created_by_token_id, created_by_token_label,
-            status_entered_at, created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            status_entered_at, created_at, updated_at, allow_parallel_objectives, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       [
         missionId,
         ctx.workspace.id,
@@ -162453,7 +162450,8 @@ async function createMissionWithObjectives({
         creatorToken?.label ?? null,
         now2,
         now2,
-        now2
+        now2,
+        bindBool(txCtx.db.dialect, true)
       ]
     );
     await recordChange({
@@ -171124,6 +171122,10 @@ async function loadMissionContext({
     executionTargetId: resolvedTargetId
   });
 }
+function identifiedAttachAgent(identifier) {
+  const agent = identifier?.trim();
+  return agent && !["unknown", "hosted-mcp"].includes(agent.toLowerCase()) ? agent : null;
+}
 async function attachSession({
   ctx,
   missionId,
@@ -171227,16 +171229,16 @@ async function attachSession({
       includeMissionSummary: true,
       style: instructionStyleFor(connectionMethod)
     });
-    const resolvedChannelId2 = sessionChannelId ?? await findBindableChannelForMission({
+    const resolvedChannelId = sessionChannelId ?? await findBindableChannelForMission({
       ctx,
       missionId: context2.mission.id,
       objectiveId: existing.objective_id,
       executionRequestId: executionRequestId ?? null
     });
-    if (resolvedChannelId2) {
+    if (resolvedChannelId) {
       await bindChannelToSession({
         ctx,
-        channelId: resolvedChannelId2,
+        channelId: resolvedChannelId,
         sessionId: existing.id,
         missionId: context2.mission.id,
         objectiveId: existing.objective_id,
@@ -171268,25 +171270,39 @@ async function attachSession({
   const { rawKey: rawKey2, prefix, hash: hash2 } = generateSessionKey();
   const now2 = nowIso();
   const sessionId = newId();
-  const currentObjectiveAssignment = await ctx.db.get(
-    `SELECT assigned_agent, revision
-       FROM objectives
-       WHERE id = ? AND mission_id = ? AND deleted_at IS NULL`,
-    [objective.id, context2.mission.id]
-  );
-  const inheritedDraftAgent = currentObjectiveAssignment?.assigned_agent?.trim() || agentIdentifier;
+  const identifiedAgent = identifiedAttachAgent(agentIdentifier);
   await ctx.db.transaction(async (tx) => {
     const txCtx = { ...ctx, db: tx };
+    await lockMissionObjectiveQueue(tx, mission.id);
+    const current = await tx.get(
+      `SELECT assigned_agent, model, reasoning_effort, revision FROM objectives
+        WHERE id = ? AND mission_id = ? AND deleted_at IS NULL${tx.dialect === "postgres" ? " FOR UPDATE" : ""}`,
+      [objective.id, mission.id]
+    );
+    const launch = !identifiedAgent && executionRequestId ? await tx.get(
+      `SELECT requested_agent FROM execution_requests
+            WHERE id = ? AND workspace_id = ? AND mission_id = ? AND objective_id = ?
+              AND status IN ('launching', 'launched') AND deleted_at IS NULL`,
+      [executionRequestId, ctx.workspace.id, mission.id, objective.id]
+    ) : void 0;
+    const executor = identifiedAgent ?? identifiedAttachAgent(launch?.requested_agent);
+    const sessionAgent = executor ?? (agentIdentifier.trim() || "unknown");
+    const assignedAgent = executor ?? current?.assigned_agent ?? null;
+    const agentChanged = assignedAgent !== current?.assigned_agent;
+    const reportedModel = executor ? modelIdentifier?.trim() : void 0;
+    const model = reportedModel || (agentChanged ? null : current?.model ?? null);
+    const modelChanged = model !== current?.model;
+    const reasoningEffort = agentChanged || modelChanged ? null : current?.reasoning_effort ?? null;
     const updated = await txCtx.db.run(
       `UPDATE objectives
          SET state = 'executing',
-             assigned_agent = COALESCE(assigned_agent, ?),
+             assigned_agent = ?, model = ?, reasoning_effort = ?,
              ${OBJECTIVE_LAUNCHED_AT_ASSIGNMENT},
              ${OBJECTIVE_STARTED_AT_ASSIGNMENT},
              updated_at = ?,
              revision = revision + 1
          WHERE id = ? AND mission_id = ? AND state <> 'complete' AND deleted_at IS NULL`,
-      [inheritedDraftAgent || null, now2, now2, now2, objective.id, context2.mission.id]
+      [assignedAgent, model, reasoningEffort, now2, now2, now2, objective.id, mission.id]
     );
     if (updated.changes === 0) {
       const linked2 = executionRequestId ? await tx.get(
@@ -171311,7 +171327,7 @@ async function attachSession({
       entityType: "objective",
       entityId: objective.id,
       operation: "update",
-      entityRevision: (currentObjectiveAssignment?.revision ?? 0) + 1,
+      entityRevision: (current?.revision ?? 0) + 1,
       projectId: context2.mission.projectId,
       missionId: context2.mission.id,
       objectiveId: objective.id,
@@ -171319,7 +171335,9 @@ async function attachSession({
         "state",
         "launched_at",
         "started_at",
-        ...currentObjectiveAssignment?.assigned_agent ? [] : ["assigned_agent"]
+        ...agentChanged ? ["assigned_agent"] : [],
+        ...modelChanged ? ["model"] : [],
+        ...reasoningEffort !== current?.reasoning_effort ? ["reasoning_effort"] : []
       ]
     });
     await enqueueLiveActivityStartForMission({
@@ -171344,7 +171362,7 @@ async function attachSession({
         objective.id,
         prefix,
         hash2,
-        agentIdentifier,
+        sessionAgent,
         modelIdentifier ?? null,
         connectionMethod,
         externalSessionId2 ?? null,
@@ -171380,25 +171398,25 @@ async function attachSession({
         agentSessionId: sessionId
       });
     }
-  });
-  const resolvedChannelId = sessionChannelId ?? await findBindableChannelForMission({
-    ctx,
-    missionId: context2.mission.id,
-    objectiveId: objective.id,
-    executionRequestId: executionRequestId ?? null
-  });
-  if (resolvedChannelId) {
-    await bindChannelToSession({
-      ctx,
-      channelId: resolvedChannelId,
-      sessionId,
-      missionId: context2.mission.id,
+    const resolvedChannelId = sessionChannelId ?? await findBindableChannelForMission({
+      ctx: txCtx,
+      missionId: mission.id,
       objectiveId: objective.id,
-      projectId: context2.mission.projectId,
-      nativeSessionId: externalSessionId2 ?? null,
-      agentIdentifier
+      executionRequestId: executionRequestId ?? null
     });
-  }
+    if (resolvedChannelId) {
+      await bindChannelToSession({
+        ctx: txCtx,
+        channelId: resolvedChannelId,
+        sessionId,
+        missionId: mission.id,
+        objectiveId: objective.id,
+        projectId: mission.projectId,
+        nativeSessionId: externalSessionId2 ?? null,
+        agentIdentifier: sessionAgent
+      });
+    }
+  });
   const refreshedMission = await getMissionSummary({ ctx, missionId: context2.mission.id });
   const refreshedObjectives = await listObjectives({ ctx, missionId: context2.mission.id });
   const refreshedObjective = refreshedObjectives.find((o3) => o3.id === objective.id) ?? {
@@ -175667,7 +175685,7 @@ async function requireWorkspacePermission({
   if (getAuthorizedWorkspacesContext()) {
     if (!authorized) throw notFound2();
     if (!await canAny(authorized.workspaceUserId)) throw denied();
-    setResolvedWorkspaceId(workspaceId2);
+    assertWorkspaceInSnapshot(workspaceId2);
     return authorized.workspaceUserId;
   }
   const profileId = await resolveActiveProfileId(db);
@@ -175675,7 +175693,7 @@ async function requireWorkspacePermission({
   const membershipId = await findActiveMembershipId(workspaceId2, profileId, db);
   if (!membershipId) throw notFound2();
   if (!await canAny(membershipId)) throw denied();
-  setResolvedWorkspaceId(workspaceId2);
+  assertWorkspaceInSnapshot(workspaceId2);
   return membershipId;
 }
 async function requireWorkspaceMembership({
@@ -175702,7 +175720,7 @@ async function requireWorkspaceMembership({
       roleKeys: await loadActorRoles({ workspaceId: workspaceId2, workspaceUserId, client: db })
     };
   }
-  setResolvedWorkspaceId(workspaceId2);
+  assertWorkspaceInSnapshot(workspaceId2);
   return membership;
 }
 async function requireObjectivePermission({
@@ -180595,15 +180613,8 @@ function projectListLifecyclePredicate(lifecycle) {
 function projectListLifecycleParams(lifecycle) {
   return lifecycle === "all" ? [] : [lifecycle];
 }
-async function callerAuthorizedWorkspaceScopes(permission, db) {
-  const memberships = await callerMembershipsInActiveOrganization(db);
-  const checked = await Promise.all(
-    memberships.map(async (scope) => ({ scope, allowed: await actorCan(permission, scope) }))
-  );
-  return checked.filter((entry) => entry.allowed).map((entry) => entry.scope);
-}
 async function listProjects(db = requireDatabaseClient(), lifecycle = "active") {
-  const scopes = await callerAuthorizedWorkspaceScopes(PERMISSIONS.PROJECT_READ, db);
+  const scopes = await authorizedWorkspaceScopesInActiveOrganization(PERMISSIONS.PROJECT_READ, db);
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return [];
   const projectFilter = allowedProjectIds === null ? "" : ` AND p.id IN (${allowedProjectIds.map(() => "?").join(", ")})`;
@@ -182355,7 +182366,10 @@ async function searchMissions2({
       client
     });
   }
-  const scopes = await callerAuthorizedWorkspaceScopes(PERMISSIONS.MISSION_READ, client);
+  const scopes = await authorizedWorkspaceScopesInActiveOrganization(
+    PERMISSIONS.MISSION_READ,
+    client
+  );
   const quotas = allocateWorkspaceSearchLimits({
     workspaceIds: scopes.map((scope) => scope.workspaceId),
     limit
@@ -182440,7 +182454,10 @@ async function searchMissionsAcrossWorkspacesV3({
     });
     return toSearchResponseV3(await searchInWorkspace({ workspaceId: workspaceId2, workspaceLimit: limit }));
   }
-  const scopes = await callerAuthorizedWorkspaceScopes(PERMISSIONS.MISSION_READ, client);
+  const scopes = await authorizedWorkspaceScopesInActiveOrganization(
+    PERMISSIONS.MISSION_READ,
+    client
+  );
   const quotas = allocateWorkspaceSearchLimits({
     workspaceIds: scopes.map((scope) => scope.workspaceId),
     limit
@@ -184217,6 +184234,19 @@ async function callerMembershipsInActiveOrganization(client = requireDatabaseCli
     workspaceUserId: row.workspace_user_id
   }));
 }
+async function authorizedWorkspaceScopesInActiveOrganization(permission, db = requireDatabaseClient()) {
+  const permissions = typeof permission === "string" ? [permission] : permission;
+  const memberships = await callerMembershipsInActiveOrganization(db);
+  const checked = await Promise.all(
+    memberships.map(async (scope) => {
+      for (const required3 of permissions) {
+        if (!await actorCan(required3, scope)) return { scope, allowed: false };
+      }
+      return { scope, allowed: true };
+    })
+  );
+  return checked.filter((entry) => entry.allowed).map((entry) => entry.scope);
+}
 var INBOX_MISSION_RECENT_MS = 7 * 24 * 60 * 60 * 1e3;
 var INBOX_MISSION_AGENT_NEXT_LIMIT = 60;
 var INBOX_MISSION_DUE_SOON_LIMIT = 60;
@@ -184280,16 +184310,7 @@ function toInboxMissionDto(r5, tags, reasons) {
 }
 async function listInboxMissions() {
   const generatedAt = (/* @__PURE__ */ new Date()).toISOString();
-  const memberships = await callerMembershipsInActiveOrganization();
-  const readableWorkspaceIds2 = [];
-  for (const membership of memberships) {
-    if (await actorCan(PERMISSIONS.MISSION_READ, {
-      workspaceId: membership.workspaceId,
-      workspaceUserId: membership.workspaceUserId
-    })) {
-      readableWorkspaceIds2.push(membership.workspaceId);
-    }
-  }
+  const readableWorkspaceIds2 = (await authorizedWorkspaceScopesInActiveOrganization(PERMISSIONS.MISSION_READ)).map((scope) => scope.workspaceId);
   if (readableWorkspaceIds2.length === 0) {
     return { missions: [], generatedAt };
   }
@@ -185611,6 +185632,20 @@ async function revokeUserTokenSecret(rawToken) {
     return true;
   });
 }
+async function readLiveProjectName(db, projectId) {
+  const row = await db.get(
+    "SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL",
+    [projectId]
+  );
+  return row?.name ?? null;
+}
+async function readMissionLabel(db, missionId) {
+  const row = await db.get(
+    "SELECT display_id, title FROM missions WHERE id = ?",
+    [missionId]
+  );
+  return row ? { displayId: row.display_id, title: row.title } : null;
+}
 
 // protocol/artifacts.ts
 var artifactSubcommands = {
@@ -185731,6 +185766,22 @@ var artifactSubcommands = {
     }
   }
 };
+
+// protocol/context.ts
+async function protocolContextFor(workspaceId2, workspaceUserId, client = serviceDatabaseClient()) {
+  const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, client, workspaceUserId);
+  return { ...ctx, source: "protocol" };
+}
+async function authorizeProtocolWorkspace(workspaceId2, permission) {
+  const workspaceUserId = await requireWorkspacePermission({ workspaceId: workspaceId2, permission });
+  return protocolContextFor(workspaceId2, workspaceUserId);
+}
+function ctxCan(ctx, permission) {
+  return actorCan(permission, {
+    workspaceId: ctx.workspace.id,
+    workspaceUserId: ctx.actorWorkspaceUserId
+  });
+}
 
 // ../packages/contract/dist/mcp-render.js
 var PROJECT_MISSION_SECTION_ORDER = [
@@ -187057,6 +187108,47 @@ async function restoreMissionItemsAsPerson(ids2) {
   return result2;
 }
 
+// protocol/aggregate-scope.ts
+async function aggregateViewSources(ctx, body2, permission, options) {
+  const { missionRef: addressedMission, projectRef } = readProtocolAddress(body2);
+  const missionRef = options.missions ? addressedMission : null;
+  if (missionRef || projectRef) {
+    await requireWorkspacePermission({ workspaceId: ctx.workspace.id, permission });
+    const mission = missionRef ? await resolveMissionId(ctx, missionRef) : null;
+    const projectId = mission ? mission.projectId : await resolveProjectId(ctx, projectRef);
+    if (mission && projectRef && await resolveProjectId(ctx, projectRef) !== projectId) {
+      throw new ApiError(404, "Mission not found in that project", void 0, "mission_not_found");
+    }
+    const projectName = await readLiveProjectName(ctx.db, projectId);
+    if (projectName === null) throw new ApiError(404, "Project not found");
+    if (mission) {
+      const label = await readMissionLabel(ctx.db, mission.id);
+      return {
+        sources: [{ ctx, projectId, missionId: mission.id }],
+        scope: {
+          kind: "mission",
+          label: `${label?.displayId ?? ""} ${label?.title ?? ""}`.trim(),
+          projectId,
+          missionId: mission.id,
+          missionDisplayId: label?.displayId ?? ""
+        }
+      };
+    }
+    return {
+      sources: [{ ctx, projectId }],
+      scope: { kind: "project", label: projectName, projectId }
+    };
+  }
+  const client = serviceDatabaseClient();
+  const sources = [];
+  for (const scope of await authorizedWorkspaceScopesInActiveOrganization(permission, client)) {
+    sources.push({
+      ctx: await protocolContextFor(scope.workspaceId, scope.workspaceUserId, client)
+    });
+  }
+  return { sources, scope: { kind: "all", label: "all projects" } };
+}
+
 // protocol/items.ts
 function actionItemsFilterFlag(body2) {
   const value2 = strFlag(body2, "--filter") ?? "all";
@@ -187071,64 +187163,16 @@ function actionItemsFilterFlag(body2) {
   return value2;
 }
 async function actionItemsSources(ctx, body2) {
-  const { missionRef, projectRef } = readProtocolAddress(body2);
-  if (missionRef || projectRef) {
-    await requireWorkspacePermission({
-      workspaceId: ctx.workspace.id,
-      permission: PERMISSIONS.MISSION_READ
-    });
-    const mission = missionRef ? await resolveMissionId(ctx, missionRef) : null;
-    const projectId = mission ? mission.projectId : await resolveProjectId(ctx, projectRef);
-    if (mission && projectRef && await resolveProjectId(ctx, projectRef) !== projectId) {
-      throw new ApiError(404, "Mission not found in that project", void 0, "mission_not_found");
-    }
-    const project = await ctx.db.get(
-      `SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL`,
-      [projectId]
-    );
-    if (!project) throw new ApiError(404, "Project not found");
-    if (mission) {
-      const row = await ctx.db.get(
-        `SELECT display_id, title FROM missions WHERE id = ?`,
-        [mission.id]
-      );
-      return {
-        sources: [{ ctx, filter: { missionId: mission.id } }],
-        scope: {
-          kind: "mission",
-          label: `${row?.display_id ?? ""} ${row?.title ?? ""}`.trim(),
-          projectId,
-          missionId: mission.id,
-          missionDisplayId: row?.display_id ?? ""
-        }
-      };
-    }
-    return {
-      sources: [{ ctx, filter: { projectId } }],
-      scope: { kind: "project", label: project.name, projectId }
-    };
-  }
-  const client = serviceDatabaseClient();
-  const sources = [];
-  for (const membership of await callerMembershipsInActiveOrganization(client)) {
-    let workspaceUserId;
-    try {
-      workspaceUserId = await requireWorkspacePermission({
-        workspaceId: membership.workspaceId,
-        permission: PERMISSIONS.MISSION_READ,
-        db: client
-      });
-    } catch {
-      continue;
-    }
-    const workspaceCtx = await buildWebappServiceContextForWorkspace(
-      membership.workspaceId,
-      client,
-      workspaceUserId
-    );
-    sources.push({ ctx: { ...workspaceCtx, source: "protocol" }, filter: {} });
-  }
-  return { sources, scope: { kind: "all", label: "all projects" } };
+  const { sources, scope } = await aggregateViewSources(ctx, body2, PERMISSIONS.MISSION_READ, {
+    missions: true
+  });
+  return {
+    sources: sources.map((source) => ({
+      ctx: source.ctx,
+      filter: source.missionId ? { missionId: source.missionId } : source.projectId ? { projectId: source.projectId } : {}
+    })),
+    scope
+  };
 }
 async function readActionItems(ctx, body2) {
   const filter = actionItemsFilterFlag(body2);
@@ -187143,10 +187187,7 @@ async function readActionItems(ctx, body2) {
   let requestsIncluded = true;
   let capped = false;
   for (const source of sources) {
-    const includeRequests = await actorCan(PERMISSIONS.SESSION_READ, {
-      workspaceId: source.ctx.workspace.id,
-      workspaceUserId: source.ctx.actorWorkspaceUserId
-    });
+    const includeRequests = await ctxCan(source.ctx, PERMISSIONS.SESSION_READ);
     if (!includeRequests) requestsIncluded = false;
     const read = await readWorkspaceActionItems(source.ctx, source.filter, { includeRequests });
     rows.push(...read.items);
@@ -187247,6 +187288,266 @@ var itemSubcommands = {
         );
       }
       return resolveMissionItemsAsPerson(parseResolveItemsEntries(raw));
+    }
+  }
+};
+
+// protocol/search.ts
+async function resolveSearchProjectId(projectRef, workspaceHint) {
+  if (!projectRef) return null;
+  const scopes = await callerMembershipsInActiveOrganization(serviceDatabaseClient());
+  const choices = await resolveProjectRefChoices({
+    projectRef,
+    workspaceHint,
+    workspaceIds: scopes.map((scope) => scope.workspaceId)
+  });
+  if (choices.length === 0) throw new ApiError(404, `Project not found: ${projectRef}`);
+  if (choices.length > 1) throw new ProjectSelectionRequiredError(projectRef, choices);
+  return [choices[0].id];
+}
+var RANKED_SEARCH_ONLY_FLAGS = [
+  "--query",
+  "--status",
+  "--resource-key",
+  "--date-field",
+  "--from",
+  "--to",
+  "--response-version",
+  "--entity-types",
+  "--objective-states",
+  "--matches-per-result"
+];
+async function searchExactReference(body2, reference) {
+  const conflicting = RANKED_SEARCH_ONLY_FLAGS.filter((flag) => hasFlag(body2, flag));
+  if (conflicting.length) {
+    throw new ApiError(400, `--reference cannot be combined with ${conflicting.join(", ")}`);
+  }
+  const { projectRef, workspaceHint } = readProtocolAddress(body2);
+  if (!projectRef) throw new ApiError(400, "--reference requires --project-id");
+  const limit = integerFlag(body2, "--limit") ?? null;
+  return searchMissionReferences({
+    projectIds: await resolveSearchProjectId(projectRef, workspaceHint),
+    reference,
+    cursor: strFlag(body2, "--cursor") ?? null,
+    limit
+  });
+}
+async function readRankedProtocolSearch(body2) {
+  const options = parseMissionSearchOptions(
+    {
+      q: strFlag(body2, "--query"),
+      statusTypes: strFlag(body2, "--status"),
+      resourceKeys: strFlag(body2, "--resource-key"),
+      dateField: strFlag(body2, "--date-field"),
+      from: strFlag(body2, "--from"),
+      to: strFlag(body2, "--to"),
+      limit: strFlag(body2, "--limit"),
+      entityTypes: strFlag(body2, "--entity-types"),
+      objectiveStates: strFlag(body2, "--objective-states"),
+      matchesPerResult: strFlag(body2, "--matches-per-result")
+    },
+    { version: 3 }
+  );
+  const { projectRef, workspaceHint } = readProtocolAddress(body2);
+  const limit = options.limit ?? 25;
+  const search = {
+    ...options,
+    projectIds: await resolveSearchProjectId(projectRef, workspaceHint),
+    limit
+  };
+  return searchMissionsAcrossWorkspacesV3(search);
+}
+var searchSubcommands = {
+  search: {
+    // Not enforced at dispatch: ranked and exact reference searches authorize per workspace or project.
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: "admitted",
+    dispatchGate: "handler",
+    handler: async (_ctx, body2) => {
+      if (hasFlag(body2, "--reference")) {
+        const reference = strFlag(body2, "--reference");
+        if (!reference) throw new ApiError(400, "--reference requires a value");
+        return searchExactReference(body2, reference);
+      }
+      if (hasFlag(body2, "--cursor")) {
+        throw new ApiError(400, "--cursor applies only to an exact --reference lookup");
+      }
+      const responseVersion = hasFlag(body2, "--response-version") ? integerFlag(body2, "--response-version") : 3;
+      if (responseVersion !== 3) {
+        throw new ApiError(400, "--response-version must be 3", void 0, "invalid_input");
+      }
+      return readRankedProtocolSearch(body2);
+    }
+  }
+};
+
+// protocol/mission-cards.ts
+var MISSION_CARD_BATCH_MAX = 25;
+function missionCardRefs(body2) {
+  const raw = parseJsonArrayInput(
+    body2,
+    "--mission-ids-json",
+    "--mission-ids-file",
+    "missionIds"
+  );
+  if (raw === void 0 || raw.length === 0 || raw.length > MISSION_CARD_BATCH_MAX || !raw.every((ref) => typeof ref === "string" && ref.trim() !== "")) {
+    throw new ApiError(
+      400,
+      `--mission-ids-json must be a JSON array of 1 to ${MISSION_CARD_BATCH_MAX} mission ids`,
+      void 0,
+      "invalid_input"
+    );
+  }
+  return [...new Set(raw.map((ref) => ref.trim()))];
+}
+async function readMissionCardBatch(refs) {
+  const workspaceIds = (await callerWorkspaceMemberships()).map((scope) => scope.workspaceId);
+  const found = /* @__PURE__ */ new Map();
+  const reasons = /* @__PURE__ */ new Map();
+  for (const ref of refs) {
+    try {
+      const workspaceId2 = await deriveProtocolWorkspaceId(
+        readProtocolAddress({ flags: { "--mission-id": ref } }),
+        workspaceIds
+      );
+      if (!workspaceId2) {
+        reasons.set(ref, `Mission not found: ${ref}`);
+        continue;
+      }
+      const ctx = await authorizeProtocolWorkspace(workspaceId2, PERMISSIONS.MISSION_READ);
+      const mission = await resolveMissionId(ctx, ref);
+      await requireProjectPermission({
+        projectId: mission.projectId,
+        permission: PERMISSIONS.OBJECTIVE_READ
+      });
+      found.set(ref, { ctx, missionId: mission.id });
+    } catch (error64) {
+      if (!(error64 instanceof ApiError || error64 instanceof ServiceError) || error64.status >= 500) {
+        throw error64;
+      }
+      reasons.set(ref, error64.message);
+    }
+  }
+  const byWorkspace = /* @__PURE__ */ new Map();
+  for (const { ctx, missionId } of found.values()) {
+    const group4 = byWorkspace.get(ctx.workspace.id) ?? { ctx, missionIds: [] };
+    group4.missionIds.push(missionId);
+    byWorkspace.set(ctx.workspace.id, group4);
+  }
+  const cards = /* @__PURE__ */ new Map();
+  for (const { ctx, missionIds } of byWorkspace.values()) {
+    const requests = await ctxCan(ctx, PERMISSIONS.SESSION_READ);
+    const read = await readMissionCards(ctx, missionIds, { requests });
+    for (const card of read) cards.set(card.id, card);
+  }
+  const batch = { kind: "mission_card_batch", cards: [], missing: [] };
+  for (const ref of refs) {
+    const card = cards.get(found.get(ref)?.missionId ?? "");
+    if (card) batch.cards.push(card);
+    else batch.missing.push({ ref, reason: reasons.get(ref) ?? "Not found." });
+  }
+  return batch;
+}
+var MISSION_CARD_QUERY_FLAGS = [
+  "--query",
+  "--project-id",
+  "--workspace-id",
+  "--status",
+  "--limit"
+];
+async function readMissionCardsCommand(body2) {
+  const queryFlags = MISSION_CARD_QUERY_FLAGS.filter((flag) => hasFlag(body2, flag));
+  if (!hasFlag(body2, "--view")) {
+    if (queryFlags.length > 0) {
+      throw new ApiError(400, "Query flags require --view cards", void 0, "invalid_input");
+    }
+    return readMissionCardBatch(missionCardRefs(body2));
+  }
+  if (strFlag(body2, "--view") !== "cards") {
+    throw new ApiError(400, "--view must be cards", void 0, "invalid_input");
+  }
+  const hasRefs = hasFlag(body2, "--mission-ids-json") || hasFlag(body2, "--mission-ids-file");
+  if (hasRefs) {
+    if (queryFlags.length > 0) {
+      throw new ApiError(
+        400,
+        "Pass mission IDs or query flags, not both",
+        void 0,
+        "invalid_input"
+      );
+    }
+    return readMissionCardsView({ refs: missionCardRefs(body2) }, readMissionCardBatch);
+  }
+  const query = requireFlagValue(strFlag(body2, "--query")?.trim(), "--query");
+  if (hasFlag(body2, "--limit")) requireFlag(body2, "--limit");
+  const limit = integerFlag(body2, "--limit", { min: 1, max: MISSION_CARD_BATCH_MAX }) ?? 10;
+  return readMissionCardsView(
+    {
+      query,
+      limit,
+      search: () => readRankedProtocolSearch({
+        flags: { ...body2.flags, "--query": query, "--limit": String(limit) }
+      })
+    },
+    readMissionCardBatch
+  );
+}
+var missionCardSubcommands = {
+  // Compact card reads for the MCP render tools (ADR 0130). Read-only; requests
+  // (open questions and choices) are counted only for a caller with session:read.
+  "mission-cards": {
+    // References may span workspaces; each is authorized in its own (ADR 0161).
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: "denied",
+    dispatchGate: "handler",
+    handler: (_ctx, body2) => readMissionCardsCommand(body2)
+  },
+  "mission-card": {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: "denied",
+    handler: async (ctx, body2) => {
+      const mission = await resolveMissionId(ctx, missionRefFlag(body2));
+      await requireProjectPermission({
+        projectId: mission.projectId,
+        permission: PERMISSIONS.OBJECTIVE_READ
+      });
+      const requests = await ctxCan(ctx, PERMISSIONS.SESSION_READ);
+      const [card] = await readMissionCards(ctx, [mission.id], { requests });
+      if (!card) throw new ApiError(404, "Mission not found");
+      return { kind: "mission_card", card };
+    }
+  },
+  "project-missions": {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: "denied",
+    handler: async (ctx, body2) => {
+      const projectId = await resolveProjectId(
+        ctx,
+        requireFlagValue(readProtocolAddress(body2).projectRef, "--project-id")
+      );
+      await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ });
+      await requireProjectPermission({ projectId, permission: PERMISSIONS.OBJECTIVE_READ });
+      const section = strFlag(body2, "--section");
+      const sectionKey = PROJECT_MISSION_SECTION_ORDER.find((key) => key === section);
+      if (section !== void 0 && sectionKey === void 0) {
+        throw new ApiError(400, "--section must be review, execute or next");
+      }
+      if (section === void 0 && hasFlag(body2, "--offset")) {
+        throw new ApiError(400, "--offset requires --section");
+      }
+      const offset = integerFlag(body2, "--offset", { min: 0 });
+      const limit = integerFlag(body2, "--limit", { min: 1, max: 100 });
+      const requests = await ctxCan(ctx, PERMISSIONS.SESSION_READ);
+      return readProjectMissions(
+        ctx,
+        projectId,
+        { requests },
+        {
+          ...sectionKey !== void 0 ? { section: sectionKey } : {},
+          ...offset !== void 0 ? { offset } : {},
+          ...limit !== void 0 ? { limit } : {}
+        }
+      );
     }
   }
 };
@@ -188567,95 +188868,6 @@ async function objectiveUpdateFromFlags(body2, assertDraft) {
   return { update, wantsSummaryRequest: summaryRequest, placement };
 }
 
-// protocol/search.ts
-async function resolveSearchProjectId(projectRef, workspaceHint) {
-  if (!projectRef) return null;
-  const scopes = await callerMembershipsInActiveOrganization(serviceDatabaseClient());
-  const choices = await resolveProjectRefChoices({
-    projectRef,
-    workspaceHint,
-    workspaceIds: scopes.map((scope) => scope.workspaceId)
-  });
-  if (choices.length === 0) throw new ApiError(404, `Project not found: ${projectRef}`);
-  if (choices.length > 1) throw new ProjectSelectionRequiredError(projectRef, choices);
-  return [choices[0].id];
-}
-var RANKED_SEARCH_ONLY_FLAGS = [
-  "--query",
-  "--status",
-  "--resource-key",
-  "--date-field",
-  "--from",
-  "--to",
-  "--response-version",
-  "--entity-types",
-  "--objective-states",
-  "--matches-per-result"
-];
-async function searchExactReference(body2, reference) {
-  const conflicting = RANKED_SEARCH_ONLY_FLAGS.filter((flag) => hasFlag(body2, flag));
-  if (conflicting.length) {
-    throw new ApiError(400, `--reference cannot be combined with ${conflicting.join(", ")}`);
-  }
-  const { projectRef, workspaceHint } = readProtocolAddress(body2);
-  if (!projectRef) throw new ApiError(400, "--reference requires --project-id");
-  const limit = integerFlag(body2, "--limit") ?? null;
-  return searchMissionReferences({
-    projectIds: await resolveSearchProjectId(projectRef, workspaceHint),
-    reference,
-    cursor: strFlag(body2, "--cursor") ?? null,
-    limit
-  });
-}
-async function readRankedProtocolSearch(body2) {
-  const options = parseMissionSearchOptions(
-    {
-      q: strFlag(body2, "--query"),
-      statusTypes: strFlag(body2, "--status"),
-      resourceKeys: strFlag(body2, "--resource-key"),
-      dateField: strFlag(body2, "--date-field"),
-      from: strFlag(body2, "--from"),
-      to: strFlag(body2, "--to"),
-      limit: strFlag(body2, "--limit"),
-      entityTypes: strFlag(body2, "--entity-types"),
-      objectiveStates: strFlag(body2, "--objective-states"),
-      matchesPerResult: strFlag(body2, "--matches-per-result")
-    },
-    { version: 3 }
-  );
-  const { projectRef, workspaceHint } = readProtocolAddress(body2);
-  const limit = options.limit ?? 25;
-  const search = {
-    ...options,
-    projectIds: await resolveSearchProjectId(projectRef, workspaceHint),
-    limit
-  };
-  return searchMissionsAcrossWorkspacesV3(search);
-}
-var searchSubcommands = {
-  search: {
-    // Not enforced at dispatch: ranked and exact reference searches authorize per workspace or project.
-    permission: PERMISSIONS.MISSION_READ,
-    projectAutomation: "admitted",
-    dispatchGate: "handler",
-    handler: async (_ctx, body2) => {
-      if (hasFlag(body2, "--reference")) {
-        const reference = strFlag(body2, "--reference");
-        if (!reference) throw new ApiError(400, "--reference requires a value");
-        return searchExactReference(body2, reference);
-      }
-      if (hasFlag(body2, "--cursor")) {
-        throw new ApiError(400, "--cursor applies only to an exact --reference lookup");
-      }
-      const responseVersion = hasFlag(body2, "--response-version") ? integerFlag(body2, "--response-version") : 3;
-      if (responseVersion !== 3) {
-        throw new ApiError(400, "--response-version must be 3", void 0, "invalid_input");
-      }
-      return readRankedProtocolSearch(body2);
-    }
-  }
-};
-
 // protocol/missions.ts
 async function withAgentOrigin({
   ctx,
@@ -188691,129 +188903,8 @@ async function assertDraftOnProtocolSurface(objectiveRef, what) {
   }
   return { instructionText: row.instruction_text ?? "" };
 }
-var MISSION_CARD_BATCH_MAX = 25;
-function missionCardRefs(body2) {
-  const raw = parseJsonArrayInput(
-    body2,
-    "--mission-ids-json",
-    "--mission-ids-file",
-    "missionIds"
-  );
-  if (raw === void 0 || raw.length === 0 || raw.length > MISSION_CARD_BATCH_MAX || !raw.every((ref) => typeof ref === "string" && ref.trim() !== "")) {
-    throw new ApiError(
-      400,
-      `--mission-ids-json must be a JSON array of 1 to ${MISSION_CARD_BATCH_MAX} mission ids`,
-      void 0,
-      "invalid_input"
-    );
-  }
-  return [...new Set(raw.map((ref) => ref.trim()))];
-}
-async function readMissionCardBatch(refs) {
-  const workspaceIds = (await callerWorkspaceMemberships()).map((scope) => scope.workspaceId);
-  const found = /* @__PURE__ */ new Map();
-  const reasons = /* @__PURE__ */ new Map();
-  for (const ref of refs) {
-    try {
-      const workspaceId2 = await deriveProtocolWorkspaceId(
-        readProtocolAddress({ flags: { "--mission-id": ref } }),
-        workspaceIds
-      );
-      if (!workspaceId2) {
-        reasons.set(ref, `Mission not found: ${ref}`);
-        continue;
-      }
-      const workspaceUserId = await requireWorkspacePermission({
-        workspaceId: workspaceId2,
-        permission: PERMISSIONS.MISSION_READ
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(
-        workspaceId2,
-        serviceDatabaseClient(),
-        workspaceUserId
-      );
-      const mission = await resolveMissionId(ctx, ref);
-      await requireProjectPermission({
-        projectId: mission.projectId,
-        permission: PERMISSIONS.OBJECTIVE_READ
-      });
-      found.set(ref, { ctx, missionId: mission.id });
-    } catch (error64) {
-      if (!(error64 instanceof ApiError || error64 instanceof ServiceError) || error64.status >= 500) {
-        throw error64;
-      }
-      reasons.set(ref, error64.message);
-    }
-  }
-  const byWorkspace = /* @__PURE__ */ new Map();
-  for (const { ctx, missionId } of found.values()) {
-    const group4 = byWorkspace.get(ctx.workspace.id) ?? { ctx, missionIds: [] };
-    group4.missionIds.push(missionId);
-    byWorkspace.set(ctx.workspace.id, group4);
-  }
-  const cards = /* @__PURE__ */ new Map();
-  for (const [workspaceId2, { ctx, missionIds }] of byWorkspace) {
-    const requests = await actorCan(PERMISSIONS.SESSION_READ, {
-      workspaceId: workspaceId2,
-      workspaceUserId: ctx.actorWorkspaceUserId
-    });
-    const read = await readMissionCards(ctx, missionIds, { requests });
-    for (const card of read) cards.set(card.id, card);
-  }
-  const batch = { kind: "mission_card_batch", cards: [], missing: [] };
-  for (const ref of refs) {
-    const card = cards.get(found.get(ref)?.missionId ?? "");
-    if (card) batch.cards.push(card);
-    else batch.missing.push({ ref, reason: reasons.get(ref) ?? "Not found." });
-  }
-  return batch;
-}
-var MISSION_CARD_QUERY_FLAGS = [
-  "--query",
-  "--project-id",
-  "--workspace-id",
-  "--status",
-  "--limit"
-];
-async function readMissionCardsCommand(body2) {
-  const queryFlags = MISSION_CARD_QUERY_FLAGS.filter((flag) => hasFlag(body2, flag));
-  if (!hasFlag(body2, "--view")) {
-    if (queryFlags.length > 0) {
-      throw new ApiError(400, "Query flags require --view cards", void 0, "invalid_input");
-    }
-    return readMissionCardBatch(missionCardRefs(body2));
-  }
-  if (strFlag(body2, "--view") !== "cards") {
-    throw new ApiError(400, "--view must be cards", void 0, "invalid_input");
-  }
-  const hasRefs = hasFlag(body2, "--mission-ids-json") || hasFlag(body2, "--mission-ids-file");
-  if (hasRefs) {
-    if (queryFlags.length > 0) {
-      throw new ApiError(
-        400,
-        "Pass mission IDs or query flags, not both",
-        void 0,
-        "invalid_input"
-      );
-    }
-    return readMissionCardsView({ refs: missionCardRefs(body2) }, readMissionCardBatch);
-  }
-  const query = requireFlagValue(strFlag(body2, "--query")?.trim(), "--query");
-  if (hasFlag(body2, "--limit")) requireFlag(body2, "--limit");
-  const limit = integerFlag(body2, "--limit", { min: 1, max: MISSION_CARD_BATCH_MAX }) ?? 10;
-  return readMissionCardsView(
-    {
-      query,
-      limit,
-      search: () => readRankedProtocolSearch({
-        flags: { ...body2.flags, "--query": query, "--limit": String(limit) }
-      })
-    },
-    readMissionCardBatch
-  );
-}
 var missionSubcommands = {
-  // Mission creation and discovery -----------------------------------------
+  // Mission creation -----------------------------------------------------------
   create: {
     // Gated per project inside the handler (requireProjectPermission), after
     // the unassigned-inbox branch has been ruled out.
@@ -188961,10 +189052,9 @@ var missionSubcommands = {
       for (const name of ["--cursor", "--wait-ms"]) {
         if (hasFlag(body2, name)) requireFlag(body2, name);
       }
-      const scope = { workspaceId: ctx.workspace.id, workspaceUserId: ctx.actorWorkspaceUserId };
       const [answer, retryQueue] = await Promise.all([
-        actorCan(PERMISSIONS.SESSION_ATTACH, scope),
-        actorCan(PERMISSIONS.EXECUTION_REQUEST_CREATE, scope)
+        ctxCan(ctx, PERMISSIONS.SESSION_ATTACH),
+        ctxCan(ctx, PERMISSIONS.EXECUTION_REQUEST_CREATE)
       ]);
       return readMissionStatus(
         ctx,
@@ -188972,69 +189062,6 @@ var missionSubcommands = {
         { answer, retryQueue },
         strFlag(body2, "--cursor"),
         integerFlag(body2, "--wait-ms", { min: 0, max: 5e3 })
-      );
-    }
-  },
-  // Compact card reads for the MCP render tools (ADR 0130). Read-only; requests
-  // (open questions and choices) are counted only for a caller with session:read.
-  "mission-cards": {
-    // References may span workspaces; each is authorized in its own (ADR 0161).
-    permission: PERMISSIONS.MISSION_READ,
-    projectAutomation: "denied",
-    dispatchGate: "handler",
-    handler: (_ctx, body2) => readMissionCardsCommand(body2)
-  },
-  "mission-card": {
-    permission: PERMISSIONS.MISSION_READ,
-    projectAutomation: "denied",
-    handler: async (ctx, body2) => {
-      const mission = await resolveMissionId(ctx, missionRefFlag(body2));
-      await requireProjectPermission({
-        projectId: mission.projectId,
-        permission: PERMISSIONS.OBJECTIVE_READ
-      });
-      const requests = await actorCan(PERMISSIONS.SESSION_READ, {
-        workspaceId: ctx.workspace.id,
-        workspaceUserId: ctx.actorWorkspaceUserId
-      });
-      const [card] = await readMissionCards(ctx, [mission.id], { requests });
-      if (!card) throw new ApiError(404, "Mission not found");
-      return { kind: "mission_card", card };
-    }
-  },
-  "project-missions": {
-    permission: PERMISSIONS.MISSION_READ,
-    projectAutomation: "denied",
-    handler: async (ctx, body2) => {
-      const projectId = await resolveProjectId(
-        ctx,
-        requireFlagValue(readProtocolAddress(body2).projectRef, "--project-id")
-      );
-      await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ });
-      await requireProjectPermission({ projectId, permission: PERMISSIONS.OBJECTIVE_READ });
-      const section = strFlag(body2, "--section");
-      const sectionKey = PROJECT_MISSION_SECTION_ORDER.find((key) => key === section);
-      if (section !== void 0 && sectionKey === void 0) {
-        throw new ApiError(400, "--section must be review, execute or next");
-      }
-      if (section === void 0 && hasFlag(body2, "--offset")) {
-        throw new ApiError(400, "--offset requires --section");
-      }
-      const offset = integerFlag(body2, "--offset", { min: 0 });
-      const limit = integerFlag(body2, "--limit", { min: 1, max: 100 });
-      const requests = await actorCan(PERMISSIONS.SESSION_READ, {
-        workspaceId: ctx.workspace.id,
-        workspaceUserId: ctx.actorWorkspaceUserId
-      });
-      return readProjectMissions(
-        ctx,
-        projectId,
-        { requests },
-        {
-          ...sectionKey !== void 0 ? { section: sectionKey } : {},
-          ...offset !== void 0 ? { offset } : {},
-          ...limit !== void 0 ? { limit } : {}
-        }
       );
     }
   },
@@ -189393,48 +189420,24 @@ function queueCatalogFromAgentCatalog(catalog2) {
   };
 }
 async function queueSources(ctx, body2) {
-  const { projectRef } = readProtocolAddress(body2);
-  if (projectRef) {
-    await requireWorkspacePermission({
-      workspaceId: ctx.workspace.id,
-      permission: PERMISSIONS.OBJECTIVE_READ
-    });
-    const projectId = await resolveProjectId(ctx, projectRef);
-    const project = await ctx.db.get(
-      "SELECT name FROM projects WHERE id = ? AND deleted_at IS NULL",
-      [projectId]
-    );
-    if (!project) throw new ApiError(404, "Project not found");
+  const { sources, scope } = await aggregateViewSources(ctx, body2, PERMISSIONS.OBJECTIVE_READ, {
+    missions: false
+  });
+  if (scope.kind === "project") {
     return {
-      sources: [{ ctx, projects: [{ id: projectId, name: project.name }] }],
-      scope: { kind: "project", label: project.name, projectId }
+      sources: sources.map((source) => ({
+        ctx: source.ctx,
+        projects: [{ id: scope.projectId, name: scope.label }]
+      })),
+      scope
     };
   }
-  const client = serviceDatabaseClient();
-  const sources = [];
-  for (const membership of await callerMembershipsInActiveOrganization(client)) {
-    let workspaceUserId;
-    try {
-      workspaceUserId = await requireWorkspacePermission({
-        workspaceId: membership.workspaceId,
-        permission: PERMISSIONS.OBJECTIVE_READ,
-        db: client
-      });
-    } catch {
-      continue;
-    }
-    const workspaceCtx = {
-      ...await buildWebappServiceContextForWorkspace(
-        membership.workspaceId,
-        client,
-        workspaceUserId
-      ),
-      source: "protocol"
-    };
-    const projects = await projectsWithQueuedEntries(workspaceCtx);
-    if (projects.length > 0) sources.push({ ctx: workspaceCtx, projects });
+  const withQueues = [];
+  for (const source of sources) {
+    const projects = await projectsWithQueuedEntries(source.ctx);
+    if (projects.length > 0) withQueues.push({ ctx: source.ctx, projects });
   }
-  return { sources, scope: { kind: "all", label: "all projects" } };
+  return { sources: withQueues, scope: { kind: "all", label: scope.label } };
 }
 async function readObjectiveQueue(ctx, body2) {
   const { sources, scope } = await queueSources(ctx, body2);
@@ -189442,9 +189445,8 @@ async function readObjectiveQueue(ctx, body2) {
   const catalogs = {};
   for (const source of sources) {
     const workspaceId2 = source.ctx.workspace.id;
-    const actor = { workspaceId: workspaceId2, workspaceUserId: source.ctx.actorWorkspaceUserId };
-    const canEditSettings = await actorCan(PERMISSIONS.OBJECTIVE_UPDATE, actor);
-    const canManageQueue = await actorCan(PERMISSIONS.EXECUTION_REQUEST_CREATE, actor);
+    const canEditSettings = await ctxCan(source.ctx, PERMISSIONS.OBJECTIVE_UPDATE);
+    const canManageQueue = await ctxCan(source.ctx, PERMISSIONS.EXECUTION_REQUEST_CREATE);
     let any2 = false;
     for (const project of source.projects) {
       for (const group4 of await readProjectObjectiveQueues(source.ctx, project)) {
@@ -196164,14 +196166,7 @@ async function createProjectFromProtocol(body2) {
     permission: PERMISSIONS.PROJECT_CREATE,
     notFoundMessage: "Workspace not found or no active membership"
   });
-  const ctx = {
-    ...await buildWebappServiceContextForWorkspace(
-      target.id,
-      serviceDatabaseClient(),
-      workspaceUserId
-    ),
-    source: "protocol"
-  };
+  const ctx = await protocolContextFor(target.id, workspaceUserId);
   const project = await createProject({
     ctx,
     name,
@@ -196192,14 +196187,7 @@ async function registerTargetFromProtocol(body2) {
     permission: PERMISSIONS.EXECUTION_REQUEST_CLAIM,
     notFoundMessage: "Workspace not found or no active membership"
   });
-  const ctx = {
-    ...await buildWebappServiceContextForWorkspace(
-      target.id,
-      serviceDatabaseClient(),
-      workspaceUserId
-    ),
-    source: "protocol"
-  };
+  const ctx = await protocolContextFor(target.id, workspaceUserId);
   const registered = await registerActingExecutionTarget({
     ctx,
     label: strFlag(body2, "--name") ?? null
@@ -197977,30 +197965,21 @@ async function buildProtocolContext(address, permission) {
     if (authorized) {
       const scope = permission ? await requireAnyWorkspacePermission(permission) : [...authorized.workspaces].sort((a5, b5) => a5.workspaceId.localeCompare(b5.workspaceId))[0];
       if (!scope) throw new ApiError(404, "Workspace not found");
-      const ctx3 = await buildWebappServiceContextForWorkspace(
-        scope.workspaceId,
-        serviceDatabaseClient(),
-        scope.workspaceUserId
-      );
-      return { ...ctx3, source: "protocol" };
+      return protocolContextFor(scope.workspaceId, scope.workspaceUserId);
     }
-    const ctx2 = buildWebappServiceContext();
+    const ctx = buildWebappServiceContext();
     if (permission) {
       await requirePermission(permission, {
-        workspaceId: ctx2.workspace.id,
-        workspaceUserId: ctx2.actorWorkspaceUserId
+        workspaceId: ctx.workspace.id,
+        workspaceUserId: ctx.actorWorkspaceUserId
       });
     }
-    return { ...ctx2, source: "protocol" };
+    return { ...ctx, source: "protocol" };
   }
-  const workspaceUserId = permission ? await requireWorkspacePermission({ workspaceId: workspaceId2, permission }) : (await callerWorkspaceMemberships()).find((scope) => scope.workspaceId === workspaceId2)?.workspaceUserId;
+  if (permission) return authorizeProtocolWorkspace(workspaceId2, permission);
+  const workspaceUserId = scopes.find((scope) => scope.workspaceId === workspaceId2)?.workspaceUserId;
   if (!workspaceUserId) throw new ApiError(404, "Workspace not found");
-  const ctx = await buildWebappServiceContextForWorkspace(
-    workspaceId2,
-    serviceDatabaseClient(),
-    workspaceUserId
-  );
-  return { ...ctx, source: "protocol" };
+  return protocolContextFor(workspaceId2, workspaceUserId);
 }
 async function validateObjectiveAddressing({
   ctx,
@@ -198024,6 +198003,7 @@ var SUBCOMMANDS = mergeSubcommandTables(
   sessionSubcommands,
   itemSubcommands,
   missionSubcommands,
+  missionCardSubcommands,
   searchSubcommands,
   runQueueSubcommands,
   objectiveQueueSubcommands,
@@ -198140,8 +198120,8 @@ var widgetDefinitions = [
   {
     uri: "ui://overlord/project-selector.html",
     name: "Overlord project selector",
-    description: "Renders resolved project identity so a user can verify the selected project.",
-    file: "structured-result.html"
+    description: "The resolved project (name, id, the checkout it resolved through, other linked projects), or the candidates to choose from when a name matches in several workspaces. Rendered by overlord_resolve_project.",
+    file: "project-selector.html"
   }
 ];
 function defaultWidgetDistDirs() {
@@ -204080,20 +204060,9 @@ function objectiveDisplayId(missionDisplayId, displayKey) {
   return formatObjectiveDisplayId({ missionDisplayId, displayKey });
 }
 async function readableWorkspaceIds() {
-  const memberships = await callerMembershipsInActiveOrganization();
-  const readable = [];
-  for (const membership of memberships) {
-    try {
-      await requireWorkspacePermission({
-        workspaceId: membership.workspaceId,
-        permission: PERMISSIONS.MISSION_READ,
-        notFoundMessage: "Workspace not found"
-      });
-      readable.push(membership.workspaceId);
-    } catch {
-    }
-  }
-  return readable;
+  return (await authorizedWorkspaceScopesInActiveOrganization(PERMISSIONS.MISSION_READ)).map(
+    (scope) => scope.workspaceId
+  );
 }
 var CONTEXT_JOIN = `
        JOIN missions m ON m.id = o.mission_id AND m.deleted_at IS NULL
@@ -208603,11 +208572,10 @@ async function readObjectiveTranscript({
 async function listObjectiveTranscript(query = {}) {
   const read = parseTranscriptRead(query);
   const db = requireDatabaseClient();
-  const workspaceIds = [];
-  for (const scope of await callerMembershipsInActiveOrganization(db)) {
-    if (await actorCan(PERMISSIONS.MISSION_READ, scope) && await actorCan(PERMISSIONS.OBJECTIVE_READ, scope))
-      workspaceIds.push(scope.workspaceId);
-  }
+  const workspaceIds = (await authorizedWorkspaceScopesInActiveOrganization(
+    [PERMISSIONS.MISSION_READ, PERMISSIONS.OBJECTIVE_READ],
+    db
+  )).map((scope) => scope.workspaceId);
   return readObjectiveTranscript({
     db,
     workspaceIds,
@@ -209920,7 +209888,7 @@ async function postProjectRepositoryRead({
   return performRepositoryRead({
     ctx,
     request,
-    // The route's concurrency scope is the caller; a chat run passes its run id.
+    // The concurrency scope is the caller's workspace user.
     scopeKey: `user:${scope.workspaceUserId}`,
     signal: signal ?? null,
     queueOptions: { createCompletionListener: createCompletionListenerFactory() }
@@ -212370,7 +212338,7 @@ app.post(
 app.get(
   "/api/projects/:id/missions",
   // `?includeObjectives=1` embeds each mission's objectives (one extra batched
-  // query for the whole board) so chat-style clients do not fan out into one
+  // query for the whole board) so list clients do not fan out into one
   // `GET /api/missions/:id/objectives` per mission.
   // `?includeAllCompleted=1` lifts the rolling completed-mission window that
   // otherwise bounds `complete`/`cancelled` missions (coo:941).
