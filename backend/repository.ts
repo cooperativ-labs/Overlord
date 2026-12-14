@@ -2109,20 +2109,6 @@ function projectListLifecycleParams(lifecycle: ProjectListLifecycle): string[] {
   return lifecycle === 'all' ? [] : [lifecycle];
 }
 
-async function callerAuthorizedWorkspaceScopes(
-  permission: Permission,
-  db: DatabaseClient
-): Promise<Array<{ workspaceId: string; workspaceUserId: string }>> {
-  // Auth captures this immutable, organization-bounded set once per request.
-  // The fallback is for local/background callers without request context and is
-  // still constrained to one selected organization.
-  const memberships = await callerMembershipsInActiveOrganization(db);
-  const checked = await Promise.all(
-    memberships.map(async scope => ({ scope, allowed: await actorCan(permission, scope) }))
-  );
-  return checked.filter(entry => entry.allowed).map(entry => entry.scope);
-}
-
 export async function listProjects(
   db: DatabaseClient = requireDatabaseClient(),
   lifecycle: ProjectListLifecycle = 'active'
@@ -2130,7 +2116,7 @@ export async function listProjects(
   // This is an index, not an active-workspace settings view. A caller can work
   // in every workspace they actively belong to, so aggregate those workspaces
   // explicitly instead of letting the request preference select one tenant.
-  const scopes = await callerAuthorizedWorkspaceScopes(PERMISSIONS.PROJECT_READ, db);
+  const scopes = await authorizedWorkspaceScopesInActiveOrganization(PERMISSIONS.PROJECT_READ, db);
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return [];
   const projectFilter =
@@ -4301,7 +4287,10 @@ export async function searchMissions({
     });
   }
 
-  const scopes = await callerAuthorizedWorkspaceScopes(PERMISSIONS.MISSION_READ, client);
+  const scopes = await authorizedWorkspaceScopesInActiveOrganization(
+    PERMISSIONS.MISSION_READ,
+    client
+  );
   const quotas = allocateWorkspaceSearchLimits({
     workspaceIds: scopes.map(scope => scope.workspaceId),
     limit
@@ -4414,7 +4403,10 @@ export async function searchMissionsAcrossWorkspacesV3({
     return toSearchResponseV3(await searchInWorkspace({ workspaceId, workspaceLimit: limit }));
   }
 
-  const scopes = await callerAuthorizedWorkspaceScopes(PERMISSIONS.MISSION_READ, client);
+  const scopes = await authorizedWorkspaceScopesInActiveOrganization(
+    PERMISSIONS.MISSION_READ,
+    client
+  );
   const quotas = allocateWorkspaceSearchLimits({
     workspaceIds: scopes.map(scope => scope.workspaceId),
     limit
@@ -6792,6 +6784,39 @@ export async function callerMembershipsInActiveOrganization(
   }));
 }
 
+/**
+ * The caller's memberships in the active organization
+ * ({@link callerMembershipsInActiveOrganization}) narrowed to the workspaces
+ * where `actorCan` grants `permission`, in membership order: the one reader for
+ * every organization-aggregate read ("in which workspaces of my active
+ * organization may I do P?"). A workspace without the permission is skipped,
+ * never failing the others; a database or internal error propagates.
+ *
+ * A list means **all of** the permissions. This is the opposite of
+ * `requireWorkspacePermission`, where a list means any one of them.
+ *
+ * Auth captures the membership set once per request as an immutable,
+ * organization-bounded snapshot; without one (local or background callers) the
+ * live memberships are still constrained to the one active organization.
+ */
+export async function authorizedWorkspaceScopesInActiveOrganization(
+  permission: Permission | readonly Permission[],
+  db: DatabaseClient = requireDatabaseClient()
+): Promise<Array<{ workspaceId: string; workspaceUserId: string }>> {
+  const permissions: readonly Permission[] =
+    typeof permission === 'string' ? [permission] : permission;
+  const memberships = await callerMembershipsInActiveOrganization(db);
+  const checked = await Promise.all(
+    memberships.map(async scope => {
+      for (const required of permissions) {
+        if (!(await actorCan(required, scope))) return { scope, allowed: false };
+      }
+      return { scope, allowed: true };
+    })
+  );
+  return checked.filter(entry => entry.allowed).map(entry => entry.scope);
+}
+
 // ---- Inbox missions (overdue + due soon + agent Next) ---------------------
 
 /** Rolling window for "recently created" on the Inbox missions list (coo:826). */
@@ -6896,18 +6921,9 @@ function toInboxMissionDto(
  */
 export async function listInboxMissions(): Promise<InboxMissionsResponse> {
   const generatedAt = new Date().toISOString();
-  const memberships = await callerMembershipsInActiveOrganization();
-  const readableWorkspaceIds: string[] = [];
-  for (const membership of memberships) {
-    if (
-      await actorCan(PERMISSIONS.MISSION_READ, {
-        workspaceId: membership.workspaceId,
-        workspaceUserId: membership.workspaceUserId
-      })
-    ) {
-      readableWorkspaceIds.push(membership.workspaceId);
-    }
-  }
+  const readableWorkspaceIds = (
+    await authorizedWorkspaceScopesInActiveOrganization(PERMISSIONS.MISSION_READ)
+  ).map(scope => scope.workspaceId);
   if (readableWorkspaceIds.length === 0) {
     return { missions: [], generatedAt };
   }

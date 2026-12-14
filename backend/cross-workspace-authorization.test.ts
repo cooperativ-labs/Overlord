@@ -5,8 +5,14 @@ import { setupSecondaryWorkspaceFixture } from './secondary-workspace-fixture.ts
 
 const fixture = await setupSecondaryWorkspaceFixture({ namePrefix: 'Authorization Boundary' });
 const dbModule = await import('./db.ts');
-const { getMissionDetail, createProject, createMission, updateObjective, listInboxMissions } =
-  await import('./repository.ts');
+const {
+  authorizedWorkspaceScopesInActiveOrganization,
+  createMission,
+  createProject,
+  getMissionDetail,
+  listInboxMissions,
+  updateObjective
+} = await import('./repository.ts');
 const { listActivityFeed } = await import('./activity-feed.ts');
 const { listObjectiveTranscript } = await import('./objective-transcript.ts');
 const { runProtocolSubcommand } = await import('./protocol.ts');
@@ -343,6 +349,37 @@ describe('organization-aggregate reads skip a workspace without the permission',
         );
       }
     }
+  });
+
+  it('a permission list means all of them, not any one', async () => {
+    const both = [fixture.workspaceAId, fixture.secondary.id].sort();
+    const workspaceIds = (scopes: Array<{ workspaceId: string }>) =>
+      scopes.map(scope => scope.workspaceId).sort();
+    await withAuthorized([workspaceA, workspaceB], async () => {
+      // A token scoped to mission:read keeps the role grants for it and drops objective:read.
+      dbModule.setActiveTokenAuth({
+        workspaceUserId: workspaceA.workspaceUserId,
+        tokenId: 'mission-read-only',
+        scopeGrants: ['mission:read']
+      });
+      assert.deepEqual(
+        workspaceIds(await authorizedWorkspaceScopesInActiveOrganization('mission:read')),
+        both
+      );
+      assert.deepEqual(
+        await authorizedWorkspaceScopesInActiveOrganization(['mission:read', 'objective:read']),
+        []
+      );
+      assert.deepEqual((await listObjectiveTranscript()).items, []);
+    });
+    await withAuthorized([workspaceA, workspaceB], async () => {
+      assert.deepEqual(
+        workspaceIds(
+          await authorizedWorkspaceScopesInActiveOrganization(['mission:read', 'objective:read'])
+        ),
+        both
+      );
+    });
   });
 });
 
