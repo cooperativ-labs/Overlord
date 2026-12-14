@@ -225,8 +225,8 @@ export interface ActiveWorkspace {
  * The caller's immutable authorization snapshot for one request. Auth resolves
  * this once from live membership, organization selection, token consent, and
  * role assignments. It is deliberately richer than an active workspace: an
- * aggregate read may fan out over all entries, while an entity operation keeps
- * its own resolved workspace separately.
+ * aggregate read may fan out over all entries, while an entity operation checks
+ * its own derived workspace against this snapshot (`assertWorkspaceInSnapshot`).
  */
 export interface AuthorizedWorkspace {
   workspaceId: string;
@@ -269,8 +269,6 @@ export interface RequestContext {
   clientDevice: ClientDeviceIdentity | null;
   /** `null` before authentication; otherwise the authoritative request snapshot. */
   authorizedWorkspaces: { organizationId: string | null; workspaces: AuthorizedWorkspace[] } | null;
-  /** Workspace derived by the current entity-addressed operation, never a default. */
-  resolvedWorkspaceId: string | null;
   /**
    * The tenant this request is scoped to. `null` means the authenticated
    * caller has no active workspace membership — reads/writes that depend on
@@ -290,7 +288,6 @@ function defaultRequestContext(): RequestContext {
     activeTokenProjectIds: ACTIVE_TOKEN_PROJECT_IDS,
     clientDevice: null,
     authorizedWorkspaces: null,
-    resolvedWorkspaceId: null,
     activeWorkspace: defaultWorkspace
   };
 }
@@ -317,7 +314,6 @@ function mutateRequestContext(next: RequestContext): void {
     store.activeTokenProjectIds = next.activeTokenProjectIds;
     store.clientDevice = next.clientDevice;
     store.authorizedWorkspaces = next.authorizedWorkspaces;
-    store.resolvedWorkspaceId = next.resolvedWorkspaceId;
     store.activeWorkspace = next.activeWorkspace;
     return;
   }
@@ -382,12 +378,15 @@ export function getAuthorizedWorkspace(workspaceId: string): AuthorizedWorkspace
   );
 }
 
-/** Record a workspace that was derived from an entity and checked against the snapshot. */
-export function setResolvedWorkspaceId(workspaceId: string | null): void {
+/**
+ * Asserts that an entity-derived workspace is in the request's authorization
+ * snapshot. Throws when the snapshot is present and does not contain
+ * `workspaceId`; `null` and requests without a snapshot pass.
+ */
+export function assertWorkspaceInSnapshot(workspaceId: string | null): void {
   if (workspaceId && getAuthorizedWorkspacesContext() && !getAuthorizedWorkspace(workspaceId)) {
     throw new Error('Resolved workspace is not authorized for this request');
   }
-  mutateRequestContext({ ...requestContext(), resolvedWorkspaceId: workspaceId });
 }
 
 export function getActiveProfileId(): string | null {

@@ -1,6 +1,6 @@
 import { PERMISSIONS } from '@overlord/auth';
 
-import { resolveProjectId, type ServiceContext } from '../../packages/core/service/context.ts';
+import { resolveProjectId } from '../../packages/core/service/context.ts';
 import { registerActingExecutionTarget } from '../../packages/core/service/project-execution-target.ts';
 import {
   createProject as createProjectService,
@@ -9,13 +9,13 @@ import {
 } from '../../packages/core/service/projects.ts';
 import { authStatus } from '../../packages/core/service/protocol.ts';
 import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
-import { buildWebappServiceContextForWorkspace, serviceDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
 import { callerWorkspaceMemberships } from '../repository.ts';
 import { listWorkspaces } from '../workspaces.ts';
 
 import { readProtocolAddress } from './addressing.ts';
+import { protocolContextFor } from './context.ts';
 import {
   type ProtocolRequestBody,
   requireFlag,
@@ -109,14 +109,7 @@ async function createProjectFromProtocol(body: ProtocolRequestBody): Promise<unk
     permission: PERMISSIONS.PROJECT_CREATE,
     notFoundMessage: 'Workspace not found or no active membership'
   });
-  const ctx: ServiceContext = {
-    ...(await buildWebappServiceContextForWorkspace(
-      target.id,
-      serviceDatabaseClient(),
-      workspaceUserId
-    )),
-    source: 'protocol'
-  };
+  const ctx = await protocolContextFor(target.id, workspaceUserId);
   const project = await createProjectService({
     ctx,
     name,
@@ -149,14 +142,7 @@ async function registerTargetFromProtocol(body: ProtocolRequestBody): Promise<un
     permission: PERMISSIONS.EXECUTION_REQUEST_CLAIM,
     notFoundMessage: 'Workspace not found or no active membership'
   });
-  const ctx: ServiceContext = {
-    ...(await buildWebappServiceContextForWorkspace(
-      target.id,
-      serviceDatabaseClient(),
-      workspaceUserId
-    )),
-    source: 'protocol'
-  };
+  const ctx = await protocolContextFor(target.id, workspaceUserId);
   const registered = await registerActingExecutionTarget({
     ctx,
     label: strFlag(body, '--name') ?? null

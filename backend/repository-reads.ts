@@ -1,7 +1,7 @@
 // `POST /api/projects/:id/repository-reads` (contract v152, coo:1108.zg8m): the
 // authenticated, mission-less repository read route. It authorizes
 // `project:read` on the named project, then hands the request to the core
-// gateway that the chat tool gateway also uses, which checks the caller's
+// gateway, which checks the caller's
 // access to the execution target, resolves the registered resource binding,
 // and queues the read for that target's runner.
 
@@ -44,7 +44,7 @@ export async function postProjectRepositoryRead({
   return performRepositoryRead({
     ctx,
     request,
-    // The route's concurrency scope is the caller; a chat run passes its run id.
+    // The concurrency scope is the caller's workspace user.
     scopeKey: `user:${scope.workspaceUserId}`,
     signal: signal ?? null,
     queueOptions: { createCompletionListener: createCompletionListenerFactory() }

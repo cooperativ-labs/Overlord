@@ -1697,7 +1697,7 @@ app.post(
 app.get(
   '/api/projects/:id/missions',
   // `?includeObjectives=1` embeds each mission's objectives (one extra batched
-  // query for the whole board) so chat-style clients do not fan out into one
+  // query for the whole board) so list clients do not fan out into one
   // `GET /api/missions/:id/objectives` per mission.
   // `?includeAllCompleted=1` lifts the rolling completed-mission window that
   // otherwise bounds `complete`/`cancelled` missions (coo:941).

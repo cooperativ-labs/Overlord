@@ -11,6 +11,7 @@ import { loadWorkspaceActorRoles } from '../packages/core/service/actor-permissi
 import { projectAllowed } from '../packages/core/service/context.ts';
 
 import {
+  assertWorkspaceInSnapshot,
   findActiveMembershipId,
   getActiveTokenId,
   getActiveTokenProjectIds,
@@ -22,7 +23,6 @@ import {
   requireDatabaseClient,
   resolveActiveProfileId,
   resolveCallerProfileIdOrLoopbackOperator,
-  setResolvedWorkspaceId,
   type WorkspaceActorScope
 } from './db.ts';
 import { ApiError } from './errors.ts';
@@ -139,7 +139,7 @@ export async function requireWorkspacePermission({
   if (getAuthorizedWorkspacesContext()) {
     if (!authorized) throw notFound();
     if (!(await canAny(authorized.workspaceUserId))) throw denied();
-    setResolvedWorkspaceId(workspaceId);
+    assertWorkspaceInSnapshot(workspaceId);
     return authorized.workspaceUserId;
   }
   const profileId = await resolveActiveProfileId(db);
@@ -147,7 +147,7 @@ export async function requireWorkspacePermission({
   const membershipId = await findActiveMembershipId(workspaceId, profileId, db);
   if (!membershipId) throw notFound();
   if (!(await canAny(membershipId))) throw denied();
-  setResolvedWorkspaceId(workspaceId);
+  assertWorkspaceInSnapshot(workspaceId);
   return membershipId;
 }
 
@@ -200,7 +200,7 @@ export async function requireWorkspaceMembership({
       roleKeys: await loadActorRoles({ workspaceId, workspaceUserId, client: db })
     };
   }
-  setResolvedWorkspaceId(workspaceId);
+  assertWorkspaceInSnapshot(workspaceId);
   return membership;
 }
 

@@ -335,6 +335,18 @@ test('action-items scopes to one project or mission and filters with whole-scope
   await rejects(actionItems({ '--filter': 'risks' }), 400, 'invalid_input');
 });
 
+test('action-items refuses an unknown project and a mission outside the named project', async () => {
+  await assert.rejects(actionItems({ '--project-id': 'No Such Project' }), (error: unknown) => {
+    assert.equal((error as { status?: number }).status, 404);
+    return true;
+  });
+  await rejects(
+    actionItems({ '--mission-id': betaMission.displayId, '--project-id': alpha.id }),
+    404,
+    'mission_not_found'
+  );
+});
+
 // ---- resolve, stale and undo -------------------------------------------------------
 
 test('resolve-items reports a stale item per row and Undo reopens a closed one', async () => {

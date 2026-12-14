@@ -316,6 +316,35 @@ test('mission-cards reads several references at once and names the unreadable on
   }
 });
 
+test('mission-cards across two workspaces returns the cards the single reads return', async () => {
+  const { DEFAULT_TEST_ORGANIZATION_ID } = await import('./test-helpers.ts');
+  const { createWorkspace } = await import('./workspaces.ts');
+  const primary = await createProject({ name: 'Batch primary workspace' });
+  const primaryMission = await createMission({ projectId: primary.id, firstObjective: 'Here' });
+  const secondary = await createWorkspace({
+    organizationId: DEFAULT_TEST_ORGANIZATION_ID,
+    name: 'Batch secondary workspace'
+  });
+  const other = await createProject({ name: 'Batch other workspace', workspaceId: secondary.id });
+  const otherMission = await createMission({ projectId: other.id, firstObjective: 'There' });
+  await dbModule.setActiveWorkspace(primaryMission.workspaceId);
+  assert.notEqual(otherMission.workspaceId, primaryMission.workspaceId);
+
+  const refs = [otherMission.displayId, primaryMission.id];
+  const batch = (await runProtocolSubcommand('mission-cards', {
+    flags: { '--mission-ids-json': JSON.stringify(refs) }
+  })) as MissionCardBatch;
+  assert.deepEqual(batch.missing, []);
+  const singles: MissionCard[] = [];
+  for (const ref of refs) {
+    const { card } = (await runProtocolSubcommand('mission-card', {
+      flags: { '--mission-id': ref }
+    })) as { card: MissionCard };
+    singles.push(card);
+  }
+  assert.deepEqual(batch.cards, singles);
+});
+
 test('mission-cards query applies ranked filters and keeps the count before limiting', async () => {
   const project = await createProject({ name: 'Cards search' });
   const { byType } = await statusesOf(project.id);

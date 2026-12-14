@@ -141,32 +141,6 @@ export async function deliverStandardPush({
   await sendToDeviceTokens({ db, tokens, body, mode, collapseId });
 }
 
-/**
- * Sends one prepared body to each of a profile's registered device tokens over
- * the standard APNs transport, retiring dead registrations. Shared by mission
- * pushes and owner-addressed conversation pushes so both use one device path.
- */
-export async function sendToProfileDevices({
-  db,
-  profileId,
-  body,
-  mode,
-  collapseId
-}: {
-  db: DatabaseClient;
-  profileId: string;
-  body: string;
-  mode: 'alert' | 'silent';
-  collapseId: string;
-}): Promise<void> {
-  const tokens = await db.all<DeviceTokenRow>(
-    `SELECT id, device_token, environment, bundle_id
-         FROM device_push_tokens WHERE profile_id = ?`,
-    [profileId]
-  );
-  await sendToDeviceTokens({ db, tokens, body, mode, collapseId: collapseId.slice(0, 64) });
-}
-
 async function sendToDeviceTokens({
   db,
   tokens,
