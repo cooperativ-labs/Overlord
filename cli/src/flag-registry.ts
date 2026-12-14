@@ -68,7 +68,7 @@ export const COMMAND_FLAGS: Record<string, readonly string[]> = {
   config: ['--url'],
   auth: ['--token', '--organization-id'],
   'user-token': ['--label', '--expires-in', '--no-expiry', '--scope', '--project', '--id'],
-  prune: [],
+  prune: ['--force'],
   'agent-session': AGENT_SESSION_FLAGS,
   models: ['--sync', '--provider', '--workspace-id', '--project-id'],
   'status-line': [

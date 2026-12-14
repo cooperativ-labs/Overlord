@@ -1,25 +1,25 @@
 import {
-  type Dirent,
   existsSync,
   lstatSync,
   mkdirSync,
+  mkdtempSync,
   readdirSync,
   rmSync,
-  unlinkSync,
-  writeFileSync
+  rmdirSync,
+  unlinkSync
 } from 'node:fs';
 import path from 'node:path';
 
+import {
+  DISPOSABLE_SCRATCH_DIRNAME,
+  initializeLaunchScratch,
+  isRealDirectory,
+  withDeliveredScratch
+} from './launch-scratch-state.js';
 import { canonicalDirectory } from './local-file-storage.js';
 
 export const PROJECT_TMP_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-/**
- * Retention for `sessions/<id>/` scratch directories that no live session owns.
- * This window applies to old scratch directories without a harness marker.
- */
-export const PROJECT_TMP_SESSION_RETENTION_MS = 24 * 60 * 60 * 1000;
 export const PROJECT_TMP_SESSIONS_DIRNAME = 'sessions';
-const HARNESS_SCRATCH_MARKER = '.overlord-harness-scratch';
 
 export function projectTmpDir(workingDirectory: string): string {
   return path.join(workingDirectory, '.overlord', 'tmp');
@@ -72,7 +72,7 @@ export function safeTmpNamePart(value: string): string {
 }
 
 /**
- * Directory name for one launch's private scratch space:
+ * Directory name prefix for one launch's private scratch space:
  * `<objective-or-mission slug>-<execution request id | pid>`.
  */
 export function sessionScratchName({
@@ -103,16 +103,43 @@ export function isSessionScratchDir(workingDirectory: string, candidate: string)
   );
 }
 
-/** Keep the exported scratch path valid across protocol sessions in one harness. */
-export function ensureHarnessScratchDir(workingDirectory: string, scratchDir: string): void {
-  if (!isSessionScratchDir(workingDirectory, scratchDir)) return;
-  mkdirSync(scratchDir, { recursive: true, mode: 0o700 });
-  if (!lstatSync(scratchDir).isDirectory()) return;
-  try {
-    writeFileSync(path.join(scratchDir, HARNESS_SCRATCH_MARKER), '', { flag: 'wx', mode: 0o600 });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+export function createLaunchScratchDir(
+  workingDirectory: string,
+  identity: {
+    missionDisplayId: string;
+    objectiveDisplayId: string | null;
+    executionRequestId: string | null;
   }
+): string {
+  if (!hasProjectTmp(workingDirectory)) {
+    throw new Error('Launch scratch must be a directory inside the checkout.');
+  }
+  const sessionsDir = projectTmpSessionsDir(workingDirectory);
+  mkdirSync(sessionsDir, { recursive: true, mode: 0o700 });
+  if (!isRealDirectory(sessionsDir)) {
+    throw new Error('Launch scratch must be a directory inside the checkout.');
+  }
+  // Even a second invocation for the same execution request gets its own root.
+  const scratchDir = mkdtempSync(path.join(sessionsDir, `${sessionScratchName(identity)}-`));
+  initializeLaunchScratch(scratchDir, identity);
+  mkdirSync(path.join(scratchDir, DISPOSABLE_SCRATCH_DIRNAME), { mode: 0o700 });
+  return scratchDir;
+}
+
+export function inheritedLaunchScratchDir(workingDirectory: string): string | undefined {
+  const scratch = process.env.OVERLORD_TMPDIR?.trim() || process.env.TMPDIR?.trim();
+  if (!scratch || !isSessionScratchDir(workingDirectory, scratch)) return;
+  if (!hasProjectTmp(workingDirectory) || !isRealDirectory(projectTmpSessionsDir(workingDirectory)))
+    return;
+  const candidate = path.join(projectTmpSessionsDir(workingDirectory), path.basename(scratch));
+  if (isRealDirectory(candidate)) return candidate;
+}
+
+function hasProjectTmp(workingDirectory: string): boolean {
+  return (
+    isRealDirectory(path.join(workingDirectory, '.overlord')) &&
+    isRealDirectory(projectTmpDir(workingDirectory))
+  );
 }
 
 export function removeLaunchBriefing(workingDirectory: string, contextFile: string | null): void {
@@ -133,196 +160,114 @@ export function ensureProjectTmpDir(workingDirectory: string): string {
   return tmpDir;
 }
 
-/** Decides whether a `sessions/<name>` directory belongs to a live session. */
-export type SessionLivenessCheck = (sessionDirName: string) => boolean;
-
 export function pruneStaleProjectTmp({
   workingDirectory,
-  create = false,
   now = Date.now(),
-  retentionMs = PROJECT_TMP_RETENTION_MS,
-  sessionRetentionMs = PROJECT_TMP_SESSION_RETENTION_MS,
-  isSessionLive = () => false
+  retentionMs = PROJECT_TMP_RETENTION_MS
 }: {
   workingDirectory: string;
-  create?: boolean;
   now?: number;
   retentionMs?: number;
-  sessionRetentionMs?: number;
-  isSessionLive?: SessionLivenessCheck;
 }): void {
-  const tmpDir = projectTmpDir(workingDirectory);
-  if (!create && !existsSync(tmpDir)) return;
-  if (create) ensureProjectTmpDir(workingDirectory);
-  const cutoff = now - retentionMs;
-  pruneChildren(tmpDir, cutoff, {
-    sessionsDir: projectTmpSessionsDir(workingDirectory),
-    sessionCutoff: now - sessionRetentionMs,
-    fileCutoff: cutoff,
-    isSessionLive
-  });
+  pruneProjectTmp(workingDirectory, now - retentionMs, false);
 }
 
 export function pruneProjectTmpContents(
   workingDirectory: string,
-  {
-    isSessionLive = () => false,
-    force = false
-  }: { isSessionLive?: SessionLivenessCheck; force?: boolean } = {}
-): {
-  warned: boolean;
-  removedCount: number;
-  /** Live session scratch directories left in place (pass `force` to remove). */
-  skippedCount: number;
-} {
-  const overlordDir = path.join(workingDirectory, '.overlord');
-  if (!existsSync(overlordDir)) {
-    return { warned: true, removedCount: 0, skippedCount: 0 };
-  }
+  { force = false }: { force?: boolean } = {}
+) {
+  return pruneProjectTmp(workingDirectory, Infinity, force);
+}
 
+function pruneProjectTmp(workingDirectory: string, cutoff: number, force: boolean) {
+  const result = {
+    warned: !existsSync(path.join(workingDirectory, '.overlord')),
+    removedCount: 0,
+    skippedCount: 0,
+    deliveredCount: 0,
+    reclaimedSessionCount: 0,
+    keptSharedHarness: false
+  };
+  if (!hasProjectTmp(workingDirectory)) return result;
   const tmpDir = projectTmpDir(workingDirectory);
-  if (!existsSync(tmpDir)) {
-    return { warned: false, removedCount: 0, skippedCount: 0 };
-  }
-
-  let removedCount = 0;
-  let skippedCount = 0;
-  const entries = readdirSync(tmpDir, { withFileTypes: true, encoding: 'utf8' });
-  for (const entry of entries) {
+  for (const entry of readChildren(tmpDir)) {
     const target = path.join(tmpDir, entry.name);
-    if (entry.name === PROJECT_TMP_HARNESS_DIRNAME && entry.isDirectory() && !force) {
-      // Shared by every running Claude Code session in this checkout (scratchpads,
-      // task output, messaging sockets), so only files past retention are removed.
-      pruneChildren(target, Date.now() - PROJECT_TMP_RETENTION_MS);
-      continue;
-    }
-    if (entry.name === PROJECT_TMP_SESSIONS_DIRNAME && entry.isDirectory() && !force) {
-      for (const session of readdirSync(target, { withFileTypes: true, encoding: 'utf8' })) {
-        if (session.isDirectory() && isSessionLive(session.name)) {
-          skippedCount += 1;
-          continue;
-        }
-        removeEntry(path.join(target, session.name), session.isSymbolicLink());
-        removedCount += 1;
-      }
-      continue;
-    }
-    removeEntry(target, entry.isSymbolicLink());
-    removedCount += 1;
-  }
-  return { warned: false, removedCount, skippedCount };
-}
-
-function removeEntry(target: string, isSymbolicLink: boolean): void {
-  if (isSymbolicLink) {
-    unlinkSync(target);
-    return;
-  }
-  rmSync(target, { recursive: true, force: true });
-}
-
-type SessionPruneOptions = {
-  sessionsDir: string;
-  sessionCutoff: number;
-  fileCutoff: number;
-  isSessionLive: SessionLivenessCheck;
-};
-
-function pruneSessionDirs(sessionsDir: string, options: SessionPruneOptions): void {
-  let entries: Dirent<string>[];
-  try {
-    entries = readdirSync(sessionsDir, { withFileTypes: true, encoding: 'utf8' });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    const target = path.join(sessionsDir, entry.name);
-    if (entry.isDirectory() && options.isSessionLive(entry.name)) continue;
-    try {
-      if (entry.isDirectory() && existsSync(path.join(target, HARNESS_SCRATCH_MARKER))) {
-        // A delivered protocol session can leave an open harness indefinitely.
-        // Age out files, while preserving the directory exported to its shell.
-        pruneChildren(target, options.fileCutoff, undefined, HARNESS_SCRATCH_MARKER);
+    if (force) {
+      if (entry.isSymbolicLink()) unlinkSync(target);
+      else rmSync(target, { recursive: true, force: true });
+      result.removedCount += 1;
+    } else if (entry.name === PROJECT_TMP_HARNESS_DIRNAME) {
+      result.keptSharedHarness = true;
+    } else if (entry.name === PROJECT_TMP_SESSIONS_DIRNAME) {
+      if (!entry.isDirectory()) {
+        // An older checkout may use an alias for the exported root.
+        result.skippedCount += 1;
         continue;
       }
-      const stats = lstatSync(target);
-      if (stats.mtimeMs > options.sessionCutoff) continue;
-      removeEntry(target, stats.isSymbolicLink());
-    } catch {
-      // Best-effort cleanup only.
+      for (const session of readChildren(target)) {
+        const directory = path.join(target, session.name);
+        if (!session.isDirectory()) {
+          result.removedCount += pruneEntry(directory, cutoff);
+          continue;
+        }
+        result.skippedCount += 1;
+        try {
+          const removed = withDeliveredScratch(directory, deliveryCutoff => {
+            const disposable = path.join(directory, DISPOSABLE_SCRATCH_DIRNAME);
+            if (!isRealDirectory(disposable)) return 0;
+            return readChildren(disposable).reduce(
+              (count, child) =>
+                count + pruneEntry(path.join(disposable, child.name), cutoff, deliveryCutoff),
+              0
+            );
+          });
+          if (removed !== undefined) {
+            result.deliveredCount += 1;
+            result.removedCount += removed;
+            if (removed > 0) result.reclaimedSessionCount += 1;
+          }
+        } catch {
+          // Unavailable state or lock: keep the launch protected.
+        }
+      }
+    } else {
+      result.removedCount += pruneEntry(target, cutoff);
     }
+  }
+  return result;
+}
+
+function readChildren(directory: string) {
+  try {
+    return readdirSync(directory, { withFileTypes: true, encoding: 'utf8' });
+  } catch {
+    return [];
   }
 }
 
-function pruneChildren(
-  directory: string,
-  cutoff: number,
-  sessions?: SessionPruneOptions,
-  preservedEntry?: string
-): void {
-  let entries: Dirent<string>[];
+function pruneEntry(target: string, cutoff: number, deliveryCutoff = Infinity): number {
+  let removed = 0;
   try {
-    entries = readdirSync(directory, { withFileTypes: true, encoding: 'utf8' });
-  } catch {
-    return;
-  }
-
-  for (const entry of entries) {
-    if (entry.name === preservedEntry) continue;
-    const target = path.join(directory, entry.name);
-    if (sessions && entry.isDirectory() && target === sessions.sessionsDir) {
-      // Session scratch is owned per launch: live ones are kept regardless of
-      // age, orphaned ones expire on the shorter session window.
-      pruneSessionDirs(target, sessions);
-      continue;
-    }
-    // `Dirent.isDirectory()` is false for symlinks, so a link to a directory is
-    // pruned as a leaf (the link itself, never its target).
-    if (entry.isDirectory()) {
-      pruneDirectory(target, cutoff);
-      continue;
-    }
-    pruneLeaf(target, cutoff);
-  }
-}
-
-function pruneDirectory(directory: string, cutoff: number): void {
-  pruneChildren(directory, cutoff);
-
-  try {
-    const stats = lstatSync(directory);
-    if (stats.mtimeMs > cutoff) return;
-  } catch {
-    return;
-  }
-
-  try {
-    if (readdirSync(directory).length === 0) {
-      rmSync(directory, { recursive: true, force: true });
-    }
-  } catch {
-    // Best-effort cleanup only.
-  }
-}
-
-function pruneLeaf(target: string, cutoff: number): void {
-  try {
-    // lstat: a dangling symlink must be judged (and removed) by the link's own
-    // mtime. statSync follows the link, throws ENOENT, and the entry is skipped
-    // forever.
     const stats = lstatSync(target);
-    if (stats.mtimeMs > cutoff) return;
-    // A socket's mtime is its bind time, so age says nothing about whether a
-    // long-running harness still listens on it.
-    if (stats.isSocket()) return;
-    if (stats.isSymbolicLink()) {
-      // `rmSync({ recursive, force })` resolves the link first; on a dangling
-      // link that is ENOENT, which `force` swallows, leaving the link in place.
+    if (stats.isDirectory()) {
+      for (const child of readChildren(target)) {
+        removed += pruneEntry(path.join(target, child.name), cutoff, deliveryCutoff);
+      }
+      if (stats.mtimeMs <= cutoff && stats.ctimeMs < deliveryCutoff) {
+        // An empty directory can be removed atomically; concurrent writes keep it.
+        rmdirSync(target);
+        removed += 1;
+      }
+    } else if (
+      (stats.isFile() || stats.isSymbolicLink()) &&
+      stats.mtimeMs <= cutoff &&
+      Math.max(stats.mtimeMs, stats.ctimeMs) < deliveryCutoff
+    ) {
       unlinkSync(target);
-      return;
+      removed += 1;
     }
-    rmSync(target, { recursive: true, force: true });
   } catch {
     // Best-effort cleanup only.
   }
+  return removed;
 }

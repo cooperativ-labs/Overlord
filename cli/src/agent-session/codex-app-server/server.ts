@@ -70,6 +70,7 @@ const ENV_ALLOWLIST = new Set([
   'LOGNAME',
   'SHELL',
   'TMPDIR',
+  'OVERLORD_TMPDIR',
   'TERM',
   'LANG',
   'TZ',

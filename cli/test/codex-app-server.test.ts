@@ -574,6 +574,8 @@ test('server: the app server environment is an allowlist plus the surface marker
     HOME: '/home/u',
     LC_ALL: 'C',
     CODEX_HOME: '/home/u/.codex',
+    TMPDIR: '/project/.overlord/tmp/sessions/test',
+    OVERLORD_TMPDIR: '/project/.overlord/tmp/sessions/test',
     OVERLORD_USER_TOKEN: 'secret',
     OVERLORD_SESSION_CHANNEL_ID: 'ch',
     OVERLORD_SESSION_CHANNEL_TOKEN: 'tok',
@@ -588,6 +590,8 @@ test('server: the app server environment is an allowlist plus the surface marker
     HOME: '/home/u',
     LC_ALL: 'C',
     CODEX_HOME: '/home/u/.codex',
+    TMPDIR: '/project/.overlord/tmp/sessions/test',
+    OVERLORD_TMPDIR: '/project/.overlord/tmp/sessions/test',
     OVERLORD_CONTROL_PLANE_SURFACE: 'codex-app-server'
   });
 });

@@ -2,6 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-20
+- Amended by: ADR 0167
 
 Delivery closes the protocol session. A runner-launched harness can stay open, and
 its environment and launch script still identify the initial execution request.

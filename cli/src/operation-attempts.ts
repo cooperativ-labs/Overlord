@@ -56,6 +56,8 @@ export type PreparedAttempt = {
   kind: AttemptKind;
   /** Whether a local record backs this attempt (it can be resumed after restart). */
   persisted: boolean;
+  /** This invocation generated the id, rather than inheriting a caller's id or retrying one. */
+  generated?: true;
 };
 
 const OPERATION_FLAGS = ['--operation-id', '--retry-operation', '--new-operation'] as const;
@@ -350,7 +352,7 @@ export function prepareOperationAttempt({
   }
 
   const operationId = newOperationId(kind);
-  if (tryPersist(pending(operationId))) return chosen(operationId, true);
+  if (tryPersist(pending(operationId))) return { ...chosen(operationId, true), generated: true };
   if (kind === 'record_work') {
     throw new CliError({
       message:

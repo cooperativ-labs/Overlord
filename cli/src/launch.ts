@@ -45,12 +45,10 @@ import {
   substitutePreLaunchVariables
 } from './pre-launch.js';
 import {
-  ensureHarnessScratchDir,
+  createLaunchScratchDir,
   ensureHarnessTmpDir,
   ensureProjectTmpDir,
-  projectTmpSessionsDir,
-  pruneStaleProjectTmp,
-  sessionScratchName
+  pruneStaleProjectTmp
 } from './project-tmp.js';
 import type { CliRuntime } from './runtime.js';
 import {
@@ -566,7 +564,7 @@ export async function buildLaunchPlan({
     objectiveId: options.objectiveId
   });
   await assertCodexLaunchSelection(options);
-  pruneStaleProjectTmp({ workingDirectory: options.workingDirectory, create: true });
+  pruneStaleProjectTmp({ workingDirectory: options.workingDirectory });
   const tmpDir = ensureProjectTmpDir(options.workingDirectory);
   ensureHarnessTmpDir(options.workingDirectory);
   const contextFileStem = context.objectiveDisplayId
@@ -575,15 +573,11 @@ export async function buildLaunchPlan({
   const contextFile = path.join(tmpDir, `${contextFileStem}.md`);
   // Each launch keeps its own TMPDIR for the lifetime of the harness,
   // including across delivery and explicit resumption.
-  const sessionScratchDir = path.join(
-    projectTmpSessionsDir(options.workingDirectory),
-    sessionScratchName({
-      missionDisplayId: context.displayId,
-      objectiveDisplayId: context.objectiveDisplayId,
-      executionRequestId: options.executionRequestId
-    })
-  );
-  ensureHarnessScratchDir(options.workingDirectory, sessionScratchDir);
+  const sessionScratchDir = createLaunchScratchDir(options.workingDirectory, {
+    missionDisplayId: context.displayId,
+    objectiveDisplayId: context.objectiveDisplayId,
+    executionRequestId: options.executionRequestId ?? null
+  });
   // The execution request id is deliberately NOT written into the agent-facing
   // context. It is launch plumbing: it reaches the agent as the
   // `OVERLORD_EXECUTION_REQUEST_ID` env var, and `ovld protocol attach` picks it

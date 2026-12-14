@@ -21,6 +21,17 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [187.1.0] - 2026-12-14
+
+### Version
+
+- Minor contract version 187.1.0, from 187.0.0.
+
+Contract impact: minor. [ADR 0167](decisions/0167-delivery-aware-scratch-pruning.md)
+lets the CLI prune disposable intermediates from the exact launch that confirmed
+delivery. Exported session paths and shared harness files remain available across
+delivery and follow-up. Protocol and MCP response shapes are unchanged.
+
 ## [187.0.0] - 2026-12-14
 
 ### Version

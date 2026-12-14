@@ -145,7 +145,10 @@ Command names, flags and response shapes are in
   CLI command or flag. Both forms remind agents working in a writable checkout to use
   the launch-provided `OVERLORD_TMPDIR` when available under that checkout’s `.overlord/tmp/`,
   or create and use `.overlord/tmp/` at the checkout root, and to pass that directory
-  explicitly to tools that default to a system temp folder. Runner-launched
+  explicitly to tools that default to a system temp folder. When the launch provides
+  `OVERLORD_TMPDIR/disposable/`, agents may put intermediates there that can be removed
+  after delivery. A continuing CLI harness renews protection before opening follow-up work.
+  Runner-launched
   agents carry `OVERLORD_EXECUTION_REQUEST_ID` and `OVERLORD_OBJECTIVE_ID`, which the CLI
   forwards as `--execution-request-id` and `--objective-id` so the backend pins that
   objective and links `execution_requests.launched_session_id` to the created session.

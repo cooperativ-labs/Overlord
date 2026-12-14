@@ -1,12 +1,6 @@
 import { missionDisplayIdFromObjectiveRef, type PROTOCOL_COMMANDS } from '@overlord/contract';
-import path from 'node:path';
-
 import { writeActiveMissionPointer } from '../active-mission.js';
-import {
-  diagnoseObjectiveBinding,
-  readActiveSessions,
-  writeActiveSession
-} from '../active-objective-sessions.js';
+import { diagnoseObjectiveBinding, writeActiveSession } from '../active-objective-sessions.js';
 import { resolveCodexAttachBinding } from '../agent-session/codex-app-server/conversation.js';
 import {
   CODEX_APP_SERVER_ADAPTER_KEY,
@@ -18,8 +12,14 @@ import { recordChangeLedgerBinding } from '../change-ledger.js';
 import { resolvePreferredExecutionTargetId } from '../discover-project-local.js';
 import { harnessNativeSession, writeNativeSessionIndex } from '../hook-binding.js';
 import { recoverLaunchBootstrapFromProjectTmp } from '../launch-bootstrap.js';
+import {
+  prepareScratchDelivery,
+  renewLaunchScratch,
+  scratchSessionFingerprint
+} from '../launch-scratch-state.js';
+import { type PreparedAttempt } from '../operation-attempts.js';
 import { printKeyValue } from '../output.js';
-import { isSessionScratchDir, pruneStaleProjectTmp, safeTmpNamePart } from '../project-tmp.js';
+import { inheritedLaunchScratchDir } from '../project-tmp.js';
 import { readCachedSessionKey, writeCachedSessionKey } from '../session-key.js';
 
 import { type ProtocolContext } from './protocol-handlers.js';
@@ -35,24 +35,6 @@ const READ_ONLY_MISSION_SUBCOMMANDS = new Set([
   'attachment-list',
   'attachment-download-url'
 ]);
-
-/**
- * Liveness check for `.overlord/tmp/sessions/<name>` directories: a directory is
- * live when its name starts with the slug of any objective bound to an active
- * session in this checkout.
- */
-function sessionLivenessCheck(
-  entries: ReadonlyArray<{ objectiveId: string; objectiveAliases: string[] }>
-): (sessionDirName: string) => boolean {
-  const prefixes = new Set<string>();
-  for (const entry of entries) {
-    for (const alias of [entry.objectiveId, ...entry.objectiveAliases]) {
-      const slug = safeTmpNamePart(alias);
-      if (slug) prefixes.add(`objective-${slug}-`);
-    }
-  }
-  return name => [...prefixes].some(prefix => name.startsWith(prefix));
-}
 
 export function prepareProtocolScope({
   subcommand,
@@ -210,17 +192,50 @@ export function supplyCachedSessionKey(
   }
 }
 
-export function pruneProtocolScratch(workingDirectory: string): void {
-  const scratchDir = process.env.OVERLORD_TMPDIR?.trim();
-  const inheritedScratchName =
-    scratchDir && isSessionScratchDir(workingDirectory, scratchDir)
-      ? path.basename(scratchDir)
-      : undefined;
-  const isActiveSessionScratch = sessionLivenessCheck(readActiveSessions(workingDirectory));
-  pruneStaleProjectTmp({
-    workingDirectory,
-    isSessionLive: name => name === inheritedScratchName || isActiveSessionScratch(name)
-  });
+export function prepareProtocolScratch(
+  { subcommand, workingDirectory, flags, runtime }: ProtocolContext,
+  attempt: PreparedAttempt | null
+): ((result: JsonRecord) => void) | undefined {
+  const resuming = subcommand === 'resume-follow-up';
+  const continuing = subcommand === 'update' && flags['--begin-follow-up-work'] !== undefined;
+  if (subcommand !== 'attach' && subcommand !== 'deliver' && !resuming && !continuing) return;
+
+  const fingerprint = (key: string) => scratchSessionFingerprint(runtime.backend.baseUrl, key);
+  const sessionKey = flags['--session-key'];
+  const directory = inheritedLaunchScratchDir(workingDirectory);
+  if (!directory) return;
+  if (subcommand === 'deliver') {
+    if (typeof sessionKey !== 'string') return;
+    try {
+      return prepareScratchDelivery(
+        directory,
+        fingerprint(sessionKey),
+        attempt?.operationId ?? null,
+        attempt?.generated === true
+      );
+    } catch {
+      console.error(
+        '[overlord] Could not record scratch delivery evidence. Scratch remains protected.'
+      );
+      return;
+    }
+  }
+  const bind = renewLaunchScratch(
+    directory,
+    continuing && typeof sessionKey === 'string' ? fingerprint(sessionKey) : undefined
+  );
+  if (!bind || continuing) return;
+  return result => {
+    if (typeof result.sessionKey !== 'string' || typeof asRecord(result.session).id !== 'string')
+      return;
+    bind({
+      missionDisplayId: asRecord(result.mission).displayId,
+      objectiveDisplayId: asRecord(result.objective).displayId,
+      executionRequestId: flags['--execution-request-id'],
+      resuming,
+      sessionFingerprint: fingerprint(result.sessionKey)
+    });
+  };
 }
 
 export async function supplyPreferredTarget({ runtime, flags }: ProtocolContext): Promise<void> {

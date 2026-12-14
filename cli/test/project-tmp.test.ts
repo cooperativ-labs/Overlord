@@ -14,14 +14,13 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { runCli } from '../src/index.ts';
 import {
   claudeCodeTmpDir,
-  ensureHarnessScratchDir,
   ensureHarnessTmpDir,
   ensureProjectTmpDir,
   PROJECT_TMP_HARNESS_DIRNAME,
   PROJECT_TMP_RETENTION_MS,
-  PROJECT_TMP_SESSION_RETENTION_MS,
   PROJECT_TMP_SESSIONS_DIRNAME,
   projectHarnessTmpDir,
   projectTmpDir,
@@ -95,7 +94,7 @@ test('pruneStaleProjectTmp removes stale dangling symlinks by the link mtime', (
   assert.deepEqual(readdirSync(tmpDir).sort(), ['fresh-alias']);
 });
 
-test('pruneStaleProjectTmp does not create .overlord/tmp unless asked to', () => {
+test('pruneStaleProjectTmp does not create .overlord/tmp', () => {
   const workingDirectory = mkdtempSync(path.join(os.tmpdir(), 'ovld-project-no-tmp-'));
   pruneStaleProjectTmp({ workingDirectory });
   assert.equal(readdirSync(workingDirectory).length, 0);
@@ -109,60 +108,53 @@ test('pruneProjectTmpContents removes every entry regardless of age', () => {
 
   const result = pruneProjectTmpContents(workingDirectory);
 
-  assert.deepEqual(result, { warned: false, removedCount: 2, skippedCount: 0 });
+  assert.equal(result.warned, false);
+  assert.equal(result.removedCount, 2);
+  assert.equal(result.skippedCount, 0);
   assert.deepEqual(readdirSync(tmpDir), []);
 });
 
 test('pruneProjectTmpContents is a no-op when .overlord/tmp does not exist', () => {
   const workingDirectory = makeProjectDir();
   const result = pruneProjectTmpContents(workingDirectory);
-  assert.deepEqual(result, { warned: false, removedCount: 0, skippedCount: 0 });
+  assert.equal(result.warned, false);
+  assert.equal(result.removedCount, 0);
 });
 
 test('pruneProjectTmpContents warns when there is no .overlord folder', () => {
   const workingDirectory = mkdtempSync(path.join(os.tmpdir(), 'ovld-project-no-overlord-'));
   const result = pruneProjectTmpContents(workingDirectory);
-  assert.deepEqual(result, { warned: true, removedCount: 0, skippedCount: 0 });
+  assert.equal(result.warned, true);
+  assert.equal(result.removedCount, 0);
 });
 
-test('pruneStaleProjectTmp keeps live session scratch and expires orphaned scratch after the session window', () => {
+test('automatic and explicit pruning preserve ambiguous launch directories', () => {
   const workingDirectory = makeProjectDir();
   const sessionsDir = path.join(
     ensureProjectTmpDir(workingDirectory),
     PROJECT_TMP_SESSIONS_DIRNAME
   );
-  const live = path.join(sessionsDir, 'objective-coo-1-abcd-req1');
-  const orphanOld = path.join(sessionsDir, 'objective-coo-2-efgh-req2');
-  const orphanFresh = path.join(sessionsDir, 'objective-coo-3-ijkl-req3');
-  for (const dir of [live, orphanOld, orphanFresh]) mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(live, 'scratch.txt'), 'x\n');
-
-  const old = new Date(Date.now() - PROJECT_TMP_SESSION_RETENTION_MS - 60_000);
-  utimesSync(live, old, old);
-  utimesSync(orphanOld, old, old);
-
-  pruneStaleProjectTmp({
-    workingDirectory,
-    isSessionLive: name => name.startsWith('objective-coo-1-abcd-')
-  });
-
-  assert.deepEqual(readdirSync(sessionsDir).sort(), [
-    'objective-coo-1-abcd-req1',
-    'objective-coo-3-ijkl-req3'
-  ]);
+  const legacy = path.join(sessionsDir, 'objective-coo-1-abcd-req1');
+  const unmarked = path.join(sessionsDir, 'objective-coo-1-abcd-req2');
+  for (const directory of [legacy, unmarked]) mkdirSync(directory, { recursive: true });
+  writeFileSync(path.join(legacy, '.overlord-harness-scratch'), '');
+  const old = new Date(Date.now() - PROJECT_TMP_RETENTION_MS - 60_000);
+  for (const directory of [legacy, unmarked]) {
+    const file = path.join(directory, 'scratch.txt');
+    writeFileSync(file, 'x\n');
+    utimesSync(file, old, old);
+    utimesSync(directory, old, old);
+  }
+  pruneStaleProjectTmp({ workingDirectory });
+  assert.equal(pruneProjectTmpContents(workingDirectory).skippedCount, 2);
+  for (const directory of [legacy, unmarked]) {
+    assert.ok(existsSync(path.join(directory, 'scratch.txt')));
+  }
 });
 
-test('delivery removes the briefing while aged scratch files expire without deleting the harness directory', () => {
+test('briefing cleanup leaves the launch script available', () => {
   const workingDirectory = makeProjectDir();
   const tmpDir = ensureProjectTmpDir(workingDirectory);
-  const scratch = path.join(tmpDir, PROJECT_TMP_SESSIONS_DIRNAME, 'objective-coo-1-abcd-req1');
-  ensureHarnessScratchDir(workingDirectory, scratch);
-  const staleFile = path.join(scratch, 'stale.txt');
-  writeFileSync(staleFile, 'a\n');
-  const now = Date.now();
-  const stale = new Date(now - PROJECT_TMP_RETENTION_MS - 1_000);
-  utimesSync(staleFile, stale, stale);
-  utimesSync(scratch, stale, stale);
   const briefing = path.join(tmpDir, 'objective-coo-1-abcd.md');
   writeFileSync(briefing, 'brief\n');
   const launchScript = path.join(tmpDir, 'launch-coo-1-req1.sh');
@@ -172,29 +164,47 @@ test('delivery removes the briefing while aged scratch files expire without dele
   removeLaunchBriefing(workingDirectory, briefing);
   assert.equal(existsSync(briefing), false);
   assert.equal(existsSync(launchScript), true);
-
-  pruneStaleProjectTmp({ workingDirectory, now });
-  assert.equal(existsSync(staleFile), false);
-  assert.equal(statSync(scratch).isDirectory(), true);
-  writeFileSync(path.join(scratch, 'still-writable.txt'), 'new follow-up\n');
 });
 
-test('pruneProjectTmpContents keeps live session scratch unless forced', () => {
+test('ordinary prune keeps launch roots and the top-level --force flag removes them', async () => {
   const workingDirectory = makeProjectDir();
   const tmpDir = ensureProjectTmpDir(workingDirectory);
   const sessionsDir = path.join(tmpDir, PROJECT_TMP_SESSIONS_DIRNAME);
   mkdirSync(path.join(sessionsDir, 'objective-coo-1-abcd-req1'), { recursive: true });
   mkdirSync(path.join(sessionsDir, 'objective-coo-2-efgh-req2'), { recursive: true });
   writeFileSync(path.join(tmpDir, 'stray.md'), 'x\n');
-  const isSessionLive = (name: string) => name.startsWith('objective-coo-1-abcd-');
+  const kept = pruneProjectTmpContents(workingDirectory);
+  assert.equal(kept.skippedCount, 2);
+  assert.ok(!existsSync(path.join(tmpDir, 'stray.md')));
 
-  const kept = pruneProjectTmpContents(workingDirectory, { isSessionLive });
-  assert.equal(kept.skippedCount, 1);
-  assert.deepEqual(readdirSync(sessionsDir), ['objective-coo-1-abcd-req1']);
-
-  const forced = pruneProjectTmpContents(workingDirectory, { isSessionLive, force: true });
-  assert.equal(forced.skippedCount, 0);
+  const previousDirectory = process.cwd();
+  process.chdir(workingDirectory);
+  try {
+    await runCli({ primaryCommand: 'ovld', argv: ['prune', '--force', '--json'] });
+  } finally {
+    process.chdir(previousDirectory);
+  }
   assert.deepEqual(readdirSync(tmpDir), []);
+});
+
+test('prune keeps legacy aliases for the session and shared harness roots', () => {
+  const workingDirectory = makeProjectDir();
+  const tmpDir = ensureProjectTmpDir(workingDirectory);
+  const backingDirectory = path.join(workingDirectory, 'scratch');
+  mkdirSync(backingDirectory);
+  const file = path.join(backingDirectory, 'keep');
+  writeFileSync(file, 'data');
+  symlinkSync(backingDirectory, path.join(tmpDir, PROJECT_TMP_SESSIONS_DIRNAME));
+  symlinkSync(backingDirectory, path.join(tmpDir, PROJECT_TMP_HARNESS_DIRNAME));
+
+  const result = pruneProjectTmpContents(workingDirectory);
+  assert.equal(result.skippedCount, 1);
+  assert.equal(result.keptSharedHarness, true);
+  assert.equal(readdirSync(tmpDir).length, 2);
+
+  pruneProjectTmpContents(workingDirectory, { force: true });
+  assert.deepEqual(readdirSync(tmpDir), []);
+  assert.ok(existsSync(file));
 });
 
 test('claudeCodeTmpDir points at the checkout harness root when the socket path fits', () => {
@@ -218,7 +228,7 @@ test('ensureHarnessTmpDir creates a private harness root', () => {
   assert.equal(statSync(harnessDir).mode & 0o777, 0o700);
 });
 
-test('pruneProjectTmpContents ages out harness files unless forced', () => {
+test('automatic and explicit pruning keep shared harness files unless forced', () => {
   const workingDirectory = makeProjectDir();
   const tmpDir = ensureProjectTmpDir(workingDirectory);
   const sessionDir = path.join(tmpDir, PROJECT_TMP_HARNESS_DIRNAME, 'claude-501', 'proj', 'sess');
@@ -229,9 +239,9 @@ test('pruneProjectTmpContents ages out harness files unless forced', () => {
   const staleTime = new Date(Date.now() - PROJECT_TMP_RETENTION_MS - 60_000);
   utimesSync(staleFile, staleTime, staleTime);
 
-  const kept = pruneProjectTmpContents(workingDirectory);
-  assert.equal(kept.skippedCount, 0);
-  assert.deepEqual(readdirSync(sessionDir), ['fresh.output']);
+  pruneStaleProjectTmp({ workingDirectory });
+  assert.equal(pruneProjectTmpContents(workingDirectory).keptSharedHarness, true);
+  assert.deepEqual(readdirSync(sessionDir).sort(), ['fresh.output', 'stale.output']);
 
   pruneProjectTmpContents(workingDirectory, { force: true });
   assert.deepEqual(readdirSync(tmpDir), []);

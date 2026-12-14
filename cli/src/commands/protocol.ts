@@ -24,11 +24,12 @@ import { resolveProtocolFileInputs } from './protocol-inputs.js';
 import {
   applyCaptureBinding,
   prepareProtocolScope,
-  pruneProtocolScratch,
+  prepareProtocolScratch,
   recordCodexReceipt,
   recordProtocolSession,
   supplyCachedSessionKey
 } from './protocol-session.js';
+import { pruneStaleProjectTmp } from '../project-tmp.js';
 import { asRecord } from './shared.js';
 
 export async function runProtocolCommand({
@@ -118,7 +119,6 @@ export async function runProtocolCommand({
   supplyCachedSessionKey(context, command);
   const request = { ...context, fileInputs };
   const recordAttemptResult = handler?.beforeAttempt?.(request);
-  pruneProtocolScratch(workingDirectory);
 
   // Retry identity is fixed and saved before anything is sent (ADR 0075), from
   // the request as the caller wrote it, before local evidence is appended.
@@ -132,6 +132,8 @@ export async function runProtocolCommand({
       })
     : null;
 
+  const recordScratch = prepareProtocolScratch(context, attempt);
+  pruneStaleProjectTmp({ workingDirectory });
   const prepared = handler?.prepareRequest ? await handler.prepareRequest(request) : undefined;
   if (prepared && 'handled' in prepared) return;
   const launchObjectiveEnv = applyCaptureBinding(context);
@@ -200,6 +202,13 @@ export async function runProtocolCommand({
 
   if (attempt) markAttemptAccepted(attempt, result);
   const resultRecord = asRecord(result);
+  try {
+    recordScratch?.(resultRecord);
+  } catch {
+    console.error(
+      '[overlord] Could not record scratch session evidence. Scratch remains protected.'
+    );
+  }
   handler?.afterResponse?.(resultRecord);
   recordCodexReceipt(flags, resultRecord, exactCodexAttach);
   recordAttemptResult?.(resultRecord);
