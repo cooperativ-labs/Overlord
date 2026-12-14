@@ -170892,6 +170892,7 @@ function assembleAgentInstructions({
     "",
     "## Temporary Files",
     "When working in a writable project checkout, use `OVERLORD_TMPDIR` for task scratch files if it points to an available directory under that checkout\u2019s `.overlord/tmp/`. Otherwise, create and use `.overlord/tmp/` at the checkout root. Pass that directory explicitly to tools that default to a system temp folder.",
+    "If the launch provides an `OVERLORD_TMPDIR/disposable/` directory, use it for intermediates that can be removed after delivery. Keep files needed by open processes, follow-up work, or delivery artifacts outside that subdirectory.",
     "",
     "## Context Location",
     "- The current task body is in the top-level `objective.objective` field.",
