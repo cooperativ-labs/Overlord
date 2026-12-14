@@ -72,8 +72,9 @@ const widgetDefinitions: WidgetDefinition[] = [
   {
     uri: 'ui://overlord/project-selector.html',
     name: 'Overlord project selector',
-    description: 'Renders resolved project identity so a user can verify the selected project.',
-    file: 'structured-result.html'
+    description:
+      'The resolved project (name, id, the checkout it resolved through, other linked projects), or the candidates to choose from when a name matches in several workspaces. Rendered by overlord_resolve_project.',
+    file: 'project-selector.html'
   }
 ];
 

@@ -205,8 +205,8 @@ attach:
     --mission-id <id>            Display id (e.g. coo:8) or UUID. May be omitted when
                                  --objective-id is a display id such as coo:756.k7xm.
     --session-key <key>         Reuse an existing session key
-    --agent <identifier>
-    --model <identifier>
+    --agent <identifier>       Executing agent. Defaults to native Codex or Claude Code when detected.
+    --model <identifier>       Model used by this executor.
     --execution-request-id <id> Link this attach to a runner execution request
     --execution-target-id <id> Resolve project resource paths for this target
     --session-channel-id <id>  Bind the channel prepared by the launcher
@@ -238,7 +238,7 @@ connect:
   Flag details:
     --mission-id <id>            Or --objective-id with a display id
     --objective-id <id>         Pin the session to this objective
-    --agent <identifier>
+    --agent <identifier>       Executing agent. Defaults to native Codex or Claude Code when detected.
     --external-session-id <id>
   Returns:
     Session JSON, SESSION_KEY on stderr, and the pinned objectiveDisplayId.

@@ -5,11 +5,91 @@ import { ServiceError } from './errors.js';
 import { createExecutionRequest } from './execution-requests.js';
 import { createMissionWithObjectives, insertObjective } from './missions.js';
 import { createProject } from './projects.js';
-import { attachSession } from './protocol.js';
+import { attachSession, deliverSession } from './protocol.js';
 import { createIsolatedCheckout } from './test-checkout.js';
 import { createSeededServiceContext } from './test-helpers.js';
 
 describe('protocol attach pinning', () => {
+  it('records the new executor and reported model through delivery', async () => {
+    const { db, ctx } = await createSeededServiceContext({ source: 'protocol' });
+    const project = await createProject({ ctx, name: 'Executing Agent' });
+    const {
+      mission,
+      objectives: [planned]
+    } = await createMissionWithObjectives({
+      ctx,
+      projectId: project.id,
+      objectives: [
+        { instructions: 'Execute', agent: 'chatgpt', model: 'planned', reasoningEffort: 'high' }
+      ]
+    });
+    const attached = await attachSession({
+      ctx,
+      missionId: mission.id,
+      agentIdentifier: 'codex',
+      modelIdentifier: 'reported',
+      objectiveId: planned!.id
+    });
+    assert.equal(attached.objective.assignedAgent, 'codex');
+    assert.equal(attached.objective.model, 'reported');
+    assert.equal(attached.objective.reasoningEffort, null);
+    const change = await db.get<{ changed_fields_json: string }>(
+      `SELECT changed_fields_json FROM entity_changes
+        WHERE entity_id = ? AND operation = 'update' ORDER BY entity_revision DESC LIMIT 1`,
+      [planned!.id]
+    );
+    const fields = JSON.parse(change!.changed_fields_json) as string[];
+    for (const field of ['assigned_agent', 'model', 'reasoning_effort']) {
+      assert.ok(fields.includes(field), field);
+    }
+    await deliverSession({
+      ctx,
+      missionId: mission.id,
+      sessionKey: attached.sessionKey,
+      summary: 'Complete'
+    });
+    const completed = await db.get(
+      `SELECT state, assigned_agent, model FROM objectives WHERE id = ?`,
+      [planned!.id]
+    );
+    assert.deepEqual(completed, { state: 'complete', assigned_agent: 'codex', model: 'reported' });
+    await db.close();
+  });
+
+  it('keeps the assignment on unidentified attachments and when reusing an older session', async () => {
+    const { db, ctx } = await createSeededServiceContext({ source: 'protocol' });
+    const project = await createProject({ ctx, name: 'Unidentified Attach' });
+    const { mission } = await createMissionWithObjectives({
+      ctx,
+      projectId: project.id,
+      objectives: [
+        { instructions: 'Execute', agent: 'claude', model: 'planned', reasoningEffort: 'high' }
+      ]
+    });
+    const first = await attachSession({ ctx, missionId: mission.id, agentIdentifier: 'claude' });
+    assert.equal(first.objective.model, 'planned');
+    assert.equal(first.objective.reasoningEffort, 'high');
+    const anonymous = await attachSession({
+      ctx,
+      missionId: mission.id,
+      agentIdentifier: 'hosted-mcp',
+      connectionMethod: 'mcp'
+    });
+    assert.equal(anonymous.objective.assignedAgent, 'claude');
+    assert.equal(anonymous.objective.model, 'planned');
+    const latest = await attachSession({ ctx, missionId: mission.id, agentIdentifier: 'codex' });
+    assert.equal(latest.objective.assignedAgent, 'codex');
+    assert.equal(latest.objective.model, null);
+    const reused = await attachSession({
+      ctx,
+      missionId: mission.id,
+      existingSessionKey: first.sessionKey,
+      agentIdentifier: 'claude'
+    });
+    assert.equal(reused.objective.assignedAgent, 'codex');
+    await db.close();
+  });
+
   it('pins to --objective-id even when rediscovery would pick the draft', async () => {
     const { db, ctx } = await createSeededServiceContext({ source: 'protocol' });
     const project = await createProject({ ctx, name: 'Pin Objective Id' });
@@ -84,16 +164,17 @@ describe('protocol attach pinning', () => {
       requestedSource: 'test',
       workingDirectory: createIsolatedCheckout('ovld-attach-pin-')
     });
+    await db.run(`UPDATE execution_requests SET status = 'launching' WHERE id = ?`, [request.id]);
 
     const attached = await attachSession({
       ctx,
       missionId: mission.displayId,
-      agentIdentifier: 'cursor',
       executionRequestId: request.id
     });
 
     assert.equal(attached.objective.id, second.id);
     assert.notEqual(attached.objective.id, first.id);
+    assert.equal(attached.objective.assignedAgent, 'cursor');
 
     await db.close();
   });

@@ -166,6 +166,7 @@ sessionLifecycle:
       - 'When the session project links a resource, agentInstructions adds the Contract announcement board section in the connection method wording (ADR 0139); load-context never carries it'
       - 'Appends the session project’s current shared attach instructions to agentInstructions when configured'
       - 'When --objective-id or --execution-request-id is present, attach pins to that objective and must not rediscover via mission state'
+      - 'A fresh attach records the identified executing agent and any reported model on the objective. CLI attach infers a native Codex or Claude Code identity when --agent is omitted. Without an identified caller, only an explicitly bound launching or launched request can supply the executor. Reattaching with an existing session key leaves the assignment unchanged.'
       - 'A pinned completed objective refuses attach and gives the follow-up recovery instruction for the caller connection method'
       - 'Without a pin, attach rediscovers in this order: the single executing, launching or pending_delivery objective (two equally ranked active objectives return 409 ambiguous_active_objective); then the first submitted objective; then the next runnable draft (first draft with instruction text); then the first draft; then the first unfinished objective — each by position, created_at, id (ADR 0056)'
       - 'This selection is resolveActiveObjective in @overlord/contract, beside the named objective-state rule sets every component uses; ovld launch without --objective-id applies the same selection, including the ambiguity refusal'
@@ -173,6 +174,7 @@ sessionLifecycle:
     sideEffects:
       - creates-agent-session
       - objective-state-to-executing
+      - updates-objective-execution-assignment-when-identified
       - binds-session-channel
 
   update:
@@ -705,8 +707,10 @@ missionDiscovery:
       - --external-session-id
     rules:
       - 'When --objective-id is present, connect pins the session to that objective and must not rediscover via mission state'
+      - 'Fresh connect uses the same executor assignment rule as attach, including CLI native identity inference.'
     sideEffects:
       - creates-session-key
+      - updates-objective-execution-assignment-when-identified
 
   list-deliveries:
     transport: protocol

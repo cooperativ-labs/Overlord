@@ -196,9 +196,10 @@ test('widgets are served from the @overlord/mcp-ui build when present', () => {
   const built =
     '<!doctype html><html><body><div id="root"></div><script type="module">/*built*/</script></body></html>';
   // Each widget has its own built file (ADR 0130: mission cards and project missions;
-  // ADR 0131: action items; ADR 0132: objective queue).
+  // ADR 0131: action items; ADR 0132: objective queue; the project selector).
   for (const file of [
     'structured-result.html',
+    'project-selector.html',
     'mission-cards.html',
     'project-missions.html',
     'action-items.html',

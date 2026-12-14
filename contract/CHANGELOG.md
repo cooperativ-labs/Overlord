@@ -21,6 +21,18 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [186.2.0] - 2026-12-14
+
+### Version
+
+- Minor contract version 186.2.0, from 186.1.0.
+
+Contract impact: minor. [ADR 0165](decisions/0165-record-executing-agent-on-attach.md)
+records the executor on fresh Protocol attachments. CLI attach and connect can
+identify Codex and Claude Code from the native environment. Existing objective
+fields and change-feed events carry the updated assignment to REST and MCP
+consumers. The wire schemas and storage schema are unchanged.
+
 ## [186.1.0] - 2026-12-12
 
 Contract impact: minor. Protocol `update-objective --resource` and hosted and

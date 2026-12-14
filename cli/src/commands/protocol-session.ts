@@ -79,6 +79,10 @@ export function prepareProtocolScope({
     !flags['--execution-target-id']
       ? nativeBinding
       : null;
+  if ((subcommand === 'attach' || subcommand === 'connect') && !flags['--agent']) {
+    const agent = exactCodexAttach ? 'codex' : harnessNativeSession()?.agent;
+    if (agent) flags['--agent'] = agent;
+  }
   if (exactCodexAttach) {
     flags['--session-channel-id'] = exactCodexAttach.channelId;
     flags['--execution-request-id'] = exactCodexAttach.executionRequestId;

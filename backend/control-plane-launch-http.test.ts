@@ -126,6 +126,21 @@ describe('control-plane launch channel (ADR 0092)', () => {
     assert.equal(channel?.state, 'online');
     assert.equal(channel?.agent_identifier, 'codex');
     assert.equal(channel?.native_session_id, 'thread-1');
+
+    const conflicting = await call('POST', '/api/protocol/attach', {
+      flags: {
+        '--mission-id': mission.body.displayId,
+        '--objective-id': objective.displayId,
+        '--session-channel-id': minted.body.channelId,
+        '--agent': 'claude'
+      }
+    });
+    assert.equal(conflicting.status, 409);
+    assert.equal(conflicting.body.code, 'channel_already_bound');
+    const after = await client.get('SELECT assigned_agent FROM objectives WHERE id = ?', [
+      objective.id
+    ]);
+    assert.deepEqual(after, { assigned_agent: attach.body.objective.assignedAgent });
   });
 
   it('refuses an objective that is complete', async () => {

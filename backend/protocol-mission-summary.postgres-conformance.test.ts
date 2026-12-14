@@ -55,7 +55,21 @@ for (const adapter of conformanceAdapters()) {
         });
         const [first] = mission.objectives;
 
-        const a = await attachSession({ ctx, missionId: mission.id, objectiveId: first!.id });
+        await db.run(
+          "UPDATE objectives SET assigned_agent = 'claude', model = 'planned', reasoning_effort = 'high' WHERE id = ?",
+          [first!.id]
+        );
+        const a = await attachSession({
+          ctx,
+          missionId: mission.id,
+          objectiveId: first!.id,
+          agentIdentifier: 'codex',
+          modelIdentifier: 'reported',
+          connectionMethod: 'mcp'
+        });
+        assert.equal(a.objective.assignedAgent, 'codex');
+        assert.equal(a.objective.model, 'reported');
+        assert.equal(a.objective.reasoningEffort, null);
         const b = await attachSession({ ctx, missionId: mission.id, objectiveId: second.id });
         await db.run(
           `INSERT INTO mission_events

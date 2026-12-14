@@ -976,6 +976,11 @@ export async function loadMissionContext({
   });
 }
 
+function identifiedAttachAgent(identifier: string | null | undefined): string | null {
+  const agent = identifier?.trim();
+  return agent && !['unknown', 'hosted-mcp'].includes(agent.toLowerCase()) ? agent : null;
+}
+
 export async function attachSession({
   ctx,
   missionId,
@@ -1158,26 +1163,52 @@ export async function attachSession({
   const { rawKey, prefix, hash } = generateSessionKey();
   const now = nowIso();
   const sessionId = newId();
-  const currentObjectiveAssignment = (await ctx.db.get(
-    `SELECT assigned_agent, revision
-       FROM objectives
-       WHERE id = ? AND mission_id = ? AND deleted_at IS NULL`,
-    [objective.id, context.mission.id]
-  )) as { assigned_agent: string | null; revision: number } | undefined;
-  const inheritedDraftAgent = currentObjectiveAssignment?.assigned_agent?.trim() || agentIdentifier;
-
+  const identifiedAgent = identifiedAttachAgent(agentIdentifier);
   await ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
+    // Take the mission lock first, matching delivery and follow-up. Read the
+    // objective under its row lock so assignment and sync metadata agree.
+    await lockMissionObjectiveQueue(tx, mission.id);
+    const current = await tx.get<{
+      assigned_agent: string | null;
+      model: string | null;
+      reasoning_effort: string | null;
+      revision: number;
+    }>(
+      `SELECT assigned_agent, model, reasoning_effort, revision FROM objectives
+        WHERE id = ? AND mission_id = ? AND deleted_at IS NULL${tx.dialect === 'postgres' ? ' FOR UPDATE' : ''}`,
+      [objective.id, mission.id]
+    );
+    // Only an explicitly bound launch is evidence about the executor. The
+    // opportunistic link for an unpinned attach can belong to a different agent.
+    const launch =
+      !identifiedAgent && executionRequestId
+        ? await tx.get<{ requested_agent: string | null }>(
+            `SELECT requested_agent FROM execution_requests
+            WHERE id = ? AND workspace_id = ? AND mission_id = ? AND objective_id = ?
+              AND status IN ('launching', 'launched') AND deleted_at IS NULL`,
+            [executionRequestId, ctx.workspace.id, mission.id, objective.id]
+          )
+        : undefined;
+    const executor = identifiedAgent ?? identifiedAttachAgent(launch?.requested_agent);
+    const sessionAgent = executor ?? (agentIdentifier.trim() || 'unknown');
+    const assignedAgent = executor ?? current?.assigned_agent ?? null;
+    const agentChanged = assignedAgent !== current?.assigned_agent;
+    const reportedModel = executor ? modelIdentifier?.trim() : undefined;
+    const model = reportedModel || (agentChanged ? null : (current?.model ?? null));
+    const modelChanged = model !== current?.model;
+    const reasoningEffort =
+      agentChanged || modelChanged ? null : (current?.reasoning_effort ?? null);
     const updated = await txCtx.db.run(
       `UPDATE objectives
          SET state = 'executing',
-             assigned_agent = COALESCE(assigned_agent, ?),
+             assigned_agent = ?, model = ?, reasoning_effort = ?,
              ${OBJECTIVE_LAUNCHED_AT_ASSIGNMENT},
              ${OBJECTIVE_STARTED_AT_ASSIGNMENT},
              updated_at = ?,
              revision = revision + 1
          WHERE id = ? AND mission_id = ? AND state <> 'complete' AND deleted_at IS NULL`,
-      [inheritedDraftAgent || null, now, now, now, objective.id, context.mission.id]
+      [assignedAgent, model, reasoningEffort, now, now, now, objective.id, mission.id]
     );
     if (updated.changes === 0) {
       const linked = executionRequestId
@@ -1206,7 +1237,7 @@ export async function attachSession({
       entityType: 'objective',
       entityId: objective.id,
       operation: 'update',
-      entityRevision: (currentObjectiveAssignment?.revision ?? 0) + 1,
+      entityRevision: (current?.revision ?? 0) + 1,
       projectId: context.mission.projectId,
       missionId: context.mission.id,
       objectiveId: objective.id,
@@ -1214,7 +1245,9 @@ export async function attachSession({
         'state',
         'launched_at',
         'started_at',
-        ...(currentObjectiveAssignment?.assigned_agent ? [] : ['assigned_agent'])
+        ...(agentChanged ? ['assigned_agent'] : []),
+        ...(modelChanged ? ['model'] : []),
+        ...(reasoningEffort !== current?.reasoning_effort ? ['reasoning_effort'] : [])
       ]
     });
     // The objective just entered execution, which is exactly the moment a
@@ -1245,7 +1278,7 @@ export async function attachSession({
         objective.id,
         prefix,
         hash,
-        agentIdentifier,
+        sessionAgent,
         modelIdentifier ?? null,
         connectionMethod,
         externalSessionId ?? null,
@@ -1283,38 +1316,29 @@ export async function attachSession({
         agentSessionId: sessionId
       });
     }
+    // Bind before committing so a channel conflict cannot publish a new executor
+    // or strand the fresh session. The fallback covers stripped launch exports.
+    const resolvedChannelId =
+      sessionChannelId ??
+      (await findBindableChannelForMission({
+        ctx: txCtx,
+        missionId: mission.id,
+        objectiveId: objective.id,
+        executionRequestId: executionRequestId ?? null
+      }));
+    if (resolvedChannelId) {
+      await bindChannelToSession({
+        ctx: txCtx,
+        channelId: resolvedChannelId,
+        sessionId,
+        missionId: mission.id,
+        objectiveId: objective.id,
+        projectId: mission.projectId,
+        nativeSessionId: externalSessionId ?? null,
+        agentIdentifier: sessionAgent
+      });
+    }
   });
-
-  // Conversation capture also consumes this persisted launch binding after attach.
-  // Bind the prepared channel now that a session exists to bind it to. This is what turns the
-  // pre-attach window from a hole into a correlated prefix: events the harness published
-  // before the agent attached carry only a channel id, and this is where they acquire their
-  // session. The working directory takes no part — it can locate an existing binding, but it
-  // can never create one.
-  //
-  // When the launch wrapper stripped `OVERLORD_SESSION_CHANNEL_ID` (agent-pod), resolve the
-  // unbound live channel for this mission/execution so the Activity health card still flips
-  // off `preparing` once the agent has clearly attached via protocol.
-  const resolvedChannelId =
-    sessionChannelId ??
-    (await findBindableChannelForMission({
-      ctx,
-      missionId: context.mission.id,
-      objectiveId: objective.id,
-      executionRequestId: executionRequestId ?? null
-    }));
-  if (resolvedChannelId) {
-    await bindChannelToSession({
-      ctx,
-      channelId: resolvedChannelId,
-      sessionId,
-      missionId: context.mission.id,
-      objectiveId: objective.id,
-      projectId: context.mission.projectId,
-      nativeSessionId: externalSessionId ?? null,
-      agentIdentifier
-    });
-  }
 
   const refreshedMission = await getMissionSummary({ ctx, missionId: context.mission.id });
   const refreshedObjectives = await listObjectives({ ctx, missionId: context.mission.id });

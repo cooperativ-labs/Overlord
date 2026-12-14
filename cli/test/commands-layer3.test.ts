@@ -1,4 +1,4 @@
-import { captureGapInstruction, PROTOCOL_FLAGS } from '@overlord/contract';
+import { captureGapInstruction, PROTOCOL_COMMANDS, PROTOCOL_FLAGS } from '@overlord/contract';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
@@ -17,7 +17,9 @@ import {
   readUnsyncedChangeEvidence,
   recordChangeLedgerHealth
 } from '../src/change-ledger.ts';
+import { parseArgs } from '../src/args.ts';
 import { runProtocolCommand } from '../src/commands/protocol.ts';
+import { prepareProtocolScope } from '../src/commands/protocol-session.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 import { readCachedSessionKey, writeCachedSessionKey } from '../src/session-key.ts';
 
@@ -862,6 +864,38 @@ test('changes bounds aggregate health across pending retry bindings', async () =
   assert.equal(local.capture.healthCodes.length, 32);
   assert.equal(local.total, 5);
   assert.equal(local.sync.pending, 5);
+});
+
+test('attach declares the native Codex executor unless the caller supplies an agent', () => {
+  const previous = {
+    CODEX_SESSION_ID: process.env.CODEX_SESSION_ID,
+    CLAUDE_CODE_SESSION_ID: process.env.CLAUDE_CODE_SESSION_ID
+  };
+  process.env.CODEX_SESSION_ID = 'native-codex-session';
+  delete process.env.CLAUDE_CODE_SESSION_ID;
+  try {
+    for (const agent of [undefined, 'custom-agent']) {
+      const parsed = parseArgs([
+        '--objective-id',
+        OBJECTIVE_DISPLAY_ID,
+        ...(agent ? ['--agent', agent] : [])
+      ]);
+      const flags = Object.fromEntries(parsed.flags);
+      prepareProtocolScope({
+        subcommand: 'attach',
+        parsed,
+        flags,
+        command: PROTOCOL_COMMANDS.attach,
+        workingDirectory: process.cwd()
+      });
+      assert.equal(flags['--agent'], agent ?? 'codex');
+    }
+  } finally {
+    for (const [name, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
 });
 
 test('attach records an honest capture binding from the explicit launch objective', async () => {

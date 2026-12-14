@@ -205,3 +205,4 @@ record and the index disagree.
 - [0162 — Assemble the mission cards view in core](0162-assemble-mission-cards-view-in-core.md)
 - [0163 — Retire the APNs categories preference alias](0163-retire-apns-categories-preference-alias.md)
 - [0164 — Retire the legacy sidebar assistant](0164-retire-legacy-sidebar-assistant.md)
+- [0165 — Record the executing agent on attach](0165-record-executing-agent-on-attach.md)
