@@ -21,6 +21,13 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [187.0.0] - 2026-12-14
+
+### Version
+
+- Major contract version 187.0.0, from 186.2.0.
+- New missions enable objective parallelism by default. Existing mission settings and the historical database default remain unchanged; serial execution remains available by disabling the setting. ADR 0166 records the compatibility decision.
+
 ## [186.2.0] - 2026-12-14
 
 ### Version

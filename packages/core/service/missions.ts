@@ -658,8 +658,8 @@ export async function createMissionWithObjectives({
             assigned_workspace_user_id, due_datetime,
             created_by_kind, created_by_agent, created_by_session_id,
             created_by_token_id, created_by_token_label,
-            status_entered_at, created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            status_entered_at, created_at, updated_at, allow_parallel_objectives, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       [
         missionId,
         ctx.workspace.id,
@@ -681,7 +681,8 @@ export async function createMissionWithObjectives({
         creatorToken?.label ?? null,
         now,
         now,
-        now
+        now,
+        bindBool(txCtx.db.dialect, true)
       ]
     );
 

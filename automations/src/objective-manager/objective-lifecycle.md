@@ -121,8 +121,8 @@ enforce them and the adapter conformance suite must test that enforcement.
 1. **Any number of drafts.** There is no single-draft invariant; drafts are ordered
    by position.
 2. **At most one `executing` _or_ `pending_delivery` objective per mission, unless
-   `missions.allow_parallel_objectives` is true.** The default remains serial so
-   dispatch races cannot leave two objectives active on the same checkout.
+   `missions.allow_parallel_objectives` is true.** New missions enable it by default;
+   existing missions retain their setting.
    When the flag is on, several active objectives are allowed on any resource,
    including the same one. Checkout safety moves to the Runner Layer: a mission that
    uses worktrees puts a concurrently launched same-resource objective on its own
@@ -355,7 +355,7 @@ machinery is gone. The steady-state shape of a mission is:
 
 ```text
 [complete*] [executing|pending_delivery*] [launching*] [draft|submitted* — ordered queue]
-            └ default: at most one; opt-in parallel ┘
+            └ serial if disabled; parallel by default for new missions ┘
 ```
 
 The empty "type here" composer is a client-only affordance at the end of the queue;

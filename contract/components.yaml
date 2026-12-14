@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '186.2.0'
+contractVersion: '187.0.0'
 
 components:
   protocol:
@@ -20,7 +20,7 @@ components:
       - 'context assembly format from attach'
       - 'ObjectiveSummary context projections from attach and load-context include assignedAgent, model, reasoningEffort, and resourceKey so CLI and MCP agents can verify the selected execution assignment'
       - 'resolveObjectiveRef: UUID or {mission.display_id}.{display_key} public id; rejects a bare mission id and a wrong separator; additive displayKey/displayId on ObjectiveSummary. Protocol attach optional --objective-id pins execution; else execution-request id; else resolveActiveObjective. --mission-id may be omitted when --objective-id is a full display id; UUID objective refs still require it'
-      - 'opt-in objective parallelism: missions.allow_parallel_objectives (default false). When true two objectives on one mission may execute concurrently on the same resource_key or different ones; the Runner Layer keeps same-resource pairs apart with per-objective branch/worktree isolation. Deliver does not move the mission to review while any objective is still launching/executing/pending_delivery'
+      - 'objective parallelism: new missions set missions.allow_parallel_objectives true; existing missions retain their value. When true two objectives on one mission may execute concurrently on the same resource_key or different ones; the Runner Layer keeps same-resource pairs apart with per-objective branch/worktree isolation. Deliver does not move the mission to review while any objective is still launching/executing/pending_delivery'
       - 'delivery payload structure and validation rules'
       - 'versioned delivery-report evidence normalization and deterministic fallback presentation; HumanActionInputV1 carries optional command, verify, and link (HTTP(S) URL or repository-relative path) verbatim into HumanActionV1'
       - 'transactional enqueue of overlord.delivery.compose.v1 worker jobs from deliverSession and recordWork'

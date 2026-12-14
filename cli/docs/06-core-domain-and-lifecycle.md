@@ -55,8 +55,8 @@ Requirements:
 - Human-readable mission identifier such as `1:1204` can be retained for compatibility, but MVP can also support a simple local sequence.
 - The default human-readable mission sequence is workspace-scoped. If project-scoped sequences are introduced later, treat that as a schema migration rather than a config-only change.
 - Fields should cover title, objective summary, status, priority, project, constraints, human-only notes (never sent to agents), output format, creator, timestamps, and execution target intent.
-- Missions contain ordered objectives. By default at most one objective executes
-  at a time. A mission may opt in to parallel execution (`allowParallelObjectives`)
+- Missions contain ordered objectives. New missions default to parallel execution
+  (`allowParallelObjectives`); it can be disabled for serial execution. Parallel execution applies
   on different `resource_key`s or the same one; a same-resource pair gets a
   per-objective branch and worktree when the mission uses worktrees, and shares the
   mission's single checkout when it does not.

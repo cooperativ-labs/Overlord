@@ -174,6 +174,7 @@ test('parking an active objective to submitted clears its queue and allows launc
     projectId: project.id,
     firstObjective: 'First objective'
   });
+  await updateMission(mission.id, { allowParallelObjectives: false });
   const firstObjectiveId = mission.objectives[0]!.id;
   const firstRequest = await launchObjective(firstObjectiveId, { agent: 'codex' });
 
@@ -303,6 +304,7 @@ test('launching another objective while one is active is rejected without queuei
     projectId: project.id,
     firstObjective: 'First objective'
   });
+  await updateMission(mission.id, { allowParallelObjectives: false });
   const firstObjectiveId = mission.objectives[0]!.id;
   await launchObjective(firstObjectiveId, { agent: 'codex' });
 
@@ -374,16 +376,15 @@ test('persists allowParallelObjectives on the mission', async () => {
   });
   const mission = await createMission({
     projectId: project.id,
-    firstObjective: 'Serial by default'
+    firstObjective: 'Parallel by default'
   });
-  assert.equal(mission.allowParallelObjectives, false);
-
-  const enabled = await updateMission(mission.id, { allowParallelObjectives: true });
-  assert.equal(enabled.allowParallelObjectives, true);
-  assert.equal((await getMissionDetail(mission.id)).allowParallelObjectives, true);
+  assert.equal(mission.allowParallelObjectives, true);
 
   const disabled = await updateMission(mission.id, { allowParallelObjectives: false });
   assert.equal(disabled.allowParallelObjectives, false);
+  assert.equal((await getMissionDetail(mission.id)).allowParallelObjectives, false);
+  const enabled = await updateMission(mission.id, { allowParallelObjectives: true });
+  assert.equal(enabled.allowParallelObjectives, true);
 });
 
 test('queues two objectives on different resources when parallel is opted in', async () => {
@@ -422,7 +423,7 @@ test('queues two objectives on different resources when parallel is opted in', a
   assert.equal(queued.n, 2);
 });
 
-test('queues a same-resource sibling launch when parallel is opted in', async () => {
+test('queues a same-resource sibling launch by default', async () => {
   // Phase E: same-resource concurrency is allowed. The Runner Layer keeps the two
   // apart with a per-objective branch/worktree (worktree mode) or shares the
   // mission's single checkout deliberately (worktrees off) — the control plane no
@@ -436,7 +437,6 @@ test('queues a same-resource sibling launch when parallel is opted in', async ()
     projectId: project.id,
     firstObjective: 'First on primary'
   });
-  await updateMission(mission.id, { allowParallelObjectives: true });
   const first = await launchObjective(mission.objectives[0]!.id, { agent: 'codex' });
 
   const second = await createObjective({
@@ -466,6 +466,7 @@ test('still rejects a same-resource sibling launch while parallel is off', async
     projectId: project.id,
     firstObjective: 'First on primary'
   });
+  await updateMission(mission.id, { allowParallelObjectives: false });
   await launchObjective(mission.objectives[0]!.id, { agent: 'codex' });
 
   const second = await createObjective({

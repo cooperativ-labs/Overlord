@@ -10,6 +10,7 @@ import {
   readActiveSessions,
   writeActiveSession
 } from '../src/active-objective-sessions.ts';
+import { parseArgs } from '../src/args.ts';
 import { captureChangeFromPayload } from '../src/capture-change.ts';
 import {
   appendChangeEvidence,
@@ -17,7 +18,6 @@ import {
   readUnsyncedChangeEvidence,
   recordChangeLedgerHealth
 } from '../src/change-ledger.ts';
-import { parseArgs } from '../src/args.ts';
 import { runProtocolCommand } from '../src/commands/protocol.ts';
 import { prepareProtocolScope } from '../src/commands/protocol-session.ts';
 import type { CliRuntime } from '../src/runtime.ts';

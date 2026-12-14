@@ -216,6 +216,7 @@ test('a failed execution request returns its entry to waiting and enqueues a tic
 test('a run_queue request is refused while a serial mission already has an active objective', async () => {
   const project = await projectWithResource(`Sibling lock ${Date.now()}`);
   const { missionId, ids } = await missionWithObjectives(project.id, 'Sibling');
+  await updateMission(missionId, { allowParallelObjectives: false });
   bootstrap.db.prepare("UPDATE objectives SET state = 'executing' WHERE id = ?").run(ids[0]!);
   // The second objective is authored as `future`; the dispatcher promotes it at
   // dispatch time, so make it launchable the same way before calling the
@@ -267,6 +268,7 @@ test('an objective leaving the pipeline drops its queue entry instead of parking
 test('fixing what a hold asked for, and toggling parallel objectives, each ask for a tick', async () => {
   const project = await createProject({ name: `Trigger gaps ${Date.now()}` });
   const { missionId, ids } = await missionWithObjectives(project.id, 'Triggers', 1);
+  await updateMission(missionId, { allowParallelObjectives: false });
   bootstrap.db.prepare('UPDATE objectives SET assigned_agent = NULL WHERE id = ?').run(ids[0]!);
   await postRunQueueEntry(project.id, { objectiveId: ids[0]! });
   await startObjectiveQueue(ids[0]!);
