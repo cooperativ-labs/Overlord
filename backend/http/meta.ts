@@ -53,8 +53,9 @@ export function authProviders(): { email: true; github: boolean } {
 
 /**
  * Hosted Postgres deployments have no overlord.toml, so `config.backendMode`
- * defaults to local; Postgres therefore means cloud. Shared by `/api/meta` and
- * the chat/connections `cloud` predicate.
+ * defaults to local; Postgres therefore means cloud. Shared by `/api/meta`
+ * (`buildServerMeta`) and the connections `cloud` predicate (`connectionsCloud`
+ * in `app.ts`).
  */
 export function effectiveBackendMode(config: Pick<OverlordConfig, 'backendMode'>): BackendMode {
   return DATABASE_DIALECT === 'postgres' ? 'cloud' : config.backendMode;

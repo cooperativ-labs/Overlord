@@ -102,8 +102,8 @@ function apiErrorFromDatabaseError(error: unknown): ApiError | null {
 
 /**
  * The app's error envelope, mounted last on the Express app. Every route that
- * forwards an error with `next(error)` (`handle()`, the chat and connections
- * routers) gets the same body for the same error.
+ * forwards an error with `next(error)` (`handle()`, the connections router and
+ * the agent-session channel router) gets the same body for the same error.
  */
 export function apiErrorHandler(
   err: unknown,
