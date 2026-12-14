@@ -16,7 +16,7 @@ import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
 import { buildWebappServiceContextForWorkspace, serviceDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { actorCan, requireWorkspacePermission } from '../rbac.ts';
-import { callerMembershipsInActiveOrganization } from '../repository.ts';
+import { authorizedWorkspaceScopesInActiveOrganization } from '../repository.ts';
 
 import { readProtocolAddress } from './addressing.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './flags.ts';
@@ -77,25 +77,18 @@ async function queueSources(
     };
   }
 
+  // A workspace without objective:read is out of scope; it never fails the others.
   const client = serviceDatabaseClient();
   const sources: QueueSource[] = [];
-  for (const membership of await callerMembershipsInActiveOrganization(client)) {
-    let workspaceUserId: string;
-    try {
-      workspaceUserId = await requireWorkspacePermission({
-        workspaceId: membership.workspaceId,
-        permission: PERMISSIONS.OBJECTIVE_READ,
-        db: client
-      });
-    } catch {
-      // A workspace without objective:read is out of scope; it never fails the others.
-      continue;
-    }
+  for (const scope of await authorizedWorkspaceScopesInActiveOrganization(
+    PERMISSIONS.OBJECTIVE_READ,
+    client
+  )) {
     const workspaceCtx: ServiceContext = {
       ...(await buildWebappServiceContextForWorkspace(
-        membership.workspaceId,
+        scope.workspaceId,
         client,
-        workspaceUserId
+        scope.workspaceUserId
       )),
       source: 'protocol'
     };

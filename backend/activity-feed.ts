@@ -19,8 +19,7 @@ import {
 
 import { getActiveTokenProjectIds, requireDatabaseClient } from './db.ts';
 import { ApiError } from './errors.ts';
-import { requireWorkspacePermission } from './rbac.ts';
-import { callerMembershipsInActiveOrganization, readProjectColor } from './repository.ts';
+import { authorizedWorkspaceScopesInActiveOrganization, readProjectColor } from './repository.ts';
 
 /**
  * Bounds. The feed is a glance surface, not a history: a card the operator will
@@ -201,27 +200,15 @@ function objectiveDisplayId(missionDisplayId: string, displayKey: string | null)
 }
 
 /**
- * Workspaces the caller may read missions in. `callerMembershipsInActiveOrganization`
- * answers "where am I a member"; this narrows that to "where may I read", tolerating
- * a membership without the permission rather than failing the whole feed — one
- * restricted workspace must not blank out every other one.
+ * Workspaces of the active organization the caller may read missions in. A
+ * membership without `mission:read` is skipped rather than failing the whole
+ * feed — one restricted workspace must not blank out every other one — while a
+ * database or internal error fails the read.
  */
 export async function readableWorkspaceIds(): Promise<string[]> {
-  const memberships = await callerMembershipsInActiveOrganization();
-  const readable: string[] = [];
-  for (const membership of memberships) {
-    try {
-      await requireWorkspacePermission({
-        workspaceId: membership.workspaceId,
-        permission: PERMISSIONS.MISSION_READ,
-        notFoundMessage: 'Workspace not found'
-      });
-      readable.push(membership.workspaceId);
-    } catch {
-      // Not readable for this caller; other workspaces still are.
-    }
-  }
-  return readable;
+  return (await authorizedWorkspaceScopesInActiveOrganization(PERMISSIONS.MISSION_READ)).map(
+    scope => scope.workspaceId
+  );
 }
 
 /** Shared join from an objective/mission row up to its project and workspace labels. */

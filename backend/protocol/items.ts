@@ -31,7 +31,7 @@ import {
   restoreMissionItemsAsPerson
 } from '../mission-item-resolutions.ts';
 import { actorCan, requireWorkspacePermission } from '../rbac.ts';
-import { callerMembershipsInActiveOrganization } from '../repository.ts';
+import { authorizedWorkspaceScopesInActiveOrganization } from '../repository.ts';
 
 import { readProtocolAddress } from './addressing.ts';
 import {
@@ -114,24 +114,17 @@ async function actionItemsSources(
     };
   }
 
+  // A workspace without mission:read is out of scope; it never fails the others.
   const client = serviceDatabaseClient();
   const sources: ActionItemsSource[] = [];
-  for (const membership of await callerMembershipsInActiveOrganization(client)) {
-    let workspaceUserId: string;
-    try {
-      workspaceUserId = await requireWorkspacePermission({
-        workspaceId: membership.workspaceId,
-        permission: PERMISSIONS.MISSION_READ,
-        db: client
-      });
-    } catch {
-      // A workspace without mission:read is simply out of scope; it never fails the others.
-      continue;
-    }
+  for (const scope of await authorizedWorkspaceScopesInActiveOrganization(
+    PERMISSIONS.MISSION_READ,
+    client
+  )) {
     const workspaceCtx = await buildWebappServiceContextForWorkspace(
-      membership.workspaceId,
+      scope.workspaceId,
       client,
-      workspaceUserId
+      scope.workspaceUserId
     );
     sources.push({ ctx: { ...workspaceCtx, source: 'protocol' }, filter: {} });
   }
