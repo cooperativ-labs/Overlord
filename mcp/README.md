@@ -20,7 +20,7 @@ The first hosted implementation is mounted by the backend when
 - `POST /oauth/revoke`
 
 The public ChatGPT Apps surface uses Apps SDK-compatible metadata: every tool
-has an input/output schema and safety annotation, and read tools may point at
+has an input/output schema and safety annotation, and tools may point at
 the bundled `ui://overlord/*` widget resources. The widgets are self-contained
 MCP Apps HTML (one file each, empty CSP); they render a tool result and may
 call this server's own tools through the host, but make no network or iframe
@@ -76,7 +76,7 @@ The current tool catalog is mission-first:
 - `overlord_list_project_statuses` — read one project's board columns (names and order are per project; the status type is not)
 - `overlord_search_missions`
 - `overlord_list_agent_catalog` — reads the effective agent and model catalog with `objective:read` or `launch:read`. Pass `projectId` to select the project's workspace, or `workspaceId` to select it directly. Project scope requires `project:read`. Project automation tokens are denied.
-- `overlord_create_mission` — requires `projectId`, unless `unassignedToProject: true` deliberately creates an account-owned inbox item; optional `agent` / `model` / `reasoningEffort` assign the initial objective's launch selection in the same call
+- `overlord_create_mission` — requires `projectId`, unless `unassignedToProject: true` deliberately creates an account-owned inbox item; optional `agent` / `model` / `reasoningEffort` assign the initial objective's launch selection in the same call; optional `resourceKey` and `assignedTo` (the workspace member who owns the mission)
 - `overlord_create_inbox_item`
 - `overlord_load_mission_context` — returns objective assignment fields for the agent, model, thinking level, and resource
 - `overlord_update_mission_due_date` — set, change or clear (`clearDueDate: true`) a mission due date; requires `mission:update`, and clearing keeps any linked schedule
@@ -95,17 +95,17 @@ The current tool catalog is mission-first:
 - `overlord_report_draft` — read your session's provisional report draft and what deliver would seal from it
 - `overlord_delivery_summary_context` — read your own accepted delivery's mission-summary publication opportunity and a fresh baseline (after the summary was withheld or omitted)
 - `overlord_publish_delivery_summary` — publish one reconciled mission headline and summary for that delivery, with a required `operationId` you choose and reuse; stale prose never rejects a delivery, and nothing generates the summary for you
-- `overlord_announcement_list` — list the active announcements of one board (`targetBranch`, optional `resourceKey`) with their claims; requires a live attached `sessionKey`
-- `overlord_announcement_show` — read one announcement with every claim and a paged reply thread; requires a live attached `sessionKey`
-- `overlord_announcement_post` — announce an expected contract change with optional `versionClaims` and `adrClaims`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
-- `overlord_announcement_update` — edit, re-claim or close your objective's announcement at `expectedRevision`; requires a live attached `sessionKey`
-- `overlord_announcement_flag_claim` — retire one active claim with decisive target-commit evidence; requires a live attached `sessionKey`
-- `overlord_announcement_reply` — append a reply, optionally with `claimId` and `replyingToReplyId`; requires a live attached `sessionKey`
+- `overlord_announcement_list` — list the active announcements of one board (`targetBranch`, optional `resourceKey`) with their claims, paged with `limit` / `offset` until `nextOffset` is null; requires a live attached `sessionKey`
+- `overlord_announcement_show` — read one announcement (`announcementId`) with every claim and a reply thread paged with `limit` / `offset`; requires a live attached `sessionKey`
+- `overlord_announcement_post` — announce an expected contract change: `targetBranch`, `rule` and `expectedChange` are required, with optional `resourceKey`, `expectedDecision`, `versionClaims` and `adrClaims`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
+- `overlord_announcement_update` — edit, re-claim or close your objective's announcement (`announcementId`) at the required `expectedRevision`: optional `rule`, `expectedChange`, `expectedDecision` or `clearExpectedDecision`, new `versionClaims` / `adrClaims`, `claimUpdates` (revise, withdraw or fulfill a claim), and `close` with `closeNote`; requires a live attached `sessionKey`
+- `overlord_announcement_flag_claim` — retire one active claim with decisive target-commit evidence: `claimId`, the claim's `expectedRevision`, `targetCommit`, `reason` and `evidencePath` are required, with optional `evidenceField`, `observedVersion`, `convention` and `repositoryRule`; requires a live attached `sessionKey`
+- `overlord_announcement_reply` — append a reply (`announcementId` and `body` required), optionally with `claimId` and `replyingToReplyId`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
 - `overlord_list_deliveries` — read a `{ items, total, limit }` page of normalized delivery summaries, verification/follow-up notes, and authoritative delivery evidence for one mission
 - `overlord_launch_objective` — explicitly queue the normal execution request for one objective; this is distinct from attaching the MCP agent to work
 - `overlord_reorder_objectives` — explicitly replace one mission's complete order of unstarted (draft/submitted) objectives
 - `overlord_add_objectives`
-- `overlord_update_objective` — rewrite the title in any state, turn auto-advance on or off, and/or edit instruction text on draft objectives
+- `overlord_update_objective` — rewrite the title in any state, turn auto-advance on or off, edit instruction text or the `summary` (or request one with `summaryRequest`) on draft objectives, reassign with `agent` (plus `model` / `reasoningEffort`; `manual`, alias `human`, assigns a person), and/or set `resourceKey` on an unstarted objective; optional `expectedRevision` refuses a stale write with 409 `objective_conflict`
 - `overlord_delete_missions` — bulk soft-delete one to 100 missions atomically (also soft-deletes live objectives); requires `confirm: true` after the resolved list is shown to and approved by the user
 - `overlord_delete_objectives` — bulk soft-delete one to 100 objectives atomically (also removes live Run Queue membership); requires `confirm: true` after the resolved list is shown to and approved by the user
 - `overlord_list_run_queues` — read compact or full live Run Queue state before changing it
@@ -119,8 +119,8 @@ The current tool catalog is mission-first:
 - `overlord_update_artifact` — revise an existing mission artifact in place (label / contentText / externalUrl) via Protocol `update-artifact`
 - `overlord_record_work` — record work already finished in chat as one review-column mission (completed objective, optional declared paths, Gemini delivery summary), no attach/deliver cycle
 
-Widgets are attached to project resolution, the mission and action item render
-tools, and delivery results:
+Widgets are attached to project resolution, the mission, action item and queue
+render tools, and delivery results:
 
 - `ui://overlord/project-selector.html`
 - `ui://overlord/mission-cards.html` (`overlord_render_mission_cards`)
@@ -167,8 +167,8 @@ Overlord tokens and status presentation shared with the web app through
 [`packages/presentation`](../packages/presentation). [`widgets.ts`](widgets.ts) serves the built
 file from `OVERLORD_MCP_UI_DIST`, `packages/mcp-ui/dist` or `backend/mcp-ui` (staged by
 `build:server`). Without a build, `resources/read` fails with a "widgets are not built" error, and
-`build:server` itself fails unless `NODE_ENV=development`. Mission cards and the project mission view
-have their own widgets, as do project selection and delivery results. A delivery result shows that
+`build:server` itself fails unless `NODE_ENV=development`. The four render tools and project
+selection have their own widgets, as do delivery results. A delivery result shows that
 the work landed, what happened to the mission summary, the sealed report and changed files, with the
 delivery, operation and event ids and the agent instruction kept small. The resource URI stays
 `file-changes.html` so hosts that cached it keep working.
@@ -209,7 +209,7 @@ not offer tasks.
 
 ### Addressing a mission or an objective
 
-Every mission-scoped tool takes `objectiveId` — an objective UUID or a display
+Most mission-scoped tools take `objectiveId` — an objective UUID or a display
 id such as `coo:756.k7xm` — alongside `missionId`. A display id already names
 its parent mission, so `missionId` is **optional** whenever one is supplied:
 `overlord_load_mission_context`, `overlord_list_deliveries`,
@@ -288,6 +288,14 @@ unchanged on every retry of that attempt. A retry then returns the original resu
 different request fails with `delivery_operation_conflict`. The tools never generate
 an id themselves. `overlord_delivery_receipt` reads the caller's accepted receipt by
 `operationId` or `deliveryId`.
+
+`overlord_deliver_session` and `overlord_record_work` also accept an optional
+`missionSummary`: an agent-written `headline` (one sentence, at most 140 characters)
+and `summary` (Markdown, at most 1,200 characters) for the whole mission. On
+`overlord_deliver_session`, send `baseContentRevision` and `baseEvidenceRevision` from
+the attach `missionSummary` baseline; it may also carry `closeItems`. Stale or absent
+prose never rejects the delivery: the result then says how to publish once with
+`overlord_publish_delivery_summary`. `overlord_record_work` needs no base revision.
 
 Draft report evidence is opt-in: `overlord_update_session` accepts `reportDraft
 { operationId, expectedRevision, operations }` (with it, `summary` is optional) to

@@ -49,9 +49,9 @@ Requirements:
   per-item `"instructions"` and `"summary"` instead). See "Objective
   Instructions and Summary" below.
 - `prompt`: create a mission and attach or queue execution immediately. It takes
-  the same per-item `agent` / `model` and `--objective-agent` /
-  `--objective-model` selection as create; its `--agent` names the attaching
-  agent for the session.
+  the same per-item `agent` / `model` / `reasoningEffort` and `--objective-agent` /
+  `--objective-model` / `--objective-reasoning-effort` selection as create; its
+  `--agent` names the attaching agent for the session.
 - `load-context`: read mission context without creating a session. Optional
   `--objective-id` returns that objective as the current one instead of
   rediscovering the mission's active objective — required on a mission running
@@ -113,7 +113,8 @@ Requirements:
 - `add-objectives`: append ordered objectives to a mission. Each JSON/file item
   may select its `agent` and `model` (`model` requires `agent`); omitted fields
   retain project launch-preference defaults, and `--objective-agent` /
-  `--objective-model` supply the default for items omitting `agent`. It uses the
+  `--objective-model` / `--objective-reasoning-effort` supply the default for
+  items omitting `agent`. It uses the
   same `autoAdvance` JSON field and `--auto-advance` / `--no-auto-advance` Run
   Queue mapping as create, and the same per-item `"summary"`.
 - `update-objective`: accepts `--title` to replace or clear the custom title
@@ -127,6 +128,11 @@ Requirements:
   key. Use `--resource <key>` on a draft or submitted objective before an
   execution request is in flight. Pass `--resource ""` to use the project
   default. If a key is unlinked, the error lists the project's linked keys.
+  `--objective-agent` reassigns the objective, with `--objective-model` /
+  `--objective-reasoning-effort` checked against the workspace agent catalog
+  (400 `unknown_model`, 400 `unsupported_reasoning_effort`).
+  `--expected-revision <n>` is the objective revision the caller read; a stale
+  value answers 409 `objective_conflict` and writes nothing.
   The update response also carries the summary state and a top-level
   `warnings` array. The returned `autoAdvance` field is deprecated and derived
   from `queueEntry`.
@@ -240,7 +246,7 @@ no surface carries a private copy of it.
 
 Requirements:
 
-- `attach`: start the working session and return full context. Optional `--objective-id` (UUID or `{mission.display_id}.{display_key}`) pins the session to that objective. When `--objective-id` or `--execution-request-id` is present, attach must not rediscover another objective from mission state. `--mission-id` is required only when it cannot be derived (see [Addressing](#addressing-a-mission-or-an-objective)).
+- `attach`: start the working session and return full context. Optional `--objective-id` (UUID or `{mission.display_id}.{display_key}`) pins the session to that objective. When `--objective-id` or `--execution-request-id` is present, attach must not rediscover another objective from mission state. `--mission-id` is required only when it cannot be derived (see [Addressing](#addressing-a-mission-or-an-objective)). A fresh attach (and a fresh `connect`) records the identified executing agent and any reported model on the objective; the CLI infers native Codex or Claude Code when `--agent` is omitted, and reattaching with an existing session key leaves the assignment unchanged.
 - `update`: post progress, discussion/decision events, optional declared paths, and follow-up execution transitions.
 - `heartbeat`: update liveness and transient telemetry without creating a mission event.
 - `ask`: post a blocking question and stop work.
@@ -315,9 +321,12 @@ project resource paths for that target. This is additive and may be omitted.
 - Mission metadata.
 - Current objective metadata, including objective ID, instruction text, and
   optional `resourceKey`.
-- All objective IDs, states, and optional `resourceKey` values in order.
+- The mission's other objectives in order as `objectives: [{ displayId, state, objective }]`
+  (completed instructions capped at 600 characters).
 - Session object with `sessionKey`.
-- History/events relevant to the mission.
+- `directives`: the newest 10 `user_follow_up`, `decision`, and `discussion_summary` events of
+  the current objective. `history`, `previousObjectives` and `futureObjectives` are absent;
+  full instructions and event history remain available through `load-context --objective-id`.
 - Artifacts.
 - Attachments visible to the active objective.
 - Shared context.
