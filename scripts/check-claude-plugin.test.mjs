@@ -70,6 +70,8 @@ process.exit(args[1] === 'validate' ? ${validateExit} : ${evalExit});
     );
     chmodSync(fake, 0o755);
     const callsPath = path.join(dir, 'calls.jsonl');
+    // CI sets OVERLORD_REQUIRE_CLAUDE_VALIDATE workflow-wide; each case must opt in explicitly.
+    const { OVERLORD_REQUIRE_CLAUDE_VALIDATE: _inherited, ...inheritedEnv } = process.env;
     const result = spawnSync(
       process.execPath,
       ['--import', 'tsx', 'scripts/check-claude-plugin.mts', ...(evaluate ? ['--eval'] : [])],
@@ -77,7 +79,7 @@ process.exit(args[1] === 'validate' ? ${validateExit} : ${evalExit});
         cwd: repo,
         encoding: 'utf8',
         env: {
-          ...process.env,
+          ...inheritedEnv,
           // Without Claude, PATH holds only an empty directory; the script runs from execPath.
           PATH: withClaude ? `${dir}${path.delimiter}${process.env.PATH}` : path.join(dir, 'empty'),
           ...(requireClaude ? { OVERLORD_REQUIRE_CLAUDE_VALIDATE: '1' } : {}),
