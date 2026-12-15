@@ -127,7 +127,7 @@ tools, and delivery results:
 - `ui://overlord/project-missions.html` (`overlord_render_project_missions`)
 - `ui://overlord/action-items.html` (`overlord_render_human_action_items`)
 - `ui://overlord/objective-queue.html` (`overlord_render_queue`)
-- `ui://overlord/file-changes.html`
+- `ui://overlord/file-changes.html` (`overlord_deliver_session`, `overlord_record_work`; serves the delivery-result view)
 
 Mission data is drawn only by the read-only render tools (ADR 0130).
 `overlord_render_mission_cards` shows one mission, an explicit set of ids, or the top
@@ -168,8 +168,10 @@ Overlord tokens and status presentation shared with the web app through
 file from `OVERLORD_MCP_UI_DIST`, `packages/mcp-ui/dist` or `backend/mcp-ui` (staged by
 `build:server`). Without a build, `resources/read` fails with a "widgets are not built" error, and
 `build:server` itself fails unless `NODE_ENV=development`. Mission cards and the project mission view
-have their own widgets; project selection and file changes still use the generic `structured-result`
-widget.
+have their own widgets, as do project selection and delivery results. A delivery result shows that
+the work landed, what happened to the mission summary, the sealed report and changed files, with the
+delivery, operation and event ids and the agent instruction kept small. The resource URI stays
+`file-changes.html` so hosts that cached it keep working.
 
 `initialize` reads `capabilities.extensions["io.modelcontextprotocol/ui"]` and answers an
 `Mcp-Session-Id` header ([`client-sessions.ts`](client-sessions.ts)). For a session without the
