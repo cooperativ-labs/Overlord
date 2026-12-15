@@ -25,7 +25,8 @@ This module is the home for everything a user or agent invokes as `ovld …`.
 
 The CLI is **client-only**. Management commands, protocol sessions, and runner
 queue operations all reach persistence through the backend URL you configure — only
-`help` and `version` work without one. First-time setup is about **pointing
+local commands such as `help`, `version`, `update`, `config`, and connector setup
+work without one. First-time setup is about **pointing
 `ovld` at a backend** and verifying it is reachable.
 
 ### First run

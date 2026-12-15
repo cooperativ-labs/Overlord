@@ -70,7 +70,7 @@ Maps to the **Connector Layer** (`connector`) in [`contract/architecture.md`](..
 
 - Connector core workflow instructions
 - Per-agent plugin/adapter files and their managed-file manifests
-- Hook scripts and their event contracts (`UserPromptSubmit`, `PermissionRequest`, `Stop`)
+- Hook scripts and their event contracts (`UserPromptSubmit`, `PostToolUse`, `Stop`)
 - `ovld agent-setup <agent>` / `ovld agent-setup all` and `ovld doctor` behavior
 - Connector capability declarations (the approved capability flag set)
 
@@ -101,14 +101,14 @@ where a mechanism is absent, whether the gap is a decision or simply unported wo
 contributor adding an adapter can tell signal from neglect. Source of truth for the
 "ships" columns is each adapter's `conformance-manifest.yaml`.
 
-| Adapter            | Commands      | Hooks                                                 | Local MCP shim | MCP config        | Rules    | Objective launch resume |
-| ------------------ | ------------- | ----------------------------------------------------- | -------------- | ----------------- | -------- | ----------------------- |
-| `claude`           | `commands/`   | `hooks/hooks.json` (3 types)                          | —              | —                 | —        | —                       |
-| `codex`            | —             | `.codex-plugin/hooks.json` + `scripts/*.sh` (2 types) | rendered       | `.mcp.json`       | —        | yes                     |
-| `cursor`           | `commands/`   | `hooks/*.sh` (4 types)                                | rendered       | `mcp.json`        | `rules/` | —                       |
-| `antigravity`      | `skills/*.md` | `hooks.json` + `hooks/*.sh` (3 types)                 | rendered       | `mcp_config.json` | —        | —                       |
-| `pi`               | —             | `extensions/overlord.ts` (input/tool/session events)  | —              | —                 | —        | yes                     |
-| `codex-app-server` | —             | none — control plane, see below                       | —              | —                 | —        | —                       |
+| Adapter            | Commands      | Hooks                                                 | Local MCP shim            | MCP config        | Rules    | Objective launch resume |
+| ------------------ | ------------- | ----------------------------------------------------- | ------------------------- | ----------------- | -------- | ----------------------- |
+| `claude`           | `commands/`   | `hooks/hooks.json` (3 types)                          | rendered (`--hooks` only) | `.mcp.json`       | —        | —                       |
+| `codex`            | —             | `.codex-plugin/hooks.json` + `scripts/*.sh` (2 types) | rendered                  | `.mcp.json`       | —        | yes                     |
+| `cursor`           | `commands/`   | `hooks/*.sh` (3 types)                                | rendered                  | `mcp.json`        | `rules/` | —                       |
+| `antigravity`      | `skills/*.md` | `hooks.json` + `hooks/*.sh` (3 types)                 | rendered                  | `mcp_config.json` | —        | —                       |
+| `pi`               | —             | `extensions/overlord.ts` (input/session events)       | —                         | —                 | —        | yes                     |
+| `codex-app-server` | —             | none — control plane, see below                       | —                         | —                 | —        | —                       |
 
 Intentional omissions:
 
@@ -126,11 +126,11 @@ Intentional omissions:
 - **`claude` ships no hook scripts.** Its hooks are `mcp_tool` hooks (Claude Code 2.1.328+)
   that call the plugin-bundled `overlord-hooks` server, the core shim rendered in `--hooks`
   mode, which lists no tools and forwards each hook to the same `ovld` command the CLI uses.
-  The model's tools still come from Overlord's hosted MCP server. The fail-closed
-  `PermissionRequest` hook is registered per launch by `ovld launch`, not in the plugin.
+  The model's tools still come from Overlord's hosted MCP server. No `PermissionRequest`
+  hook is registered, in the plugin or at launch: Claude handles tool approvals (ADR 0147).
 - **`pi` ships no shim, hooks directory, or commands.** PI integrates through one TypeScript
-  extension. It has no native permission dialog; its optional `tool_call` decision interceptor
-  is fail-open and requires explicit workspace and project opt-in.
+  extension, which registers only `session_start`, `agent_start` and `input` handlers. It has
+  no `tool_call` interceptor; Pi handles tool execution.
 - **`antigravity` passes no model or effort flag.** Antigravity selects the model
   internally; see [05 — Connectors and Agent Plugins](docs/05-connectors-and-agent-plugins.md#antigravity-connector).
 - **`cursor` passes no effort/thinking flag.** Deferred, not declined — recorded in
@@ -145,14 +145,21 @@ work as its own mission rather than folding it into a docs change:
 
 ### Generated files
 
-The local MCP shim and post-tool capture callback are **generated**, not committed per
-adapter. `ovld agent-setup` renders their core sources with the adapter key substituted:
+The local MCP shim, the shell hook callbacks and the slash commands are **generated**, not
+committed per adapter. `ovld agent-setup` renders their core sources with the adapter key
+substituted:
 
 - [`core/scripts/overlord-mcp.mjs`](core/scripts/overlord-mcp.mjs) (bundled from
   [`core/scripts/overlord-mcp/`](core/scripts/overlord-mcp/)) becomes the local MCP shim for Codex, Cursor, and Antigravity, and Claude's `overlord-hooks` server (`--hooks`).
 - [`core/scripts/capture-change-hook.sh`](core/scripts/capture-change-hook.sh) becomes
-  Codex's `scripts/post-tool-use-hook.sh` and Cursor's `hooks/overlord-post-tool-use.sh`.
+  Codex's `scripts/post-tool-use-hook.sh` and Cursor's and Antigravity's
+  `hooks/overlord-post-tool-use.sh`.
   Claude reaches the same `ovld protocol capture-change` through its hooks server.
+- [`core/scripts/hook-event.sh`](core/scripts/hook-event.sh) becomes Codex's
+  `scripts/user-prompt-submit-hook.sh` and Cursor's `hooks/overlord-user-prompt-submit.sh` and
+  `hooks/overlord-stop.sh`.
+- [`core/commands/*.md`](core/commands/) become Claude's and Cursor's `commands/*.md` and
+  Antigravity's `skills/*.md`.
 
 Edit the core source; there are no adapter copies. Installed paths and native hook
 registrations remain harness-specific.

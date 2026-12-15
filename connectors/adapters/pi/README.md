@@ -48,8 +48,8 @@ pi --session <session-id>
 - **No local MCP shim and no MCP config.** PI integrates through the single `extensions/overlord.ts` extension, which calls `ovld protocol` directly.
 - **Tool calls.** The extension leaves tool execution with Pi.
 - **No app-server or direct backend client.** The extension uses `pi.exec('ovld', ...)` only.
-  For its no-stdin process API it creates an owner-only temporary payload file for one CLI call,
-  then removes it; raw event input never travels in argv or over the network.
+  The follow-up text is passed as the `--prompt` argument of one `ovld protocol hook-event` call;
+  the extension itself makes no network call.
 - **No `commands/` directory or rules file.** Protocol operations are reached through the mission skill and the extension.
 
 See the [adapter capability matrix](../../README.md#adapter-capability-matrix) for how this compares across adapters.

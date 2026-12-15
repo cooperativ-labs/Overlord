@@ -159,10 +159,11 @@ the model, delivery labels, and conflicts with other hook systems.
 
 ## Slash commands
 
-Installing a connector also registers a set of slash commands you can use
-mid-session inside the agent. Each is a thin wrapper around an `ovld protocol`
-call. The exact names depend on the agent — in Claude Code they are namespaced,
-for example `/overlord:attach`:
+Installing the Claude Code, Cursor, or Antigravity connector also registers a set
+of slash commands you can use mid-session inside the agent. Each is a thin wrapper
+around an `ovld protocol` call. The exact names depend on the agent — in Claude
+Code they are namespaced, for example `/overlord:attach`. Codex and Pi install no
+slash commands; their agents reach the same operations through the mission skill:
 
 - **attach `<mission-id>`** — establish a persistent session with an existing mission and begin executing it.
 - **connect `<mission-id>`** — route the current session onto another mission without loading its full context.

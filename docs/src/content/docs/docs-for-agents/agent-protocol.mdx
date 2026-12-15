@@ -160,6 +160,11 @@ will not rediscover another one. Runner launches export `OVERLORD_OBJECTIVE_ID`
 and the CLI forwards it automatically. Mission-only attach still selects the
 current active objective, as long as only one is active.
 
+A fresh `attach` (or `connect`) records the executing agent and any reported
+model on the objective. When `--agent` is omitted, the CLI identifies native
+Codex and Claude Code sessions itself. Reattaching with an existing session key
+leaves the assignment unchanged.
+
 The response prints JSON containing `session.sessionKey`. The CLI also persists
 that key for the working directory, so later `ovld protocol` commands resolve it
 without `--session-key`. If auto-resolution fails, pass
@@ -170,8 +175,9 @@ reading prior chat:
 
 - **`objective`** — the current task body is in `objective.objective`. Treat it
   as authoritative for the goal, constraints, and delivery target.
-- **`previousObjectives` / `futureObjectives`** — objectives positioned before and after the current one. These are positions, not states: objectives can launch out of order, so check each item's `state`.
-- **`history`, `artifacts`, `attachments`, `sharedState`** — structured context.
+- **`objectives`** — the mission's other objectives in mission order, each with `displayId`, `state`, and its instruction text in `objective`. Order is position, not state: objectives can launch out of order, so check each item's `state`. Completed siblings are capped at 600 characters; `load-context` keeps full instructions and event history.
+- **`directives`** — the newest 10 user follow-ups, decisions, and discussion summaries of the current objective.
+- **`artifacts`, `attachments`, `sharedState`** — structured context.
 - **`projectResources`** — the project's logical resources resolved for the
   execution target, each with a `resourceKey`, `path`, and `state`. When a
   project spans repositories, siblings are **read-only context** unless a future
@@ -379,8 +385,8 @@ summary:
 
 `author` is `agent`, `gemini`, `deterministic`, or `null` when there is no prose.
 `truncated: true` means more items are open than the 60 listed. `narrative.state`
-is `absent`, `current`, `outdated` (later accepted work, a follow-up or a reopen
-changed the mission) or `legacy` (older text without a recorded basis). Only
+is `absent`, `current` or `outdated` (later accepted work, a follow-up or a reopen
+changed the mission). Only
 agents write the mission summary; Overlord never generates or repairs it.
 
 Send the rewrite as `missionSummary` in the delivery payload, or as one JSON
@@ -692,9 +698,9 @@ assignment. Both return JSON. Use the agent's `key`, an enabled model's
 the project name matches in more than one workspace.
 
 Every objective item on `create`, `prompt`, and `add-objectives` takes an
-optional `agent` (and `model`, which requires an agent). `--objective-agent` /
-`--objective-model` supply that selection for items naming no `agent` of their
-own. Assign the agent on the objectives you are already creating — never create
+optional `agent` (and `model` and `reasoningEffort`, which require an agent).
+`--objective-agent` / `--objective-model` / `--objective-reasoning-effort` supply
+that selection for items naming no `agent` of their own. Assign the agent on the objectives you are already creating — never create
 a mission and then append a second objective just to name one:
 
 ```bash
@@ -722,8 +728,10 @@ swapped: the response carries an `objective_fields_swapped` warning that names
 both fields when the summary is at least 3 times as long as its instructions
 (and 400+ characters), or more weakly when it is 1.5 times longer or has
 headings, numbered steps or a `Done when:` label over short instructions. Both
-texts are stored as written; fix a swap with `update-objective`. The old names `--objective`, `--objective-description` and item keys
-`objective` / `description` are refused with their replacement.
+texts are stored as written; fix a swap with `update-objective`. The old item keys
+`objective` / `description` are refused with their replacement; on `create` and
+`prompt` the old flags `--objective` and `--objective-description` are refused as
+unknown flags.
 
 ```bash
 ovld protocol add-objectives --mission-id coo:312 \
@@ -774,15 +782,22 @@ EOF
 | `delete-run-queue`               | Delete a queue definition; requires `project:update`.                                             |
 | `reorder-project-run-queues`     | Replace the complete queue-definition order; requires `project:update`.                           |
 | `auth-status`                    | Check backend and authentication readiness.                                                       |
+| `agent-catalog`                  | Read the effective agent and model catalog for a workspace (`--workspace-id` or `--project-id`). |
 | `create-project`                 | Create a project in one authorized workspace.                                                     |
+| `register-target`                | Register this machine as an execution target. |
 | `delete-missions` / `delete-objectives` | Confirmed bulk soft-delete of 1–100 missions or objectives (requires `--confirm` after the user approves the resolved list). |
 | `discover-project`               | Resolve the project from cwd, id, or directory.                                                   |
 | `search`                           | Find missions by query, state, project; `--reference <token> --project-id <ref>` is the exhaustive exact-token mode (page with `--cursor` until `complete: true`).                                                         |
 | `statuses`                       | List one project's board columns.                                                                 |
+| `mission-card`                   | Read one mission as a compact card: status, progress, live context, and objectives. Requires `--mission-id`. |
+| `mission-cards`                  | Read 1 to 25 missions as compact cards in one request; `--view cards` also accepts a ranked `--query <text>`. |
+| `project-missions`               | Read one project's review, execute, and next missions as compact cards. Requires `--project-id`. |
 | `discuss-objective`              | Submit a draft objective for discussion (no session). `--objective-id` names which draft.         |
 | `create` / `prompt`              | Create a draft / create-and-attach a mission. The response returns the persisted mission and objectives so you can verify agent, model, resource, and queue/auto-advance settings. |
 | `add-objectives`                 | Append ordered objectives to a mission; returns each persisted objective's launch settings.        |
-| `update-objective`               | Turn auto-advance on or off, edit instruction text or the summary (`--summary`, `--summary-request`), reassign with `--objective-agent` (`manual`/`human` for a person), or set a linked resource with `--resource <key>`. Requires `--objective-id`. |
+| `update-objective`               | Turn auto-advance on or off, edit instruction text or the summary (`--summary`, `--summary-request`), reassign with `--objective-agent` (`manual`/`human` for a person), or set a linked resource with `--resource <key>`. `--expected-revision <n>` refuses a stale write (409 `objective_conflict`). Requires `--objective-id`. |
+| `update-mission-due-date`        | Set a mission due date with `--due-datetime <ISO-8601>` or remove it with `--clear-due-date`. Requires `--mission-id`. |
+| `record-work`                    | Record work already completed in chat as a review mission, without attach or deliver.            |
 | `update`                         | Post progress and decisions; optionally record draft report evidence or declare uncaptured paths. |
 | `heartbeat`                      | Liveness ping, no feed event.                                                                     |
 | `ask`                            | Post a blocking question and stop.                                                                |
@@ -798,12 +813,27 @@ EOF
 | `close-items`                    | Close 1–50 verified open items as `done` or `dismissed` with a reason, without delivering. Requires `--session-key`. |
 | `list-items`                     | List live open items of a project (`--project-id`) or one mission, with full detail. No session needed. |
 | `resolve-items`                  | Close 1–50 verified open items as `done` or `dismissed` with a reason, as your own decision. No session needed. |
+| `restore-items`                  | Reopen 1–50 items closed as `done` or `dismissed` (the Undo of `resolve-items`). No session needed. |
+| `action-items`                   | Read what needs a person: open human actions and open question or choice requests across your projects, one project, or one mission. |
+| `answer-request`                 | Answer an open question or choice request as yourself. Requires `--request-id`, `--expected-revision`, and `--option-id` or `--text`. |
+| `objective-queue`                | Read queued objective executions in order with each objective's agent, model, and reasoning effort, plus the workspace agent catalog. |
 | `changes`                        | Local-only read of this checkout's recorded paths for an objective.                               |
 | `objective-changes`              | Server read of an objective's changed files across sessions and devices.                          |
+| `sync-changes`                   | Retry synchronization of local objective-ledger evidence (diagnostics or recovery only). Requires `--session-key`. |
+| `capture-change`                 | Local-only connector command that appends native edit paths to the objective ledger. |
+| `hook-event`                     | Record a connector lifecycle hook (`UserPromptSubmit`, or read-only `Stop` delivery status). |
 | `resume-follow-up`               | Reopen a delivered objective for follow-up.                                                       |
 | `read-context` / `write-context` | Read or store persistent shared context.                                                          |
 | `add-artifact`                   | Create a mission artifact mid-turn (no delivery required).                                        |
 | `update-artifact`                | Revise an existing mission artifact in place.                                                     |
+| `attachment-list`                | List mission attachments. |
+| `attachment-download-url`        | Get one attachment's download URL, or save it with `--output <path>`. |
+| `announcement-list`              | List active announcements and claims on a [contract announcement board](/docs-for-agents/announcement-board/). Requires `--session-key` and `--target-branch`. |
+| `announcement-show`              | Read one announcement with every claim and a page of its thread (`--limit`, `--offset`). Requires `--session-key`. |
+| `announcement-post`              | Announce an expected contract change, optionally claiming versions and ADR numbers (`--version-claim`, `--adr-claim`). Requires `--session-key`. |
+| `announcement-update`            | Edit or close your own announcement and manage its claims. Requires `--session-key` and `--expected-revision`. |
+| `announcement-flag-claim`        | Retire another objective's stale or occupied claim with target-commit evidence. Requires `--session-key`. |
+| `announcement-reply`             | Reply in an active announcement's thread. Requires `--session-key`. |
 
 For the full CLI surface — management commands, the runner, project linking —
 see the [CLI reference](/cli/). Never invent protocol subcommands; run
@@ -845,4 +875,6 @@ and `--offset`. Verify each item, then close it with
 `done` means the work or action is complete; `dismissed` means it no longer applies, and a
 dismissed suggestion leaves every open list. Each item needs `mission:update` on its
 mission and is decided as your own decision; refusals come back per item in `skipped`.
-MCP: `overlord_list_items` and `overlord_resolve_items`.
+To reopen an item closed by mistake, run
+`ovld protocol restore-items --item-ids-json '["…"]'` (1–50 ids).
+MCP: `overlord_list_items`, `overlord_resolve_items` and `overlord_restore_items`.

@@ -185,6 +185,7 @@ It has no adapter credential or lease. The runner can deliver the answer via Lat
 | `source-guard`     | Asserts a repo file does or does not contain declared markers (how "this dangerous harness flag must stay unset" is enforced)                                                                                                                                                                                    |
 | `normalized-event` | Runs the shipped codec and the real core interpreter against a recorded native payload, asserts the exact normalized envelope, and asserts that named raw content (file bodies, transcript paths, credentials) appears nowhere in it. This is how an `observe.*` capability becomes provable rather than merely asserted |
 | `mutation-window`  | Executes recorded pre/post evidence semantics and derives whether the connector has a strict paired window, post-only evidence, or no post evidence. Declared classifications must match the derived result.                                                                                                  |
+| `saved-chat-resume` | Replays closed and restarted Latch history with matching native identity evidence. It backs the descriptor's `savedChatResume` status and does not affect the capability tier.                                                                                                                                |
 
 Fixtures never reach the network.
 
@@ -234,7 +235,7 @@ wrong and that is worth raising rather than working around.
 6. **Create `connectors/adapters/<agent-name>/conformance-manifest.yaml`** declaring:
 
    ```yaml
-   contractVersion: '168.0.0'
+   contractVersion: '<current contract version>' # same MAJOR as contract/VERSION, not newer
    componentType: connector
    componentKey: <agent-name>
    label: <human-readable label>
