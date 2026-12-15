@@ -16,7 +16,7 @@ Terminal launch settings are configured **per execution target**, so each
 machine can use a different terminal app and launch style. This is intentional:
 
 - your laptop may launch differently from a remote server
-- one target may use tmux while another opens a native terminal window
+- one target may run agents inline while another opens a native terminal window
 - launch behavior can be tuned for the shell or terminal on that specific machine
 
 Open the **Execution Targets** page in settings and edit the target you want to
@@ -26,20 +26,19 @@ change.
 
 Each execution target can use one of the supported terminal profiles:
 
-- System Default
 - Terminal
 - iTerm2
-- Warp
-- tmux
 - Ghostty
+- Warp
+- WezTerm
 - Alacritty
 - Kitty
-- Hyper
-- cmux
-- Custom
+- Inline in this terminal
+- Custom launcher command
 
-If you choose **Custom**, enter the terminal name or path Overlord should use
-for that target.
+If you choose **Custom launcher command**, enter the launcher command Overlord
+should use for that target, for example `open -a 'Ghostty' --args`. `ovld setup`
+asks for the terminal application name instead.
 
 ## Choose how it launches
 
@@ -47,8 +46,8 @@ For terminals that support it, you can choose how a launch opens:
 
 - **New window**
 - **New tab**
-- **Custom** — send a specific hotkey, then type the launch command into the
-  active terminal
+- **Keyboard shortcut** — send a specific hotkey, then type the launch command
+  into the active terminal
 
 ### Open in the background
 
@@ -66,30 +65,6 @@ open from Latch Desktop, not to launches that come from Overlord.
 If you don't need a window at all, set **Show it in** to **Don't open a window
 automatically**. The agent still runs in Latch, fully in the background, and you
 can attach later from the mission panel, Latch Desktop, or `latch attach`.
-
-### tmux and cmux
-
-When the selected profile is `tmux` or `cmux`, Overlord exposes tmux-specific
-settings: which host terminal tmux runs inside, an optional custom host terminal
-name or path, and the launch command template. The default template is:
-
-```bash
-tmux new-session bash {script}
-```
-
-Use `{script}` where Overlord should insert the generated launch script.
-
-## Launch command placeholders
-
-The launch command is generated from the target settings and the agent-specific
-command Overlord needs to run. When you use a custom command template, keep
-these placeholders intact:
-
-- `{script}` — the generated launch script in tmux-style profiles
-- `{command}` — the generated agent launch command in the server-terminal flow
-- `{window}` — the mission window name in that same flow
-
-Do not remove a placeholder unless the UI for that setting no longer requires it.
 
 ## How this affects launches
 

@@ -173,7 +173,8 @@ Requirements:
 
 ## Antigravity Connector
 
-Shipped at tier 1 (Observational) — see `connectors/adapters/antigravity/CAPABILITIES.md` and
+Shipped as a callback adapter at tier 0 (tiers above 0 are reserved for control-plane
+integrations, ADR 0147) — see `connectors/adapters/antigravity/CAPABILITIES.md` and
 ADR 0090. Requirements:
 
 - Install Antigravity plugin.
@@ -182,8 +183,8 @@ ADR 0090. Requirements:
 - Keep local MCP shim parity with CLI protocol commands where useful.
 - Ship fail-open lifecycle hooks in the plugin's `hooks.json` (agy 1.5.4+): `PreInvocation`
   records `lastUserInput` as a follow-up, `PostToolUse` runs the core capture callback, and `Stop`
-  answers the delivery reminder as `decision: "continue"`. No `PreToolUse` decision hook until a
-  launch creates a session channel.
+  answers the delivery reminder as `decision: "continue"`. No `PreToolUse` decision hook:
+  Antigravity handles tool approvals (ADR 0147).
 
 ## Custom Agents
 
@@ -271,16 +272,18 @@ pending decisions with the responsible actor, available actions and human route,
 prompts carry no coordinator approval action. On the backend, the module's routes are split
 across `backend/agent-session-channel-routes.ts` (adapter channel family),
 `backend/agent-request-routes.ts` (human request inbox) and `backend/agent-session-routes.ts`
-(shared helpers and the retired channel-creation stub). Human request and
-input reads resolve a mission display id through the shared resolver and answer 409 when it
+(route prefixes and shared helpers). Human request reads resolve a mission display id through the shared resolver and answer 409 when it
 is ambiguous across the caller's workspaces (contract 182.13.0).
 
 ### Stop Hook
 
-Future requirement:
+Shipped for Claude Code, Cursor and Antigravity. The Codex plugin registers no Stop hook.
 
-- Checks whether pending delivery is needed after an agent turn.
-- Returns a non-blocking delivery status to the connector.
+- Runs `ovld protocol hook-event --hook-type Stop`, which checks whether delivery is pending
+  after an agent turn.
+- When it is, answers the harness's native continue response once, as a delivery reminder, at
+  most once per session and objective.
+- Fails open: a failed or unbound hook lets the stop happen.
 
 ## Setup And Doctor Requirements
 

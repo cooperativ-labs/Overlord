@@ -36,10 +36,10 @@ The hosted implementation is mounted by the backend when
 - `POST /oauth/revoke`
 
 The public ChatGPT Apps surface uses Apps SDK–compatible metadata: every tool
-has an input/output schema and a safety annotation, and read tools may point at
+has an input/output schema and a safety annotation, and tools may point at
 bundled `ui://overlord/*` widget resources. The widgets are self-contained MCP
-Apps HTML; they render only a tool result's `structuredContent` and make no
-third-party network or iframe requests.
+Apps HTML; they render a tool result and may call this server's own tools
+through the host, but make no network or iframe requests of their own.
 
 ## Authentication
 
@@ -77,7 +77,7 @@ The tool catalog is mission-first:
 - `overlord_create_project`
 - `overlord_list_project_statuses` — read one project's board columns (names and order are per project; the status type is not)
 - `overlord_search_missions` — ranked search by default; with `reference` and `projectId` an exhaustive exact-token lookup (for example a `kb-feature:` Knowledgebase Feature reference) paged by `cursor` until `complete` is true, the only search that proves absence
-- `overlord_create_mission` — optional `agent` / `model` / `reasoningEffort` assign the initial objective's launch selection in the same call, so no follow-up `overlord_add_objectives` is needed just to name an agent; `objectiveInstructions` (required) is the complete brief the executing agent receives and optional `objectiveSummary` is the short human-facing summary
+- `overlord_create_mission` — requires `projectId`, unless `unassignedToProject: true` deliberately creates an account-owned inbox item; optional `resourceKey`, `assignedTo` (the workspace member who owns the mission) and `autoAdvance` (default false); optional `agent` / `model` / `reasoningEffort` assign the initial objective's launch selection in the same call, so no follow-up `overlord_add_objectives` is needed just to name an agent; `objectiveInstructions` (required) is the complete brief the executing agent receives and optional `objectiveSummary` is the short human-facing summary
 - `overlord_create_inbox_item` — create a private, account-owned unassigned task capture
 - `overlord_load_mission_context`
 - `overlord_changes` — read one objective's synchronized changed-file evidence (`ObjectiveFileChangesDto`, server scope, capped at 200); never includes unsynchronized local evidence
@@ -88,12 +88,12 @@ The tool catalog is mission-first:
 - `overlord_project_items` — discover accepted live open items (`risk`, `human_action`, `suggestion`) of other missions in the attached session's project, ranked by the live objective change ledger plus optional `paths`; default 20, at most 100, `scanTruncated` past 2,000 scanned rows; `query` is a text substring, never an id lookup; requires a live attached `sessionKey`
 - `overlord_mission_items` — read every open item of the attached session's mission with full text and detail (suggestion change, location, doneWhen; action command and verify), blocking human actions first; page until `nextOffset` is null and restart at offset 0 if items change
 - `overlord_close_items` — close 1–50 verified open items of any mission in the attached session's project as `done` or `dismissed`, each with a reason, without delivering (same rules and warnings as delivery `closeItems`; same-project foreign items need `mission:update`)
-- `overlord_announcement_list` — list the active announcements of one board (`targetBranch`, optional `resourceKey`) with their claims; requires a live attached `sessionKey`
-- `overlord_announcement_show` — read one announcement with every claim and a paged reply thread; requires a live attached `sessionKey`
-- `overlord_announcement_post` — announce an expected contract change with optional `versionClaims` and `adrClaims`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
-- `overlord_announcement_update` — edit, re-claim or close your objective's announcement at `expectedRevision`; requires a live attached `sessionKey`
-- `overlord_announcement_flag_claim` — retire one active claim with decisive target-commit evidence; requires a live attached `sessionKey`
-- `overlord_announcement_reply` — append a reply, optionally with `claimId` and `replyingToReplyId`; requires a live attached `sessionKey`
+- `overlord_announcement_list` — list the active announcements of one board (`targetBranch`, optional `resourceKey`) with their claims, paged with `limit` / `offset` until `nextOffset` is null; requires a live attached `sessionKey`
+- `overlord_announcement_show` — read one announcement (`announcementId`) with every claim and a reply thread paged with `limit` / `offset`; requires a live attached `sessionKey`
+- `overlord_announcement_post` — announce an expected contract change: `targetBranch`, `rule` and `expectedChange` are required, with optional `resourceKey`, `expectedDecision`, `versionClaims` and `adrClaims`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
+- `overlord_announcement_update` — edit, re-claim or close your objective's announcement (`announcementId`) at the required `expectedRevision`: optional `rule`, `expectedChange`, `expectedDecision` or `clearExpectedDecision`, new `versionClaims` / `adrClaims`, `claimUpdates` (revise, withdraw or fulfill a claim), and `close` with `closeNote`; requires a live attached `sessionKey`
+- `overlord_announcement_flag_claim` — retire one active claim with decisive target-commit evidence: `claimId`, the claim's `expectedRevision`, `targetCommit`, `reason` and `evidencePath` are required, with optional `evidenceField`, `observedVersion`, `convention` and `repositoryRule`; requires a live attached `sessionKey`
+- `overlord_announcement_reply` — append a reply (`announcementId` and `body` required), optionally with `claimId` and `replyingToReplyId`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
 - `overlord_list_items` — list the live open items (`risk`, `human_action`, `suggestion`) of a project (`projectId`) or one mission (`missionId` / objective display id) with full text and detail, blocking human actions first; `kinds` and a case-insensitive `query` filter; default 50, at most 200, follow `nextOffset`; needs no session (triage routines)
 - `overlord_resolve_items` — close 1–50 verified open items as `done` or `dismissed`, each with a reason, as your own (person) decision without a session; each item needs `mission:update` on its mission, only open items close, and refusals come back per item in `skipped`
 - `overlord_render_human_action_items` — read-only; open human actions and open question or choice requests across your projects (or `projectId` / `missionId`), blocking first, then questions, then the rest, newest first; `filter` all|blocking|questions, `limit` 1–100, `offset`; mounts `ui://overlord/action-items.html` and returns the list as text for a text-only client. Use `overlord_list_items` for a silent read
@@ -106,7 +106,7 @@ The tool catalog is mission-first:
 - `overlord_launch_objective` — queue the normal execution request for one objective; requires `objectiveId` (UUID or display id) and `agent`; does not attach this MCP agent
 - `overlord_reorder_objectives` — replace one mission's complete draft/submitted objective UUID order
 - `overlord_add_objectives` — each item takes `instructions` (required) and optional `summary`
-- `overlord_update_objective` — turn auto-advance on or off, edit instruction text, set or remove the `summary` (or ask for one with `summaryRequest`), and/or reassign the objective with `agent` (plus optional `model` / `reasoningEffort`); `agent: manual` (alias `human`) assigns it to a person, is never launched, and is held blocked in the Run Queue; requires `objectiveId`
+- `overlord_update_objective` — rewrite the `title` in any state, turn auto-advance on or off, edit instruction text, set or remove the `summary` (or ask for one with `summaryRequest`), and/or reassign the objective with `agent` (plus optional `model` / `reasoningEffort`); `agent: manual` (alias `human`) assigns it to a person, is never launched, and is held blocked in the Run Queue; optional `expectedRevision` refuses a stale write with 409 `objective_conflict`; requires `objectiveId`
   - Set `resourceKey` to a linked project resource on a draft or submitted objective before an execution request is in flight. Pass an empty string to restore the project default. The response includes the resulting `resourceKey`. An unlinked key error lists the project's linked keys.
 - `overlord_update_mission_due_date` — set or change a mission due date with `dueDatetime` (ISO-8601) or remove it with `clearDueDate: true`; exactly one action is required, `missionId` takes a UUID or display id, and it requires `mission:update`. Clearing the due date leaves any linked schedule unchanged (CLI: `ovld protocol update-mission-due-date`)
 - `overlord_delete_missions` — bulk soft-delete one to 100 missions (UUID or display id) atomically, also deleting their live objectives; requires `confirm: true` after the resolved list is shown to and approved by the user
@@ -132,6 +132,14 @@ unchanged on every retry of that attempt. A retry then returns the original resu
 different request fails with `delivery_operation_conflict`. The tools never generate
 an id themselves. `overlord_delivery_receipt` reads the caller's accepted receipt by
 `operationId` or `deliveryId`.
+
+`overlord_deliver_session` and `overlord_record_work` also accept an optional
+`missionSummary`: an agent-written `headline` (one sentence, at most 140 characters)
+and `summary` (Markdown, at most 1,200 characters) for the whole mission. On
+`overlord_deliver_session`, send `baseContentRevision` and `baseEvidenceRevision` from
+the attach `missionSummary` baseline; it may also carry `closeItems`. Stale or absent
+prose never rejects the delivery: the result then says how to publish once with
+`overlord_publish_delivery_summary`. `overlord_record_work` needs no base revision.
 
 An MCP client that supports tasks (MCP 2025-11-25) may run `overlord_deliver_session`
 and `overlord_record_work` as tasks: both list `execution.taskSupport: optional`, and
@@ -235,8 +243,8 @@ queue-definition actions (`create`/`update`/`delete`/`reorder_queues`) use
 uses `execution_request:create` like other entry operations.
 `overlord_launch_objective` is the explicit launch surface.
 
-Widgets are attached to project resolution, the mission and action item render
-tools, and delivery results:
+Widgets are attached to project resolution, the mission, action item and queue
+render tools, and delivery results:
 
 - `ui://overlord/project-selector.html`
 - `ui://overlord/mission-cards.html` (`overlord_render_mission_cards`)
@@ -245,11 +253,12 @@ tools, and delivery results:
 - `ui://overlord/objective-queue.html` (`overlord_render_queue`)
 - `ui://overlord/file-changes.html`
 
-A widget is linked through the tool's `_meta.ui.resourceUri` only for a client
-whose `initialize` declares the
-`io.modelcontextprotocol/ui` extension with `text/html;profile=mcp-app`. Any other
-client gets the same tools, schemas and annotations without UI metadata and an
-empty `resources/list`, and reads every render tool's plain text. Each resource is
+A widget is linked only through the tool's `_meta.ui.resourceUri`. A client
+whose `initialize` does not declare the `io.modelcontextprotocol/ui` extension
+(or declares it with MIME types other than `text/html;profile=mcp-app`) gets the
+same tools, schemas and annotations without UI metadata and an empty
+`resources/list`, and reads every render tool's plain text. A request without an
+`Mcp-Session-Id` the server holds keeps the metadata. Each resource is
 one self-contained file with `_meta.ui.csp` empty and `prefersBorder: true`; a
 render tool's result, text and structured content together, stays under about
 150,000 characters, paging (`nextOffset`) or marking `truncated` instead of
@@ -268,7 +277,7 @@ or of all the caller's projects in execution order, with agent, model and thinki
 drawn from the workspace agent catalog. Changing a menu calls `overlord_update_objective`
 with the row's `expectedRevision` and rolls back on `objective_conflict`; up and down call
 `overlord_reorder_run_queue` with the whole order; Remove confirms first and calls
-`overlord_queue_objective` with `remove: true`. Running rows are locked.
+`overlord_queue_objective` with `remove: true`. Dispatched and running rows are locked.
 
 `overlord_render_human_action_items` (ADR 0131) shows what needs a person: open human
 actions and open agent questions or choices across all of the caller's projects, one
@@ -285,8 +294,8 @@ compare those local `tools/list` responses against this hosted registry, so a
 new hosted tool cannot be added without updating the shipped connector shims.
 
 <Aside type="caution">
-  **Hosted MCP cannot observe an agent's local working directory.** Tools that create missions
-  require an explicit `projectId`. Call `overlord_resolve_project` first when project identity comes
+  **Hosted MCP cannot observe an agent's local working directory.** Tools that create project
+  missions require an explicit `projectId`. Call `overlord_resolve_project` first when project identity comes
   from an exposed repository resource carrying `.overlord/project.json`.
 </Aside>
 
@@ -294,14 +303,15 @@ new hosted tool cannot be added without updating the shipped connector shims.
 service as REST `POST /api/missions/:id/artifacts`. Required: `type` and
 `label`, plus at least one of `contentText` or `externalUrl`. Mission scope
 comes from either `missionId` or an objective display id passed as
-`objectiveId`/`sessionKey` — you don't need all three. Use it to publish a
+`objectiveId`; optional `sessionKey` only stamps session and objective
+provenance. Use it to publish a
 plan, notes, or URL during a turn without delivering.
 
 `overlord_update_artifact` forwards to Protocol `update-artifact` and uses the
 same service as REST `PATCH /api/missions/:id/artifacts/:artifactId`.
 Required: `artifactId` and `expectedRevision`, plus at least one of `label`,
 `contentText`, or `externalUrl`. As with `overlord_add_artifact`, mission
-scope comes from `missionId` or an objective display id, not both. Use it
+scope comes from `missionId` or an objective display id; you do not need both. Use it
 when a later objective must revise a plan artifact created earlier instead of
 delivering a duplicate.
 
