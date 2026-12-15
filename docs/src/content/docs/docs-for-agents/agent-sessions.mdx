@@ -130,21 +130,20 @@ ships.
 and `PostToolUse` file edits; pre-tool, tool-result, and `SessionStart` lifecycle are `not-implemented`.
 **Terminal status surface (supported):** the status line provider in Codex 0.171+ (feature
 `tui_extensions_statusline`, selected by `ovld agent-setup codex --status-line`).
-**Decide (not-implemented — target shape):** `PermissionRequest`.
+Codex handles tool approvals in its native prompt.
 
-All `decide.*` capabilities are `not-implemented` for Codex today
-per `connectors/adapters/codex/CAPABILITIES.md`; treat the details below as the
-design to build against, not live behavior.
+All `decide.*` capabilities are `not-implemented` for Codex per
+`connectors/adapters/codex/CAPABILITIES.md`, and the plugin registers no `PermissionRequest`
+hook. Session decisions need a control-plane integration (ADR 0147); for Codex that is the
+app-server adapter below.
 
 - Codex hooks require a supported hook-era version. An installed plugin on an older binary can
   look healthy while never invoking hooks.
 - `PostToolUse` sends its native payload to local `capture-change`; only an objective-bound
   event that the Codex codec normalizes as `file.edited` records path evidence. Shell and
   no-path callbacks record unavailable health without scanning the worktree.
-- The response is nested `hookSpecificOutput.decision.behavior`; `ask` deliberately emits no
-  bytes so Codex owns the native prompt.
-- Do not start an app-server decision subscriber beside the hook adapter. That creates two
-  authorities capable of resolving one permission. The private app server Overlord launches sets
+- Do not run the app-server supervisor and the hook adapter for one session; it would be
+  reported through both. The private app server Overlord launches sets
   `OVERLORD_CONTROL_PLANE_SURFACE`, which keeps this plugin's own hooks silent inside its threads
   (hazard `plugin-hooks-fire-inside-app-server-threads`).
 - The plugin root fallback is `~/.codex/plugins/overlord`. If managed scripts exist elsewhere,
@@ -164,8 +163,9 @@ design to build against, not live behavior.
 ## Pi
 
 **Shape:** in-process TypeScript extension. Pi records inputs as follow-up prompts through
-Protocol. The extension puts each payload in an owner-only temporary file for `pi.exec`
-and removes it after the call.
+Protocol: the extension calls `ovld protocol hook-event` through `pi.exec`, with the input
+text as the `--prompt` argument. Its `session_start`, `agent_start` and `input` handlers also
+cache the native session id under `~/.ovld/native-sessions`. Pi handles tool execution.
 
 ## Codex app server (experimental)
 

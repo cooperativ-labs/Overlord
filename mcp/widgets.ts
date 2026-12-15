@@ -65,9 +65,10 @@ const widgetDefinitions: WidgetDefinition[] = [
   },
   {
     uri: 'ui://overlord/file-changes.html',
-    name: 'Overlord file-change viewer',
-    description: 'Renders delivery details and the paths changed during the objective.',
-    file: 'structured-result.html'
+    name: 'Overlord delivery result',
+    description:
+      'A delivery in plain language: that it landed, what happened to the mission summary, the report and changed files, with identifiers and the agent instruction tucked away. Rendered by overlord_deliver_session and overlord_record_work.',
+    file: 'delivery-result.html'
   },
   {
     uri: 'ui://overlord/project-selector.html',

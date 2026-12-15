@@ -6,7 +6,7 @@ import path from 'node:path';
 export function stubWidgetDist(): string {
   const dist = mkdtempSync(path.join(os.tmpdir(), 'ovld-widgets-'));
   for (const name of [
-    'structured-result',
+    'delivery-result',
     'mission-cards',
     'project-missions',
     'action-items',

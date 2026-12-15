@@ -22,7 +22,7 @@ invoke `ovld protocol …`). Tests enforce that it never reaches further.
 `.github/workflows/claude-plugin.yml` runs on relevant pull requests and manual
 dispatch. `yarn connectors:check` includes `yarn connectors:claude:check`, which
 uses the setup managed-file renderer to stage the complete Claude plugin in a
-temporary directory, including the shared skill, references and post-tool hook.
+temporary directory, including the shared skill, references, commands and hooks server.
 It first checks, without Claude Code, that `plugin.json` `engines["claude-code"]`
 equals the descriptor `versionRange` and that no manifest uses the deprecated
 `pluginDigests`. It then lays the plugin out in a local marketplace built by the
@@ -125,8 +125,9 @@ For adapter hook scripts and installed hook paths, including the shared
   decoded result (Codex `Exit code: <n>`) has both a success and a failure fixture. Capture unit
   tests prove failed, cancelled, and unknown outcomes append no path. These are source/payload
   fixtures, not live harness smokes; record that distinction in validation.
-- **Shared capture rendering:** Claude, Codex, and Cursor fixtures execute the one core capture
-  template with their adapter key substituted. Setup tests assert that it lands at each existing
+- **Shared capture rendering:** Codex, Cursor, and Antigravity fixtures execute the one core capture
+  template with their adapter key substituted. Claude fixtures run the rendered shim in `--hooks`
+  mode instead. Setup tests assert that it lands at each existing
   harness-native managed path, is executable, and contains no unresolved placeholder.
 - **Mutation semantics:** a `mutation-window` fixture derives `paired`, `post-only`, or
   `unsupported` from its proof. A native callback path records `declared_edit`/`direct` evidence

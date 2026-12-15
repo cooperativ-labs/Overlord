@@ -113,7 +113,7 @@ a tool call.
 | Antigravity event | Matcher / input | Script | Overlord path | Capability |
 | --- | --- | --- | --- | --- |
 | `PreInvocation` | `lastUserInput`, `conversationId` | `hooks/overlord-pre-invocation.sh` | `ovld protocol hook-event --hook-type UserPromptSubmit` records a follow-up | `observe.prompt` ✅ |
-| `PostToolUse` | `write_to_file\|replace_file_content\|multi_replace_file_content\|run_command` | `hooks/overlord-post-tool-use.sh` (core) | `ovld protocol capture-change --agent antigravity` | `observe.fileEdit` ✅, `observe.toolResult` ✅ |
+| `PostToolUse` | `write_to_file\|replace_file_content\|multi_replace_file_content\|run_command` | `hooks/overlord-post-tool-use.sh` (core) | `ovld protocol capture-change --agent antigravity` | `observe.fileEdit` ✅ |
 | `Stop` | `continuation_active`, `fullyIdle` | `hooks/overlord-stop.sh` | `hook-event --hook-type Stop` answers the delivery reminder `{"decision":"continue","reason":…}` | Delivery reminder |
 
 Details:
