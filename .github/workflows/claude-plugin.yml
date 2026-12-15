@@ -44,6 +44,9 @@ jobs:
           node-version: 26
       - run: corepack enable
       - run: yarn install --immutable
+      # scripts/check-claude-plugin.mts and the CLI import the built workspace packages (dist/).
+      - name: Build the workspace packages the plugin checks import
+        run: yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn core:build:prod
       - run: npm install --global @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
       - run: node --import tsx --test scripts/check-claude-plugin.test.mjs
       - run: yarn connectors:check
@@ -60,6 +63,9 @@ jobs:
           node-version: 26
       - run: corepack enable
       - run: yarn install --immutable
+      # scripts/check-claude-plugin.mts and the CLI import the built workspace packages (dist/).
+      - name: Build the workspace packages the plugin checks import
+        run: yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn core:build:prod
       - run: npm install --global @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
       - name: Evaluate trusted default-branch plugin
         env:
