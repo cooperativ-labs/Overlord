@@ -948,6 +948,13 @@ Depends on:
 
 ---
 
+### 13. Hosted MCP Gateway
+
+The optional hosted MCP gateway serves the public HTTPS MCP origin. It owns
+the public route allowlist, forwarding and its service health response.
+The backend owns credential validation, OAuth registration and authorization
+codes, token issuance and revocation, MCP sessions, tools and widgets.
+
 ## Interaction Surfaces
 
 These are the **only sanctioned paths** between components. Bypassing these surfaces is a contract violation.
@@ -1478,6 +1485,20 @@ revision, resource key and target ID bind each request to one checkout.
 - **Ownership**: the connections module owns storage, encryption, the key ring, re-sealing, OAuth state, the refresh lease, state, and DTOs. An extension obtains a credential only through `ProfileConnections.credential(profileId, provider)` (API keys) or `ProfileConnections.oauthAccessToken(profileId, provider, { staleRevision? })` (OAuth: refreshed under the lease, rotated credential persisted first), and never reads `account_connections.credential_*` or holds an encryption key. An extension may record a re-validated account (`recordAccount`) or require reauthorization with a provider error code (`requireReauthorization`).
 - **Errors**: `ConnectionAccessError` with `not_found` (no connected row), `unavailable` (key or OAuth client not configured, or the upstream is unreachable; nothing erased) or `reauthorization_required` (unreadable, refresh rejected, or identity changed; erased). The extension maps them to its own API error text.
 - **Providers**: `everhour` (API key) and `github` (OAuth, confidential client, callback `/api/auth/callback/github/repository`).
+
+### Hosted MCP Gateway → Backend
+
+- **Transport**: HTTP to a fixed backend origin on Railway private networking
+  in the same project and environment.
+- **Routes**: `GET /` and `POST /` map to `/mcp` internally.
+  `GET /.well-known/oauth-protected-resource`,
+  `GET /.well-known/oauth-authorization-server`, `GET /oauth/authorize`,
+  and `POST` to `/oauth/register`, `/oauth/token` or `/oauth/revoke` keep their paths.
+  `GET /health` is served by the gateway. Other method and path pairs return 404.
+- **Forwarding**: preserve bearer credentials, response status and content
+  type, and MCP protocol and session headers. Responses use `Cache-Control:
+  no-store`. The gateway supplies the configured root discovery URL in MCP
+  401 challenges. Browser consent is reached through the backend's redirect.
 
 ### MCP Server → Auth (Hosted Agent Auth Surface)
 

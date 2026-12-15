@@ -2,10 +2,12 @@ import { PERMISSIONS } from '@overlord/auth';
 import type { Request, Response } from 'express';
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
+import { configuredMcpPublicOrigin, parseHttpOrigin } from '../mcp/public-origin.ts';
+
 import { listWorkspaceConsentOrganizations } from './auth.ts';
 import { resolveActiveProfileId } from './db.ts';
 import { ApiError } from './errors.ts';
-import { webPublicBaseUrl } from './public-url.ts';
+import { configuredWebPublicUrl, webPublicBaseUrl } from './public-url.ts';
 import { requirePermission } from './rbac.ts';
 import { createUserToken, revokeUserTokenSecret } from './repository.ts';
 
@@ -169,6 +171,21 @@ function requestedScopes(rawScope: string): string {
   return Array.from(new Set(scopes)).join(' ');
 }
 
+export function hostedOAuthOrigins(): { mcp: string; web: string } | undefined {
+  const mcp = configuredMcpPublicOrigin();
+  if (!mcp) return undefined;
+  const web = parseHttpOrigin(
+    configuredWebPublicUrl() ?? '',
+    'OVERLORD_WEBAPP_PUBLIC_URL',
+    true
+  ).origin;
+  return { mcp, web };
+}
+
+function canonicalizeRootResource(resource: unknown, root: string | undefined): unknown {
+  return root && resource === `${root}/` ? root : resource;
+}
+
 function validateAuthorizationRequest(req: Request): {
   client: RegisteredClient;
   clientId: string;
@@ -209,15 +226,18 @@ function validateAuthorizationRequest(req: Request): {
     throw new ApiError(400, 'OAuth PKCE with S256 is required', undefined, 'invalid_request');
   }
 
-  const canonicalResource = `${webPublicBaseUrl(req)}/mcp`;
-  const resource = requestParam(req, 'resource') || canonicalResource;
-  if (resource !== canonicalResource) {
-    // Name both sides: this is almost always a deployment whose public origin
-    // (`OVERLORD_WEBAPP_PUBLIC_URL`) does not match the origin the client
-    // connected to, and the bare mismatch is undiagnosable from the client.
+  const hosted = hostedOAuthOrigins();
+  const legacyResource = `${hosted?.web ?? webPublicBaseUrl(req)}/mcp`;
+  const canonicalResource = hosted?.mcp ?? legacyResource;
+  const rawResource: unknown = hosted
+    ? (req.body?.resource ?? req.query.resource)
+    : requestParam(req, 'resource') || undefined;
+  const resource = canonicalizeRootResource(rawResource ?? canonicalResource, hosted?.mcp);
+  if (resource !== canonicalResource && resource !== legacyResource) {
+    const expected = hosted ? `${canonicalResource} or ${legacyResource}` : canonicalResource;
     throw new ApiError(
       400,
-      `OAuth resource must match this Overlord MCP server: expected ${canonicalResource}, received ${resource}`,
+      `OAuth resource must match this Overlord MCP server: expected ${expected}, received ${typeof resource === 'string' ? resource : '(invalid)'}`,
       undefined,
       'invalid_target'
     );
@@ -254,9 +274,11 @@ async function consumeAuthorizationCode(code: string): Promise<AuthorizationCode
 }
 
 export function oauthProtectedResourceMetadata(req: Request): Record<string, unknown> {
-  const baseUrl = webPublicBaseUrl(req);
+  const hosted = hostedOAuthOrigins();
+  const web = hosted?.web ?? webPublicBaseUrl(req);
+  const baseUrl = hosted?.mcp ?? web;
   return {
-    resource: `${baseUrl}/mcp`,
+    resource: hosted?.mcp ?? `${web}/mcp`,
     // RFC 9728: authorization_servers holds issuer *identifiers* (not metadata
     // document URLs). MCP clients treat each entry as an issuer and derive the
     // metadata URL via RFC 8414 path-insertion, so this must be the bare issuer
@@ -264,16 +286,17 @@ export function oauthProtectedResourceMetadata(req: Request): Record<string, unk
     // document URL makes clients fetch `.../oauth-authorization-server/.well-known/...`.
     authorization_servers: [baseUrl],
     bearer_methods_supported: ['header'],
-    resource_documentation: `${baseUrl}/mcp`,
+    resource_documentation: `${web}/mcp`,
     scopes_supported: OAUTH_SCOPES
   };
 }
 
 export function oauthAuthorizationServerMetadata(req: Request): Record<string, unknown> {
-  const baseUrl = webPublicBaseUrl(req);
+  const hosted = hostedOAuthOrigins();
+  const baseUrl = hosted?.mcp ?? webPublicBaseUrl(req);
   return {
     issuer: baseUrl,
-    authorization_endpoint: `${baseUrl}/oauth/approve`,
+    authorization_endpoint: `${baseUrl}/oauth/${hosted ? 'authorize' : 'approve'}`,
     token_endpoint: `${baseUrl}/oauth/token`,
     registration_endpoint: `${baseUrl}/oauth/register`,
     revocation_endpoint: `${baseUrl}/oauth/revoke`,
@@ -286,7 +309,7 @@ export function oauthAuthorizationServerMetadata(req: Request): Record<string, u
 }
 
 export function redirectToOAuthApproval(req: Request, res: Response): void {
-  const baseUrl = webPublicBaseUrl(req);
+  const baseUrl = hostedOAuthOrigins()?.web ?? webPublicBaseUrl(req);
   const destination = new URL('/oauth/approve', baseUrl);
   for (const [key, value] of Object.entries(req.query)) {
     if (Array.isArray(value)) {
@@ -500,7 +523,8 @@ export async function handleOAuthToken(req: Request, res: Response): Promise<voi
   const clientId = bodyString(req, 'client_id');
   const redirectUri = bodyString(req, 'redirect_uri');
   const codeVerifier = bodyString(req, 'code_verifier');
-  const resource = bodyString(req, 'resource');
+  const hosted = hostedOAuthOrigins();
+  const resource = hosted ? req.body?.resource : bodyString(req, 'resource');
   const entry = await consumeAuthorizationCode(code);
   if (!entry) {
     jsonError(res, 400, 'invalid_grant', 'Authorization code is invalid or expired.');
@@ -513,7 +537,7 @@ export async function handleOAuthToken(req: Request, res: Response): Promise<voi
     jsonError(res, 400, 'invalid_grant', 'Authorization code request does not match.');
     return;
   }
-  if (resource !== entry.resource) {
+  if (canonicalizeRootResource(resource, hosted?.mcp) !== entry.resource) {
     await revokeOrphanedAccessToken(entry.accessToken);
     jsonError(res, 400, 'invalid_target', 'OAuth resource does not match the authorization code.');
     return;

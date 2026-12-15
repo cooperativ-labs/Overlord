@@ -21,6 +21,19 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [187.2.0] - 2026-12-15
+
+### Version
+
+- Minor contract version 187.2.0, from 187.1.0.
+
+Contract impact: minor. [ADR 0168](decisions/0168-hosted-mcp-gateway.md)
+adds a hosted HTTPS MCP root and OAuth issuer with an allowlisted gateway
+to the existing backend. Both backend discovery paths publish the configured
+root. The browser consent API and token ownership stay in the backend, and
+the legacy web-origin connector remains valid during migration. The backend
+binds authorization codes to the selected resource through exchange.
+
 ## [187.1.0] - 2026-12-14
 
 ### Version

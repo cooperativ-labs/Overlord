@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 15.0.0
+  version: 15.1.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 187.1.0
+  x-overlord-contract-version: 187.2.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -402,9 +402,9 @@ paths:
       x-overlord-consumers: [external]
       summary: OAuth protected-resource metadata (RFC 9728)
       description: >-
-        Describes `/mcp` as an OAuth-protected resource. The base URL is `OVERLORD_WEBAPP_PUBLIC_URL` or
-        `OVERLORD_PUBLIC_URL` when set; otherwise the request's `Host` (never `X-Forwarded-Host`), with
-        `https` assumed for any host that is not local.
+        Advertises the configured HTTPS root `OVERLORD_MCP_PUBLIC_URL` as resource and issuer.
+        With that setting unset the resource is `/mcp` on `OVERLORD_WEBAPP_PUBLIC_URL` or
+        `OVERLORD_PUBLIC_URL`, or the request's `Host` with `https` assumed for any non-local host.
       security: []
       responses:
         '200':
@@ -441,9 +441,11 @@ paths:
       x-overlord-consumers: [external]
       summary: OAuth authorization-server metadata (RFC 8414)
       description: >-
-        The issuer is the same base URL as the resource metadata. `authorization_endpoint` is the web
-        approval page `/oauth/approve`, not `/oauth/authorize`. Only the authorization-code grant with
-        PKCE S256 and public clients (`none`) are offered.
+        The issuer matches the resource metadata. With a separate MCP origin configured, all
+        advertised endpoints are at that origin and `/oauth/authorize` redirects to the web
+        approval page. Otherwise `authorization_endpoint` is the web approval page
+        `/oauth/approve`. Only the authorization-code grant with PKCE S256 and public clients
+        (`none`) are offered.
       security: []
       responses:
         '200':
@@ -15952,7 +15954,7 @@ components:
           scopes_supported
         ]
       properties:
-        resource: { type: string, description: '`<base URL>/mcp`.' }
+        resource: { type: string, description: 'The configured HTTPS MCP root or the fallback `<base URL>/mcp`.' }
         authorization_servers:
           type: array
           description: The issuer, `<base URL>`.
@@ -15981,7 +15983,7 @@ components:
         ]
       properties:
         issuer: { type: string }
-        authorization_endpoint: { type: string, description: '`<base URL>/oauth/approve` (the web approval page).' }
+        authorization_endpoint: { type: string, description: 'The configured MCP origin with `/oauth/authorize` or the fallback web approval page `/oauth/approve`.' }
         token_endpoint: { type: string }
         registration_endpoint: { type: string }
         revocation_endpoint: { type: string }
@@ -16048,7 +16050,7 @@ components:
         client_id_issued_at: { type: integer, description: Unix seconds. }
     OAuthTokenRequestBody:
       type: object
-      description: Every value is read as a trimmed string; a missing one is empty.
+      description: Values are trimmed strings except resource when a separate MCP origin is configured.
       required: [ grant_type, code, client_id, redirect_uri, code_verifier, resource ]
       properties:
         grant_type: { const: authorization_code }
@@ -16058,7 +16060,7 @@ components:
         code_verifier: { type: string }
         resource:
           type: string
-          description: Must equal the authorization's resource (`<base URL>/mcp`); an absent value does not match.
+          description: Must match the resource bound to the code. A configured root with one trailing slash is equivalent to the bare root.
     OAuthTokenResponseDto:
       type: object
       required: [ access_token, token_type, expires_in, scope ]
@@ -16074,8 +16076,8 @@ components:
     OAuthAuthorizationRequestBody:
       type: object
       description: >-
-        The OAuth authorization request parameters (each read from the body, else the query string, as a
-        trimmed string).
+        OAuth authorization request parameters are read from the body or query string. Parameters
+        are trimmed except resource when a separate MCP origin is configured.
       properties:
         response_type:
           const: code
@@ -16086,7 +16088,10 @@ components:
         code_challenge: { type: string, description: Required (400 `invalid_request`). }
         resource:
           type: string
-          description: Defaults to `<base URL>/mcp`; any other value answers 400 `invalid_target`.
+          description: >-
+            Defaults to the advertised resource. With a separate MCP origin configured, the bare
+            root, the root with one trailing slash, and the explicit web-origin `/mcp` are accepted.
+            Otherwise only the fallback resource is accepted. Other values answer 400 `invalid_target`.
         scope:
           type: string
           description: Space-separated; defaults to every scope; an unknown scope answers 400 `invalid_scope`.

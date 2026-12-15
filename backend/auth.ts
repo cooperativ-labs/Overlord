@@ -329,7 +329,9 @@ export async function requireAuthenticatedSession(
       //    Uses getBootstrapWorkspaceIdOrNull() on purpose: this path *establishes*
       //    request identity against the process default inside a fresh
       //    withRequestContextAsync, so there is no per-request override to honor.
-      if (nonBrowser && isLoopbackRequest(req)) {
+      const mcpRequest = (req.path || req.url || req.originalUrl).startsWith('/mcp');
+      const hostedMcp = mcpRequest && Boolean(process.env.OVERLORD_MCP_PUBLIC_URL?.trim());
+      if (nonBrowser && !hostedMcp && isLoopbackRequest(req)) {
         const defaultWorkspaceId = getBootstrapWorkspaceIdOrNull();
         const workspaceUserId = defaultWorkspaceId
           ? await resolveActorForWorkspace(defaultWorkspaceId)
@@ -342,7 +344,7 @@ export async function requireAuthenticatedSession(
         return;
       }
 
-      if ((req.path || req.url || req.originalUrl).startsWith('/mcp')) {
+      if (mcpRequest) {
         res.setHeader(
           'WWW-Authenticate',
           'Bearer resource_metadata="/.well-known/oauth-protected-resource/mcp"'

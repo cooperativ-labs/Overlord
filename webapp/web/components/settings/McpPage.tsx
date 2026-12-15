@@ -180,21 +180,25 @@ export function McpPage({ onNavigateToBackend, onNavigateToTokens }: McpPageProp
   });
   const mcpEnabled = meta.data?.capabilities.mcp === true;
   const apiBaseUrl = getApiBaseUrl().trim();
-  const needsDesktopDiscovery = isDesktop && isRemoteBackend() && isCloudBackend;
+  const baseUrl = resolveMcpBaseUrl();
+  // Hosted web and remote desktop read the same backend discovery, so both copy
+  // the advertised connector URL. Local backends keep the direct /mcp values.
+  const usesDiscovery = isCloudBackend && Boolean(apiBaseUrl || baseUrl);
   const hostedConnection = useQuery({
-    queryKey: ['hosted-mcp-connection', apiBaseUrl],
-    queryFn: () => readHostedMcpConnection(apiBaseUrl),
-    enabled: needsDesktopDiscovery && mcpEnabled && Boolean(apiBaseUrl),
+    queryKey: ['hosted-mcp-connection', apiBaseUrl || baseUrl],
+    queryFn: () => readHostedMcpConnection(apiBaseUrl || baseUrl),
+    enabled: usesDiscovery && mcpEnabled,
     retry: 1
   });
-  const baseUrl = resolveMcpBaseUrl();
-  const mcpUrl = needsDesktopDiscovery ? (hostedConnection.data?.mcpUrl ?? '') : `${baseUrl}/mcp`;
-  const authorizationUrl = needsDesktopDiscovery
+  const mcpUrl = usesDiscovery ? (hostedConnection.data?.mcpUrl ?? '') : `${baseUrl}/mcp`;
+  const authorizationUrl = usesDiscovery
     ? (hostedConnection.data?.authorizationUrl ?? '')
     : `${baseUrl}/oauth/approve`;
   const unavailableValue = hostedConnection.isError
-    ? 'Unavailable — could not read MCP discovery'
-    : 'Resolving MCP endpoint…';
+    ? `Unavailable — ${hostedConnection.error instanceof Error ? hostedConnection.error.message : 'could not read MCP discovery'}`
+    : mcpEnabled
+      ? 'Resolving MCP endpoint…'
+      : 'Unavailable — hosted MCP is not enabled on this backend';
 
   if (meta.isLoading && !meta.data) {
     return <p className="text-sm text-muted-foreground">Loading MCP settings…</p>;
@@ -267,9 +271,9 @@ export function McpPage({ onNavigateToBackend, onNavigateToTokens }: McpPageProp
             disabled={!mcpUrl}
           />
           <CopyValueRow
-            label="OAuth approval page"
+            label="OAuth authorization endpoint"
             value={authorizationUrl || unavailableValue}
-            description="Browser page shown when an MCP client asks you to approve access."
+            description="Advertised by the connector. Your browser is sent to the Overlord approval page from here."
             disabled={!authorizationUrl}
           />
         </div>

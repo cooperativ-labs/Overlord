@@ -24,16 +24,26 @@ follows workspace permissions and the mission lifecycle.
 The hosted implementation is mounted by the backend when
 `OVERLORD_MCP_ENABLED=true`:
 
-- `GET /mcp` returns HTTP 405 with `Allow: POST`.
-- `POST /mcp` accepts one JSON-RPC MCP message per request. Use `initialize`,
-  `tools/list` and `resources/list` to discover server capabilities.
-- `GET /.well-known/oauth-protected-resource`
-- `GET /.well-known/oauth-protected-resource/mcp`
-- `GET /.well-known/oauth-authorization-server`
-- `POST /oauth/register`
-- `GET /oauth/authorize` (redirects to the web approval page)
-- `POST /oauth/token`
-- `POST /oauth/revoke`
+The backend serves `/mcp`; hosted production publishes it at the root of a
+dedicated public gateway, `https://mcp.ovld.ai` (Railway service `overlord-mcp`,
+[ADR 0168](https://github.com/cooperativ-labs/Overlord/blob/main/contract/decisions/0168-hosted-mcp-gateway.md)).
+Use `https://mcp.ovld.ai` for new connections. `https://app.ovld.ai/mcp` is the
+legacy resource, kept only for compatibility and migration.
+
+| Public URL on `https://mcp.ovld.ai` | Purpose |
+| --- | --- |
+| `GET /`, `POST /` | MCP. The gateway maps the root to the backend `/mcp` handler without a redirect. `GET` returns HTTP 405 with `Allow: POST`; `POST` accepts one JSON-RPC message per request (`initialize`, `tools/list`, `resources/list`). |
+| `GET /.well-known/oauth-protected-resource` | Protected-resource discovery: `resource` is `https://mcp.ovld.ai`, the issuer is the same origin. |
+| `GET /.well-known/oauth-authorization-server` | Issuer metadata with Railway `registration`, `token` and `revocation` endpoints, and `authorization_endpoint` `https://mcp.ovld.ai/oauth/authorize`. |
+| `POST /oauth/register`, `POST /oauth/token`, `POST /oauth/revoke` | Dynamic client registration, code exchange, revocation. |
+| `GET /oauth/authorize` | Redirects the browser to the consent page at `https://app.ovld.ai/oauth/approve`. |
+| `GET /health` | Gateway health only. |
+
+On a self-hosted or local backend without a separate MCP origin, the same
+handlers are served directly at `/mcp`, `/.well-known/oauth-protected-resource`
+(plus the legacy `/.well-known/oauth-protected-resource/mcp`),
+`/.well-known/oauth-authorization-server` and `/oauth/*`, and authorization
+sends the browser straight to `/oauth/approve`.
 
 The public ChatGPT Apps surface uses Apps SDK–compatible metadata: every tool
 has an input/output schema and a safety annotation, and tools may point at
@@ -49,21 +59,26 @@ listed or invoked. Unauthenticated `POST /mcp` calls return a
 metadata.
 
 OAuth-aware clients use dynamic client registration followed by an
-authorization-code + PKCE flow. Approval happens in the web app at
-`/oauth/approve`; approving creates a scoped `USER_TOKEN` with the
+authorization-code + PKCE flow. The browser consent page is the web app's
+`/oauth/approve` (`https://app.ovld.ai/oauth/approve` in hosted production); approving creates a scoped `USER_TOKEN` with the
 `mission_lifecycle` preset and exchanges the one-time authorization code for a
 bearer access token. **Refresh tokens are not issued.**
 
 When a client supplies an OAuth `resource` parameter, Overlord binds it to the
-canonical hosted `/mcp` URL at approval and token exchange. A mismatch returns
+canonical resource at approval and token exchange: `https://mcp.ovld.ai` on the
+hosted service (the legacy `https://app.ovld.ai/mcp` is also accepted during
+migration), or the `/mcp` URL of a deployment with no separate MCP origin. A
+mismatch returns
 `invalid_target`; missing, denied, expired, revoked, or malformed credentials
 receive an OAuth-compatible `401` on `POST /mcp`.
 
 <Aside type="tip">
-  When the SPA is deployed separately from the backend, the hosted web build can serve same-domain
-  OAuth discovery metadata and proxy `/mcp` plus OAuth token traffic to the backend. Set
-  `OVERLORD_BACKEND_URL` and `OVERLORD_WEBAPP_PUBLIC_URL` in the web deployment so remote MCP
-  clients can use the webapp domain as the MCP resource.
+  During migration the hosted web build still serves same-domain legacy discovery and proxies
+  `/mcp` plus OAuth token traffic to the backend (`OVERLORD_BACKEND_URL` and
+  `OVERLORD_WEBAPP_PUBLIC_URL` in the web deployment). New connectors do not use that proxy: set
+  `OVERLORD_MCP_PUBLIC_URL=https://mcp.ovld.ai` on the backend and run the `overlord-mcp` gateway.
+  See [mcp/README.md](https://github.com/cooperativ-labs/Overlord/blob/main/mcp/README.md) for
+  the per-service settings, verification and rollback.
 </Aside>
 
 See [Authentication & troubleshooting](/docs-for-agents/authentication/) for the

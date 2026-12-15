@@ -5,19 +5,36 @@ agents such as ChatGPT, Claude, and other MCP clients.
 
 ## Status
 
-The first hosted implementation is mounted by the backend when
-`OVERLORD_MCP_ENABLED=true`:
+The hosted implementation is mounted by the backend when
+`OVERLORD_MCP_ENABLED=true` and, in hosted production, published at
+`https://mcp.ovld.ai` by the gateway in [`gateway.ts`](gateway.ts) (Railway
+service `overlord-mcp`, [ADR 0168](../contract/decisions/0168-hosted-mcp-gateway.md)).
+New connections use `https://mcp.ovld.ai`; `https://app.ovld.ai/mcp` is the
+legacy resource, kept only for compatibility and migration.
+
+Backend routes:
 
 - `GET /mcp` returns HTTP 405 with `Allow: POST`.
 - `POST /mcp` accepts one JSON-RPC MCP message per request. Use `initialize`,
   `tools/list` and `resources/list` to discover server capabilities.
 - `GET /.well-known/oauth-protected-resource`
-- `GET /.well-known/oauth-protected-resource/mcp`
+- `GET /.well-known/oauth-protected-resource/mcp` (legacy)
 - `GET /.well-known/oauth-authorization-server`
 - `POST /oauth/register`
 - `GET /oauth/authorize` (redirects to the web approval page)
 - `POST /oauth/token`
 - `POST /oauth/revoke`
+
+Public URLs on `https://mcp.ovld.ai` (the gateway forwards only these, over
+Railway private networking, and serves its own `GET /health`):
+
+| Request | Backend handler |
+| --- | --- |
+| `GET /`, `POST /` | `/mcp` (no redirect) |
+| `GET /.well-known/oauth-protected-resource` | same path; `resource` and issuer are `https://mcp.ovld.ai` |
+| `GET /.well-known/oauth-authorization-server` | same path; endpoints are `https://mcp.ovld.ai/oauth/{authorize,register,token,revoke}` |
+| `GET /oauth/authorize` | redirects the browser to the consent page `https://app.ovld.ai/oauth/approve` |
+| `POST /oauth/register`, `/oauth/token`, `/oauth/revoke` | same paths |
 
 The public ChatGPT Apps surface uses Apps SDK-compatible metadata: every tool
 has an input/output schema and safety annotation, and tools may point at
@@ -48,24 +65,35 @@ An empty explicit consent list fails closed. Refresh tokens are not issued in
 contract version `0`.
 
 When a client supplies an OAuth `resource` parameter, Overlord binds it to the
-canonical hosted `/mcp` URL at approval and token exchange. A mismatch returns
+canonical resource at approval and token exchange: `OVERLORD_MCP_PUBLIC_URL`
+(`https://mcp.ovld.ai`; a single trailing slash is the same resource) or the
+legacy `<OVERLORD_WEBAPP_PUBLIC_URL>/mcp` during migration. With no separate MCP
+origin it is the web-origin `/mcp` URL. A mismatch returns
 `invalid_target`, while missing, denied, expired, revoked, or malformed access
 credentials receive an OAuth-compatible `401` challenge on `POST /mcp`.
 
-When the SPA is deployed separately from the backend, the hosted web build can
-serve same-domain OAuth discovery metadata and proxy `/mcp` plus OAuth token
-traffic to the backend. Set `OVERLORD_BACKEND_URL` and
-`OVERLORD_WEBAPP_PUBLIC_URL` in the web deployment so remote MCP clients can use
-the webapp domain as the MCP resource.
+### Hosted environment settings
 
-`OVERLORD_WEBAPP_PUBLIC_URL` (or `OVERLORD_PUBLIC_URL`) must be set on the
-**backend** deployment too, to that same webapp origin. It is the canonical
-resource the backend publishes and the only one it accepts, and the approval
-call reaches the backend directly rather than through the proxy — so a backend
-that does not know the public origin rejects the connection with `invalid_target`
-("OAuth resource must match this Overlord MCP server") even though every
-discovery document looks correct. Connect clients to the same origin: mixing the
-webapp `/mcp` URL with the backend's own hostname is the same mismatch.
+Railway project **Overlord**, environment **production**. Apply in this order;
+each row lists its rollback. See [`.railway/README.md`](../.railway/README.md) for
+the full procedure and IaC plan.
+
+| Target | Setting | Value | Verify | Rollback |
+| --- | --- | --- | --- | --- |
+| `overlord-mcp` (IaC) | `OVERLORD_MCP_PUBLIC_URL` | `https://mcp.ovld.ai` | `GET https://mcp.ovld.ai/health` returns `{"ok":true}` over valid TLS | Delete the service or revert the IaC |
+| `overlord-mcp` (IaC) | `OVERLORD_MCP_UPSTREAM_URL` | `http://${{overlord-backend.RAILWAY_PRIVATE_DOMAIN}}:8080` | Unauthenticated `POST https://mcp.ovld.ai/` returns `401` with `WWW-Authenticate` naming `https://mcp.ovld.ai/.well-known/oauth-protected-resource`; `502` means the upstream is unreachable | Revert the IaC |
+| `overlord-backend` | `OVERLORD_MCP_ENABLED` | `true` (confirm) | `/mcp` answers | Previous value |
+| `overlord-backend` | `OVERLORD_WEBAPP_PUBLIC_URL` | `https://app.ovld.ai` (confirm; browser consent and legacy resource) | `GET https://mcp.ovld.ai/oauth/authorize?...` redirects to `https://app.ovld.ai/oauth/approve` | Previous value |
+| `overlord-backend` | `OVERLORD_MCP_PUBLIC_URL` | `https://mcp.ovld.ai` (set **last**, after the gateway is healthy) | Both discovery documents on `mcp.ovld.ai` show `resource`, issuer and `registration`/`token`/`revocation` endpoints on `mcp.ovld.ai`, `authorization_endpoint` `https://mcp.ovld.ai/oauth/authorize`; a controlled OAuth flow and authenticated tool call succeed | Record the previous value first; restore it, or `railway variable delete OVERLORD_MCP_PUBLIC_URL --service overlord-backend` if it was absent |
+| Vercel web | `OVERLORD_BACKEND_URL`, `OVERLORD_WEBAPP_PUBLIC_URL` | `https://backend.ovld.ai`, `https://app.ovld.ai` (unchanged) | Settings → Agents & MCP shows `https://mcp.ovld.ai` and the advertised authorization endpoint | none needed |
+
+Both origins must be HTTPS origins with no path. Self-hosted and local
+deployments omit `OVERLORD_MCP_PUBLIC_URL` and keep the `/mcp` resource on
+their own origin. Where the SPA is deployed separately without a gateway, the
+web build serves same-domain legacy discovery and proxies `/mcp` plus OAuth
+traffic; set `OVERLORD_BACKEND_URL` and `OVERLORD_WEBAPP_PUBLIC_URL` there and
+`OVERLORD_WEBAPP_PUBLIC_URL` on the backend. Mixing the legacy `/mcp` URL with
+the backend's own hostname is a resource mismatch (`invalid_target`).
 
 ## Tools
 

@@ -164,6 +164,7 @@ import {
   handleOAuthRequestInfo,
   handleOAuthRevoke,
   handleOAuthToken,
+  hostedOAuthOrigins,
   oauthAuthorizationServerMetadata,
   oauthProtectedResourceMetadata,
   redirectToOAuthApproval
@@ -381,6 +382,7 @@ const sqlStudioPort = parsePort(
 );
 const sqlStudioBinary = resolveLayered('OVERLORD_SQL_STUDIO_BINARY', config.sqlStudioBinary);
 const mcpEnabled = process.env.OVERLORD_MCP_ENABLED === 'true';
+hostedOAuthOrigins(); // Validate the configured MCP and consent origins at startup.
 
 initSqlStudioManager({
   binary: sqlStudioBinary,

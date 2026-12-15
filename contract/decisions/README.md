@@ -35,6 +35,7 @@ record and the index disagree.
 
 ## Index
 
+- [0168 — Serve hosted MCP through a dedicated gateway](0168-hosted-mcp-gateway.md)
 - [0167 — Preserve harness temp directories during delivery-aware pruning](0167-delivery-aware-scratch-pruning.md)
 - [0166 — Default new missions to parallel objectives](0166-default-new-missions-to-parallel-objectives.md)
 - [0001 — Adopt a versioned contract with ADRs, a changelog and topic documents](0001-adopt-versioned-contract-model.md)

@@ -193,16 +193,31 @@ Recovery diagnostics log only hashed correlation identifiers and lifecycle event
 - **Transport**: HTTP bearer credentials on `POST /mcp`. The `GET /mcp` probe returns 405 without authentication.
 - **Discovery**: `GET /.well-known/oauth-protected-resource` and
   `GET /.well-known/oauth-protected-resource/mcp` advertise the MCP resource URL
-  and authorization-server metadata locations
+  and its authorization-server issuer. With `OVERLORD_MCP_PUBLIC_URL` configured
+  as an HTTPS origin, both backend documents advertise that root resource and
+  issuer. The gateway serves the root discovery document and uses its absolute
+  URL in the `WWW-Authenticate` challenge on an MCP 401.
 - **Authorization server**: OAuth-aware clients use dynamic registration (`POST /oauth/register`), browser approval (`GET /oauth/authorize` redirecting to the web approval page), authorization-code + PKCE token exchange (`POST /oauth/token`), and token revocation (`POST /oauth/revoke`). The web app may serve same-domain `.well-known` metadata and proxy `/mcp` plus `/oauth/*` traffic to the backend when deployed separately from the backend.
-- **OAuth resource binding**: when an OAuth client supplies the RFC 8707
-  `resource` parameter, approval and token exchange bind it to the canonical
-  hosted `/mcp` resource; a mismatched resource is an OAuth `invalid_target`
-  error. This prevents an authorization code minted for Overlord from being
-  replayed against a different resource.
+- **Hosted migration** (ADR 0168): the configured issuer's authorization-server
+  metadata advertises `/oauth/authorize`, `/oauth/register`, `/oauth/token` and
+  `/oauth/revoke` at the MCP origin. Authorization redirects the browser to the
+  configured web origin's `/oauth/approve` page. The signed-in page continues
+  calling the backend approval API. The web deployment continues to publish
+  its legacy discovery and proxy its existing MCP and OAuth routes during migration.
+- **OAuth resource binding**: with a separate MCP origin configured, approval
+  accepts the configured root URL (bare or with exactly one trailing slash)
+  and the explicitly configured web origin with `/mcp`. The two root spellings
+  share one canonical value. The backend binds each authorization code to the
+  selected canonical resource and requires the same value at token exchange.
+  A mismatch returns OAuth `invalid_target`. These origins come from
+  configuration. With the MCP origin unset, the existing `/mcp` resource and
+  web-origin issuer remain the defaults.
 - **Rule**: MCP handlers must resolve the caller through the Auth Layer before
   listing or invoking tools. A request that is missing or fails authentication
-  returns an OAuth-compatible `WWW-Authenticate: Bearer` challenge.
+  returns 401. The backend advertises the path-aware discovery route for
+  missing credentials, and the gateway supplies the root challenge on every
+  MCP 401. A separately configured MCP origin requires authenticated access
+  even when the backend MCP request arrives over loopback.
 - **Workspace binding**: MCP authenticates a profile/credential but does not select an ambient workspace. Project and mission resources derive their workspace; account-wide tools aggregate authorized memberships; writes require explicit project identity where no parent resource supplies scope.
 
 ### Auth → Database (Identity Bridge)

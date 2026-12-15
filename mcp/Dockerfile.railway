@@ -1,0 +1,7 @@
+FROM node:24-bookworm-slim
+
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --chown=node:node mcp/gateway.ts mcp/public-origin.ts ./
+USER node
+CMD ["node", "gateway.ts"]

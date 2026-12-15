@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '187.1.0'
+contractVersion: '187.2.0'
 
 components:
   protocol:
@@ -459,6 +459,20 @@ components:
       - mcpToAuth
       - mcpToService
 
+  mcpGateway:
+    label: 'Hosted MCP Gateway'
+    stableIdentifier: mcpGateway
+    referenceSpec: 'contract/authorization.md'
+    optional: true
+    owns:
+      - 'Hosted root MCP and OAuth route forwarding to a fixed private origin and GET /health'
+      - 'Absolute root protected-resource discovery in MCP 401 challenges and no-store response caching policy'
+    dependsOn:
+      - mcp
+      - rest
+    interactionSurfaces:
+      - mcpGatewayToBackend
+
 # Interaction surfaces — the only sanctioned paths between components
 interactionSurfaces:
   mobileToRest:
@@ -616,6 +630,17 @@ interactionSurfaces:
       - 'Idempotency keys for retried writes'
       - 'Response shapes use camelCase logical field names'
 
+  mcpGatewayToBackend:
+    description: 'Hosted MCP gateway forwards an explicit allowlist to the same-environment private backend'
+    from: mcpGateway
+    to: rest
+    transport: private-http
+    rules:
+      - 'GET and POST / forward to /mcp without a client redirect'
+      - 'Forward GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-authorization-server, GET /oauth/authorize and POST /oauth/register, /oauth/token and /oauth/revoke'
+      - 'Forward bearer credentials, status, content type and MCP protocol and session headers'
+      - 'The backend owns OAuth and MCP processing. The gateway serves local GET /health and rejects unlisted method and path pairs'
+
   mcpToAuth:
     description: 'Hosted MCP requests authenticate through the Auth Layer before tool listing or invocation'
     from: mcp
@@ -639,7 +664,7 @@ interactionSurfaces:
       - 'MCP authentication resolves the profile/credential without selecting an ambient workspace; resource operations derive scope and account-wide tools aggregate authorized memberships'
       - 'OAuth approval creates mission_lifecycle-scoped USER_TOKEN access tokens and does not issue refresh tokens'
       - 'OAuth approval selects exactly one organization and either one-or-more explicit workspace ids or all current-and-future workspaces in that organization; tokens authorize only consent intersected with live memberships, and an empty explicit allowlist authorizes nothing'
-      - 'OAuth resource parameters, when supplied, are bound through approval and token exchange to the canonical hosted /mcp resource; mismatches return invalid_target'
+      - 'With a separate HTTPS MCP origin configured, approval binds each code to either that root resource (bare and single trailing slash are equivalent) or the explicit web-origin /mcp resource. Exchange requires the same canonical resource; mismatches return invalid_target. Without a separate origin the existing /mcp resource applies'
 
   mcpToService:
     description: 'MCP tool handlers call existing service/protocol functions and never write tables directly'

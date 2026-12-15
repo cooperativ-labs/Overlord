@@ -1,5 +1,6 @@
 export type HostedMcpConnection = {
   mcpUrl: string;
+  /** The issuer's advertised `authorization_endpoint`. */
   authorizationUrl: string;
 };
 
@@ -8,9 +9,19 @@ type ProtectedResourceMetadata = {
   authorization_servers?: unknown;
 };
 
+type AuthorizationServerMetadata = {
+  issuer?: unknown;
+  authorization_endpoint?: unknown;
+};
+
 function normalizedUrl(value: unknown, label: string): URL {
   if (typeof value !== 'string') throw new Error(`MCP discovery omitted ${label}.`);
-  const url = new URL(value);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`MCP discovery returned an invalid ${label}.`);
+  }
   if (
     !['https:', 'http:'].includes(url.protocol) ||
     url.username ||
@@ -23,27 +34,60 @@ function normalizedUrl(value: unknown, label: string): URL {
   return url;
 }
 
+async function readJson<T>(fetcher: typeof fetch, url: string, label: string): Promise<T> {
+  const response = await fetcher(url);
+  if (!response.ok) throw new Error(`${label} failed with HTTP ${response.status}.`);
+  return (await response.json()) as T;
+}
+
+/**
+ * Validate the advertised MCP resource. Accepts the Railway gateway's bare host
+ * (`https://mcp.ovld.ai`) and the legacy `/mcp` path used by the web-origin
+ * connector and by local or self-hosted backends.
+ */
+function resourceUrl(value: unknown): string {
+  const resource = normalizedUrl(value, 'resource URL');
+  const path = resource.pathname.replace(/\/+$/, '');
+  if (path !== '' && path !== '/mcp' && !path.endsWith('/mcp')) {
+    throw new Error('MCP discovery returned a resource URL that is neither a host root nor /mcp.');
+  }
+  return `${resource.origin}${path}`;
+}
+
+/**
+ * Read the connector URL and authorization endpoint from the backend's OAuth
+ * discovery: protected-resource metadata first, then the advertised issuer's
+ * authorization-server metadata. Nothing is derived from the browser origin.
+ */
 export async function readHostedMcpConnection(
   apiBaseUrl: string,
   fetcher: typeof fetch = fetch
 ): Promise<HostedMcpConnection> {
-  const response = await fetcher(
-    `${apiBaseUrl.replace(/\/+$/, '')}/.well-known/oauth-protected-resource/mcp`
+  const base = apiBaseUrl.replace(/\/+$/, '');
+  const metadata = await readJson<ProtectedResourceMetadata>(
+    fetcher,
+    `${base}/.well-known/oauth-protected-resource`,
+    'MCP discovery'
   );
-  if (!response.ok) throw new Error(`MCP discovery failed with HTTP ${response.status}.`);
-
-  const metadata = (await response.json()) as ProtectedResourceMetadata;
-  const resource = normalizedUrl(metadata.resource, 'resource URL');
-  if (!resource.pathname.replace(/\/+$/, '').endsWith('/mcp')) {
-    throw new Error('MCP discovery returned a resource URL without the /mcp path.');
-  }
+  const mcpUrl = resourceUrl(metadata.resource);
   if (!Array.isArray(metadata.authorization_servers) || metadata.authorization_servers.length < 1) {
     throw new Error('MCP discovery omitted its authorization server.');
   }
   const issuer = normalizedUrl(metadata.authorization_servers[0], 'authorization server');
+  const issuerUrl = issuer.toString().replace(/\/$/, '');
 
-  return {
-    mcpUrl: resource.toString().replace(/\/$/, ''),
-    authorizationUrl: `${issuer.toString().replace(/\/$/, '')}/oauth/approve`
-  };
+  const server = await readJson<AuthorizationServerMetadata>(
+    fetcher,
+    `${issuerUrl}/.well-known/oauth-authorization-server`,
+    'Authorization server discovery'
+  );
+  if (typeof server.issuer !== 'string' || server.issuer.replace(/\/$/, '') !== issuerUrl) {
+    throw new Error('Authorization server discovery returned a different issuer.');
+  }
+  const authorization = normalizedUrl(server.authorization_endpoint, 'authorization endpoint');
+  if (authorization.origin !== issuer.origin) {
+    throw new Error('MCP discovery returned an authorization endpoint outside the issuer.');
+  }
+
+  return { mcpUrl, authorizationUrl: authorization.toString() };
 }

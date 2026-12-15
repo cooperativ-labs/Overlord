@@ -1,8 +1,8 @@
 import {
   bucket,
   defineRailway,
+  empty,
   github,
-  image,
   postgres,
   preserve,
   project,
@@ -11,7 +11,7 @@ import {
 } from 'railway/iac';
 
 /**
- * Railway Infrastructure as Code for overlord-cloud.
+ * Railway Infrastructure as Code for Overlord / production.
  *
  * Preview: `railway config plan`
  * Apply:   `railway config apply` (only after reviewing the plan)
@@ -27,36 +27,11 @@ export default defineRailway(() => {
     alerts: { usage: { '100': {}, '80': {}, '95': {} } },
     allowOnlineResize: true,
     region: 'europe-west4-drams3a',
-    sizeMB: 5000
-  });
-
-  const racecarGatewayVolume = volume('racecar-gateway-volume', {
-    alerts: { usage: { '100': {}, '80': {}, '95': {} } },
-    allowOnlineResize: true,
-    region: 'europe-west4-drams3a',
-    sizeMB: 5000
+    sizeMB: 10000
   });
 
   const overlordStorage = bucket('overlord-storage', { region: 'ams' });
-
-  const racecarGateway = service('racecar-gateway', {
-    source: image('ghcr.io/jchaselubitz/racecar-gateway:edge'),
-    replicas: { 'europe-west4-drams3a': 1 },
-    volumeMounts: {
-      '/data': racecarGatewayVolume
-    },
-    env: {
-      CLAUDE_CODE_OAUTH_TOKEN: preserve(),
-      DAYTONA_API_KEY: preserve(),
-      DAYTONA_API_URL: preserve(),
-      GH_AUTH_TOKEN: preserve(),
-      GH_USERNAME: preserve(),
-      OVERLORD_BACKEND_URL: preserve(),
-      OVERLORD_USER_TOKEN: preserve(),
-      RACECAR_GATEWAY_DEVICE_FINGERPRINT: preserve(),
-      RACECAR_GATEWAY_STATE_DIR: preserve()
-    }
-  });
+  const postgresPitr = bucket('Postgres-PITR', { region: 'ams' });
 
   const overlordBackend = service('overlord-backend', {
     source: github('cooperativ-labs/Overlord'),
@@ -72,18 +47,23 @@ export default defineRailway(() => {
     env: {
       BETTER_AUTH_SECRET: preserve(),
       BETTER_AUTH_URL: preserve(),
+      CHAT_OPENROUTER_MODEL: preserve(),
       DATABASE_URL: preserve(),
       GEMINI_API_KEY: preserve(),
       GITHUB_CLIENT_ID: preserve(),
       GITHUB_CLIENT_SECRET: preserve(),
       GITHUB_USER_TOKEN_ENCRYPTION_KEY: preserve(),
       NODE_ENV: preserve(),
+      OPENROUTER_API_KEY: preserve(),
+      OPENROUTER_MODEL: preserve(),
       OVERLORD_APNS_ENV: preserve(),
       OVERLORD_APNS_KEY_ID: preserve(),
       OVERLORD_APNS_PRIVATE_KEY: preserve(),
       OVERLORD_APNS_TEAM_ID: preserve(),
+      OVERLORD_CHANGE_FEED_PRUNING_ENABLED: preserve(),
       OVERLORD_IOS_BUNDLE_ID: preserve(),
       OVERLORD_MCP_ENABLED: preserve(),
+      OVERLORD_MCP_PUBLIC_URL: preserve(),
       OVERLORD_SITE_URL: preserve(),
       OVERLORD_SQL_STUDIO_ENABLED: preserve(),
       OVERLORD_WEBAPP_PUBLIC_URL: preserve(),
@@ -100,14 +80,38 @@ export default defineRailway(() => {
     }
   });
 
-  return project('overlord-cloud', {
+  const overlordMcp = service('overlord-mcp', {
+    // The release gate uploads the preflighted checkout. There is no GitHub trigger.
+    source: empty(),
+    build: {
+      builder: 'DOCKERFILE',
+      dockerfilePath: 'mcp/Dockerfile.railway'
+    },
+    healthcheck: '/health',
+    healthcheckTimeout: 120,
+    replicas: { 'europe-west4-drams3a': 1 },
+    // Railway IaC can adopt an existing custom domain. Register it after
+    // creating the service with the one-time bootstrap plan.
+    domains:
+      process.env.OVERLORD_RAILWAY_BOOTSTRAP_MCP === '1'
+        ? []
+        : [{ domain: 'mcp.ovld.ai', port: 8080 }],
+    env: {
+      PORT: '8080',
+      OVERLORD_MCP_PUBLIC_URL: 'https://mcp.ovld.ai',
+      // The backend Dockerfile starts the production listener on port 8080.
+      OVERLORD_MCP_UPSTREAM_URL: 'http://${{overlord-backend.RAILWAY_PRIVATE_DOMAIN}}:8080'
+    }
+  });
+
+  return project('Overlord', {
     resources: [
-      racecarGateway,
       Postgres,
       overlordBackend,
+      overlordMcp,
       postgresVolume,
-      racecarGatewayVolume,
-      overlordStorage
+      overlordStorage,
+      postgresPitr
     ]
   });
 });

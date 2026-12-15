@@ -26,8 +26,8 @@ text: changing only files here is a `none` change.
 
 `yarn server:deploy` runs `railway up` from the repository root and passes it
 every argument except its own (`--dry-run`, `--skip-release-gate`, `--help`);
-arguments after `--` are passed verbatim. It needs the Railway CLI on `PATH`,
-logged in and linked to the `overlord-backend` service (`railway link`). The
+arguments after `--` are passed verbatim. It needs the Railway CLI on `PATH`
+and credentials for the target Railway environment. The
 `railway` npm devDependency is the TypeScript SDK behind
 [.railway/railway.ts](../../.railway/railway.ts), not the CLI.
 `OVERLORD_RAILWAY_BIN` overrides the executable.
@@ -43,7 +43,7 @@ commit you pushed, which must be on `main`.
 | Version, preflight | Checks that the `release` environment has its secrets. Runs `yarn release:preflight auto --dry-run`. If the app version is still the released one, runs `yarn version:update:minor`, commits it as `Release <version>` and pushes that commit to `main` and `release`. Runs `yarn release:preflight auto` and hands the stamp to the later jobs. |
 | CLI → npm | `yarn cli:publish` with npm trusted publishing. Skips a version that is already on npm. |
 | Desktop → GitHub Releases | On a macOS runner: `yarn desktop:package:prod --notarize`, checks the signature and the notarization ticket, then `yarn desktop:publish`. Installed apps update from this release. |
-| Backend → Railway | `yarn server:deploy -- --service overlord-backend --ci`, after the CLI and the desktop app. |
+| Backend and MCP gateway → Railway | After the CLI and desktop, the job uploads the same preflighted checkout first to `overlord-backend`, then to `overlord-mcp`. Each upload uses the release SHA as its deployment message. See the [Railway runbook](../../.railway/README.md) for first-time provisioning. |
 | Web app → prod, production tag | `yarn release:finish`. Vercel deploys the web app from `prod`. |
 
 The run summary shows the commit, the app version, the contract version and the
@@ -90,7 +90,7 @@ run again safely.
 | `CSC_LINK` | The Developer ID Application certificate with its private key, exported as a `.p12` and base64-encoded (`base64 -i cert.p12 \| pbcopy`). |
 | `CSC_KEY_PASSWORD` | The password of that `.p12`. |
 | `APPLE_API_KEY`, `APPLE_API_KEY_ID`, `APPLE_API_ISSUER` | An App Store Connect API key for notarization: the contents of the `.p8` file, its key ID and the issuer ID. Instead of these three, `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID` also work. |
-| `RAILWAY_TOKEN` | A Railway project token for the production environment of the project that holds `overlord-backend`. |
+| `RAILWAY_TOKEN` | A Railway project token for Overlord / production, which hosts `overlord-backend` and `overlord-mcp`. |
 | `RELEASE_DEPLOY_KEY` | The private half of a deploy key with write access. Finish pushes `prod` and the `production` tag with it, because the workflow's own token may not push a range that changes workflow files. |
 
 npm needs no secret. On npmjs.com, `overlord-cli` → Settings → Trusted publisher:
@@ -122,7 +122,8 @@ yarn release:preflight <none|patch|minor|major>   # or: auto
 # 4. Publish, in this order. Each refuses unless the stamp names HEAD.
 yarn cli:publish                   # builds the CLI, then npm publish (add --otp <code>)
 yarn desktop:publish               # GitHub release from desktop/release
-yarn server:deploy                 # railway up
+yarn server:deploy -- --service overlord-backend --ci --message "Release $(git rev-parse HEAD)"
+yarn server:deploy -- --service overlord-mcp --ci --message "Release $(git rev-parse HEAD)"
 
 # 5. Record the release and ship the web app: moves `production`, fast-forwards `prod`.
 yarn release:finish --dry-run      # optional: see the exact git commands first

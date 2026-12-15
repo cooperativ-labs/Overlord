@@ -118,16 +118,18 @@ repair.
 ## MCP authentication
 
 The [hosted MCP surface](/docs-for-agents/mcp/) authenticates through the same
-Auth Layer before any tool is listed or invoked. Unauthenticated `/mcp` calls
-return a `WWW-Authenticate: Bearer` challenge pointing at the protected-resource
-metadata. OAuth-aware clients register dynamically, then run an
-authorization-code + PKCE flow; approval happens in the web app at
-`/oauth/approve` and mints a scoped `USER_TOKEN` with the `mission_lifecycle`
+Auth Layer before any tool is listed or invoked. Unauthenticated calls to the
+connector (`POST https://mcp.ovld.ai/`, or `/mcp` on a backend without a separate
+MCP origin) return a `WWW-Authenticate: Bearer` challenge pointing at the
+protected-resource metadata. OAuth-aware clients register dynamically at
+`https://mcp.ovld.ai/oauth/register`, then run an authorization-code + PKCE flow;
+the browser consent page is the web app's `/oauth/approve`
+(`https://app.ovld.ai/oauth/approve`) and approval mints a scoped `USER_TOKEN` with the `mission_lifecycle`
 preset. Refresh tokens are not issued.
 
 A mismatched OAuth `resource` parameter returns `invalid_target`; missing,
 denied, expired, revoked, or malformed credentials receive an OAuth-compatible
-`401` at `/mcp`.
+`401` from the connector.
 
 ## Troubleshooting playbook
 
@@ -143,8 +145,8 @@ proceeding without Overlord updates.
 | Authenticated but "forbidden" / `403` on a project | Identity is fine; the owner lacks access in that workspace, or a scoped token excludes the action | Confirm the owner's membership and role; if using `mission_lifecycle`, an admin action needs a `full` token. |
 | `ovld auth status` shows not signed in | Wrong backend selected, or login never completed | `ovld config get backend_url`; `ovld config set cloud <url>`; `ovld auth login`. |
 | Session key not resolving; every `ovld protocol` call needs it | The persisted session file for this working directory was lost or overwritten | Re-`attach`, or pass `--session-key <key>` explicitly on each call. |
-| MCP client gets a `Bearer` challenge and can't proceed | Not authenticated to the MCP endpoint | Complete the OAuth approval at `/oauth/approve`; ensure the client uses the canonical `/mcp` resource URL. |
-| MCP `invalid_target` | The OAuth `resource` parameter doesn't match the hosted `/mcp` URL | Point the client at the canonical `/mcp` resource; if the SPA is deployed separately, set `OVERLORD_BACKEND_URL` and `OVERLORD_WEBAPP_PUBLIC_URL` on the web deployment. |
+| MCP client gets a `Bearer` challenge and can't proceed | Not authenticated to the MCP endpoint | Complete the OAuth approval at `/oauth/approve`; ensure the client uses the canonical resource URL (`https://mcp.ovld.ai` for hosted production). |
+| MCP `invalid_target` | The OAuth `resource` parameter doesn't match the configured MCP resource | Point the client at `https://mcp.ovld.ai` (the legacy `https://app.ovld.ai/mcp` is accepted only during migration). On a backend with a separate MCP origin, check `OVERLORD_MCP_PUBLIC_URL` and `OVERLORD_WEBAPP_PUBLIC_URL`; otherwise set `OVERLORD_BACKEND_URL` and `OVERLORD_WEBAPP_PUBLIC_URL` on the web deployment. |
 | Token worked yesterday, fails today | Expired (default 90-day), revoked, or the owner lost workspace access | `ovld user-token list` to check expiry/revoked; revoke and recreate; confirm the owner's membership. |
 | Cloud `attach` fails right after `ovld config set cloud` | Backend set but not yet signed in on that backend | `ovld auth login` against the cloud URL before attaching. |
 

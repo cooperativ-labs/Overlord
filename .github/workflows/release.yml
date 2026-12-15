@@ -7,7 +7,7 @@ name: Release
 # The run validates the commit, bumps the app version when it has not changed
 # since the last release, runs the release gate's preflight with the contract
 # impact detected from contract/VERSION, publishes the CLI to npm and the desktop
-# app to GitHub Releases, deploys the backend to Railway, and finishes by
+# app to GitHub Releases, deploys the backend and MCP gateway to Railway, and finishes by
 # fast-forwarding `prod` (which ships the web app through Vercel) and moving the
 # `production` tag. Procedure and setup: contract/releases/README.md, ADR 0115.
 #
@@ -333,8 +333,8 @@ jobs:
           retention-days: 3
 
   server:
-    name: Backend → Railway
-    # After the clients: the order is CLI, desktop, backend, then the web app.
+    name: Backend and MCP gateway → Railway
+    # Deploy the backend before its gateway, then allow the web app release.
     needs: [prepare, cli, desktop]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -353,11 +353,15 @@ jobs:
           path: .release
       - run: npm install --global @railway/cli
       # The gate script has no dependencies, so the checkout stays untouched and
-      # Railway builds exactly the released commit (backend/Dockerfile.railway).
+      # Each explicit service upload checks the stamp against this same checkout.
       - name: Deploy overlord-backend
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
-        run: node scripts/server-deploy.mjs ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }} --service overlord-backend --ci
+        run: node scripts/server-deploy.mjs ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }} --service overlord-backend --ci --message "Release ${{ needs.prepare.outputs.sha }}"
+      - name: Deploy overlord-mcp
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: node scripts/server-deploy.mjs ${{ env.DRY_RUN == 'true' && '--dry-run' || '' }} --service overlord-mcp --ci --message "Release ${{ needs.prepare.outputs.sha }}"
 
   finish:
     name: Web app → prod, production tag

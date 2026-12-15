@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 
-// `yarn server:deploy`: deploys the Overlord Cloud backend with `railway up`,
+// `yarn server:deploy`: deploys an Overlord Cloud service with `railway up`,
 // behind the release gate (contract/CONTRACT.md section 5, ADR 0052). It
 // refuses unless the working tree is clean and `.release/preflight.json` names
 // HEAD, so what Railway builds is exactly the commit preflight checked.
 //
 // `railway up` uploads the working directory (respecting .gitignore) to the
-// service the directory is linked to (`railway link`); the overlord-backend
-// service builds it with backend/Dockerfile.railway (.railway/railway.ts).
+// selected service. The backend and MCP gateway use separate Dockerfiles
+// configured in .railway/railway.ts.
 // Every argument except this wrapper's own flags is passed to `railway up`
 // unchanged; arguments after `--` are passed verbatim.
 //
@@ -50,12 +50,13 @@ export function railwayCommand({ env = process.env, railwayArgs }) {
   return { file: env.OVERLORD_RAILWAY_BIN || 'railway', args: ['up', ...railwayArgs] };
 }
 
-const HELP = `Deploy the Overlord Cloud backend with railway up, behind the release gate.
+const HELP = `Deploy an Overlord Cloud service with railway up, behind the release gate.
 
 Usage:
   yarn server:deploy [railway up arguments…]
   yarn server:deploy --dry-run
   yarn server:deploy -- --service overlord-backend
+  yarn server:deploy -- --service overlord-mcp
 
 Flags:
   --dry-run            Check the gate and print the railway command without running it
@@ -97,7 +98,7 @@ export function main({
   if (result.error?.code === 'ENOENT') {
     fail(
       `${command.file} was not found. Install the Railway CLI (it is not the railway npm ` +
-        'devDependency) and link this directory to the overlord-backend service with railway link.'
+        'devDependency). Select the production environment and target service explicitly or with railway link.'
     );
   }
   if (result.status !== 0) fail(`${printable} failed (exit ${result.status ?? result.signal}).`);

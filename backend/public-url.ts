@@ -18,8 +18,8 @@ export function isLocalHostHeader(host: string): boolean {
 }
 
 /**
- * The origin clients use to reach this Overlord — the identity published in
- * OAuth discovery metadata and bound as the MCP `resource`.
+ * The web app origin used for browser links, OAuth consent, and the legacy
+ * MCP resource.
  *
  * `OVERLORD_WEBAPP_PUBLIC_URL` / `OVERLORD_PUBLIC_URL` is authoritative, and is
  * required whenever clients arrive through a different origin: the hosted web
@@ -36,10 +36,13 @@ export function isLocalHostHeader(host: string): boolean {
  * use, and that no client's `resource` will ever match.
  */
 export function webPublicBaseUrl(req: Request): string {
-  const configured =
-    process.env.OVERLORD_WEBAPP_PUBLIC_URL?.trim() || process.env.OVERLORD_PUBLIC_URL?.trim();
+  const configured = configuredWebPublicUrl();
   if (configured) return configured.replace(/\/+$/, '');
   const host = req.get('host') ?? 'localhost';
   const protocol = isLocalHostHeader(host) ? req.protocol : 'https';
   return `${protocol}://${host}`;
+}
+
+export function configuredWebPublicUrl(): string | undefined {
+  return process.env.OVERLORD_WEBAPP_PUBLIC_URL?.trim() || process.env.OVERLORD_PUBLIC_URL?.trim();
 }

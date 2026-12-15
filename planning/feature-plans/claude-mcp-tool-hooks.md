@@ -202,7 +202,7 @@ Stop is fail-open by harness design: `onFailure` has no effect on it (§2.1). An
 
 ## 6. Hook target: local stdio server, not hosted HTTP MCP
 
-Hosted MCP (`https://app.ovld.ai/mcp`, the `claude.ai Overlord` connector) cannot be the hook target:
+Hosted MCP (`https://mcp.ovld.ai`, formerly `https://app.ovld.ai/mcp`; the `claude.ai Overlord` connector) cannot be the hook target:
 
 1. **Capture is machine-local.** `capture-change` writes the owner-only objective ledger under the global data dir (`cli/src/change-ledger.ts`). No server can do that.
 2. **Wrong credential family.** The agent-session routes accept only the channel-scoped `OVERLORD_SESSION_CHANNEL_TOKEN` (env or the owner-only cache), and "a normal user or session token is rejected on the adapter route family" (`contract/protocol.md`). Hosted MCP authenticates the user through OAuth.

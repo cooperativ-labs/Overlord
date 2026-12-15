@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "187.1.0";
+export const contractVersion = "187.2.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "15.0.0";
+export const apiVersion = "15.1.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -4263,7 +4263,7 @@ export const oAuthScopeSchema: z.ZodType<OAuthScope> = z.enum(["overlord.workspa
 
 export interface OAuthProtectedResourceMetadata {
   /**
-   * `<base URL>/mcp`.
+   * The configured HTTPS MCP root or the fallback `<base URL>/mcp`.
    */
   resource: string;
   /**
@@ -4279,7 +4279,7 @@ export const oAuthProtectedResourceMetadataSchema: z.ZodType<OAuthProtectedResou
 export interface OAuthAuthorizationServerMetadata {
   issuer: string;
   /**
-   * `<base URL>/oauth/approve` (the web approval page).
+   * The configured MCP origin with `/oauth/authorize` or the fallback web approval page `/oauth/approve`.
    */
   authorization_endpoint: string;
   token_endpoint: string;
@@ -4332,7 +4332,7 @@ export interface OAuthClientRegistrationDto {
 export const oAuthClientRegistrationDtoSchema: z.ZodType<OAuthClientRegistrationDto> = z.object({ "client_id": z.string(), "client_name": z.string(), "redirect_uris": z.array(z.string()), "grant_types": z.array(z.literal("authorization_code")), "response_types": z.array(z.literal("code")), "token_endpoint_auth_method": z.literal("none"), "client_id_issued_at": z.int() });
 
 /**
- * Every value is read as a trimmed string; a missing one is empty.
+ * Values are trimmed strings except resource when a separate MCP origin is configured.
  */
 export interface OAuthTokenRequestBody {
   grant_type: "authorization_code";
@@ -4341,7 +4341,7 @@ export interface OAuthTokenRequestBody {
   redirect_uri: string;
   code_verifier: string;
   /**
-   * Must equal the authorization's resource (`<base URL>/mcp`); an absent value does not match.
+   * Must match the resource bound to the code. A configured root with one trailing slash is equivalent to the bare root.
    */
   resource: string;
 }
@@ -4370,7 +4370,7 @@ export interface OAuthRevokeBody {
 export const oAuthRevokeBodySchema: z.ZodType<OAuthRevokeBody> = z.object({ "token": z.exactOptional(z.string()) });
 
 /**
- * The OAuth authorization request parameters (each read from the body, else the query string, as a trimmed string).
+ * OAuth authorization request parameters are read from the body or query string. Parameters are trimmed except resource when a separate MCP origin is configured.
  */
 export interface OAuthAuthorizationRequestBody {
   /**
@@ -4391,7 +4391,7 @@ export interface OAuthAuthorizationRequestBody {
    */
   code_challenge?: string;
   /**
-   * Defaults to `<base URL>/mcp`; any other value answers 400 `invalid_target`.
+   * Defaults to the advertised resource. With a separate MCP origin configured, the bare root, the root with one trailing slash, and the explicit web-origin `/mcp` are accepted. Otherwise only the fallback resource is accepted. Other values answer 400 `invalid_target`.
    */
   resource?: string;
   /**
