@@ -26,11 +26,13 @@ ground from the system's point of view, plus everything before and after.
    In a single transaction, the backend:
 
    - Confirms the objective is in a launchable state (`draft`, `submitted`, or
-     `launching`). By default no other objective on the same mission may already
-     be active — only one objective per mission runs at a time. When the mission
-     has `allowParallelObjectives` on, a second objective may queue whatever its
-     `resource_key`: two objectives on the **same** checkout are separated later,
-     at branch preparation, rather than being refused here.
+     `launching`). New missions are created with `allowParallelObjectives` on,
+     so a second objective may queue whatever its `resource_key`: two objectives
+     on the **same** checkout are separated later, at branch preparation, rather
+     than being refused here. When a person turns the setting off (or on a
+     mission created before parallel became the default, which keeps its stored
+     setting), no other objective on the same mission may already be active —
+     only one objective per mission runs at a time.
    - Resolves the **execution target**: which of the project's linked
      resources (repos/checkouts) this objective runs against, and confirms
      that resource is actually connected on some runner.
