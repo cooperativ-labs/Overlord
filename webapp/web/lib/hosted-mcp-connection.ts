@@ -56,12 +56,15 @@ function resourceUrl(value: unknown): string {
 
 /**
  * Read the connector URL and authorization endpoint from the backend's OAuth
- * discovery: protected-resource metadata first, then the advertised issuer's
- * authorization-server metadata. Nothing is derived from the browser origin.
+ * discovery. The desktop renderer can read both documents from its configured
+ * backend, which also serves the issuer metadata forwarded by the MCP gateway.
  */
 export async function readHostedMcpConnection(
   apiBaseUrl: string,
-  fetcher: typeof fetch = fetch
+  {
+    fetcher = fetch,
+    authorizationMetadataFromBackend = false
+  }: { fetcher?: typeof fetch; authorizationMetadataFromBackend?: boolean } = {}
 ): Promise<HostedMcpConnection> {
   const base = apiBaseUrl.replace(/\/+$/, '');
   const metadata = await readJson<ProtectedResourceMetadata>(
@@ -78,7 +81,7 @@ export async function readHostedMcpConnection(
 
   const server = await readJson<AuthorizationServerMetadata>(
     fetcher,
-    `${issuerUrl}/.well-known/oauth-authorization-server`,
+    `${authorizationMetadataFromBackend ? base : issuerUrl}/.well-known/oauth-authorization-server`,
     'Authorization server discovery'
   );
   if (typeof server.issuer !== 'string' || server.issuer.replace(/\/$/, '') !== issuerUrl) {

@@ -21,6 +21,20 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [188.0.0] - 2026-12-15
+
+### Version
+
+- Major contract version 188.0.0, from 187.2.0.
+
+### Hosted MCP
+
+- ADR 0169 retires the Vercel MCP and OAuth protocol proxy and its static
+  discovery. Hosted clients reconnect at `https://mcp.ovld.ai`, the sole
+  accepted OAuth resource when a separate origin is configured. Browser
+  consent continues at `https://app.ovld.ai/oauth/approve`. Deployments
+  without a separate MCP origin retain the existing `/mcp` resource.
+
 ## [187.2.0] - 2026-12-15
 
 ### Version

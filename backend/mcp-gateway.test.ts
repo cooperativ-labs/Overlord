@@ -142,6 +142,7 @@ test('publishes the configured root and issuer through a narrow gateway', async 
     const metadata = await result.json();
     assert.equal(metadata.resource, publicOrigin);
     assert.deepEqual(metadata.authorization_servers, [publicOrigin]);
+    assert.equal(metadata.resource_documentation, 'https://docs.ovld.ai/mcp/');
   }
 
   const response = await fetch(`${gatewayUrl}${issuerPath}`);
@@ -250,12 +251,13 @@ test('hands off consent, exchanges and revokes on the gateway, and serves authen
   );
 });
 
-test('rejects other resources at consent and cross-resource exchange, and retains legacy access', async () => {
+test('rejects the legacy and other resources at consent and cross-resource exchange', async () => {
   const clientId = await register(gatewayUrl);
   for (const resource of [
     `${publicOrigin}//`,
     `${publicOrigin}/mcp`,
     `${publicOrigin}/?other`,
+    legacyResource,
     'https://unconfigured.example.test/mcp'
   ]) {
     const denied = await postJson(
@@ -274,17 +276,11 @@ test('rejects other resources at consent and cross-resource exchange, and retain
   const replay = await exchange(gatewayUrl, clientId, code, publicOrigin);
   assert.equal((await replay.json()).error, 'invalid_grant');
 
-  // The legacy proxy still targets these backend paths.
-  const legacyClient = await register(backend.baseUrl);
-  const legacyCode = await approve(authorizationParams(legacyClient, legacyResource));
-  const legacy = await exchange(backend.baseUrl, legacyClient, legacyCode, legacyResource);
-  assert.equal(legacy.status, 200);
-  const { access_token: token } = await legacy.json();
-  const rpc = await postJson(
-    `${backend.baseUrl}/mcp`,
-    { jsonrpc: '2.0', id: 1, method: 'tools/list' },
-    token
+  const approval = await postJson(
+    `${backend.baseUrl}/oauth/authorize/approve`,
+    { ...authorizationParams(clientId, legacyResource), decision: 'deny' },
+    browserSession
   );
-  assert.equal(rpc.status, 200);
-  assert.ok((await rpc.json()).result.tools.length);
+  assert.equal(approval.status, 400);
+  assert.equal((await approval.json()).code, 'invalid_target');
 });

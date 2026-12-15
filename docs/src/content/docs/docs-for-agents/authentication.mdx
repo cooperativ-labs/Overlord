@@ -146,7 +146,7 @@ proceeding without Overlord updates.
 | `ovld auth status` shows not signed in | Wrong backend selected, or login never completed | `ovld config get backend_url`; `ovld config set cloud <url>`; `ovld auth login`. |
 | Session key not resolving; every `ovld protocol` call needs it | The persisted session file for this working directory was lost or overwritten | Re-`attach`, or pass `--session-key <key>` explicitly on each call. |
 | MCP client gets a `Bearer` challenge and can't proceed | Not authenticated to the MCP endpoint | Complete the OAuth approval at `/oauth/approve`; ensure the client uses the canonical resource URL (`https://mcp.ovld.ai` for hosted production). |
-| MCP `invalid_target` | The OAuth `resource` parameter doesn't match the configured MCP resource | Point the client at `https://mcp.ovld.ai` (the legacy `https://app.ovld.ai/mcp` is accepted only during migration). On a backend with a separate MCP origin, check `OVERLORD_MCP_PUBLIC_URL` and `OVERLORD_WEBAPP_PUBLIC_URL`; otherwise set `OVERLORD_BACKEND_URL` and `OVERLORD_WEBAPP_PUBLIC_URL` on the web deployment. |
+| MCP `invalid_target` | The OAuth `resource` parameter doesn't match the configured MCP resource | Point the hosted client at `https://mcp.ovld.ai`. For self-hosted deployments, use the resource advertised by the backend's protected-resource metadata. |
 | Token worked yesterday, fails today | Expired (default 90-day), revoked, or the owner lost workspace access | `ovld user-token list` to check expiry/revoked; revoke and recreate; confirm the owner's membership. |
 | Cloud `attach` fails right after `ovld config set cloud` | Backend set but not yet signed in on that backend | `ovld auth login` against the cloud URL before attaching. |
 

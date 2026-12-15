@@ -4,6 +4,7 @@
 - Status: accepted
 - Contract version: 187.2.0
 - Supersedes: none
+- Amended by: 0169
 
 ## Context
 

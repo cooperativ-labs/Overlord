@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '187.2.0'
+contractVersion: '188.0.0'
 
 components:
   protocol:
@@ -640,6 +640,7 @@ interactionSurfaces:
       - 'Forward GET /.well-known/oauth-protected-resource, GET /.well-known/oauth-authorization-server, GET /oauth/authorize and POST /oauth/register, /oauth/token and /oauth/revoke'
       - 'Forward bearer credentials, status, content type and MCP protocol and session headers'
       - 'The backend owns OAuth and MCP processing. The gateway serves local GET /health and rejects unlisted method and path pairs'
+      - 'The hosted web deployment serves browser consent and returns 410 on the legacy MCP, discovery and machine-facing OAuth paths'
 
   mcpToAuth:
     description: 'Hosted MCP requests authenticate through the Auth Layer before tool listing or invocation'
@@ -660,6 +661,7 @@ interactionSurfaces:
       - 'POST /oauth/authorize/approve'
     rules:
       - 'MCP handlers must resolve the caller through the Auth Layer before listing or invoking tools'
+      - 'With a separate HTTPS MCP origin configured, OAuth approval and exchange accept only its root resource, with one optional trailing slash'
       - 'Missing or failed authentication returns an OAuth-compatible WWW-Authenticate: Bearer challenge'
       - 'MCP authentication resolves the profile/credential without selecting an ambient workspace; resource operations derive scope and account-wide tools aggregate authorized memberships'
       - 'OAuth approval creates mission_lifecycle-scoped USER_TOKEN access tokens and does not issue refresh tokens'

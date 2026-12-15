@@ -207887,15 +207887,13 @@ function validateAuthorizationRequest(req) {
     throw new ApiError(400, "OAuth PKCE with S256 is required", void 0, "invalid_request");
   }
   const hosted = hostedOAuthOrigins();
-  const legacyResource = `${hosted?.web ?? webPublicBaseUrl(req)}/mcp`;
-  const canonicalResource = hosted?.mcp ?? legacyResource;
+  const canonicalResource = hosted?.mcp ?? `${webPublicBaseUrl(req)}/mcp`;
   const rawResource = hosted ? req.body?.resource ?? req.query.resource : requestParam(req, "resource") || void 0;
   const resource = canonicalizeRootResource(rawResource ?? canonicalResource, hosted?.mcp);
-  if (resource !== canonicalResource && resource !== legacyResource) {
-    const expected = hosted ? `${canonicalResource} or ${legacyResource}` : canonicalResource;
+  if (resource !== canonicalResource) {
     throw new ApiError(
       400,
-      `OAuth resource must match this Overlord MCP server: expected ${expected}, received ${typeof resource === "string" ? resource : "(invalid)"}`,
+      `OAuth resource must match this Overlord MCP server: expected ${canonicalResource}, received ${typeof resource === "string" ? resource : "(invalid)"}`,
       void 0,
       "invalid_target"
     );
@@ -207940,7 +207938,7 @@ function oauthProtectedResourceMetadata(req) {
     // document URL makes clients fetch `.../oauth-authorization-server/.well-known/...`.
     authorization_servers: [baseUrl],
     bearer_methods_supported: ["header"],
-    resource_documentation: `${web}/mcp`,
+    resource_documentation: hosted ? "https://docs.ovld.ai/mcp/" : `${web}/mcp`,
     scopes_supported: OAUTH_SCOPES
   };
 }
@@ -208150,7 +208148,8 @@ async function handleOAuthToken(req, res) {
     jsonError(res, 400, "invalid_grant", "Authorization code request does not match.");
     return;
   }
-  if (canonicalizeRootResource(resource, hosted?.mcp) !== entry.resource) {
+  const canonicalResource = canonicalizeRootResource(resource, hosted?.mcp);
+  if (canonicalResource !== entry.resource || hosted && canonicalResource !== hosted.mcp) {
     await revokeOrphanedAccessToken(entry.accessToken);
     jsonError(res, 400, "invalid_target", "OAuth resource does not match the authorization code.");
     return;

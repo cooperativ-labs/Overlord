@@ -84,7 +84,7 @@ done
 Verify both specific deployment IDs for the release reached `SUCCESS`.
 Before activating the new issuer, verify TLS with
 `curl --fail-with-body https://mcp.ovld.ai/health`. An unauthenticated
-`GET https://mcp.ovld.ai/` should reach the backend through the gateway and
+`POST https://mcp.ovld.ai/` should reach the backend through the gateway and
 return 401 with the gateway's absolute resource metadata URL. A 502 indicates
 the gateway could not reach its upstream.
 
@@ -107,10 +107,24 @@ Check `/.well-known/oauth-protected-resource` and
 `/.well-known/oauth-authorization-server` on `mcp.ovld.ai`. The resource,
 issuer, registration, authorization, token and revocation URLs must point to
 Railway on `mcp.ovld.ai`. Browser approval should reach
-`https://app.ovld.ai/oauth/approve`. Verify authenticated MCP and the legacy
-`https://app.ovld.ai/mcp` connector before publishing the new connection URL.
+`https://app.ovld.ai/oauth/approve`. Verify OAuth registration, code exchange,
+revocation and an authenticated read-only MCP tool on Railway. Check browser
+sign-in and consent on the web deployment. The former web MCP, discovery and
+OAuth protocol paths should return 410.
 
-## Roll back activation
+## Roll back the legacy route retirement
+
+The retirement changes the release code and Vercel routing. Keep
+`OVERLORD_MCP_PUBLIC_URL=https://mcp.ovld.ai` on both Railway services and keep
+`OVERLORD_WEBAPP_PUBLIC_URL=https://app.ovld.ai` on the backend. The pre-retirement
+release is commit `bffe8b61c72608c7b2921e03c01c7224109b560c`. If rollback is
+necessary, restore the compatible Railway backend deployment
+`c9ba2157-a635-4925-9504-2f4ac516a697`, then promote Vercel web deployment
+`dpl_GZMQBNqK3XA2thBz21ogcU8or6J9` for the same commit. Verify the old app-origin challenge and
+discovery and repeat the authenticated Railway smoke test. Roll back the
+gateway only if needed, using `ed00c4e5-be9c-4bbe-9b40-c17c57327136`.
+
+## Roll back gateway activation
 
 Restore the captured backend `OVERLORD_MCP_PUBLIC_URL` value using
 `railway variable set`. If it was absent, remove the setting:
@@ -121,7 +135,8 @@ railway variable delete OVERLORD_MCP_PUBLIC_URL \
 ```
 
 Wait for the resulting backend deployment to succeed and verify discovery and
-MCP on the legacy route. If a binary rollback is needed, use Railway's
+MCP at the restored resource. Restoring the legacy web connector also requires
+the compatible web and backend releases above. If a binary rollback is needed, use Railway's
 **Rollback** on the captured successful deployment for the affected service
 and recheck the effective variables. During the first gateway rollout there
 may be no previous gateway deployment. If the hostname must be withdrawn, the

@@ -1499,6 +1499,9 @@ revision, resource key and target ID bind each request to one checkout.
   type, and MCP protocol and session headers. Responses use `Cache-Control:
   no-store`. The gateway supplies the configured root discovery URL in MCP
   401 challenges. Browser consent is reached through the backend's redirect.
+- **Hosted web ingress**: The public web deployment serves the browser consent
+  page and returns 410 on the retired legacy MCP, discovery and OAuth protocol
+  paths before applying its SPA fallback (ADR 0169).
 
 ### MCP Server → Auth (Hosted Agent Auth Surface)
 

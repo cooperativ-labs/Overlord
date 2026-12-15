@@ -9,8 +9,8 @@ The hosted implementation is mounted by the backend when
 `OVERLORD_MCP_ENABLED=true` and, in hosted production, published at
 `https://mcp.ovld.ai` by the gateway in [`gateway.ts`](gateway.ts) (Railway
 service `overlord-mcp`, [ADR 0168](../contract/decisions/0168-hosted-mcp-gateway.md)).
-New connections use `https://mcp.ovld.ai`; `https://app.ovld.ai/mcp` is the
-legacy resource, kept only for compatibility and migration.
+Hosted connections use `https://mcp.ovld.ai`. The former
+`https://app.ovld.ai/mcp` connector is retired (ADR 0169).
 
 Backend routes:
 
@@ -18,7 +18,7 @@ Backend routes:
 - `POST /mcp` accepts one JSON-RPC MCP message per request. Use `initialize`,
   `tools/list` and `resources/list` to discover server capabilities.
 - `GET /.well-known/oauth-protected-resource`
-- `GET /.well-known/oauth-protected-resource/mcp` (legacy)
+- `GET /.well-known/oauth-protected-resource/mcp` (backend path-aware discovery)
 - `GET /.well-known/oauth-authorization-server`
 - `POST /oauth/register`
 - `GET /oauth/authorize` (redirects to the web approval page)
@@ -66,8 +66,7 @@ contract version `0`.
 
 When a client supplies an OAuth `resource` parameter, Overlord binds it to the
 canonical resource at approval and token exchange: `OVERLORD_MCP_PUBLIC_URL`
-(`https://mcp.ovld.ai`; a single trailing slash is the same resource) or the
-legacy `<OVERLORD_WEBAPP_PUBLIC_URL>/mcp` during migration. With no separate MCP
+(`https://mcp.ovld.ai`, with one optional trailing slash). With no separate MCP
 origin it is the web-origin `/mcp` URL. A mismatch returns
 `invalid_target`, while missing, denied, expired, revoked, or malformed access
 credentials receive an OAuth-compatible `401` challenge on `POST /mcp`.
@@ -83,17 +82,14 @@ the full procedure and IaC plan.
 | `overlord-mcp` (IaC) | `OVERLORD_MCP_PUBLIC_URL` | `https://mcp.ovld.ai` | `GET https://mcp.ovld.ai/health` returns `{"ok":true}` over valid TLS | Delete the service or revert the IaC |
 | `overlord-mcp` (IaC) | `OVERLORD_MCP_UPSTREAM_URL` | `http://${{overlord-backend.RAILWAY_PRIVATE_DOMAIN}}:8080` | Unauthenticated `POST https://mcp.ovld.ai/` returns `401` with `WWW-Authenticate` naming `https://mcp.ovld.ai/.well-known/oauth-protected-resource`; `502` means the upstream is unreachable | Revert the IaC |
 | `overlord-backend` | `OVERLORD_MCP_ENABLED` | `true` (confirm) | `/mcp` answers | Previous value |
-| `overlord-backend` | `OVERLORD_WEBAPP_PUBLIC_URL` | `https://app.ovld.ai` (confirm; browser consent and legacy resource) | `GET https://mcp.ovld.ai/oauth/authorize?...` redirects to `https://app.ovld.ai/oauth/approve` | Previous value |
+| `overlord-backend` | `OVERLORD_WEBAPP_PUBLIC_URL` | `https://app.ovld.ai` (browser consent) | `GET https://mcp.ovld.ai/oauth/authorize?...` redirects to `https://app.ovld.ai/oauth/approve` | Previous value |
 | `overlord-backend` | `OVERLORD_MCP_PUBLIC_URL` | `https://mcp.ovld.ai` (set **last**, after the gateway is healthy) | Both discovery documents on `mcp.ovld.ai` show `resource`, issuer and `registration`/`token`/`revocation` endpoints on `mcp.ovld.ai`, `authorization_endpoint` `https://mcp.ovld.ai/oauth/authorize`; a controlled OAuth flow and authenticated tool call succeed | Record the previous value first; restore it, or `railway variable delete OVERLORD_MCP_PUBLIC_URL --service overlord-backend` if it was absent |
 | Vercel web | `OVERLORD_BACKEND_URL`, `OVERLORD_WEBAPP_PUBLIC_URL` | `https://backend.ovld.ai`, `https://app.ovld.ai` (unchanged) | Settings → Agents & MCP shows `https://mcp.ovld.ai` and the advertised authorization endpoint | none needed |
 
 Both origins must be HTTPS origins with no path. Self-hosted and local
 deployments omit `OVERLORD_MCP_PUBLIC_URL` and keep the `/mcp` resource on
-their own origin. Where the SPA is deployed separately without a gateway, the
-web build serves same-domain legacy discovery and proxies `/mcp` plus OAuth
-traffic; set `OVERLORD_BACKEND_URL` and `OVERLORD_WEBAPP_PUBLIC_URL` there and
-`OVERLORD_WEBAPP_PUBLIC_URL` on the backend. Mixing the legacy `/mcp` URL with
-the backend's own hostname is a resource mismatch (`invalid_target`).
+their own origin. Point self-hosted clients at the resource returned by
+the backend's protected-resource metadata.
 
 ## Tools
 

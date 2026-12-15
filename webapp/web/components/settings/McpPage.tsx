@@ -181,12 +181,15 @@ export function McpPage({ onNavigateToBackend, onNavigateToTokens }: McpPageProp
   const mcpEnabled = meta.data?.capabilities.mcp === true;
   const apiBaseUrl = getApiBaseUrl().trim();
   const baseUrl = resolveMcpBaseUrl();
-  // Hosted web and remote desktop read the same backend discovery, so both copy
-  // the advertised connector URL. Local backends keep the direct /mcp values.
+  // The desktop renderer can connect to its configured backend under its CSP.
+  // Use that backend's copy of the issuer metadata for the second request too.
   const usesDiscovery = isCloudBackend && Boolean(apiBaseUrl || baseUrl);
   const hostedConnection = useQuery({
     queryKey: ['hosted-mcp-connection', apiBaseUrl || baseUrl],
-    queryFn: () => readHostedMcpConnection(apiBaseUrl || baseUrl),
+    queryFn: () =>
+      readHostedMcpConnection(apiBaseUrl || baseUrl, {
+        authorizationMetadataFromBackend: isDesktop
+      }),
     enabled: usesDiscovery && mcpEnabled,
     retry: 1
   });

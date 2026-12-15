@@ -197,16 +197,16 @@ Recovery diagnostics log only hashed correlation identifiers and lifecycle event
   as an HTTPS origin, both backend documents advertise that root resource and
   issuer. The gateway serves the root discovery document and uses its absolute
   URL in the `WWW-Authenticate` challenge on an MCP 401.
-- **Authorization server**: OAuth-aware clients use dynamic registration (`POST /oauth/register`), browser approval (`GET /oauth/authorize` redirecting to the web approval page), authorization-code + PKCE token exchange (`POST /oauth/token`), and token revocation (`POST /oauth/revoke`). The web app may serve same-domain `.well-known` metadata and proxy `/mcp` plus `/oauth/*` traffic to the backend when deployed separately from the backend.
-- **Hosted migration** (ADR 0168): the configured issuer's authorization-server
+- **Authorization server**: OAuth-aware clients use dynamic registration (`POST /oauth/register`), browser approval (`GET /oauth/authorize` redirecting to the web approval page), authorization-code + PKCE token exchange (`POST /oauth/token`), and token revocation (`POST /oauth/revoke`).
+- **Hosted ingress** (ADRs 0168 and 0169): the configured issuer's authorization-server
   metadata advertises `/oauth/authorize`, `/oauth/register`, `/oauth/token` and
   `/oauth/revoke` at the MCP origin. Authorization redirects the browser to the
   configured web origin's `/oauth/approve` page. The signed-in page continues
-  calling the backend approval API. The web deployment continues to publish
-  its legacy discovery and proxy its existing MCP and OAuth routes during migration.
+  calling the backend approval API. The hosted web deployment returns 410 on
+  the legacy MCP, discovery and machine-facing OAuth paths.
 - **OAuth resource binding**: with a separate MCP origin configured, approval
-  accepts the configured root URL (bare or with exactly one trailing slash)
-  and the explicitly configured web origin with `/mcp`. The two root spellings
+  accepts only the configured root URL (bare or with exactly one trailing slash).
+  The two root spellings
   share one canonical value. The backend binds each authorization code to the
   selected canonical resource and requires the same value at token exchange.
   A mismatch returns OAuth `invalid_target`. These origins come from

@@ -7,8 +7,8 @@ function discovery(
   resource: unknown,
   issuer: string,
   server: Record<string, unknown> = { issuer, authorization_endpoint: `${issuer}/oauth/authorize` }
-): typeof fetch {
-  return async input => {
+): { fetcher: typeof fetch } {
+  const fetcher: typeof fetch = async input => {
     const url = String(input);
     if (url.endsWith('/.well-known/oauth-protected-resource')) {
       return Response.json({ resource, authorization_servers: [issuer] });
@@ -16,6 +16,7 @@ function discovery(
     if (url === `${issuer}/.well-known/oauth-authorization-server`) return Response.json(server);
     return new Response(null, { status: 404 });
   };
+  return { fetcher };
 }
 
 describe('readHostedMcpConnection', () => {
@@ -52,6 +53,27 @@ describe('readHostedMcpConnection', () => {
     });
   });
 
+  it('resolves desktop settings using only the configured backend origin', async () => {
+    const backend = 'https://backend.example.test';
+    const issuer = 'https://mcp.example.test';
+    const authorizationUrl = `${issuer}/oauth/authorize`;
+    const fetcher: typeof fetch = async input => {
+      switch (String(input)) {
+        case `${backend}/.well-known/oauth-protected-resource`:
+          return Response.json({ resource: issuer, authorization_servers: [issuer] });
+        case `${backend}/.well-known/oauth-authorization-server`:
+          return Response.json({ issuer, authorization_endpoint: authorizationUrl });
+        default:
+          throw new TypeError('Blocked by the desktop Content Security Policy');
+      }
+    };
+
+    assert.deepEqual(
+      await readHostedMcpConnection(backend, { fetcher, authorizationMetadataFromBackend: true }),
+      { mcpUrl: issuer, authorizationUrl }
+    );
+  });
+
   it('rejects a resource with an unrelated path', async () => {
     await assert.rejects(
       readHostedMcpConnection(
@@ -82,7 +104,7 @@ describe('readHostedMcpConnection', () => {
           })
         : new Response(null, { status: 502 });
     await assert.rejects(
-      readHostedMcpConnection('https://b.test', failing),
+      readHostedMcpConnection('https://b.test', { fetcher: failing }),
       /Authorization server discovery failed with HTTP 502/
     );
     await assert.rejects(
