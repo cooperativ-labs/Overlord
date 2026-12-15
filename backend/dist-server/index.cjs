@@ -144731,11 +144731,14 @@ function isLocalHostHeader(host) {
   return hostname5 === "localhost" || hostname5.endsWith(".localhost") || hostname5 === "127.0.0.1" || hostname5 === "::1" || hostname5 === "[::1]";
 }
 function webPublicBaseUrl(req) {
-  const configured = process.env.OVERLORD_WEBAPP_PUBLIC_URL?.trim() || process.env.OVERLORD_PUBLIC_URL?.trim();
+  const configured = configuredWebPublicUrl();
   if (configured) return configured.replace(/\/+$/, "");
   const host = req.get("host") ?? "localhost";
   const protocol = isLocalHostHeader(host) ? req.protocol : "https";
   return `${protocol}://${host}`;
+}
+function configuredWebPublicUrl() {
+  return process.env.OVERLORD_WEBAPP_PUBLIC_URL?.trim() || process.env.OVERLORD_PUBLIC_URL?.trim();
 }
 
 // ../packages/contract/dist/mcp-protocol.js
@@ -198114,9 +198117,9 @@ var widgetDefinitions = [
   },
   {
     uri: "ui://overlord/file-changes.html",
-    name: "Overlord file-change viewer",
-    description: "Renders delivery details and the paths changed during the objective.",
-    file: "structured-result.html"
+    name: "Overlord delivery result",
+    description: "A delivery in plain language: that it landed, what happened to the mission summary, the report and changed files, with identifiers and the agent instruction tucked away. Rendered by overlord_deliver_session and overlord_record_work.",
+    file: "delivery-result.html"
   },
   {
     uri: "ui://overlord/project-selector.html",
@@ -198942,7 +198945,7 @@ var hostedMcpToolDefinitions = catalog.map(
 
 // ../mcp/dispatch.ts
 var MCP_PROTOCOL_VERSION = "2025-11-25";
-var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.110" } };
+var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.111" } };
 var HOSTED_SERVER_BRANDING = {
   title: "Overlord",
   websiteUrl: "https://www.ovld.ai",
@@ -205456,7 +205459,9 @@ async function requireAuthenticatedSession(req, res, next) {
         next();
         return;
       }
-      if (nonBrowser && isLoopbackRequest(req)) {
+      const mcpRequest = (req.path || req.url || req.originalUrl).startsWith("/mcp");
+      const hostedMcp = mcpRequest && Boolean(process.env.OVERLORD_MCP_PUBLIC_URL?.trim());
+      if (nonBrowser && !hostedMcp && isLoopbackRequest(req)) {
         const defaultWorkspaceId = getBootstrapWorkspaceIdOrNull();
         const workspaceUserId = defaultWorkspaceId ? await resolveActorForWorkspace(defaultWorkspaceId) : null;
         setActiveProfileId(
@@ -205466,7 +205471,7 @@ async function requireAuthenticatedSession(req, res, next) {
         next();
         return;
       }
-      if ((req.path || req.url || req.originalUrl).startsWith("/mcp")) {
+      if (mcpRequest) {
         res.setHeader(
           "WWW-Authenticate",
           'Bearer resource_metadata="/.well-known/oauth-protected-resource/mcp"'
@@ -207722,6 +207727,21 @@ var notificationDispatcher = new NotificationDispatcher();
 
 // oauth.ts
 var import_node_crypto44 = require("node:crypto");
+
+// ../mcp/public-origin.ts
+function parseHttpOrigin(value2, setting, httpsOnly = false) {
+  const parsed = URL.parse(value2);
+  if (!/^https?:\/\/[^/?#\\\s@]+\/?$/.test(value2) || !parsed || httpsOnly && parsed.protocol !== "https:") {
+    throw new Error(`${setting} must be an ${httpsOnly ? "HTTPS" : "HTTP(S)"} origin`);
+  }
+  return parsed;
+}
+function configuredMcpPublicOrigin() {
+  const value2 = process.env.OVERLORD_MCP_PUBLIC_URL?.trim();
+  return value2 ? parseHttpOrigin(value2, "OVERLORD_MCP_PUBLIC_URL", true).origin : void 0;
+}
+
+// oauth.ts
 var CLIENT_ID_PREFIX = "ovlc_";
 var AUTH_CODE_PREFIX = "ovla_";
 var AUTH_CODE_TTL_MS = 5 * 60 * 1e3;
@@ -207825,6 +207845,19 @@ function requestedScopes(rawScope) {
   }
   return Array.from(new Set(scopes)).join(" ");
 }
+function hostedOAuthOrigins() {
+  const mcp = configuredMcpPublicOrigin();
+  if (!mcp) return void 0;
+  const web = parseHttpOrigin(
+    configuredWebPublicUrl() ?? "",
+    "OVERLORD_WEBAPP_PUBLIC_URL",
+    true
+  ).origin;
+  return { mcp, web };
+}
+function canonicalizeRootResource(resource, root5) {
+  return root5 && resource === `${root5}/` ? root5 : resource;
+}
 function validateAuthorizationRequest(req) {
   const responseType = requestParam(req, "response_type");
   if (responseType !== "code") {
@@ -207853,12 +207886,16 @@ function validateAuthorizationRequest(req) {
   if (codeChallengeMethod !== "S256" || !codeChallenge) {
     throw new ApiError(400, "OAuth PKCE with S256 is required", void 0, "invalid_request");
   }
-  const canonicalResource = `${webPublicBaseUrl(req)}/mcp`;
-  const resource = requestParam(req, "resource") || canonicalResource;
-  if (resource !== canonicalResource) {
+  const hosted = hostedOAuthOrigins();
+  const legacyResource = `${hosted?.web ?? webPublicBaseUrl(req)}/mcp`;
+  const canonicalResource = hosted?.mcp ?? legacyResource;
+  const rawResource = hosted ? req.body?.resource ?? req.query.resource : requestParam(req, "resource") || void 0;
+  const resource = canonicalizeRootResource(rawResource ?? canonicalResource, hosted?.mcp);
+  if (resource !== canonicalResource && resource !== legacyResource) {
+    const expected = hosted ? `${canonicalResource} or ${legacyResource}` : canonicalResource;
     throw new ApiError(
       400,
-      `OAuth resource must match this Overlord MCP server: expected ${canonicalResource}, received ${resource}`,
+      `OAuth resource must match this Overlord MCP server: expected ${expected}, received ${typeof resource === "string" ? resource : "(invalid)"}`,
       void 0,
       "invalid_target"
     );
@@ -207891,9 +207928,11 @@ async function consumeAuthorizationCode(code) {
   return entry;
 }
 function oauthProtectedResourceMetadata(req) {
-  const baseUrl = webPublicBaseUrl(req);
+  const hosted = hostedOAuthOrigins();
+  const web = hosted?.web ?? webPublicBaseUrl(req);
+  const baseUrl = hosted?.mcp ?? web;
   return {
-    resource: `${baseUrl}/mcp`,
+    resource: hosted?.mcp ?? `${web}/mcp`,
     // RFC 9728: authorization_servers holds issuer *identifiers* (not metadata
     // document URLs). MCP clients treat each entry as an issuer and derive the
     // metadata URL via RFC 8414 path-insertion, so this must be the bare issuer
@@ -207901,15 +207940,16 @@ function oauthProtectedResourceMetadata(req) {
     // document URL makes clients fetch `.../oauth-authorization-server/.well-known/...`.
     authorization_servers: [baseUrl],
     bearer_methods_supported: ["header"],
-    resource_documentation: `${baseUrl}/mcp`,
+    resource_documentation: `${web}/mcp`,
     scopes_supported: OAUTH_SCOPES
   };
 }
 function oauthAuthorizationServerMetadata(req) {
-  const baseUrl = webPublicBaseUrl(req);
+  const hosted = hostedOAuthOrigins();
+  const baseUrl = hosted?.mcp ?? webPublicBaseUrl(req);
   return {
     issuer: baseUrl,
-    authorization_endpoint: `${baseUrl}/oauth/approve`,
+    authorization_endpoint: `${baseUrl}/oauth/${hosted ? "authorize" : "approve"}`,
     token_endpoint: `${baseUrl}/oauth/token`,
     registration_endpoint: `${baseUrl}/oauth/register`,
     revocation_endpoint: `${baseUrl}/oauth/revoke`,
@@ -207921,7 +207961,7 @@ function oauthAuthorizationServerMetadata(req) {
   };
 }
 function redirectToOAuthApproval(req, res) {
-  const baseUrl = webPublicBaseUrl(req);
+  const baseUrl = hostedOAuthOrigins()?.web ?? webPublicBaseUrl(req);
   const destination = new URL("/oauth/approve", baseUrl);
   for (const [key, value2] of Object.entries(req.query)) {
     if (Array.isArray(value2)) {
@@ -208098,7 +208138,8 @@ async function handleOAuthToken(req, res) {
   const clientId = bodyString(req, "client_id");
   const redirectUri2 = bodyString(req, "redirect_uri");
   const codeVerifier = bodyString(req, "code_verifier");
-  const resource = bodyString(req, "resource");
+  const hosted = hostedOAuthOrigins();
+  const resource = hosted ? req.body?.resource : bodyString(req, "resource");
   const entry = await consumeAuthorizationCode(code);
   if (!entry) {
     jsonError(res, 400, "invalid_grant", "Authorization code is invalid or expired.");
@@ -208109,7 +208150,7 @@ async function handleOAuthToken(req, res) {
     jsonError(res, 400, "invalid_grant", "Authorization code request does not match.");
     return;
   }
-  if (resource !== entry.resource) {
+  if (canonicalizeRootResource(resource, hosted?.mcp) !== entry.resource) {
     await revokeOrphanedAccessToken(entry.accessToken);
     jsonError(res, 400, "invalid_target", "OAuth resource does not match the authorization code.");
     return;
@@ -211275,6 +211316,7 @@ var sqlStudioPort = parsePort(
 );
 var sqlStudioBinary = resolveLayered("OVERLORD_SQL_STUDIO_BINARY", config3.sqlStudioBinary);
 var mcpEnabled = process.env.OVERLORD_MCP_ENABLED === "true";
+hostedOAuthOrigins();
 initSqlStudioManager({
   binary: sqlStudioBinary,
   host: sqlStudioHost,
