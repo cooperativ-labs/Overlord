@@ -571,3 +571,25 @@ test('queues remain inspectable after agent launches', async () => {
   const queues = await getProjectRunQueues(project.id);
   assert.equal(queues.queues[0]!.entries[0]!.state, 'running');
 });
+
+test('hosted MCP overlord_launch_objectives runs the same agent launch', async () => {
+  const project = await reachableProject('Hosted MCP batch');
+  const created = await missionWith(project.id, ['Through MCP']);
+  const { dispatchMcpRequest } = await import('../mcp/server.ts');
+  const rpc = (await dispatchMcpRequest({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'tools/call',
+    params: {
+      name: 'overlord_launch_objectives',
+      arguments: {
+        missionId: created.mission.displayId,
+        operationId: 'op-hosted-0001',
+        objectives: [{ objectiveId: created.objectives[0]!.displayId }]
+      }
+    }
+  })) as { result: { isError?: boolean; structuredContent: BatchResult } };
+  assert.ok(!rpc.result.isError, JSON.stringify(rpc.result));
+  assert.equal(rpc.result.structuredContent.results[0]!.status, 'launched');
+  assert.equal(rpc.result.structuredContent.results[0]!.request!.requestedSource, 'agent');
+});

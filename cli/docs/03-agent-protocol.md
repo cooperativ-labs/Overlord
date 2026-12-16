@@ -63,7 +63,9 @@ Requirements:
   `MissionDeliveriesDto` page (`{ items, total, limit }`), including verification/follow-up
   text and normalized delivery evidence without exposing raw payload JSON.
   `items` is capped at 200; `total` is the matching count before that cap.
-- `launch-objective`: queue the normal execution request for an objective UUID
+- `launch-objective`: launch one objective as an agent (`requested_source: agent`; `--agent` defaults to the assigned agent; never resumes a Run Queue)
+- `launch-objectives`: orchestrate a mission by launching 1–20 objectives in the supplied order with per-objective executors and per-item results
+- `list-execution-targets`: read-only list of launchable execution targets and the default executor
   or display id. It requires `--agent` and preserves the existing
   `execution_request:create` authorization, launchability, target-selection,
   sibling, and active-request idempotency rules; it does not attach the calling
@@ -297,9 +299,13 @@ protocol. They are management surfaces:
 
 Agents should treat objective execution as: attach to a mission, report progress,
 ask when blocked, and deliver. They should not claim queue work through
-`ovld protocol`. A user-facing PM agent may use `launch-objective` to create the
-same execution request as the existing launch surface, but it still may not
-claim queue work.
+`ovld protocol`. A user-facing PM or orchestrating agent may use
+`launch-objective` or `launch-objectives` to create execution requests, but it
+still may not claim queue work. These launches record `requested_source: agent`
+and never start or resume a Run Queue: running `ovld protocol launch-objective`
+by hand no longer starts the objective's queue (only the web-app Run button
+does). A launch that succeeds while an unpaused queue holds waiting objectives
+of the same mission pauses that queue and reports it in `pausedQueueIds`.
 
 ## Attach Response Requirements
 

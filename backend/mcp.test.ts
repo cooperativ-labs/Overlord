@@ -725,7 +725,7 @@ test('PM-management MCP tools preserve the protocol contracts', () => {
   );
   assert.ok(launch);
   assert.equal(launch.annotations?.readOnlyHint, false);
-  assert.deepEqual(launch.inputSchema.required, ['objectiveId', 'agent']);
+  assert.deepEqual(launch.inputSchema.required, ['objectiveId']);
   assert.deepEqual(Object.keys(launch.inputSchema.properties ?? {}).sort(), [
     'agent',
     'executionTargetId',
@@ -733,7 +733,20 @@ test('PM-management MCP tools preserve the protocol contracts', () => {
     'objectiveId',
     'reasoningEffort'
   ]);
-  assert.match(launch.description, /does not attach this MCP agent/);
+  assert.match(launch.description, /does not attach you/);
+  assert.match(launch.description, /never resumes a queue/);
+
+  const batch = hostedMcpToolDefinitions.find(
+    definition => definition.name === 'overlord_launch_objectives'
+  );
+  assert.ok(batch);
+  assert.equal(batch.annotations?.readOnlyHint, false);
+  assert.deepEqual(batch.inputSchema.required, ['missionId', 'objectives']);
+  const targets = hostedMcpToolDefinitions.find(
+    definition => definition.name === 'overlord_list_execution_targets'
+  );
+  assert.ok(targets);
+  assert.equal(targets.annotations?.readOnlyHint, true);
 
   const reorder = hostedMcpToolDefinitions.find(
     definition => definition.name === 'overlord_reorder_objectives'
@@ -1439,6 +1452,30 @@ test('local connector preserves bounded-run selection and saved run identity', a
   });
   assert.equal(flagValue(resume.structuredContent.argv, '--run-id'), 'saved-run');
   assert.equal(flagValue(resume.structuredContent.argv, '--approve-review'), 'first');
+});
+
+test('local connector forwards an agent batch launch and target listing', async () => {
+  const items = [{ objectiveId: 'coo:42.zzzz', executor: { kind: 'default' } }];
+  const batch = await callLocalShimTool('overlord_launch_objectives', {
+    missionId: 'coo:42',
+    objectives: items,
+    operationId: 'op-batch-0001'
+  });
+  assert.equal(batch.structuredContent.argv[1], 'launch-objectives');
+  assert.equal(flagValue(batch.structuredContent.argv, '--mission-id'), 'coo:42');
+  assert.equal(flagValue(batch.structuredContent.argv, '--operation-id'), 'op-batch-0001');
+  assert.deepEqual(batch.structuredContent.fileInputs, {
+    '--objectives-file': JSON.stringify(items)
+  });
+  const targets = await callLocalShimTool('overlord_list_execution_targets', {
+    missionId: 'coo:42'
+  });
+  assert.deepEqual(targets.structuredContent.argv, [
+    'protocol',
+    'list-execution-targets',
+    '--mission-id',
+    'coo:42'
+  ]);
 });
 
 test('agent catalog tool is read-only and supports workspace and project selection', () => {

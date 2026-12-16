@@ -1399,7 +1399,7 @@ function overlordMcpToolCatalog({ defaultAgent }) {
       },
       title: 'Coordinate a bounded mission run',
       description:
-        'Use this to preview ordered objective IDs, worker and target assignments, queue effects and review stops. Start the accepted preview by runId. Inspect from a fresh chat or resume the named review with approveReview.',
+        'Use this to preview ordered objective IDs, worker and target assignments, queue effects and review stops. Start the accepted preview by runId. Inspect from a fresh chat or resume the named review with approveReview. An agent orchestrating a mission launches objectives with overlord_launch_objectives instead.',
       inputSchema: objectSchema(
         {
           missionId: stringProperty('Mission UUID or display id.'),
@@ -1429,7 +1429,7 @@ function overlordMcpToolCatalog({ defaultAgent }) {
       },
       title: 'Read or wait for mission status',
       description:
-        'Use this to read every objective, including queue and launch blockers, responsible actors, available actions, human decision routes and worker answer delivery. Hand native approvals to a person. Reuse the cursor to check for changes or wait up to five seconds. On cursor_expired, read again without a cursor.',
+        'Use this to read every objective, including queue and launch blockers, responsible actors, available actions, human decision routes and worker answer delivery, plus capacity (parallelAllowed, activeObjectiveIds, launchableNow, held with reasons, defaultExecutor) for orchestrating launches. Hand native approvals to a person. Reuse the cursor to check for changes or wait up to five seconds. On cursor_expired, read again without a cursor.',
       inputSchema: objectSchema(
         {
           missionId: stringProperty('Mission UUID or display id.'),
@@ -1439,7 +1439,7 @@ function overlordMcpToolCatalog({ defaultAgent }) {
         ['missionId']
       ),
       outputSchema: protocolOutputSchema(
-        'snapshot or changed with mission, objectives and cursor; timeout with cursor; or cursor_expired.'
+        'snapshot or changed with mission, capacity, objectives and cursor; timeout with cursor; or cursor_expired.'
       ),
       annotations: readOnly
     },
@@ -1731,20 +1731,20 @@ function overlordMcpToolCatalog({ defaultAgent }) {
         subcommand: 'launch-objective',
         args: {
           objectiveId: required('--objective-id'),
-          agent: required('--agent'),
+          agent: '--agent',
           model: '--model',
           reasoningEffort: '--reasoning-effort',
           executionTargetId: '--execution-target-id'
         }
       },
-      title: 'Launch objective execution',
+      title: 'Launch one objective',
       description:
-        'Use this only when the user explicitly asks to start a particular objective. It queues the normal Overlord execution request; it does not attach this MCP agent to perform the work. The objective must be launchable, its workspace must authorize execution, and an existing active request is returned instead of duplicated. Manual (human) objectives cannot be launched; reassign an agent with overlord_update_objective first.',
+        "Use this to start one objective when the user asks for it, or while orchestrating a mission the user asked you to run (to start several at once, use overlord_launch_objectives). It queues the normal Overlord execution request for a runner; it does not attach you to the work. agent defaults to the objective's assigned agent; Manual (human) objectives are refused. The launch ignores Run Queue order, never resumes a queue, and pauses a running queue that still holds waiting objectives of the same mission (returned in pausedQueueIds). The default target is the user's web-app selection; an unreachable or unsuitable target is refused, never replaced. An existing active request is returned instead of duplicated.",
       inputSchema: objectSchema(
         {
           objectiveId: stringProperty('Objective UUID or display id such as coo:756.k7xm.'),
           agent: stringProperty(
-            'Agent identifier to launch, such as codex or claude. manual/human is rejected: a person does those objectives.'
+            "Optional agent identifier, such as codex or claude. Omit to use the objective's assigned agent. manual/human is rejected: a person does those objectives."
           ),
           model: stringProperty(
             'Optional model identifier to snapshot onto the execution request.'
@@ -1753,13 +1753,86 @@ function overlordMcpToolCatalog({ defaultAgent }) {
             'Optional reasoning-effort setting to snapshot onto the execution request.'
           ),
           executionTargetId: stringProperty(
-            "Optional eligible execution target id. Omit to use the project's normal target selection."
+            "Optional execution target id from overlord_list_execution_targets. Omit to use the user's default target."
           )
         },
-        ['objectiveId', 'agent']
+        ['objectiveId']
       ),
-      outputSchema: protocolOutputSchema('The queued or already-active ExecutionRequestDto.'),
+      outputSchema: protocolOutputSchema(
+        'The queued or already-active ExecutionRequestDto (requestedSource agent) plus pausedQueueIds.'
+      ),
       annotations: writeAction
+    },
+    {
+      name: 'overlord_launch_objectives',
+      protocol: {
+        subcommand: 'launch-objectives',
+        args: {
+          missionId: required('--mission-id'),
+          objectives: jsonFile('--objectives-file', 'array', 'objectives must be an array'),
+          operationId: '--operation-id'
+        }
+      },
+      title: 'Launch several objectives',
+      description:
+        "Use this when the user asked you to orchestrate a mission: launch 1 to 20 of its objectives in the order you choose, to run in parallel where the mission allows. Pick candidates from overlord_mission_status capacity.launchableNow; objective order and Run Queues do not bind you. Each item is tried in the order given, in its own transaction, and gets its own result: launched, already_active, or rejected with a reason (sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable with targetReason, executor_unsupported, not_found, wrong_mission); one refusal never stops the others. executor per item: omit or {kind:'default'} for the user's web-app target, {kind:'target', executionTargetId} for a target from overlord_list_execution_targets; {kind:'inline'} is not available yet. A launch pauses a running Run Queue that still holds waiting objectives of the same mission (pausedQueueIds). Send an operationId and reuse it on retries so nothing launches twice. Then wait with overlord_mission_status and review each delivery before launching more.",
+      inputSchema: objectSchema(
+        {
+          missionId: stringProperty('Mission UUID or display id.'),
+          objectives: {
+            type: 'array',
+            minItems: 1,
+            maxItems: 20,
+            items: objectSchema(
+              {
+                objectiveId: stringProperty('Objective UUID or display id of this mission.'),
+                agent: stringProperty(
+                  "Optional agent; defaults to the objective's assigned agent."
+                ),
+                model: stringProperty('Optional model identifier.'),
+                reasoningEffort: stringProperty('Optional reasoning-effort setting.'),
+                executor: {
+                  type: 'object',
+                  description:
+                    "Where it runs: {kind:'default'} (the user's web-app target), {kind:'target', executionTargetId}, or {kind:'inline'} (not available yet).",
+                  properties: {
+                    kind: { type: 'string', enum: ['default', 'target', 'inline'] },
+                    executionTargetId: stringProperty('Required when kind is target.')
+                  },
+                  required: ['kind']
+                }
+              },
+              ['objectiveId']
+            )
+          },
+          operationId: stringProperty(
+            'Optional retry identity for this batch (8-128 letters, digits, ".", "_", ":" or "-"). Re-sending the same value returns the original requests.'
+          )
+        },
+        ['missionId', 'objectives']
+      ),
+      outputSchema: protocolOutputSchema(
+        'LaunchObjectivesResultDto: missionId, results in the order given (objectiveId, status, request, executionTargetId, or reason, message, targetReason), pausedQueueIds.'
+      ),
+      annotations: writeAction
+    },
+    {
+      name: 'overlord_list_execution_targets',
+      protocol: {
+        subcommand: 'list-execution-targets',
+        args: { projectId: '--project-id', missionId: '--mission-id' }
+      },
+      title: 'List execution targets',
+      description:
+        "Use this before launching objectives on a specific machine or virtual target. Lists the execution targets the user can launch a project's objectives on, with reachability, resource connection per resource key and the agents their runners report, plus defaultExecutor (the user's web-app selection, or any eligible runner). Read-only; give projectId or missionId.",
+      inputSchema: objectSchema({
+        projectId: stringProperty('Project id, slug or name. Optional when missionId is given.'),
+        missionId: stringProperty('Mission UUID or display id; supplies the project.')
+      }),
+      outputSchema: protocolOutputSchema(
+        'ExecutionTargetListDto: projectId, targets (executionTargetId, type, label, deviceLabel, reachable, resources [{resourceKey, connected}], supportedAgents), defaultExecutor.'
+      ),
+      annotations: readOnly
     },
     {
       name: 'overlord_reorder_objectives',
@@ -3372,7 +3445,7 @@ async function handleMessage(message) {
           : { tools: { listChanged: false } },
         serverInfo: {
           name: 'overlord-__OVERLORD_ADAPTER_KEY__',
-          version: '0.3.111'
+          version: '0.3.112'
         }
       }
     });

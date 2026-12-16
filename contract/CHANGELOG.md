@@ -21,6 +21,60 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [188.1.0] - 2026-12-16
+
+### Version
+
+- Minor contract version 188.1.0, from 188.0.0.
+
+Contract impact: minor. [ADR 0170](decisions/0170-agent-orchestrated-objective-launch.md)
+lets an agent orchestrate a mission through direct launch (mission coo:1528,
+Part A).
+
+### Protocol and MCP
+
+- New `requested_source` open-vocabulary value `agent`. Every protocol/MCP
+  launch (`launch-objective`, `launch-objectives`) records it; only the web-app
+  Run button (REST) records `webapp`. Runner claim and stale recovery treat
+  `agent` exactly like `webapp`.
+- Behavior change: an agent launch never unpauses or resumes a Run Queue. A
+  person running `ovld protocol launch-objective` by hand no longer starts the
+  objective's queue; the web-app Run button still does.
+- An agent launch that creates a request while an unpaused Run Queue holds a
+  waiting or blocked entry of the same mission pauses that queue in the launch
+  transaction (in-flight entries keep running), returns `pausedQueueIds`, and
+  records a `status_change` mission event (`kind:
+  run_queue_paused_by_agent_launch`). The whole queue is paused, including
+  other missions' entries in it. A refused launch pauses nothing.
+- `launch-objective` `--agent` is optional and defaults to the objective's
+  assigned agent; the response adds `pausedQueueIds`; refusals carry stable
+  codes (`objective_sibling_active`, `objective_not_launchable`,
+  `objective_no_instruction`, `execution_target_unavailable`).
+- Agent launches check the default target (the caller's web-app selection) and
+  an explicit target the same way: reachable, the objective's resource
+  connected, and runners that report the agent (an empty report is not
+  refused). A failure is `target_unavailable`; there is no fallback. A null
+  default (any eligible runner) is accepted.
+- New protocol command `launch-objectives` and MCP tool
+  `overlord_launch_objectives`: 1 to 20 items of one mission tried in the
+  supplied order, each in its own transaction, with a per-item executor
+  (`default`, `target`, or `inline`, which is refused `executor_unsupported`
+  until Part B) and per-item results (`LaunchObjectivesResultDto`). Optional
+  `--operation-id` makes request idempotency keys
+  `agent_launch:<operationId>:<objectiveId>`. Protocol-only; no REST route.
+- New read-only protocol command `list-execution-targets` and MCP tool
+  `overlord_list_execution_targets` (`ExecutionTargetListDto`).
+- `mission-status` adds `capacity` (`parallelAllowed`, `activeObjectiveIds`,
+  `launchableNow`, `held`, `defaultExecutor`), computed from the launch checks
+  and included in the cursor hash.
+
+### Compatibility
+
+- No REST, OpenAPI, database schema or migration change. Clients that switch on
+  `requested_source` must tolerate `agent` (already an open vocabulary).
+- Mission Run, its synthetic queues and the Run Queue dispatcher's planning are
+  unchanged (mission coo:1534 decides Mission Run's future).
+
 ## [188.0.0] - 2026-12-15
 
 ### Version

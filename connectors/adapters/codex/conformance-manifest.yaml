@@ -1,4 +1,4 @@
-contractVersion: "188.0.0"
+contractVersion: "188.1.0"
 componentType: connector
 componentKey: codex
 label: "Codex Connector"

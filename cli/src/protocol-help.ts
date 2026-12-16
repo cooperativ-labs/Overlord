@@ -706,17 +706,53 @@ objective-changes:
 
 launch-objective:
   Purpose:
-    Queue the normal execution request for one objective. This does not attach the
-    calling agent; a runner or eligible execution target performs the requested launch.
+    Launch one objective as an agent (requested_source agent). This does not attach
+    the calling agent; a runner or eligible execution target performs the launch.
+    It never starts or resumes the objective's Run Queue (only the web-app Run
+    button does), and it pauses a running queue that still holds waiting
+    objectives of the same mission.
   Flag details:
     --objective-id <id>         Objective UUID or display id
-    --agent <identifier>
+    --agent <identifier>        Optional; defaults to the objective's assigned agent
     --model <identifier>
     --reasoning-effort <value>
-    --execution-target-id <id>
+    --execution-target-id <id>  Optional; defaults to your web-app target selection
   Returns:
-    The queued or already-active ExecutionRequestDto. Existing launchability,
-    authorization, target resolution, sibling, and idempotency rules apply.
+    The queued or already-active ExecutionRequestDto plus pausedQueueIds. An
+    unreachable or unsuitable default or explicit target is refused
+    (execution_target_unavailable); there is no fallback.
+
+launch-objectives:
+  Purpose:
+    Orchestrate a mission: launch 1 to 20 of its objectives in the order you
+    give, each in its own transaction, with partial success. Same queue rules as
+    launch-objective.
+  Flag details:
+    --mission-id <id>
+    --objectives-file <path>    JSON array of { objectiveId, agent?, model?,
+                                reasoningEffort?, executor? }; executor is
+                                { kind: "default" }, { kind: "target",
+                                executionTargetId } or { kind: "inline" } (not
+                                available yet: executor_unsupported)
+    --objectives-json <json>    Inline alternative to --objectives-file
+    --operation-id <id>         Optional retry identity; a re-send returns the
+                                original requests
+  Returns:
+    LaunchObjectivesResultDto { missionId, results[], pausedQueueIds[] }. Each
+    result is launched, already_active, or rejected with reason sibling_active,
+    not_launchable, manual, no_instruction, permission, target_unavailable
+    (targetReason unreachable, resource_not_connected, agent_unsupported,
+    no_access), executor_unsupported, not_found or wrong_mission.
+
+list-execution-targets:
+  Purpose:
+    Read-only: the execution targets you can launch a project's objectives on.
+  Flag details:
+    --project-id <id> | --mission-id <id>
+  Returns:
+    ExecutionTargetListDto { projectId, targets[] (executionTargetId, type, label,
+    deviceLabel, reachable, resources [{ resourceKey, connected }],
+    supportedAgents), defaultExecutor ({ kind: target, ... } or { kind: any }) }.
 
 reorder-objectives:
   Purpose:

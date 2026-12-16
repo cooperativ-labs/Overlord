@@ -22,6 +22,17 @@
 - Objective attachment tools follow the `<verb>_<noun>` MCP naming: `list_attachments`, `prepare_attachment_upload`, `finalize_attachment_upload`, `get_attachment_download_url`, `upload_attachment_file`. CLI commands use `attachment-*`. `mission_id` / `missionId` is optional for attachment calls when the objective or attachment id lets the server derive mission scope.
 - "Artifacts" may be published mid-turn with `add-artifact` / `overlord_add_artifact`, revised with `update-artifact` / `overlord_update_artifact`, or attached at `deliver` time (next_steps, test_results, migration, decision, note, url) — not user-uploaded files. Files attached by users live on objectives via the attachment tools above.
 
+## Orchestrate a mission
+
+When the user asks you to run or orchestrate a mission, follow
+[orchestration.md](orchestration.md): read `capacity` from
+`overlord_mission_status`, choose executors with
+`overlord_list_execution_targets`, launch with
+`overlord_launch_objectives({ missionId, operationId, objectives })` in your own
+order, and review each delivery before launching more. Agent launches never
+resume a Run Queue and pause a running queue that still holds waiting objectives
+of the same mission.
+
 ## Coordinate a bounded run
 
 These mission tools use the same arguments in the local connector and hosted MCP.

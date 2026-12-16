@@ -122,8 +122,8 @@ Command names, flags and response shapes are in
   session lifecycle. Hosted MCP and ordinary native hooks submit no reference.
 - **Queue work.** Runner queue, device, and project-resource operations are management
   surfaces, not part of the agent protocol. Agents never claim queue work through
-  `ovld protocol`; a user-facing agent may use `launch-objective` to create the same
-  execution request as the existing launch surface.
+  `ovld protocol`; a user-facing or orchestrating agent may use `launch-objective` or
+  `launch-objectives` to create execution requests (see "Agent-orchestrated launch").
 - **Attach response (ADR 0069).** `attach` and `resume-follow-up` return compact execution
   context (`attach-response-v4`): mission metadata; the full current `objective`;
   `objectives: [{ displayId, state, objective }]` in mission order, excluding the current
@@ -729,6 +729,55 @@ On `{status:"cursor_expired"}` read a fresh snapshot. A malformed or wrong-missi
 raises `invalid_cursor`. Every call requires the mission, objective, execution request, session
 and event read permissions in the owning workspace. Project automation is excluded.
 Hosted and connector MCP expose the same operation as `overlord_mission_status(missionId,cursor?,waitMs?)`.
+
+The snapshot also carries `capacity` (ADR 0170): `{ parallelAllowed, activeObjectiveIds,
+launchableNow, held: [{ objectiveId, reason }], defaultExecutor }`. It is computed in the
+snapshot transaction from the checks an agent launch applies (objective state, assigned agent,
+instructions, the mission sibling lock), ignores Run Queue membership, and is part of the cursor
+hash. `held` reasons are `sibling_active`, `manual`, `no_instruction` and `not_launchable`.
+`defaultExecutor` is `{ kind: "target", executionTargetId, label, reachable }` for the caller's
+web-app target selection (or the sole eligible target), else `{ kind: "any" }`. It is advisory:
+launch re-checks under the mission lock.
+
+### Agent-orchestrated launch (ADR 0170)
+
+An agent the user asked to orchestrate a mission launches objectives directly, in the order it
+chooses, several per call, and chooses per objective where each runs. `objectives.position` and
+Run Queue order bind only the human path; the agent launch path never reads them.
+
+- **Source.** `launch-objective` and `launch-objectives` (protocol and MCP) record
+  `requested_source = 'agent'`. Only the web-app Run button (REST) records `webapp`.
+- **Queues.** An agent launch never unpauses or resumes a Run Queue. A queued objective it
+  launches becomes that queue's `running` entry, linked to the new request, and leaves the queue
+  on delivery. When the launch creates a request while an unpaused queue holds a `waiting` or
+  `blocked` entry of the same mission (other than the launched objective's), that whole queue is
+  paused in the launch transaction, after the mission lock and in the dispatcher's lock order
+  (mission, queue, objective). In-flight entries keep running. The result lists `pausedQueueIds`
+  and a `status_change` mission event (`payload.kind = run_queue_paused_by_agent_launch`) names
+  the launch. A refused launch, or one that returns an existing request, pauses nothing.
+- **Agent.** `--agent` is optional and defaults to the objective's assigned agent. Manual
+  objectives are refused.
+- **Executor.** Default: the caller's web-app target selection for the project, resolved at launch
+  (a sole eligible target is the default; none means any eligible runner). Explicit: an
+  execution target the caller can access. Both are checked the same way: active grant and a
+  project resource on the target, reachable, the objective's resource connected, and, when the
+  target's runners report agents, the requested agent among them. Failure is
+  `execution_target_unavailable` (batch: `target_unavailable` with `targetReason`
+  `no_access | resource_not_connected | unreachable | agent_unsupported`); there is no fallback.
+- **Batch.** `launch-objectives --mission-id <ref> --objectives-file <json> [--operation-id <id>]`
+  takes 1 to 20 items `{ objectiveId, agent?, model?, reasoningEffort?, executor? }`. A malformed
+  batch launches nothing. Items are tried in the supplied order, each in its own transaction
+  through the shared launch primitive. Results are `launched`, `already_active` or `rejected` with
+  `reason` in `sibling_active | not_launchable | manual | no_instruction | permission |
+  target_unavailable | executor_unsupported | not_found | wrong_mission`. Partial success; no
+  atomic mode. With an operation id, request idempotency keys are
+  `agent_launch:<operationId>:<objectiveId>` and a re-send returns the original request.
+  `executor: { kind: "inline" }` is refused `executor_unsupported` until inline execution ships.
+- **Targets.** `list-execution-targets --project-id <ref> | --mission-id <ref>` (requires
+  `project:read`) lists the caller's eligible targets with reachability, resource connection per
+  resource key and reported agents, plus `defaultExecutor`.
+- Hosted and connector MCP expose `overlord_launch_objective`, `overlord_launch_objectives` and
+  `overlord_list_execution_targets`. Project automation tokens are refused.
 
 ### Mission cards and the project mission view (ADR 0130)
 

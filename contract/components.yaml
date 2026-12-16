@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '188.0.0'
+contractVersion: '188.1.0'
 
 components:
   protocol:
@@ -448,6 +448,7 @@ components:
       - 'overlord_mission_run exposes bounded queue dispatch, review and recovery via mission-run (ADR 0113)'
       - 'overlord_mission_status delegates coordinator snapshots and bounded cursor waits to mission-status (ADR 0112)'
       - 'overlord_list_deliveries, overlord_launch_objective, and overlord_reorder_objectives forward to Protocol list-deliveries, launch-objective, and reorder-objectives; list-deliveries returns the MissionDeliveriesDto page envelope, launch preserves execution-request queue semantics, and reorder requires the complete draft/submitted set (ADR 0056)'
+      - 'overlord_launch_objective, overlord_launch_objectives and overlord_list_execution_targets forward to Protocol launch-objective, launch-objectives and list-execution-targets; agent launches record requested_source agent, never resume a Run Queue and pause a running queue of the same mission (ADR 0170)'
       - 'overlord_search_missions exact-reference mode (contract v155): reference + projectId (+ workspaceId, limit, cursor) forwards Protocol search --reference unchanged and uncompacted; ranked filters are forwarded so Protocol rejects them; hosted MCP and local shim aligned'
       - "read-only overlord_list_project_statuses tool forwarding to Protocol statuses, returning one project's ordered board columns; overlord_search_missions.status remains a status TYPE filter and rejects project-defined status names"
       - 'overlord_search_missions v3: uses human project references resolved by Protocol, resourceKeys, explicit date bounds, status types, entityTypes, objectiveStates, matchesPerResult, and detail (compact default or full); returns grouped SearchResponseV3 without crossing the token/session selected organization. Compact keeps child identity/navigation and envelope completeness metadata while limiting child matches to two and omitting child snippets, matchedTerms, createdAt, and updatedAt. The hosted MCP and local shim stay schema- and behavior-aligned.'

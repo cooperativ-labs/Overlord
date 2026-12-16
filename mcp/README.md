@@ -104,7 +104,7 @@ The current tool catalog is mission-first:
 - `overlord_create_inbox_item`
 - `overlord_load_mission_context` — returns objective assignment fields for the agent, model, thinking level, and resource
 - `overlord_update_mission_due_date` — set, change or clear (`clearDueDate: true`) a mission due date; requires `mission:update`, and clearing keeps any linked schedule
-- `overlord_mission_status` — read every objective with its blockers, responsible actors, available actions and decision routes; reuse the `cursor` to wait for changes
+- `overlord_mission_status` — read every objective with its blockers, responsible actors, available actions and decision routes, plus launch `capacity`; reuse the `cursor` to wait for changes
 - `overlord_mission_run` — preview, start, inspect or resume an ordered run of objectives with review stops
 - `overlord_render_mission_cards`, `overlord_render_project_missions`, `overlord_render_human_action_items`, `overlord_render_queue` — read-only render tools that draw widgets and return the same data as text (described below)
 - `overlord_list_items` — triage the open risks, human actions and suggested objectives of one project or mission, without an attached session
@@ -126,7 +126,9 @@ The current tool catalog is mission-first:
 - `overlord_announcement_flag_claim` — retire one active claim with decisive target-commit evidence: `claimId`, the claim's `expectedRevision`, `targetCommit`, `reason` and `evidencePath` are required, with optional `evidenceField`, `observedVersion`, `convention` and `repositoryRule`; requires a live attached `sessionKey`
 - `overlord_announcement_reply` — append a reply (`announcementId` and `body` required), optionally with `claimId` and `replyingToReplyId`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
 - `overlord_list_deliveries` — read a `{ items, total, limit }` page of normalized delivery summaries, verification/follow-up notes, and authoritative delivery evidence for one mission
-- `overlord_launch_objective` — explicitly queue the normal execution request for one objective; this is distinct from attaching the MCP agent to work
+- `overlord_launch_objective` — launch one objective as an agent (`requested_source: agent`, agent defaults to the assigned agent); this is distinct from attaching the MCP agent to work
+- `overlord_launch_objectives` — orchestrate a mission: launch 1–20 objectives in the agent's own order with a per-objective executor and per-item results; agent launches never resume a Run Queue and pause a running queue holding waiting objectives of the same mission
+- `overlord_list_execution_targets` — read-only list of the targets the user can launch a project's objectives on, with reachability, resource connection, reported agents and the default executor
 - `overlord_reorder_objectives` — explicitly replace one mission's complete order of unstarted (draft/submitted) objectives
 - `overlord_add_objectives`
 - `overlord_update_objective` — rewrite the title in any state, turn auto-advance on or off, edit instruction text or the `summary` (or request one with `summaryRequest`) on draft objectives, reassign with `agent` (plus `model` / `reasoningEffort`; `manual`, alias `human`, assigns a person), and/or set `resourceKey` on an unstarted objective; optional `expectedRevision` refuses a stale write with 409 `objective_conflict`
@@ -355,6 +357,14 @@ MCP handlers call existing service/protocol functions and rely on their RBAC
 checks. They must not write database tables directly. Hosted MCP intentionally
 does not expose local filesystem inspection, runner queue claiming, execution
 target mutation, or branch actions.
+
+## Orchestrate from ChatGPT or Claude
+
+To orchestrate a mission, read `capacity` from `overlord_mission_status`, pick
+targets with `overlord_list_execution_targets`, and launch with
+`overlord_launch_objectives` in your own order (see
+`connectors/core/overlord-mission/reference/orchestration.md`). The bounded run
+below is the separate queue-based coordinator.
 
 ## Coordinate from ChatGPT or Claude
 
