@@ -17,8 +17,8 @@ Let an external AI agent orchestrate a mission:
   environment through a subagent;
 - review each delivery before deciding what to launch next.
 
-Keep the human path intact: the user-ordered, linear Run Queue and Mission Run preview/start for
-people who want sequential execution. The user-selected order belongs to the human path only. An
+Keep the human path intact: the user-ordered, linear Run Queue for people who want sequential
+execution. Mission Run is left unchanged; its future is decided separately in mission coo:1534. The user-selected order belongs to the human path only. An
 orchestrating agent is not bound by `objectives.position`, and nothing in the new path may consult
 it.
 
@@ -75,7 +75,7 @@ see section 10).
 | # | Decision | Status |
 | --- | --- | --- |
 | D1 | The original objective (make Mission Run start unqueued objectives without a synthetic queue) is superseded. The goal is agent orchestration, not a Mission Run refactor. | Decided |
-| D2 | Agents orchestrate with direct launch plus mission status. Humans keep Run Queue and Mission Run. Mission Run, its synthetic queues and the dispatcher are not changed. | Decided |
+| D2 | Agents orchestrate with direct launch plus mission status. Humans keep Run Queue. Mission Run, its synthetic queues and the dispatcher are not changed here; Mission Run's future is mission coo:1534. | Decided |
 | D3 | The user-selected order (`objectives.position`) is for humans running a mission sequentially. An orchestrating agent chooses its own order; the agent path never consults position. | Decided |
 | D4 | Parallelism is the mission flag `allow_parallel_objectives`, on by default. No numeric cap is added. On a serial mission the sibling lock still allows one active objective. | Decided |
 | D5 | Agents can launch several objectives in one call (`launch-objectives`, 1 to 20 items). | Decided |
@@ -191,7 +191,9 @@ capacity: {
 
 - Reword `overlord_launch_objective` and describe the new tools: an agent the user asked to
   orchestrate a mission may launch objectives in its own chosen order and choose their executor.
-- Describe `overlord_mission_run` as the human preview-and-run path.
+- Leave `overlord_mission_run` unchanged except a pointer that orchestrating agents should use
+  `launch-objectives`. (Calling it the human path was unverified: ADR 0113 describes it as a
+  coordinator tool, and it is exposed through protocol and MCP. Mission coo:1534 decides its future.)
 - Orchestration guide in the connector plugin docs: read status and targets, pick from
   `launchableNow`, choose an executor, launch, wait on status, review the delivery, then launch more
   or add follow-up objectives.
@@ -202,7 +204,7 @@ capacity: {
 `contract/protocol-commands.yaml` (new commands, relaxed `--agent`, `capacity`),
 `contract/protocol.md`, `contract/data/README.md` (`agent` source); `yarn version:contract minor`;
 CHANGELOG; `yarn connectors:mcp-tools`; `yarn connectors:capabilities`; protocol flags; ADR
-(agents orchestrate via direct launch, Mission Run is the human path, agent launches do not resume
+(agents orchestrate via direct launch, Mission Run unchanged pending coo:1534, agent launches do not resume
 queues, per-objective executor with web-app default); `yarn contract:check`.
 
 ## 5. Part B: inline executor and `delegated` status (major)
@@ -332,12 +334,13 @@ Part B:
 Answered and recorded: partial success (D6), agent launches never unpause (D15), pausing running
 queues (D19), no target restriction (D20), inline isolation (D21), lease bounds (D14).
 
-**Q7. Who updates other clients for `delegated`.** The sibling `mobile` repository and any external
-client that switches on request status must handle the new status before Part B ships. Codex will
-report it, but someone must own the change.
+**Q7. Other clients for `delegated`.** Assigned: objective coo:1528.xp8p updates the `mobile`
+app for `delegated`, the `agent` source and agent-launch queue pauses, after Parts A and B.
 
-**Q8. Mission Run's future.** After this ships, Mission Run is only the human preview-and-run path.
-Keep it as is, or plan to retire or simplify it later (out of scope here)?
+**Q8. Mission Run's future.** Assigned: mission coo:1534 researches and recommends keeping,
+re-basing, merging or retiring Mission Run. Open points it must settle include whether an agent
+launch should pause or refuse a running Mission Run, and whether any person uses Mission Run
+directly.
 
 **Q9. Pausing a queue that also holds other missions' work.** A queue can hold objectives from
 several missions. D19 pauses the whole queue, so an agent orchestrating mission A also stops that
