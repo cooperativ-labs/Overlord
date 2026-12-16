@@ -5,7 +5,8 @@ const ACTIVE_SIBLING_STATES: ObjectiveState[] = ['launching', 'executing', 'pend
 const ACTIVE_EXECUTION_REQUEST_STATES: ExecutionRequestDto['status'][] = [
   'queued',
   'claimed',
-  'launching'
+  'launching',
+  'delegated'
 ];
 
 export type LaunchSiblingGuard = {

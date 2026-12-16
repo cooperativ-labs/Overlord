@@ -127,7 +127,7 @@ The current tool catalog is mission-first:
 - `overlord_announcement_reply` — append a reply (`announcementId` and `body` required), optionally with `claimId` and `replyingToReplyId`; `clientRequestId` makes retries safe; requires a live attached `sessionKey`
 - `overlord_list_deliveries` — read a `{ items, total, limit }` page of normalized delivery summaries, verification/follow-up notes, and authoritative delivery evidence for one mission
 - `overlord_launch_objective` — launch one objective as an agent (`requested_source: agent`, agent defaults to the assigned agent); this is distinct from attaching the MCP agent to work
-- `overlord_launch_objectives` — orchestrate a mission: launch 1–20 objectives in the agent's own order with a per-objective executor and per-item results; agent launches never resume a Run Queue and pause a running queue holding waiting objectives of the same mission
+- `overlord_launch_objectives` — orchestrate a mission: launch 1–20 objectives in the agent's own order with a per-objective executor (`default`, `target` or `inline`: a `delegated` reservation a subagent binds with `overlord_attach_session` `executionRequestId`) and per-item results; agent launches never resume a Run Queue and pause a running queue holding waiting objectives of the same mission
 - `overlord_list_execution_targets` — read-only list of the targets the user can launch a project's objectives on, with reachability, resource connection, reported agents and the default executor
 - `overlord_reorder_objectives` — explicitly replace one mission's complete order of unstarted (draft/submitted) objectives
 - `overlord_add_objectives`

@@ -1534,9 +1534,9 @@ async function missionHasActiveExecution(missionId: string, workspaceId: string)
     await requireDatabaseClient().get(
       `SELECT 1 FROM execution_requests
           WHERE mission_id = ? AND workspace_id = ?
-            AND status IN ('queued', 'claimed', 'launching')
+            AND status IN (${ACTIVE_EXECUTION_REQUEST_STATUSES.map(() => '?').join(', ')})
           LIMIT 1`,
-      [missionId, workspaceId]
+      [missionId, workspaceId, ...ACTIVE_EXECUTION_REQUEST_STATUSES]
     )
   );
 }

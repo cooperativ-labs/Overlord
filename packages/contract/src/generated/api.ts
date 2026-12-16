@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "188.1.0";
+export const contractVersion = "189.0.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "15.1.0";
+export const apiVersion = "16.0.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -574,14 +574,21 @@ export interface ExecutionRequestDto {
   requestedModel: string | null;
   requestedReasoningEffort: string | null;
   launchConfig: AgentLaunchConfigDto;
-  status: "queued" | "claimed" | "launching" | "launched" | "failed" | "cleared" | "cancelled" | "expired";
+  /**
+   * `delegated` (ADR 0171): reserved for an orchestrating agent to run inline; never claimed by a runner. It is active like queued/claimed/launching and ends launched (attached), expired (lease lapsed), cleared or failed.
+   */
+  status: "queued" | "claimed" | "launching" | "launched" | "failed" | "cleared" | "cancelled" | "expired" | "delegated";
   requestedSource: string;
   localTargetMutationKind: ("branch_action" | "worktree_purge" | "capability_call") | null;
   lastError: string | null;
+  /**
+   * Lease end of a `delegated` (inline) request; absent for runner launches.
+   */
+  delegationExpiresAt?: DateTime;
   createdAt: DateTime;
   updatedAt: DateTime;
 }
-export const executionRequestDtoSchema: z.ZodType<ExecutionRequestDto> = z.object({ "id": z.string(), "workspaceId": z.string(), "projectId": z.string(), "missionId": z.string().nullable(), "objectiveId": z.string().nullable(), "executionTargetId": z.string().nullable(), "requestedAgent": z.string().nullable(), "requestedModel": z.string().nullable(), "requestedReasoningEffort": z.string().nullable(), "launchConfig": agentLaunchConfigDtoSchema, "status": z.enum(["queued", "claimed", "launching", "launched", "failed", "cleared", "cancelled", "expired"]), "requestedSource": z.string(), "localTargetMutationKind": z.enum(["branch_action", "worktree_purge", "capability_call"]).nullable(), "lastError": z.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
+export const executionRequestDtoSchema: z.ZodType<ExecutionRequestDto> = z.object({ "id": z.string(), "workspaceId": z.string(), "projectId": z.string(), "missionId": z.string().nullable(), "objectiveId": z.string().nullable(), "executionTargetId": z.string().nullable(), "requestedAgent": z.string().nullable(), "requestedModel": z.string().nullable(), "requestedReasoningEffort": z.string().nullable(), "launchConfig": agentLaunchConfigDtoSchema, "status": z.enum(["queued", "claimed", "launching", "launched", "failed", "cleared", "cancelled", "expired", "delegated"]), "requestedSource": z.string(), "localTargetMutationKind": z.enum(["branch_action", "worktree_purge", "capability_call"]).nullable(), "lastError": z.string().nullable(), "delegationExpiresAt": z.exactOptional(dateTimeSchema), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
 
 export interface TerminalSessionDto {
   executionRequestId: string;
@@ -674,7 +681,7 @@ export type MissionDetailDto = MissionDto & {
   objectives: ObjectiveDto[];
   statuses: ProjectStatusDto[];
   /**
-   * Active (queued, claimed, launching) requests, newest first.
+   * Active (queued, claimed, launching, delegated) requests, newest first.
    */
   executionRequests: ExecutionRequestDto[];
   terminalSessions: TerminalSessionDto[];
@@ -4635,8 +4642,8 @@ export const runQueueEntryStateSchema: z.ZodType<RunQueueEntryState> = z.enum(["
 export type RunQueueWaitingReason = "mission_busy" | "resource_disconnected" | "retry_pending";
 export const runQueueWaitingReasonSchema: z.ZodType<RunQueueWaitingReason> = z.enum(["mission_busy", "resource_disconnected", "retry_pending"]);
 
-export type ExecutionRequestStatus = "queued" | "claimed" | "launching" | "launched" | "failed" | "cleared" | "cancelled" | "expired";
-export const executionRequestStatusSchema: z.ZodType<ExecutionRequestStatus> = z.enum(["queued", "claimed", "launching", "launched", "failed", "cleared", "cancelled", "expired"]);
+export type ExecutionRequestStatus = "queued" | "claimed" | "launching" | "launched" | "failed" | "cleared" | "cancelled" | "expired" | "delegated";
+export const executionRequestStatusSchema: z.ZodType<ExecutionRequestStatus> = z.enum(["queued", "claimed", "launching", "launched", "failed", "cleared", "cancelled", "expired", "delegated"]);
 
 /**
  * One queue entry (packages/core/service/run-queue.ts `entryDto`).

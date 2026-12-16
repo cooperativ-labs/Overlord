@@ -76,12 +76,13 @@ function executionSummaryToDto(r: ExecutionRequestSummary): ExecutionRequestDto 
     requestedSource: r.requestedSource,
     localTargetMutationKind: executionRequestMutationKind(r.requestedSource, r.metadata),
     lastError: r.lastError,
+    ...(r.delegationExpiresAt ? { delegationExpiresAt: r.delegationExpiresAt } : {}),
     createdAt: r.createdAt,
     updatedAt: r.updatedAt
   };
 }
 
-/** Active (queued/claimed/launching) requests for a mission, newest first per objective. */
+/** Active (queued/claimed/launching/delegated) requests for a mission, newest first per objective. */
 export async function listMissionExecutionRequests(
   missionId: string
 ): Promise<ExecutionRequestDto[]> {
@@ -255,6 +256,8 @@ export type AgentLaunchInput = {
   executionTargetId?: string | null;
   idempotencyKey?: string | null;
   metadata?: Record<string, unknown>;
+  /** Inline executor (ADR 0171): reserve as a delegated request with this lease. */
+  inline?: { leaseMs?: number } | null;
 };
 
 export type AgentLaunchOutcome = {
@@ -262,6 +265,7 @@ export type AgentLaunchOutcome = {
   request: ExecutionRequestDto;
   executionTargetId: string | null;
   pausedQueueIds: string[];
+  leaseRenewed?: boolean;
 };
 
 /**
@@ -296,15 +300,19 @@ export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<A
       metadata: {
         launchedBy: AGENT_REQUESTED_SOURCE,
         actorWorkspaceUserId: workspaceUserId,
-        executor: { kind: input.executionTargetId ? 'target' : 'default' },
+        executor: {
+          kind: input.inline ? 'inline' : input.executionTargetId ? 'target' : 'default'
+        },
         ...(input.metadata ?? {})
-      }
+      },
+      inline: input.inline ?? null
     });
     return {
       outcome: result.outcome,
       request: executionSummaryToDto(result.request),
       executionTargetId: result.executionTargetId,
-      pausedQueueIds: result.pausedQueueIds
+      pausedQueueIds: result.pausedQueueIds,
+      ...(result.leaseRenewed ? { leaseRenewed: true } : {})
     };
   });
 }

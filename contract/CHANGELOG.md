@@ -21,6 +21,63 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.0.0] - 2026-12-16
+
+### Version
+
+- Major contract version 189.0.0, from 188.1.0.
+
+Contract impact: major. [ADR 0171](decisions/0171-inline-agent-execution-delegated-status.md)
+adds inline agent execution through a new `delegated` execution request status
+(mission coo:1528, Part B).
+
+### Data
+
+- `execution_requests.status` (closed vocabulary) gains `delegated`: an inline
+  reservation an orchestrating agent's subagent attaches to; never claimed by a
+  runner.
+- New nullable column `execution_requests.delegation_expires_at` (the lease),
+  required by CHECK while `status = 'delegated'`, with a partial expiry index.
+- Migration `20261216120000_execution_request_delegated_status`: Postgres adds
+  the column and replaces the status CHECK; SQLite rebuilds the table, copying
+  every row unchanged and recreating every index and the run-queue idempotency
+  triggers. No existing row changes meaning; no backfill.
+
+### Protocol and MCP
+
+- `launch-objectives` executor `{ kind: "inline", leaseSeconds? }` (60..1800,
+  default 900) creates a `delegated` request through the shared launch
+  primitive with the ADR 0170 queue rules, moves the objective to `launching`,
+  and returns `executionRequestId`, `delegationExpiresAt`, `attachCommand` and
+  `leaseRenewed`. A re-send with the same operation id renews a live lease and
+  returns `already_active`; one whose delegation ended is rejected
+  `delegation_expired`.
+- Breaking: the batch reason `executor_unsupported` is removed (inline is
+  supported); `delegation_expired` is added.
+- `attach --execution-request-id` (MCP `overlord_attach_session`
+  `executionRequestId`, new) binds a `delegated` request: request `launched`,
+  objective `executing`, in the attach transaction. A lapsed or ended
+  delegation is refused 409 `delegation_expired`.
+- Stale recovery expires a lapsed delegation without requeueing and returns the
+  objective to `draft`; clearing a delegation does the same.
+- `mission-status` reports the launch blocker `awaiting_delegated_attach`
+  (actor `worker`) while a delegation waits for its subagent.
+
+### REST
+
+- `ExecutionRequestDto.status` and `ExecutionRequestStatus` gain `delegated`;
+  `ExecutionRequestDto` gains optional `delegationExpiresAt` (OpenAPI 16.0.0).
+
+### Compatibility
+
+- Clients that switch exhaustively on execution request status (the `mobile`
+  app, external integrations) must handle `delegated` as an active,
+  not-yet-attached state. Runners need no change: claim, its wake trigger and
+  recovery match `queued` / `claimed` / `launching` / `launched` explicitly.
+- Every conformance manifest is restamped to 189.0.0.
+- Orchestrators relying on `executor_unsupported` to detect missing inline
+  support must update.
+
 ## [188.1.0] - 2026-12-16
 
 ### Version

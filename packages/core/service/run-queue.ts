@@ -193,7 +193,7 @@ async function resolveMissionRunQueue(
 }
 
 /** Mirrors `ACTIVE_EXECUTION_REQUEST_STATUSES` in `execution-requests.ts`, which imports this module. */
-const ACTIVE_REQUEST_STATUSES = ['queued', 'claimed', 'launching'] as const;
+const ACTIVE_REQUEST_STATUSES = ['queued', 'claimed', 'launching', 'delegated'] as const;
 
 /**
  * Seed a just-created mission queue with the mission's already-running

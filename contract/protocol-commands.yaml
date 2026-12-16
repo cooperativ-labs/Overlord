@@ -167,6 +167,7 @@ sessionLifecycle:
       - 'When the session project links a resource, agentInstructions adds the Contract announcement board section in the connection method wording (ADR 0139); load-context never carries it'
       - 'Appends the session project’s current shared attach instructions to agentInstructions when configured'
       - 'When --objective-id or --execution-request-id is present, attach pins to that objective and must not rediscover via mission state'
+      - '--execution-request-id naming a delegated request (ADR 0171) binds the new session, moves the request to launched and the objective to executing in the attach transaction; a lapsed or ended delegation (expired, cleared, cancelled, failed) is refused with 409 delegation_expired and no session is created'
       - 'A fresh attach records the identified executing agent and any reported model on the objective. CLI attach infers a native Codex or Claude Code identity when --agent is omitted. Without an identified caller, only an explicitly bound launching or launched request can supply the executor. Reattaching with an existing session key leaves the assignment unchanged.'
       - 'A pinned completed objective refuses attach and gives the follow-up recovery instruction for the caller connection method'
       - 'Without a pin, attach rediscovers in this order: the single executing, launching or pending_delivery objective (two equally ranked active objectives return 409 ambiguous_active_objective); then the first submitted objective; then the next runnable draft (first draft with instruction text); then the first draft; then the first unfinished objective — each by position, created_at, id (ADR 0056)'
@@ -761,15 +762,17 @@ missionDiscovery:
     responseShape: LaunchObjectivesResultDto
     rules:
       - 'Protocol-only; no REST route. Requires execution_request:create in each objective workspace; a refusal is reported per item.'
-      - 'Items: JSON array of 1..20 objects { objectiveId, agent?, model?, reasoningEffort?, executor? } with unique objectiveId. executor is omitted or { kind: default }, { kind: target, executionTargetId }, or { kind: inline } (rejected executor_unsupported until inline execution ships).'
+      - 'Items: JSON array of 1..20 objects { objectiveId, agent?, model?, reasoningEffort?, executor? } with unique objectiveId. executor is omitted or { kind: default }, { kind: target, executionTargetId }, or { kind: inline, leaseSeconds? } (integer 60..1800, default 900; any other value makes the batch malformed).'
+      - 'Inline (ADR 0171): creates a delegated request (requested_source agent, no execution target, delegation_expires_at = now + lease) that no runner claims, and moves the objective to launching. Its result also carries executionRequestId, delegationExpiresAt, attachCommand and leaseRenewed. A re-send with the same --operation-id while the delegation is live returns already_active and renews the lease; one whose keyed delegation lapsed or was cleared is rejected delegation_expired.'
       - 'Items are tried in the supplied order, never objectives.position order, each through the shared launch primitive with launch-objective semantics (requested_source agent, no queue resume, same-mission running queue pause). Queue membership is ignored for eligibility and ordering. Partial success; there is no atomic mode.'
       - 'With --operation-id (8..128 of [A-Za-z0-9._:-]) each request uses idempotency key agent_launch:<operationId>:<objectiveId>; re-sending returns the original request. Without it the active-request check still prevents duplicates.'
-      - 'Result per item: { objectiveId, status: launched, request, executionTargetId, executor } | { objectiveId, status: already_active, request, executionTargetId } | { objectiveId, status: rejected, reason, message, targetReason? }. reason is one of sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable, executor_unsupported, not_found, wrong_mission; targetReason (target_unavailable only) is one of unreachable, resource_not_connected, agent_unsupported, no_access.'
+      - 'Result per item: { objectiveId, status: launched, request, executionTargetId, executor } | { objectiveId, status: already_active, request, executionTargetId } | { objectiveId, status: rejected, reason, message, targetReason? }. reason is one of sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable, delegation_expired, not_found, wrong_mission; targetReason (target_unavailable only) is one of unreachable, resource_not_connected, agent_unsupported, no_access.'
       - 'Response LaunchObjectivesResultDto: { missionId, results[] in supplied order, pausedQueueIds[] (union over items) }.'
     sideEffects:
       - queues-execution-request
       - may-transition-draft-objective-to-launching
       - may-pause-run-queue
+      - may-renew-delegation-lease
 
   list-execution-targets:
     transport: protocol

@@ -1633,7 +1633,7 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
       },
       title: 'Launch several objectives',
       description:
-        "Use this when the user asked you to orchestrate a mission: launch 1 to 20 of its objectives in the order you choose, to run in parallel where the mission allows. Pick candidates from overlord_mission_status capacity.launchableNow; objective order and Run Queues do not bind you. Each item is tried in the order given, in its own transaction, and gets its own result: launched, already_active, or rejected with a reason (sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable with targetReason, executor_unsupported, not_found, wrong_mission); one refusal never stops the others. executor per item: omit or {kind:'default'} for the user's web-app target, {kind:'target', executionTargetId} for a target from overlord_list_execution_targets; {kind:'inline'} is not available yet. A launch pauses a running Run Queue that still holds waiting objectives of the same mission (pausedQueueIds). Send an operationId and reuse it on retries so nothing launches twice. Then wait with overlord_mission_status and review each delivery before launching more.",
+        "Use this when the user asked you to orchestrate a mission: launch 1 to 20 of its objectives in the order you choose, to run in parallel where the mission allows. Pick candidates from overlord_mission_status capacity.launchableNow; objective order and Run Queues do not bind you. Each item is tried in the order given, in its own transaction, and gets its own result: launched, already_active, or rejected with a reason (sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable with targetReason, delegation_expired, not_found, wrong_mission); one refusal never stops the others. executor per item: omit or {kind:'default'} for the user's web-app target, {kind:'target', executionTargetId} for a target from overlord_list_execution_targets, or {kind:'inline', leaseSeconds?} to run it yourself, usually through a subagent: it reserves the objective as a delegated request (lease 60-1800 s, default 900) and returns executionRequestId, delegationExpiresAt and attachCommand; the subagent attaches with that executionRequestId before the lease ends, and re-sending with the same operationId renews the lease. Delegate just before you spawn the subagent. Inline runs share your checkout; isolating parallel inline runs is your job. A launch pauses a running Run Queue that still holds waiting objectives of the same mission (pausedQueueIds). Send an operationId and reuse it on retries so nothing launches twice. Then wait with overlord_mission_status and review each delivery before launching more.",
       inputSchema: objectSchema(
         {
           missionId: stringProperty('Mission UUID or display id.'),
@@ -1652,10 +1652,17 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
                 executor: {
                   type: 'object',
                   description:
-                    "Where it runs: {kind:'default'} (the user's web-app target), {kind:'target', executionTargetId}, or {kind:'inline'} (not available yet).",
+                    "Where it runs: {kind:'default'} (the user's web-app target), {kind:'target', executionTargetId}, or {kind:'inline', leaseSeconds?} (you run it, usually through a subagent).",
                   properties: {
                     kind: { type: 'string', enum: ['default', 'target', 'inline'] },
-                    executionTargetId: stringProperty('Required when kind is target.')
+                    executionTargetId: stringProperty('Required when kind is target.'),
+                    leaseSeconds: {
+                      type: 'integer',
+                      minimum: 60,
+                      maximum: 1800,
+                      description:
+                        'Inline only: how long the reservation waits for the subagent to attach. Default 900.'
+                    }
                   },
                   required: ['kind']
                 }
@@ -1670,7 +1677,7 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
         ['missionId', 'objectives']
       ),
       outputSchema: protocolOutputSchema(
-        'LaunchObjectivesResultDto: missionId, results in the order given (objectiveId, status, request, executionTargetId, or reason, message, targetReason), pausedQueueIds.'
+        'LaunchObjectivesResultDto: missionId, results in the order given (objectiveId, status, request, executionTargetId, and for inline executionRequestId, delegationExpiresAt, attachCommand; or reason, message, targetReason), pausedQueueIds.'
       ),
       annotations: writeAction
     },
@@ -2175,12 +2182,13 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
         args: {
           agent: { flag: '--agent', default: defaultAgent },
           model: '--model',
-          executionTargetId: '--execution-target-id'
+          executionTargetId: '--execution-target-id',
+          executionRequestId: '--execution-request-id'
         }
       },
       title: 'Attach to mission',
       description:
-        'Use this only after the user asks the connected agent to begin work on a mission. It opens an MCP-hosted session for later updates and delivery. Returns compact objectives and current-objective directives (newest 10); full history is available through load mission context. Pass objectiveId when the caller already knows which objective to execute so attach does not rediscover another one.',
+        'Use this only after the user asks the connected agent to begin work on a mission. It opens an MCP-hosted session for later updates and delivery. Returns compact objectives and current-objective directives (newest 10); full history is available through load mission context. Pass objectiveId when the caller already knows which objective to execute so attach does not rediscover another one. A subagent running an objective its orchestrator launched inline passes the executionRequestId it was given; attach refuses an expired or cleared delegation with delegation_expired.',
       inputSchema: objectSchema(
         {
           missionId: stringProperty(
@@ -2193,6 +2201,9 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
           model: stringProperty('Optional model identifier.'),
           executionTargetId: stringProperty(
             'Optional local execution target id for resolving sibling project resource paths.'
+          ),
+          executionRequestId: stringProperty(
+            'Optional execution request id to bind, such as the delegated request an inline launch returned. Pins attach to its objective.'
           )
         },
         []

@@ -52,7 +52,7 @@ import {
 } from './project-resource-read-bindings.ts';
 import { resolveObjectiveWorkingDirectory } from './projects.js';
 import { asRecord, parseMetadataJson } from './records.js';
-import { enqueueRunQueueDispatch } from './run-queue.js';
+import { enqueueRunQueueDispatch, resetWedgedLaunchingObjective } from './run-queue.js';
 import { TERMINAL_PROBE_TIMEOUT_MS } from './terminal-probe-policy.ts';
 import {
   LAUNCH_SESSION_METADATA_KEY,
@@ -64,12 +64,35 @@ import { newId, nowIso } from './util.js';
 
 export { asRecord, parseMetadataJson };
 
-export const ACTIVE_EXECUTION_REQUEST_STATUSES = ['queued', 'claimed', 'launching'] as const;
+/**
+ * Requests that still hold their objective: the duplicate-launch check, the
+ * Run Queue's wedged-launch reset and target deletion all read this list.
+ * `delegated` (ADR 0171) is active but never claimable: runner claim, the claim
+ * long-poll wake trigger and stale recovery match `queued` / `claimed` /
+ * `launching` / `launched` explicitly and never return or requeue it.
+ */
+export const ACTIVE_EXECUTION_REQUEST_STATUSES = [
+  'queued',
+  'claimed',
+  'launching',
+  'delegated'
+] as const;
+/** An objective reserved for an orchestrating agent to run itself (inline executor). */
+export const DELEGATED_EXECUTION_REQUEST_STATUS = 'delegated';
 // Objective states from which a run may still proceed (create a request, claim a
 // queued request, or remain a candidate for stale-launch expiry).
 export { LAUNCHABLE_OBJECTIVE_STATES };
 const CLAIM_TTL_MS = 15 * 60 * 1000;
 const LAUNCH_ATTACH_TTL_MS = 15 * 60 * 1000;
+/**
+ * Delegation lease (ADR 0171, D14): how long an inline reservation waits for
+ * its subagent to attach. The default reuses the launch-to-attach window; the
+ * cap bounds how long a crashed orchestrator can strand an objective, and a
+ * re-send with the same operation id renews it for longer waits.
+ */
+export const DEFAULT_DELEGATION_LEASE_MS = LAUNCH_ATTACH_TTL_MS;
+export const MIN_DELEGATION_LEASE_SECONDS = 60;
+export const MAX_DELEGATION_LEASE_SECONDS = 1800;
 // How long a request may sit in `launching` before expiry reclaims it. The window
 // between `POST …/launching` and `POST …/launched` covers worktree preparation and
 // opening the terminal, which on a cold, large repository with pre-launch commands
@@ -191,6 +214,8 @@ export type ExecutionRequestSummary = {
   claimedByDeviceId: string | null;
   claimedByExecutionTargetId: string | null;
   claimExpiresAt: string | null;
+  /** Lease of a `delegated` (inline) request; null for every runner launch. */
+  delegationExpiresAt: string | null;
   launchedSessionId: string | null;
   resolvedWorkingDirectory: string | null;
   lastError: string | null;
@@ -227,6 +252,7 @@ function rowToSummary(row: {
   claimed_by_device_id: string | null;
   claimed_by_execution_target_id: string | null;
   claim_expires_at: string | null;
+  delegation_expires_at?: string | null;
   launched_session_id: string | null;
   resolved_working_directory: string | null;
   last_error: string | null;
@@ -256,6 +282,7 @@ function rowToSummary(row: {
     claimedByDeviceId: row.claimed_by_device_id,
     claimedByExecutionTargetId: row.claimed_by_execution_target_id,
     claimExpiresAt: row.claim_expires_at,
+    delegationExpiresAt: row.delegation_expires_at ?? null,
     launchedSessionId: row.launched_session_id,
     resolvedWorkingDirectory: row.resolved_working_directory,
     lastError: row.last_error,
@@ -313,6 +340,8 @@ type ExecutionRequestStateRow = {
   background_probe_key: string | null;
 };
 
+type DelegationAwareRow = ExecutionRequestStateRow & { delegation_expires_at: string | null };
+
 async function getExecutionRequestStateRow({
   ctx,
   requestId
@@ -365,6 +394,41 @@ async function appendExecutionRequestEvent({
       nowIso()
     ]
   );
+}
+
+/**
+ * A delegation that ends without an attach (lease lapsed, cleared) frees its
+ * objective: one still parked in `launching` with no other active request goes
+ * back to `draft`, so it no longer holds the sibling lock or shows as active in
+ * `capacity`, and can be launched again. Same reset the Run Queue dispatcher
+ * applies to a wedged launch (`resetWedgedLaunchingObjective`).
+ */
+async function releaseDelegatedObjective({
+  ctx,
+  row,
+  now
+}: {
+  ctx: ServiceContext;
+  row: Pick<ExecutionRequestStateRow, 'project_id' | 'mission_id' | 'objective_id'>;
+  now: string;
+}): Promise<void> {
+  if (row.objective_id === null) return;
+  if (!(await resetWedgedLaunchingObjective(ctx.db, row.objective_id, now))) return;
+  const objective = await ctx.db.get<{ revision: number }>(
+    'SELECT revision FROM objectives WHERE id = ?',
+    [row.objective_id]
+  );
+  await recordChange({
+    ctx,
+    entityType: 'objective',
+    entityId: row.objective_id,
+    operation: 'update',
+    entityRevision: objective?.revision ?? 1,
+    projectId: row.project_id,
+    missionId: row.mission_id,
+    objectiveId: row.objective_id,
+    changedFields: ['state']
+  });
 }
 
 /**
@@ -511,7 +575,8 @@ export async function createExecutionRequest({
   executionTargetId = null,
   metadata = {},
   eventSummary,
-  eventPayload = {}
+  eventPayload = {},
+  delegationExpiresAt = null
 }: {
   ctx: ServiceContext;
   missionId: string;
@@ -527,6 +592,12 @@ export async function createExecutionRequest({
   metadata?: Record<string, unknown>;
   eventSummary?: string | null;
   eventPayload?: Record<string, unknown>;
+  /**
+   * Inline executor (ADR 0171): create the request as `delegated` with this
+   * lease instead of `queued`. No runner ever claims it and no working
+   * directory is resolved: the orchestrator runs it in its own environment.
+   */
+  delegationExpiresAt?: string | null;
 }): Promise<ExecutionRequestSummary> {
   const mission = await resolveMissionId(ctx, missionId);
   type LaunchableObjectiveRow = {
@@ -614,13 +685,16 @@ export async function createExecutionRequest({
   const now = nowIso();
   const id = newId();
   const resolvedProjectId = await resolveProjectId(ctx, mission.projectId);
-  const { workingDirectory: resolvedDirectory, resourceId } = await resolveWorkingDirectory({
-    ctx,
-    projectId: resolvedProjectId,
-    objectiveResourceKey: objective.resource_key,
-    explicitWorkingDirectory: workingDirectory,
-    executionTargetId
-  });
+  const delegated = Boolean(delegationExpiresAt);
+  const { workingDirectory: resolvedDirectory, resourceId } = delegated
+    ? { workingDirectory: null, resourceId: null }
+    : await resolveWorkingDirectory({
+        ctx,
+        projectId: resolvedProjectId,
+        objectiveResourceKey: objective.resource_key,
+        explicitWorkingDirectory: workingDirectory,
+        executionTargetId
+      });
 
   await ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
@@ -631,8 +705,8 @@ export async function createExecutionRequest({
             requested_model, requested_reasoning_effort, launch_mode, launch_flags_json,
             requested_source, idempotency_key, status, requested_by_workspace_user_id,
             resolved_resource_id, resolved_working_directory, metadata_json,
-            created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'run', ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, 1)`,
+            delegation_expires_at, created_at, updated_at, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'run', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       [
         id,
         ctx.workspace.id,
@@ -646,10 +720,12 @@ export async function createExecutionRequest({
         JSON.stringify(launchFlags),
         requestedSource,
         idempotencyKey ?? null,
+        delegated ? DELEGATED_EXECUTION_REQUEST_STATUS : 'queued',
         ctx.actorWorkspaceUserId,
         resourceId,
         resolvedDirectory,
         JSON.stringify(metadata),
+        delegationExpiresAt,
         now,
         now
       ]
@@ -1330,6 +1406,9 @@ export async function clearExecutionRequests({
         now,
         failureReason: 'Execution request cleared before the agent attached.'
       });
+      if (row.status === DELEGATED_EXECUTION_REQUEST_STATUS) {
+        await releaseDelegatedObjective({ ctx: txCtx, row, now });
+      }
     }
     return { cleared: rows.length };
   });
@@ -1367,6 +1446,9 @@ export async function expireStaleExecutionRequests({
             AND (
               (er.status = 'claimed' AND er.claim_expires_at IS NOT NULL AND er.claim_expires_at < ?)
               OR
+              (er.status = 'delegated'
+                AND er.delegation_expires_at IS NOT NULL AND er.delegation_expires_at < ?)
+              OR
               (er.requested_source <> ?
                 AND er.status = 'launched' AND er.launched_session_id IS NULL
                 AND er.launch_completed_at IS NOT NULL AND er.launch_completed_at < ?
@@ -1379,6 +1461,7 @@ export async function expireStaleExecutionRequests({
             )`,
       [
         ctx.workspace.id,
+        now,
         now,
         LOCAL_TARGET_MUTATION_REQUESTED_SOURCE,
         attachCutoff,
@@ -1394,9 +1477,11 @@ export async function expireStaleExecutionRequests({
       const message =
         row.status === 'claimed'
           ? 'Execution request expired before launch started.'
-          : row.status === 'launching'
-            ? 'Execution request expired before the runner reported a completed launch.'
-            : 'Execution request expired before the launched agent attached.';
+          : row.status === DELEGATED_EXECUTION_REQUEST_STATUS
+            ? 'Delegation lease expired before the agent attached.'
+            : row.status === 'launching'
+              ? 'Execution request expired before the runner reported a completed launch.'
+              : 'Execution request expired before the launched agent attached.';
       await txCtx.db.run(
         `UPDATE execution_requests
               SET status = 'expired',
@@ -1424,6 +1509,11 @@ export async function expireStaleExecutionRequests({
         now,
         failureReason: message
       });
+      // A lapsed delegation is never requeued: no runner could claim it. Free
+      // the objective so the orchestrator (or a person) can launch it again.
+      if (row.status === DELEGATED_EXECUTION_REQUEST_STATUS) {
+        await releaseDelegatedObjective({ ctx: txCtx, row, now });
+      }
       // An answer job a runner claimed and never completed may have been sent:
       // close its delivery record as unconfirmed instead of leaving it "sending".
       const stored = (await txCtx.db.get(
@@ -1462,7 +1552,8 @@ export async function linkExecutionRequestToSession({
     const row = executionRequestId
       ? ((await txCtx.db.get(
           `SELECT id, workspace_id, project_id, mission_id, objective_id, execution_target_id,
-                    status, revision, launch_flags_json, launched_session_id, background_probe_key
+                    status, revision, launch_flags_json, launched_session_id, background_probe_key,
+                    delegation_expires_at
                FROM execution_requests
               WHERE id = ?
                 AND workspace_id = ?
@@ -1470,21 +1561,22 @@ export async function linkExecutionRequestToSession({
                 AND objective_id = ?
                 AND deleted_at IS NULL`,
           [executionRequestId, ctx.workspace.id, missionId, objectiveId]
-        )) as ExecutionRequestStateRow | undefined)
+        )) as DelegationAwareRow | undefined)
       : ((await txCtx.db.get(
           `SELECT id, workspace_id, project_id, mission_id, objective_id, execution_target_id,
-                    status, revision, launch_flags_json, launched_session_id, background_probe_key
+                    status, revision, launch_flags_json, launched_session_id, background_probe_key,
+                    delegation_expires_at
                FROM execution_requests
               WHERE workspace_id = ?
                 AND mission_id = ?
                 AND objective_id = ?
-                AND status IN ('launching', 'launched')
+                AND status IN ('launching', 'launched', 'delegated')
                 AND launched_session_id IS NULL
                 AND deleted_at IS NULL
               ORDER BY updated_at DESC, created_at DESC
               LIMIT 1`,
           [ctx.workspace.id, missionId, objectiveId]
-        )) as ExecutionRequestStateRow | undefined);
+        )) as DelegationAwareRow | undefined);
 
     if (!row) {
       if (executionRequestId) {
@@ -1495,6 +1587,71 @@ export async function linkExecutionRequestToSession({
         );
       }
       return null;
+    }
+
+    const now = nowIso();
+    if (row.delegation_expires_at !== null && row.delegation_expires_at !== undefined) {
+      // An inline reservation (ADR 0171). Its request id is the subagent's
+      // ticket: once the lease lapsed or the reservation was cleared, attach is
+      // refused so the orchestrator launches again instead of running work
+      // nobody holds. A lease that lapsed but was not swept yet is refused too.
+      const lapsed =
+        row.status === DELEGATED_EXECUTION_REQUEST_STATUS &&
+        Date.parse(String(row.delegation_expires_at)) < Date.parse(now);
+      if (
+        lapsed ||
+        (row.status !== DELEGATED_EXECUTION_REQUEST_STATUS &&
+          !['launching', 'launched'].includes(row.status))
+      ) {
+        throw new ServiceError(
+          `Delegation ${row.id} is no longer held (${lapsed ? 'lease expired' : row.status}); launch the objective again.`,
+          'delegation_expired',
+          409
+        );
+      }
+    }
+    if (row.status === DELEGATED_EXECUTION_REQUEST_STATUS) {
+      // Bind the subagent's session and complete the delegation in the attach
+      // transaction: delegated -> launched. The caller moves the objective to
+      // executing in the same transaction.
+      const revision = row.revision + 1;
+      const updated = await txCtx.db.run(
+        `UPDATE execution_requests
+            SET status = 'launched',
+                launched_session_id = ?,
+                launch_started_at = COALESCE(launch_started_at, ?),
+                launch_completed_at = ?,
+                updated_at = ?,
+                revision = ?
+          WHERE id = ? AND status = 'delegated' AND revision = ?`,
+        [sessionId, now, now, now, revision, row.id, row.revision]
+      );
+      if (updated.changes === 0) {
+        throw new ServiceError(
+          'Execution request changed while linking session',
+          'execution_request_conflict',
+          409
+        );
+      }
+      await recordExecutionRequestUpdate({
+        ctx: txCtx,
+        row,
+        revision,
+        changedFields: ['status', 'launched_session_id', 'launch_started_at', 'launch_completed_at']
+      });
+      await appendExecutionRequestEvent({
+        ctx: txCtx,
+        row,
+        summary: 'Delegated execution attached: the orchestrating agent started the objective.',
+        payload: { sessionId }
+      });
+      await reconcileLinkedRunQueueEntry({
+        db: txCtx.db,
+        requestId: row.id,
+        state: 'running',
+        now
+      });
+      return await getExecutionRequest({ ctx: txCtx, id: row.id });
     }
 
     if (!['launching', 'launched'].includes(row.status)) {
@@ -1516,7 +1673,6 @@ export async function linkExecutionRequestToSession({
     if (row.launched_session_id === sessionId)
       return await getExecutionRequest({ ctx: txCtx, id: row.id });
 
-    const now = nowIso();
     const revision = row.revision + 1;
     const updated = await txCtx.db.run(
       `UPDATE execution_requests

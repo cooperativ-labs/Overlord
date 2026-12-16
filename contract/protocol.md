@@ -769,10 +769,36 @@ Run Queue order bind only the human path; the agent launch path never reads them
   batch launches nothing. Items are tried in the supplied order, each in its own transaction
   through the shared launch primitive. Results are `launched`, `already_active` or `rejected` with
   `reason` in `sibling_active | not_launchable | manual | no_instruction | permission |
-  target_unavailable | executor_unsupported | not_found | wrong_mission`. Partial success; no
+  target_unavailable | delegation_expired | not_found | wrong_mission`. Partial success; no
   atomic mode. With an operation id, request idempotency keys are
   `agent_launch:<operationId>:<objectiveId>` and a re-send returns the original request.
-  `executor: { kind: "inline" }` is refused `executor_unsupported` until inline execution ships.
+- **Inline executor (ADR 0171).** `executor: { kind: "inline", leaseSeconds? }` lets the
+  orchestrator run the objective itself, usually through a subagent. It goes through the same
+  primitive and queue rules as every agent launch, resolves no target and checks no resource,
+  and creates the request as `delegated`: never claimable by a runner, with
+  `delegation_expires_at = now + lease`. `leaseSeconds` is an integer from 60 to 1800 (default
+  900, the launch-to-attach window); any other value makes the batch malformed. The objective
+  moves to `launching`. A launched or already-active item holding a delegation also carries
+  `executionRequestId`, `delegationExpiresAt`, `attachCommand` (`ovld protocol attach
+  --mission-id <mission> --execution-request-id <id>`) and `leaseRenewed`. Re-sending with the
+  same operation id while the delegation is live returns `already_active` and renews the lease
+  to now plus the item's lease (never shortening it); a re-send whose keyed delegation lapsed or
+  was cleared is `rejected` with `delegation_expired`, and the orchestrator launches again with a
+  new operation id. Any other launch of a delegated objective returns it as `already_active`.
+  Inline runs get no Runner Layer worktree isolation: parallel inline subagents share the
+  orchestrator's checkout unless it opens a separate checkout or worktree, which is its
+  responsibility. Orchestrators delegate just before spawning the subagent.
+- **Attach to a delegation.** `attach --execution-request-id <id>` (MCP `executionRequestId`)
+  on a `delegated` request binds the new session, moves the request to `launched` and the
+  objective to `executing` in the attach transaction, and records the attaching agent's
+  identity (which may differ from the assigned agent). A lapsed lease (swept or not) or a
+  delegation that ended without an attach (`expired`, `cleared`, `cancelled`, `failed`) is
+  refused with 409 `delegation_expired` and no session is created. An unpinned attach that
+  rediscovers the objective also binds its live delegation. After attach the request is no
+  longer consulted. An inline session has no session channel lease and no runner terminal
+  probe: liveness is only `agent_sessions.last_heartbeat_at` (written by heartbeats and session
+  updates) and session end, and nothing ends a silent session automatically. The orchestrator
+  watches mission status and its own subagents; a person can disconnect the objective.
 - **Targets.** `list-execution-targets --project-id <ref> | --mission-id <ref>` (requires
   `project:read`) lists the caller's eligible targets with reachability, resource connection per
   resource key and reported agents, plus `defaultExecutor`.

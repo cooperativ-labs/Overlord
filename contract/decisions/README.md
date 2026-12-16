@@ -37,6 +37,7 @@ record and the index disagree.
 
 - [0169 — Retire the legacy hosted MCP connector](0169-retire-legacy-hosted-mcp.md)
 - [0170 — Agents orchestrate missions through direct objective launch](0170-agent-orchestrated-objective-launch.md)
+- [0171 — Inline agent execution through the `delegated` execution request status](0171-inline-agent-execution-delegated-status.md)
 - [0168 — Serve hosted MCP through a dedicated gateway](0168-hosted-mcp-gateway.md)
 - [0167 — Preserve harness temp directories during delivery-aware pruning](0167-delivery-aware-scratch-pruning.md)
 - [0166 — Default new missions to parallel objectives](0166-default-new-missions-to-parallel-objectives.md)

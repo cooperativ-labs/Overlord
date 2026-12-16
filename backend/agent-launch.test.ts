@@ -293,15 +293,17 @@ test('bad items get their own reasons without stopping the others', async () => 
       ['rejected', 'manual', null],
       ['rejected', 'no_instruction', null],
       ['rejected', 'not_launchable', null],
-      ['rejected', 'executor_unsupported', null],
+      ['launched', null, null],
       ['rejected', 'target_unavailable', 'no_access'],
       ['rejected', 'not_found', null],
       ['rejected', 'wrong_mission', null],
       ['launched', null, null]
     ]
   );
-  for (const objective of [manual, empty, done, inline, badTarget, other.objectives[0]])
+  for (const objective of [manual, empty, done, badTarget, other.objectives[0]])
     assert.equal(requestsFor(objective!.id).length, 0);
+  // Inline is available since ADR 0171: it reserves the objective as delegated.
+  assert.equal(requestsFor(inline!.id)[0]?.status, 'delegated');
 });
 
 test('a malformed batch launches nothing', async () => {

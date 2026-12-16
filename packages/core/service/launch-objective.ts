@@ -25,6 +25,8 @@ import { ServiceError } from './errors.js';
 import {
   ACTIVE_EXECUTION_REQUEST_STATUSES,
   createExecutionRequest,
+  DEFAULT_DELEGATION_LEASE_MS,
+  DELEGATED_EXECUTION_REQUEST_STATUS,
   type ExecutionRequestSummary,
   LAUNCHABLE_OBJECTIVE_STATES,
   selectExecutionRequestSummaries
@@ -60,7 +62,7 @@ export type LaunchRejectionReason =
   | 'no_instruction'
   | 'permission'
   | 'target_unavailable'
-  | 'executor_unsupported'
+  | 'delegation_expired'
   | 'not_found'
   | 'wrong_mission';
 
@@ -113,6 +115,12 @@ export type LaunchObjectiveInput = {
   idempotencyKey?: string | null;
   /** Extra request metadata (merged under `launchConfigSource`). */
   metadata?: Record<string, unknown>;
+  /**
+   * Inline executor (agent launches only, ADR 0171): reserve the objective as a
+   * `delegated` request the orchestrator's subagent attaches to, held for
+   * `leaseMs`. No target is resolved and no runner ever claims it.
+   */
+  inline?: { leaseMs?: number } | null;
 };
 
 export type LaunchObjectiveResult = {
@@ -122,6 +130,8 @@ export type LaunchObjectiveResult = {
   executionTargetId: string | null;
   /** Queues this launch paused (agent launches only). */
   pausedQueueIds: string[];
+  /** Inline only: true when a re-send with the same operation id renewed the lease. */
+  leaseRenewed?: boolean;
 };
 
 type LaunchObjectiveRow = {
@@ -166,6 +176,52 @@ async function findKeyedRequest(
     limit: 1
   });
   return keyed;
+}
+
+function delegationExpiry(leaseMs: number | undefined, now: string): string {
+  return new Date(Date.parse(now) + (leaseMs ?? DEFAULT_DELEGATION_LEASE_MS)).toISOString();
+}
+
+/**
+ * Renew a live delegation's lease (D14): the orchestrator re-sent the same
+ * operation id, so it still means to run the objective. Never shortens a lease.
+ */
+async function renewDelegationLease(
+  ctx: ServiceContext,
+  request: ExecutionRequestSummary,
+  leaseMs: number | undefined
+): Promise<ExecutionRequestSummary> {
+  const now = nowIso();
+  const expiresAt = delegationExpiry(leaseMs, now);
+  const result = await ctx.db.run(
+    `UPDATE execution_requests
+        SET delegation_expires_at = ?, updated_at = ?, revision = revision + 1
+      WHERE id = ? AND status = ? AND delegation_expires_at IS NOT NULL
+        AND delegation_expires_at < ?`,
+    [expiresAt, now, request.id, DELEGATED_EXECUTION_REQUEST_STATUS, expiresAt]
+  );
+  if (result.changes === 0) return request;
+  const row = await ctx.db.get<{ revision: number }>(
+    'SELECT revision FROM execution_requests WHERE id = ?',
+    [request.id]
+  );
+  await recordChange({
+    ctx,
+    entityType: 'execution_request',
+    entityId: request.id,
+    operation: 'update',
+    entityRevision: row?.revision ?? 1,
+    projectId: request.projectId,
+    missionId: request.missionId,
+    objectiveId: request.objectiveId,
+    changedFields: ['delegation_expires_at']
+  });
+  const [renewed] = await selectExecutionRequestSummaries(ctx.db, {
+    where: 'er.id = ?',
+    params: [request.id],
+    limit: 1
+  });
+  return renewed ?? request;
 }
 
 /**
@@ -393,6 +449,7 @@ export async function launchObjectiveInTransaction(
   // Agent re-sends are cheap and never mutate: an operation-id replay returns
   // the original request, and a live request is reported as already active
   // before any state, target or sibling check could refuse it.
+  const inline = isAgent && input.inline ? input.inline : null;
   if (isAgent) {
     const keyed = input.idempotencyKey
       ? await findKeyedRequest(ctx, input.idempotencyKey)
@@ -400,11 +457,25 @@ export async function launchObjectiveInTransaction(
     const existing = keyed ?? (await findReusableRequest(ctx, objective.id));
     if (existing) {
       const live = (REUSABLE_REQUEST_STATUSES as readonly string[]).includes(existing.status);
+      if (keyed && existing.delegationExpiresAt !== null && !live) {
+        // The operation id names a delegation that lapsed or was cleared; its
+        // key cannot be reused, so the orchestrator launches with a new one.
+        throw new LaunchObjectiveRejection(
+          'delegation_expired',
+          `The delegation for this operation id is no longer held (${existing.status}); launch again with a new operation id.`,
+          409,
+          { code: 'delegation_expired' }
+        );
+      }
+      const renew =
+        Boolean(keyed) && inline !== null && existing.status === DELEGATED_EXECUTION_REQUEST_STATUS;
+      const request = renew ? await renewDelegationLease(ctx, existing, inline?.leaseMs) : existing;
       return {
         outcome: live ? 'already_active' : 'launched',
-        request: existing,
-        executionTargetId: existing.executionTargetId,
-        pausedQueueIds: []
+        request,
+        executionTargetId: request.executionTargetId,
+        pausedQueueIds: [],
+        ...(renew ? { leaseRenewed: true } : {})
       };
     }
   }
@@ -476,7 +547,12 @@ export async function launchObjectiveInTransaction(
 
   let executionTargetId: string | null;
   let agentConfigs: Awaited<ReturnType<typeof resolveLaunchExecutionTarget>>['agentConfigs'];
-  if (isAgent) {
+  if (inline) {
+    // The orchestrator runs it in its own environment: no target, no runner,
+    // no Overlord-side resource check (D9, ADR 0171).
+    executionTargetId = null;
+    agentConfigs = {};
+  } else if (isAgent) {
     executionTargetId =
       input.executionTargetId?.trim() ||
       (await resolveProjectExecutionTargetForLaunch({ ctx, projectId: objective.project_id }));
@@ -504,17 +580,19 @@ export async function launchObjectiveInTransaction(
   }
   const now = nowIso();
 
-  try {
-    await assertLaunchResourceConnected({
-      ctx,
-      projectId: objective.project_id,
-      objectiveResourceKey: objective.resource_key,
-      executionTargetId
-    });
-  } catch (error) {
-    if (isAgent && error instanceof ServiceError)
-      rejectTarget('resource_not_connected', error.message);
-    throw error;
+  if (!inline) {
+    try {
+      await assertLaunchResourceConnected({
+        ctx,
+        projectId: objective.project_id,
+        objectiveResourceKey: objective.resource_key,
+        executionTargetId
+      });
+    } catch (error) {
+      if (isAgent && error instanceof ServiceError)
+        rejectTarget('resource_not_connected', error.message);
+      throw error;
+    }
   }
 
   // Persist the selection (and explicit override) onto the objective so the
@@ -591,15 +669,18 @@ export async function launchObjectiveInTransaction(
     });
   }
 
-  const resolved = await resolveLaunchConfig({
-    ctx,
-    objectiveLaunchConfigJson: launchConfigJson,
-    executionTargetId,
-    agentKey,
-    userConfigs: agentConfigs,
-    projectId: objective.project_id,
-    objectiveResourceKey: objective.resource_key
-  });
+  // Inline work starts no process from Overlord, so no launch config applies.
+  const resolved = inline
+    ? { config: { preCommand: '', flags: [] as unknown }, source: 'inline' }
+    : await resolveLaunchConfig({
+        ctx,
+        objectiveLaunchConfigJson: launchConfigJson,
+        executionTargetId,
+        agentKey,
+        userConfigs: agentConfigs,
+        projectId: objective.project_id,
+        objectiveResourceKey: objective.resource_key
+      });
 
   // Queue membership is inert until the user starts it. A web-app Run on a
   // queued objective is also an explicit queue-start gesture, so resume the
@@ -639,8 +720,11 @@ export async function launchObjectiveInTransaction(
     // eligible target). NULL still means "any eligible target may claim."
     executionTargetId,
     metadata: { launchConfigSource: resolved.source, ...(input.metadata ?? {}) },
-    eventSummary: `Delegated ${agentKey}${model ? ` (${model})` : ''} execution for a runner.`,
-    eventPayload: { agent: agentKey, model, reasoningEffort }
+    eventSummary: inline
+      ? `Reserved ${agentKey}${model ? ` (${model})` : ''} execution for the orchestrating agent to run inline.`
+      : `Delegated ${agentKey}${model ? ` (${model})` : ''} execution for a runner.`,
+    eventPayload: { agent: agentKey, model, reasoningEffort, ...(inline ? { inline: true } : {}) },
+    delegationExpiresAt: inline ? delegationExpiry(inline.leaseMs, now) : null
   });
   // A direct launch bypasses queue ordering, but if this objective already
   // belongs to a Run Queue it becomes that queue's in-flight entry so delivery

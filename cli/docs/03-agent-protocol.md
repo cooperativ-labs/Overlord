@@ -64,7 +64,7 @@ Requirements:
   text and normalized delivery evidence without exposing raw payload JSON.
   `items` is capped at 200; `total` is the matching count before that cap.
 - `launch-objective`: launch one objective as an agent (`requested_source: agent`; `--agent` defaults to the assigned agent; never resumes a Run Queue)
-- `launch-objectives`: orchestrate a mission by launching 1–20 objectives in the supplied order with per-objective executors and per-item results
+- `launch-objectives`: orchestrate a mission by launching 1–20 objectives in the supplied order with per-objective executors (`default`, `target`, or `inline`: a `delegated` reservation the orchestrator's subagent attaches to with `--execution-request-id`) and per-item results
 - `list-execution-targets`: read-only list of launchable execution targets and the default executor
   or display id. It requires `--agent` and preserves the existing
   `execution_request:create` authorization, launchability, target-selection,

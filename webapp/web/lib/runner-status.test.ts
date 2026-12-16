@@ -84,9 +84,17 @@ describe('hasRunnerQueueError', () => {
 });
 
 describe('executionRequestStatusLabel', () => {
-  it('maps wire queued status to delegated', () => {
-    assert.equal(executionRequestStatusLabel('queued'), 'delegated');
+  it('maps wire queued status to delegated to runner', () => {
+    assert.equal(executionRequestStatusLabel('queued'), 'delegated to runner');
     assert.equal(executionRequestStatusLabel('claimed'), 'claimed');
+  });
+
+  it('labels an inline delegation apart from a runner-queued request', () => {
+    assert.equal(executionRequestStatusLabel('delegated'), 'reserved by agent');
+    assert.notEqual(
+      executionRequestStatusLabel('delegated'),
+      executionRequestStatusLabel('queued')
+    );
   });
 });
 

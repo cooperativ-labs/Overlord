@@ -860,6 +860,7 @@ export interface ExecutionRequests {
   claimed_by_gateway_instance_id: string | null;
   claimed_by_runner_registration_id: string | null;
   created_at: string;
+  delegation_expires_at: string | null;
   deleted_at: string | null;
   execution_target_id: string | null;
   failure_code: string | null;

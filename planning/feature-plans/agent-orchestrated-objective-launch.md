@@ -210,6 +210,13 @@ queues, per-objective executor with web-app default); `yarn contract:check`.
 
 ## 5. Part B: inline executor and `delegated` status (major)
 
+Implemented on branch `claude/agent-orchestration-part-b` (objective coo:1528.z34m), contract
+189.0.0, ADR 0171. Differences from this plan: cancellation is the existing request clear (status
+`cleared`); `failed` is reserved and not produced; an ended delegation returns its objective to
+`draft`; the batch reason `executor_unsupported` is replaced by `delegation_expired`; MCP attach
+gains `executionRequestId`. Session liveness after an inline attach is only the agent session's
+heartbeat and end (open verification item 4).
+
 ### B1. Status and storage
 
 - Add `delegated` to `execution_requests.status`: a request reserved for a named orchestrator to

@@ -316,10 +316,12 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
         });
       } else if (
         row.request_id &&
-        ['queued', 'claimed', 'launching', 'launched'].includes(row.request_status) &&
+        ['queued', 'claimed', 'launching', 'launched', 'delegated'].includes(row.request_status) &&
         !row.worker_id &&
         state !== 'complete'
       ) {
+        // `delegated`: the orchestrating agent reserved the objective to run it
+        // inline; its subagent has not attached yet (ADR 0171).
         blockers.push({
           kind: 'launch',
           reason:
@@ -327,8 +329,13 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
               ? 'awaiting_runner'
               : row.request_status === 'launched'
                 ? 'awaiting_worker_attach'
-                : 'awaiting_launch',
-          actor: row.request_status === 'launched' ? 'worker' : 'runner',
+                : row.request_status === 'delegated'
+                  ? 'awaiting_delegated_attach'
+                  : 'awaiting_launch',
+          actor:
+            row.request_status === 'launched' || row.request_status === 'delegated'
+              ? 'worker'
+              : 'runner',
           actions: [],
           humanRoute: null
         });

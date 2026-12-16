@@ -8,6 +8,10 @@ import {
 import { resolveMissionId, resolveProjectId } from '../../packages/core/service/context.ts';
 import { ServiceError } from '../../packages/core/service/errors.ts';
 import {
+  MAX_DELEGATION_LEASE_SECONDS,
+  MIN_DELEGATION_LEASE_SECONDS
+} from '../../packages/core/service/execution-requests.ts';
+import {
   LaunchObjectiveRejection,
   type LaunchRejectionReason,
   type TargetUnavailableReason
@@ -39,7 +43,7 @@ const OPERATION_ID = /^[A-Za-z0-9._:-]{8,128}$/;
 type Executor =
   | { kind: 'default' }
   | { kind: 'target'; executionTargetId: string }
-  | { kind: 'inline' };
+  | { kind: 'inline'; leaseSeconds?: number };
 
 type LaunchItem = {
   objectiveId: string;
@@ -50,19 +54,19 @@ type LaunchItem = {
 };
 
 export type LaunchItemResult =
-  | {
+  | ({
       objectiveId: string;
       status: 'launched';
       request: ExecutionRequestDto;
       executionTargetId: string | null;
       executor: Executor['kind'];
-    }
-  | {
+    } & Partial<InlineHandoff>)
+  | ({
       objectiveId: string;
       status: 'already_active';
       request: ExecutionRequestDto;
       executionTargetId: string | null;
-    }
+    } & Partial<InlineHandoff>)
   | {
       objectiveId: string;
       status: 'rejected';
@@ -70,6 +74,18 @@ export type LaunchItemResult =
       message: string;
       targetReason?: TargetUnavailableReason;
     };
+
+/**
+ * What an orchestrator hands its subagent for a delegated (inline) request:
+ * the request id to attach with, the lease end, and the exact attach command.
+ */
+type InlineHandoff = {
+  executionRequestId: string;
+  delegationExpiresAt: string;
+  attachCommand: string;
+  /** Present when a re-send with the same operation id renewed the lease. */
+  leaseRenewed: boolean;
+};
 
 export type LaunchObjectivesResultDto = {
   missionId: string;
@@ -93,9 +109,22 @@ function parseExecutor(value: unknown, index: number): Executor {
   if (typeof value !== 'object' || Array.isArray(value)) {
     throw invalid(`objectives[${index}].executor must be an object`);
   }
-  const { kind, executionTargetId } = value as Record<string, unknown>;
+  const { kind, executionTargetId, leaseSeconds } = value as Record<string, unknown>;
   if (kind === 'default') return { kind };
-  if (kind === 'inline') return { kind };
+  if (kind === 'inline') {
+    if (leaseSeconds === undefined || leaseSeconds === null) return { kind };
+    if (
+      typeof leaseSeconds !== 'number' ||
+      !Number.isInteger(leaseSeconds) ||
+      leaseSeconds < MIN_DELEGATION_LEASE_SECONDS ||
+      leaseSeconds > MAX_DELEGATION_LEASE_SECONDS
+    ) {
+      throw invalid(
+        `objectives[${index}].executor.leaseSeconds must be an integer from ${MIN_DELEGATION_LEASE_SECONDS} to ${MAX_DELEGATION_LEASE_SECONDS}`
+      );
+    }
+    return { kind, leaseSeconds };
+  }
   if (kind === 'target') {
     if (typeof executionTargetId !== 'string' || !executionTargetId.trim()) {
       throw invalid(`objectives[${index}].executor.executionTargetId is required for kind target`);
@@ -129,6 +158,20 @@ export function parseLaunchItems(raw: unknown): LaunchItem[] {
       executor: parseExecutor(item.executor, index)
     };
   });
+}
+
+function inlineHandoff(
+  missionRef: string,
+  request: ExecutionRequestDto,
+  leaseRenewed: boolean | undefined
+): Partial<InlineHandoff> {
+  if (request.status !== 'delegated' || !request.delegationExpiresAt) return {};
+  return {
+    executionRequestId: request.id,
+    delegationExpiresAt: request.delegationExpiresAt,
+    attachCommand: `ovld protocol attach --mission-id ${missionRef} --execution-request-id ${request.id}`,
+    leaseRenewed: Boolean(leaseRenewed)
+  };
 }
 
 /** A per-item refusal, or null when the error is not an expected launch refusal. */
@@ -208,16 +251,8 @@ export const agentLaunchSubcommands: SubcommandTable = {
       const results: LaunchItemResult[] = [];
       const pausedQueueIds = new Set<string>();
       // Supplied order, one transaction per item; objectives.position is never read.
+      const missionRef = mission.displayId ?? mission.id;
       for (const item of items) {
-        if (item.executor.kind === 'inline') {
-          results.push({
-            objectiveId: item.objectiveId,
-            status: 'rejected',
-            reason: 'executor_unsupported',
-            message: 'Inline execution is not available yet; use executor default or target.'
-          });
-          continue;
-        }
         try {
           const executionTargetId =
             item.executor.kind === 'target' ? item.executor.executionTargetId : null;
@@ -232,8 +267,18 @@ export const agentLaunchSubcommands: SubcommandTable = {
             metadata: {
               executor: { kind: item.executor.kind },
               ...(operationId ? { operationId } : {})
-            }
+            },
+            inline:
+              item.executor.kind === 'inline'
+                ? {
+                    leaseMs:
+                      item.executor.leaseSeconds === undefined
+                        ? undefined
+                        : item.executor.leaseSeconds * 1000
+                  }
+                : null
           });
+          const handoff = inlineHandoff(missionRef, outcome.request, outcome.leaseRenewed);
           for (const id of outcome.pausedQueueIds) pausedQueueIds.add(id);
           results.push(
             outcome.outcome === 'launched'
@@ -242,13 +287,15 @@ export const agentLaunchSubcommands: SubcommandTable = {
                   status: 'launched',
                   request: outcome.request,
                   executionTargetId: outcome.executionTargetId,
-                  executor: item.executor.kind
+                  executor: item.executor.kind,
+                  ...handoff
                 }
               : {
                   objectiveId: item.objectiveId,
                   status: 'already_active',
                   request: outcome.request,
-                  executionTargetId: outcome.executionTargetId
+                  executionTargetId: outcome.executionTargetId,
+                  ...handoff
                 }
           );
         } catch (error) {

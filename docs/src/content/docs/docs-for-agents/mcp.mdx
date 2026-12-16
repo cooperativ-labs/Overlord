@@ -116,7 +116,7 @@ The tool catalog is mission-first:
 - `overlord_answer_request` — answer an open question or choice as the person: `requestId`, the `expectedRevision` you read, and `optionId` or free `text`; 409 `agent_request_conflict` on a stale revision, 409 `request_not_deliverable` when no session can receive it, 400 `invalid_resolution` for an unknown option or disallowed text
 - `overlord_list_deliveries` — read a `{ items, total, limit }` page (items capped at 200) of normalized delivery summaries for one mission; an objective display id such as `coo:756.k7xm` supplies the mission
 - `overlord_launch_objective` — launch one objective as an agent; requires `objectiveId` (UUID or display id), `agent` defaults to the assigned agent; does not attach this MCP agent, never resumes a Run Queue, and pauses a running queue holding waiting objectives of the same mission
-- `overlord_launch_objectives` — orchestrate a mission: launch 1–20 objectives in your own order with a per-objective executor (`default` or `target`) and per-item results
+- `overlord_launch_objectives` — orchestrate a mission: launch 1–20 objectives in your own order with a per-objective executor (`default`, `target`, or `inline`, where a subagent attaches with the returned `executionRequestId`) and per-item results
 - `overlord_list_execution_targets` — list the execution targets you can launch a project's objectives on, and the default executor
 - `overlord_reorder_objectives` — replace one mission's complete draft/submitted objective UUID order
 - `overlord_add_objectives` — each item takes `instructions` (required) and optional `summary`

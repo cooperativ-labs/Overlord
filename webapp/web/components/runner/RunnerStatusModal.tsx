@@ -261,7 +261,7 @@ function ServiceControls() {
 function statusBadgeVariant(status: string): 'default' | 'secondary' | 'outline' | 'destructive' {
   if (status === 'failed' || status === 'expired') return 'destructive';
   if (status === 'launched') return 'default';
-  if (status === 'claimed' || status === 'launching') return 'secondary';
+  if (status === 'claimed' || status === 'launching' || status === 'delegated') return 'secondary';
   return 'outline';
 }
 

@@ -207,7 +207,9 @@ attach:
     --session-key <key>         Reuse an existing session key
     --agent <identifier>       Executing agent. Defaults to native Codex or Claude Code when detected.
     --model <identifier>       Model used by this executor.
-    --execution-request-id <id> Link this attach to a runner execution request
+    --execution-request-id <id> Link this attach to a runner execution request, or
+                                bind an inline delegation an orchestrator handed you
+                                (refused delegation_expired once its lease lapsed)
     --execution-target-id <id> Resolve project resource paths for this target
     --session-channel-id <id>  Bind the channel prepared by the launcher
     --objective-id <id>         Pin attach to this objective (UUID or coo:756.k7xm)
@@ -732,8 +734,9 @@ launch-objectives:
     --objectives-file <path>    JSON array of { objectiveId, agent?, model?,
                                 reasoningEffort?, executor? }; executor is
                                 { kind: "default" }, { kind: "target",
-                                executionTargetId } or { kind: "inline" } (not
-                                available yet: executor_unsupported)
+                                executionTargetId } or { kind: "inline",
+                                leaseSeconds? } (you run it yourself, usually
+                                via a subagent; lease 60..1800 s, default 900)
     --objectives-json <json>    Inline alternative to --objectives-file
     --operation-id <id>         Optional retry identity; a re-send returns the
                                 original requests
@@ -742,7 +745,11 @@ launch-objectives:
     result is launched, already_active, or rejected with reason sibling_active,
     not_launchable, manual, no_instruction, permission, target_unavailable
     (targetReason unreachable, resource_not_connected, agent_unsupported,
-    no_access), executor_unsupported, not_found or wrong_mission.
+    no_access), delegation_expired, not_found or wrong_mission.
+    An inline item reserves the objective as a delegated request and also
+    returns executionRequestId, delegationExpiresAt and attachCommand: the
+    subagent runs attach --execution-request-id <id> before the lease ends.
+    Re-sending with the same --operation-id renews a live lease.
 
 list-execution-targets:
   Purpose:

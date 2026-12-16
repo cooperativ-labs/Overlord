@@ -120,8 +120,11 @@ ovld protocol update-objective --objective-id coo:312.k7xm --resource checkout-k
 - **`launch-objectives`** orchestrates a mission: `--mission-id` and
   `--objectives-file` with 1–20 `{ objectiveId, agent?, model?,
   reasoningEffort?, executor? }` items, tried in the order given with per-item
-  results; optional `--operation-id` for retries. See the orchestration guide in
-  the `overlord-mission` skill.
+  results; optional `--operation-id` for retries. `executor: { kind: "inline",
+  leaseSeconds? }` reserves the objective as a `delegated` request for you to run
+  through a subagent, which attaches with `--execution-request-id` before the
+  lease (60–1800 s, default 900) ends. See the orchestration guide in the
+  `overlord-mission` skill.
 - **`list-execution-targets`** lists the execution targets you can launch on
   (`--project-id` or `--mission-id`) and the default executor.
 - **`list-deliveries`** returns one mission's newest-first normalized

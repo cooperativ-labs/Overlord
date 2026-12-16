@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 15.1.0
+  version: 16.0.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 188.1.0
+  x-overlord-contract-version: 189.0.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -10793,7 +10793,11 @@ components:
         launchConfig: { $ref: '#/components/schemas/AgentLaunchConfigDto' }
         status:
           type: string
-          enum: [ queued, claimed, launching, launched, failed, cleared, cancelled, expired ]
+          description: >-
+            `delegated` (ADR 0171): reserved for an orchestrating agent to run inline; never
+            claimed by a runner. It is active like queued/claimed/launching and ends launched
+            (attached), expired (lease lapsed), cleared or failed.
+          enum: [ queued, claimed, launching, launched, failed, cleared, cancelled, expired, delegated ]
         requestedSource: { type: string }
         localTargetMutationKind:
           oneOf:
@@ -10804,6 +10808,9 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+        delegationExpiresAt:
+          description: Lease end of a `delegated` (inline) request; absent for runner launches.
+          $ref: '#/components/schemas/DateTime'
         createdAt: { $ref: '#/components/schemas/DateTime' }
         updatedAt: { $ref: '#/components/schemas/DateTime' }
     TerminalSessionDto:
@@ -10965,7 +10972,7 @@ components:
               items: { $ref: '#/components/schemas/ProjectStatusDto' }
             executionRequests:
               type: array
-              description: Active (queued, claimed, launching) requests, newest first.
+              description: Active (queued, claimed, launching, delegated) requests, newest first.
               items: { $ref: '#/components/schemas/ExecutionRequestDto' }
             terminalSessions:
               type: array
@@ -16371,7 +16378,7 @@ components:
       enum: [ mission_busy, resource_disconnected, retry_pending ]
     ExecutionRequestStatus:
       type: string
-      enum: [ queued, claimed, launching, launched, failed, cleared, cancelled, expired ]
+      enum: [ queued, claimed, launching, launched, failed, cleared, cancelled, expired, delegated ]
     RunQueueEntryDto:
       type: object
       description: One queue entry (packages/core/service/run-queue.ts `entryDto`).

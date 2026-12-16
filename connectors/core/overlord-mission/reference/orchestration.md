@@ -3,7 +3,9 @@
 Use this when the user asks you to run, drive or orchestrate a mission's
 objectives: you launch them, choose where each runs, review each delivery and
 decide what to launch next. You are the orchestrator, not a worker: launching
-queues work for a runner and never attaches you to it.
+queues work for a runner and never attaches you to it. The one exception is the
+inline executor, where you run an objective yourself, usually through a
+subagent (see "Run an objective inline").
 
 The same tools exist on the CLI (`ovld protocol <command>`), the local connector
 MCP and hosted MCP.
@@ -48,9 +50,8 @@ MCP and hosted MCP.
    the user can use for this project, their reachability, resource connection per
    resource key and reported agents, plus `defaultExecutor` (the user's web-app
    selection, or any eligible runner). Per objective, use
-   `{ kind: "default" }` or `{ kind: "target", executionTargetId }`.
-   `{ kind: "inline" }` (running it yourself through a subagent) is not available
-   yet and is refused with `executor_unsupported`.
+   `{ kind: "default" }`, `{ kind: "target", executionTargetId }`, or
+   `{ kind: "inline", leaseSeconds? }` to run it yourself (below).
 3. **Launch.** `overlord_launch_objectives({ missionId, operationId, objectives: [{ objectiveId, executor }] })`
    (`ovld protocol launch-objectives --mission-id <id> --operation-id <op> --objectives-file items.json`).
    1 to 20 items, tried in the order given, each on its own. Each result is
@@ -66,27 +67,54 @@ MCP and hosted MCP.
    the next objectives, add follow-up objectives with `overlord_add_objectives`,
    or stop and report to the user.
 
+## Run an objective inline
+
+`{ kind: "inline", leaseSeconds? }` reserves the objective for you instead of a
+runner. It follows every rule above (agent source, queue pause, sibling lock,
+operation-id replay) and needs no target.
+
+1. **Delegate just before you spawn.** Launch the inline item right before you
+   start the subagent, not ahead of time. The objective moves to `launching` and
+   the request is `delegated`: no runner ever claims it.
+2. **Hand over the ticket.** The result carries `executionRequestId`,
+   `delegationExpiresAt` and `attachCommand`. The subagent must attach with that
+   request id before the lease ends:
+   `ovld protocol attach --mission-id <mission> --execution-request-id <id>` or
+   `overlord_attach_session({ missionId, executionRequestId })`. Attach binds the
+   subagent's session, moves the request to `launched` and the objective to
+   `executing`. The subagent then works and delivers like any attached agent.
+3. **Lease.** Default 900 seconds; `leaseSeconds` from 60 to 1800. If the
+   subagent needs longer to start, re-send the same batch with the same
+   `operationId`: it returns `already_active` with `leaseRenewed: true` and a new
+   `delegationExpiresAt`. If the lease lapses, the request expires, the objective
+   returns to `draft`, and attach is refused with `delegation_expired`; launch
+   again with a new `operationId`.
+4. **Watch your subagents.** After attach, Overlord sees an inline session only
+   through its heartbeats and session updates; there is no runner terminal probe,
+   and nothing ends a silent session automatically. If a subagent dies, tell the
+   user or disconnect the objective instead of leaving it `executing`.
+
 ## Shared checkouts
 
 Objectives launched on a runner get the Runner Layer's per-objective branch or
-worktree isolation when the mission uses worktrees. Parallel work you run in your
-own environment (inline, once available) shares your checkout: keeping parallel
-subagents from overwriting each other is your responsibility. Open a separate
-checkout or worktree when you judge that necessary.
+worktree isolation when the mission uses worktrees. Inline runs get none:
+parallel inline subagents share your checkout, and keeping them from overwriting
+each other is your responsibility. Open a separate checkout or worktree when you
+judge that necessary.
 
 ## Reasons
 
-| reason                 | meaning                                                                                      |
-| ---------------------- | -------------------------------------------------------------------------------------------- |
-| `sibling_active`       | Serial mission and another objective is active.                                              |
-| `not_launchable`       | The objective's state cannot be launched, or it has no agent.                                |
-| `manual`               | A person does this objective.                                                                |
-| `no_instruction`       | The objective has no instructions.                                                           |
-| `permission`           | You may not create execution requests in that workspace.                                     |
-| `target_unavailable`   | `targetReason`: `unreachable`, `resource_not_connected`, `agent_unsupported` or `no_access`. |
-| `executor_unsupported` | `inline` is not available yet.                                                               |
-| `not_found`            | Unknown objective reference.                                                                 |
-| `wrong_mission`        | The objective belongs to another mission.                                                    |
+| reason               | meaning                                                                                      |
+| -------------------- | -------------------------------------------------------------------------------------------- |
+| `sibling_active`     | Serial mission and another objective is active.                                              |
+| `not_launchable`     | The objective's state cannot be launched, or it has no agent.                                |
+| `manual`             | A person does this objective.                                                                |
+| `no_instruction`     | The objective has no instructions.                                                           |
+| `permission`         | You may not create execution requests in that workspace.                                     |
+| `target_unavailable` | `targetReason`: `unreachable`, `resource_not_connected`, `agent_unsupported` or `no_access`. |
+| `delegation_expired` | The operation id names an inline delegation that lapsed or was cleared; use a new one.       |
+| `not_found`          | Unknown objective reference.                                                                 |
+| `wrong_mission`      | The objective belongs to another mission.                                                    |
 
 `overlord_mission_run` (bounded mission runs) is a separate, queue-based
 coordinator and is unchanged; use `launch-objectives` to orchestrate.

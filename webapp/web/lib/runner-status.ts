@@ -21,9 +21,14 @@ export function runnerRequestLabel(
   return 'Background operation';
 }
 
-/** Human-readable Delegator status; wire `queued` reads as delegated. */
+/**
+ * Human-readable Delegator status. Wire `queued` reads as delegated to a
+ * runner; wire `delegated` (ADR 0171) is an inline reservation an
+ * orchestrating agent holds for its own subagent, so it must not share a label.
+ */
 export function executionRequestStatusLabel(status: string): string {
-  if (status === 'queued') return 'delegated';
+  if (status === 'queued') return 'delegated to runner';
+  if (status === 'delegated') return 'reserved by agent';
   return status;
 }
 

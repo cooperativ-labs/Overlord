@@ -1187,7 +1187,7 @@ export async function attachSession({
         ? await tx.get<{ requested_agent: string | null }>(
             `SELECT requested_agent FROM execution_requests
             WHERE id = ? AND workspace_id = ? AND mission_id = ? AND objective_id = ?
-              AND status IN ('launching', 'launched') AND deleted_at IS NULL`,
+              AND status IN ('launching', 'launched', 'delegated') AND deleted_at IS NULL`,
             [executionRequestId, ctx.workspace.id, mission.id, objective.id]
           )
         : undefined;
