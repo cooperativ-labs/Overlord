@@ -25,7 +25,6 @@ import {
 import { readEffectiveAgentCatalog } from '../agent-catalog.ts';
 import { getActiveTokenProjectIds, requireDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
-import { launchObjective } from '../execution/launch.ts';
 import { resolveObjectiveIdForRest } from '../objective-ref.ts';
 import { assertObjectiveSettingsInCatalog } from '../objective-settings-validation.ts';
 import { requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
@@ -330,22 +329,6 @@ export const missionSubcommands: SubcommandTable = {
         instructionStyle: instructionStyleFor(connectionMethodFlag(body))
       });
     }
-  },
-
-  'launch-objective': {
-    permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
-    projectAutomation: 'denied',
-    handler: (_ctx, body) =>
-      launchObjective(requireFlagValue(readProtocolAddress(body).objectiveRef, '--objective-id'), {
-        agent: requireFlag(body, '--agent'),
-        ...(strFlag(body, '--model') !== undefined ? { model: strFlag(body, '--model') } : {}),
-        ...(strFlag(body, '--reasoning-effort') !== undefined
-          ? { reasoningEffort: strFlag(body, '--reasoning-effort') }
-          : {}),
-        ...(strFlag(body, '--execution-target-id') !== undefined
-          ? { executionTargetId: strFlag(body, '--execution-target-id') }
-          : {})
-      })
   },
 
   'reorder-objectives': {

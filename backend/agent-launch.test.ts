@@ -1,0 +1,573 @@
+/**
+ * Agent-orchestrated objective launch (mission coo:1528, ADR 0170): protocol
+ * `launch-objective`, `launch-objectives`, `list-execution-targets` and the
+ * mission-status `capacity` object, and how agent launches treat Run Queues.
+ */
+import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+
+const tempDir = mkdtempSync(path.join('/tmp', 'ovld-agent-launch-'));
+const { bootstrapIntegrationTestDb } = await import('./test-helpers.ts');
+const bootstrap = await bootstrapIntegrationTestDb({
+  sqlitePath: path.join(tempDir, 'webapp.sqlite')
+});
+const { createProject, createProjectResource, updateMission } = await import('./repository.ts');
+const { createIsolatedCheckout } = await import('@overlord/core/service/test-checkout');
+const { runProtocolSubcommand } = await import('./protocol.ts');
+const { getProjectRunQueues, patchRunQueue, postRunQueueEntry } = await import('./run-queue.ts');
+const { dispatchProjectRunQueues } = await import('./run-queue-dispatch-worker.ts');
+const { requireDatabaseClient } = await import('./db.ts');
+const { launchObjective } = await import('./execution/launch.ts');
+const { claimRunnerRequest } = await import('./execution/runner.ts');
+
+const db = bootstrap.db;
+
+type Created = {
+  mission: { id: string; displayId: string };
+  objectives: Array<{ id: string; displayId: string }>;
+};
+
+type RequestDto = {
+  id: string;
+  objectiveId: string;
+  requestedSource: string;
+  executionTargetId: string | null;
+  pausedQueueIds?: string[];
+};
+
+type ItemResult = {
+  objectiveId: string;
+  status: 'launched' | 'already_active' | 'rejected';
+  request?: RequestDto;
+  reason?: string;
+  targetReason?: string;
+  executionTargetId?: string | null;
+};
+
+type BatchResult = { missionId: string; results: ItemResult[]; pausedQueueIds: string[] };
+
+let runnerCounter = 0;
+
+/**
+ * A project whose acting-machine target is reachable: linking the checkout
+ * declares the target, and an empty runner poll registers a live runner.
+ */
+async function reachableProject(label: string) {
+  const project = await createProject({ name: `${label} ${Date.now()} ${Math.random()}` });
+  await createProjectResource(project.id, {
+    directoryPath: createIsolatedCheckout('ovld-agent-launch-resource-'),
+    isPrimary: true
+  });
+  runnerCounter += 1;
+  const poll = await claimRunnerRequest({
+    projectId: project.id,
+    runner: { runnerInstanceId: `agent-launch-runner-${runnerCounter}`, supportedAgents: ['codex'] }
+  });
+  assert.equal(poll.request, null);
+  return project;
+}
+
+async function missionWith(
+  projectId: string,
+  instructions: string[],
+  { parallel = true }: { parallel?: boolean } = {}
+) {
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': projectId,
+      '--objectives-json': JSON.stringify(instructions.map(text => ({ instructions: text })))
+    }
+  })) as Created;
+  for (const objective of created.objectives)
+    db.prepare("UPDATE objectives SET assigned_agent = 'codex' WHERE id = ?").run(objective.id);
+  if (!parallel) await updateMission(created.mission.id, { allowParallelObjectives: false });
+  return created;
+}
+
+function launchBatch(missionId: string, items: unknown[], operationId?: string) {
+  return runProtocolSubcommand('launch-objectives', {
+    flags: {
+      '--mission-id': missionId,
+      '--objectives-json': JSON.stringify(items),
+      ...(operationId ? { '--operation-id': operationId } : {})
+    }
+  }) as Promise<BatchResult>;
+}
+
+function queueOf(objectiveId: string) {
+  return db
+    .prepare(
+      `SELECT q.id, q.paused, e.state FROM run_queue_entries e JOIN run_queues q ON q.id = e.queue_id
+        WHERE e.objective_id = ? AND e.deleted_at IS NULL`
+    )
+    .get(objectiveId) as { id: string; paused: number; state: string } | undefined;
+}
+
+function requestsFor(objectiveId: string) {
+  return db
+    .prepare(
+      `SELECT id, status, requested_source FROM execution_requests
+        WHERE objective_id = ? AND deleted_at IS NULL ORDER BY created_at`
+    )
+    .all(objectiveId) as Array<{ id: string; status: string; requested_source: string }>;
+}
+
+async function deliver(missionId: string, objectiveId: string) {
+  const attached = (await runProtocolSubcommand('attach', {
+    flags: { '--mission-id': missionId, '--objective-id': objectiveId, '--agent': 'codex' }
+  })) as { sessionKey: string };
+  await runProtocolSubcommand('deliver', {
+    flags: {
+      '--mission-id': missionId,
+      '--session-key': attached.sessionKey,
+      '--summary': 'Done.'
+    }
+  });
+}
+
+test('protocol launch-objective records agent, defaults the agent and leaves a paused queue paused', async () => {
+  const project = await reachableProject('Agent single launch');
+  const created = await missionWith(project.id, ['Queued work', 'Other']);
+  const [queued] = created.objectives;
+  await postRunQueueEntry(project.id, { objectiveId: queued!.id });
+  assert.equal(queueOf(queued!.id)?.paused, 1);
+
+  const request = (await runProtocolSubcommand('launch-objective', {
+    flags: { '--objective-id': queued!.displayId }
+  })) as RequestDto & { requestedAgent: string };
+
+  assert.equal(request.requestedSource, 'agent');
+  assert.equal(request.requestedAgent, 'codex', 'agent defaults to the assigned agent');
+  assert.deepEqual(request.pausedQueueIds, []);
+  const queue = queueOf(queued!.id)!;
+  assert.equal(queue.paused, 1, 'an agent launch never resumes a queue');
+  assert.equal(queue.state, 'running', 'bookkeeping follows the objective');
+  const metadata = JSON.parse(
+    (
+      db.prepare('SELECT metadata_json FROM execution_requests WHERE id = ?').get(request.id) as {
+        metadata_json: string;
+      }
+    ).metadata_json
+  );
+  assert.equal(metadata.launchedBy, 'agent');
+  assert.deepEqual(metadata.executor, { kind: 'default' });
+});
+
+test('the web-app Run button still records webapp and resumes the queue', async () => {
+  const project = await reachableProject('Webapp run');
+  const created = await missionWith(project.id, ['Queued work']);
+  const objectiveId = created.objectives[0]!.id;
+  await postRunQueueEntry(project.id, { objectiveId });
+  const request = await launchObjective(objectiveId, { agent: 'codex' });
+  assert.equal(request.requestedSource, 'webapp');
+  assert.equal(queueOf(objectiveId)?.paused, 0);
+});
+
+test('launch-objective refuses a manual objective with the stable code', async () => {
+  const project = await reachableProject('Agent manual');
+  const created = await missionWith(project.id, ['Call the vendor']);
+  db.prepare("UPDATE objectives SET assigned_agent = 'manual' WHERE id = ?").run(
+    created.objectives[0]!.id
+  );
+  await assert.rejects(
+    runProtocolSubcommand('launch-objective', {
+      flags: { '--objective-id': created.objectives[0]!.displayId }
+    }),
+    (error: { status?: number; code?: string }) =>
+      error.status === 400 && error.code === 'manual_agent_not_launchable'
+  );
+});
+
+test('a batch on a parallel mission launches in the supplied order, not position order', async () => {
+  const project = await reachableProject('Batch order');
+  const created = await missionWith(project.id, ['X', 'Y', 'Z']);
+  const [x, y, z] = created.objectives;
+  const result = await launchBatch(created.mission.id, [
+    { objectiveId: z!.id },
+    { objectiveId: x!.displayId },
+    { objectiveId: y!.id, executor: { kind: 'default' } }
+  ]);
+  assert.deepEqual(
+    result.results.map(item => [item.objectiveId, item.status]),
+    [
+      [z!.id, 'launched'],
+      [x!.displayId, 'launched'],
+      [y!.id, 'launched']
+    ]
+  );
+  const order = db
+    .prepare(
+      `SELECT objective_id FROM execution_requests WHERE mission_id = ? ORDER BY created_at, rowid`
+    )
+    .all(created.mission.id) as Array<{ objective_id: string }>;
+  assert.deepEqual(
+    order.map(row => row.objective_id),
+    [z!.id, x!.id, y!.id]
+  );
+  for (const item of result.results) assert.equal(item.request?.requestedSource, 'agent');
+});
+
+test('a batch on a serial mission launches the first and holds the rest', async () => {
+  const project = await reachableProject('Batch serial');
+  const created = await missionWith(project.id, ['A', 'B', 'C'], { parallel: false });
+  const [a, b, c] = created.objectives;
+  const result = await launchBatch(created.mission.id, [
+    { objectiveId: c!.id },
+    { objectiveId: a!.id },
+    { objectiveId: b!.id }
+  ]);
+  assert.deepEqual(
+    result.results.map(item => [item.status, item.reason ?? null]),
+    [
+      ['launched', null],
+      ['rejected', 'sibling_active'],
+      ['rejected', 'sibling_active']
+    ]
+  );
+  assert.equal(requestsFor(a!.id).length, 0);
+});
+
+test('re-sending a batch returns already_active without duplicate requests', async () => {
+  const project = await reachableProject('Batch resend');
+  const created = await missionWith(project.id, ['One', 'Two']);
+  const items = created.objectives.map(objective => ({ objectiveId: objective.id }));
+  const first = await launchBatch(created.mission.id, items, 'op-resend-0001');
+  const again = await launchBatch(created.mission.id, items, 'op-resend-0001');
+  const withoutOperation = await launchBatch(created.mission.id, items);
+  assert.deepEqual(
+    first.results.map(item => item.status),
+    ['launched', 'launched']
+  );
+  assert.deepEqual(
+    again.results.map(item => item.status),
+    ['already_active', 'already_active']
+  );
+  assert.deepEqual(
+    withoutOperation.results.map(item => item.status),
+    ['already_active', 'already_active']
+  );
+  for (const [index, objective] of created.objectives.entries()) {
+    assert.equal(requestsFor(objective.id).length, 1);
+    assert.equal(again.results[index]!.request!.id, first.results[index]!.request!.id);
+  }
+  const keyed = db
+    .prepare('SELECT idempotency_key FROM execution_requests WHERE objective_id = ?')
+    .get(created.objectives[0]!.id) as { idempotency_key: string };
+  assert.equal(keyed.idempotency_key, `agent_launch:op-resend-0001:${created.objectives[0]!.id}`);
+});
+
+test('bad items get their own reasons without stopping the others', async () => {
+  const project = await reachableProject('Batch reasons');
+  const created = await missionWith(project.id, [
+    'Good',
+    'Manual',
+    'Empty',
+    'Done',
+    'Inline',
+    'Bad target'
+  ]);
+  const [good, manual, empty, done, inline, badTarget] = created.objectives;
+  const other = await missionWith(project.id, ['Elsewhere']);
+  db.prepare("UPDATE objectives SET assigned_agent = 'manual' WHERE id = ?").run(manual!.id);
+  db.prepare("UPDATE objectives SET instruction_text = '  ' WHERE id = ?").run(empty!.id);
+  db.prepare("UPDATE objectives SET state = 'complete' WHERE id = ?").run(done!.id);
+
+  const result = await launchBatch(created.mission.id, [
+    { objectiveId: manual!.id },
+    { objectiveId: empty!.id },
+    { objectiveId: done!.id },
+    { objectiveId: inline!.id, executor: { kind: 'inline' } },
+    {
+      objectiveId: badTarget!.id,
+      executor: { kind: 'target', executionTargetId: crypto.randomUUID() }
+    },
+    { objectiveId: crypto.randomUUID() },
+    { objectiveId: other.objectives[0]!.id },
+    { objectiveId: good!.id }
+  ]);
+  assert.deepEqual(
+    result.results.map(item => [item.status, item.reason ?? null, item.targetReason ?? null]),
+    [
+      ['rejected', 'manual', null],
+      ['rejected', 'no_instruction', null],
+      ['rejected', 'not_launchable', null],
+      ['rejected', 'executor_unsupported', null],
+      ['rejected', 'target_unavailable', 'no_access'],
+      ['rejected', 'not_found', null],
+      ['rejected', 'wrong_mission', null],
+      ['launched', null, null]
+    ]
+  );
+  for (const objective of [manual, empty, done, inline, badTarget, other.objectives[0]])
+    assert.equal(requestsFor(objective!.id).length, 0);
+});
+
+test('a malformed batch launches nothing', async () => {
+  const project = await reachableProject('Batch malformed');
+  const created = await missionWith(project.id, ['Only']);
+  for (const items of [
+    [],
+    Array.from({ length: 21 }, () => ({ objectiveId: created.objectives[0]!.id })),
+    [{ objectiveId: created.objectives[0]!.id }, { objectiveId: created.objectives[0]!.id }],
+    [{ objectiveId: created.objectives[0]!.id, executor: { kind: 'cloud' } }]
+  ]) {
+    await assert.rejects(launchBatch(created.mission.id, items), { status: 400 });
+  }
+  assert.equal(requestsFor(created.objectives[0]!.id).length, 0);
+});
+
+test('paused queue X, Y, Z: agent launches Z then Y; the queue stays paused and resuming dispatches only X', async () => {
+  const project = await reachableProject('Paused queue');
+  const created = await missionWith(project.id, ['X', 'Y', 'Z']);
+  const [x, y, z] = created.objectives;
+  for (const objective of [x, y, z])
+    await postRunQueueEntry(project.id, { objectiveId: objective!.id });
+  const queueId = queueOf(x!.id)!.id;
+  assert.equal(queueOf(x!.id)!.paused, 1);
+
+  const result = await launchBatch(created.mission.id, [
+    { objectiveId: z!.id },
+    { objectiveId: y!.id }
+  ]);
+  assert.deepEqual(result.pausedQueueIds, []);
+  assert.equal(queueOf(z!.id)!.state, 'running');
+  assert.equal(queueOf(y!.id)!.state, 'running');
+  assert.equal(queueOf(x!.id)!.state, 'waiting');
+  assert.equal(queueOf(x!.id)!.paused, 1);
+
+  await deliver(created.mission.id, z!.id);
+  await dispatchProjectRunQueues(requireDatabaseClient(), project.id);
+  assert.equal(queueOf(z!.id), undefined, 'delivery removes the entry');
+  assert.equal(queueOf(x!.id)!.paused, 1, 'a delivery does not resume the queue');
+  assert.equal(queueOf(x!.id)!.state, 'waiting');
+  assert.equal(requestsFor(x!.id).length, 0);
+
+  // The planner never dispatches past an in-flight entry, so a resumed queue
+  // still waits while the agent-launched Y runs.
+  await patchRunQueue(queueId, { paused: false });
+  await dispatchProjectRunQueues(requireDatabaseClient(), project.id);
+  assert.equal(requestsFor(x!.id).length, 0, 'Y is still in flight in this queue');
+
+  await deliver(created.mission.id, y!.id);
+  await dispatchProjectRunQueues(requireDatabaseClient(), project.id);
+  assert.equal(requestsFor(x!.id).length, 1, 'resuming dispatches the untouched entry');
+  assert.equal(requestsFor(y!.id).length, 1, 'the agent-launched entry is not dispatched again');
+});
+
+test('running queue: an agent launch pauses it in the same transaction and X keeps running', async () => {
+  const project = await reachableProject('Running queue');
+  const created = await missionWith(project.id, ['X', 'Y', 'Z'], { parallel: false });
+  const [x, y, z] = created.objectives;
+  for (const objective of [x, y, z])
+    await postRunQueueEntry(project.id, { objectiveId: objective!.id });
+  const queueId = queueOf(x!.id)!.id;
+  await patchRunQueue(queueId, { paused: false });
+  await dispatchProjectRunQueues(requireDatabaseClient(), project.id);
+  assert.equal(requestsFor(x!.id).length, 1, 'X is in flight from the queue');
+  assert.equal(requestsFor(x!.id)[0]!.requested_source, 'run_queue');
+
+  // On a serial mission Z is held by X; parallel would launch it. Use a parallel
+  // flag flip so the launch succeeds while X is in flight.
+  await updateMission(created.mission.id, { allowParallelObjectives: true });
+  const result = await launchBatch(created.mission.id, [{ objectiveId: z!.id }]);
+  assert.equal(result.results[0]!.status, 'launched');
+  assert.deepEqual(result.pausedQueueIds, [queueId]);
+  assert.equal(queueOf(y!.id)!.paused, 1);
+  assert.equal(queueOf(x!.id)!.state === 'dispatched' || queueOf(x!.id)!.state === 'running', true);
+  const event = db
+    .prepare(
+      `SELECT summary, payload_json FROM mission_events
+        WHERE mission_id = ? AND type = 'status_change' AND payload_json LIKE '%run_queue_paused_by_agent_launch%'`
+    )
+    .get(created.mission.id) as { summary: string; payload_json: string } | undefined;
+  assert.ok(event, 'a mission event records the pause');
+  assert.equal(JSON.parse(event.payload_json).queueId, queueId);
+  assert.equal(JSON.parse(event.payload_json).objectiveId, z!.id);
+
+  await deliver(created.mission.id, x!.id);
+  await dispatchProjectRunQueues(requireDatabaseClient(), project.id);
+  assert.equal(requestsFor(y!.id).length, 0, 'Y is not dispatched when X delivers');
+});
+
+test('a rejected agent launch pauses nothing', async () => {
+  const project = await reachableProject('Rejected pause');
+  const created = await missionWith(project.id, ['X', 'Y']);
+  const [x, y] = created.objectives;
+  for (const objective of [x, y])
+    await postRunQueueEntry(project.id, { objectiveId: objective!.id });
+  const queueId = queueOf(x!.id)!.id;
+  db.prepare('UPDATE run_queues SET paused = 0 WHERE id = ?').run(queueId);
+  db.prepare("UPDATE objectives SET assigned_agent = 'manual' WHERE id = ?").run(y!.id);
+  const result = await launchBatch(created.mission.id, [{ objectiveId: y!.id }]);
+  assert.equal(result.results[0]!.reason, 'manual');
+  assert.deepEqual(result.pausedQueueIds, []);
+  assert.equal(queueOf(x!.id)!.paused, 0);
+});
+
+test('an unreachable default target is refused with no fallback', async () => {
+  const project = await reachableProject('Unreachable default');
+  const created = await missionWith(project.id, ['Needs a runner']);
+  db.prepare(
+    "UPDATE execution_target_runner_registrations SET last_heartbeat_at = '2000-01-01T00:00:00.000Z'"
+  ).run();
+  try {
+    const result = await launchBatch(created.mission.id, [
+      { objectiveId: created.objectives[0]!.id }
+    ]);
+    assert.equal(result.results[0]!.reason, 'target_unavailable');
+    assert.equal(result.results[0]!.targetReason, 'unreachable');
+    assert.equal(requestsFor(created.objectives[0]!.id).length, 0);
+    const targets = (await runProtocolSubcommand('list-execution-targets', {
+      flags: { '--mission-id': created.mission.id }
+    })) as {
+      targets: Array<{ reachable: boolean }>;
+      defaultExecutor: { kind: string; reachable?: boolean };
+    };
+    assert.equal(targets.defaultExecutor.kind, 'target');
+    assert.equal(targets.defaultExecutor.reachable, false);
+  } finally {
+    db.prepare('UPDATE execution_target_runner_registrations SET last_heartbeat_at = ?').run(
+      new Date().toISOString()
+    );
+  }
+});
+
+test('an explicit target whose runners report other agents is refused', async () => {
+  const project = await reachableProject('Agent unsupported');
+  const created = await missionWith(project.id, ['Needs claude']);
+  const listed = (await runProtocolSubcommand('list-execution-targets', {
+    flags: { '--project-id': project.id }
+  })) as {
+    targets: Array<{
+      executionTargetId: string;
+      reachable: boolean;
+      supportedAgents: string[];
+      resources: Array<{ resourceKey: string; connected: boolean }>;
+    }>;
+    defaultExecutor: { kind: string; executionTargetId?: string };
+  };
+  const target = listed.targets.find(
+    entry => entry.executionTargetId === listed.defaultExecutor.executionTargetId
+  );
+  assert.ok(target, 'the default executor is a listed target');
+  assert.equal(target.reachable, true);
+  assert.ok(target.supportedAgents.includes('codex'));
+  assert.ok(target.resources.some(resource => resource.connected));
+
+  const result = await launchBatch(created.mission.id, [
+    {
+      objectiveId: created.objectives[0]!.id,
+      agent: 'claude-not-installed',
+      executor: { kind: 'target', executionTargetId: target.executionTargetId }
+    }
+  ]);
+  assert.equal(result.results[0]!.reason, 'target_unavailable');
+  assert.equal(result.results[0]!.targetReason, 'agent_unsupported');
+
+  const launched = await launchBatch(created.mission.id, [
+    {
+      objectiveId: created.objectives[0]!.id,
+      executor: { kind: 'target', executionTargetId: target.executionTargetId }
+    }
+  ]);
+  assert.equal(launched.results[0]!.status, 'launched');
+  assert.equal(launched.results[0]!.executionTargetId, target.executionTargetId);
+});
+
+test('mission-status capacity matches launch and moves the cursor', async () => {
+  const project = await reachableProject('Capacity');
+  const created = await missionWith(project.id, ['Queued', 'Free', 'Manual'], { parallel: false });
+  const [queued, free, manual] = created.objectives;
+  await postRunQueueEntry(project.id, { objectiveId: queued!.id });
+  db.prepare("UPDATE objectives SET assigned_agent = 'manual' WHERE id = ?").run(manual!.id);
+
+  type Status = {
+    cursor: string;
+    status: string;
+    capacity: {
+      parallelAllowed: boolean;
+      activeObjectiveIds: string[];
+      launchableNow: string[];
+      held: Array<{ objectiveId: string; reason: string }>;
+      defaultExecutor: { kind: string };
+    };
+  };
+  const before = (await runProtocolSubcommand('mission-status', {
+    flags: { '--mission-id': created.mission.id }
+  })) as Status;
+  assert.equal(before.capacity.parallelAllowed, false);
+  assert.deepEqual(before.capacity.activeObjectiveIds, []);
+  assert.deepEqual(before.capacity.launchableNow.sort(), [queued!.id, free!.id].sort());
+  assert.deepEqual(before.capacity.held, [{ objectiveId: manual!.id, reason: 'manual' }]);
+  assert.equal(before.capacity.defaultExecutor.kind, 'target');
+
+  const launched = await launchBatch(created.mission.id, [{ objectiveId: queued!.id }]);
+  assert.equal(launched.results[0]!.status, 'launched', 'launch accepts the queued objective');
+
+  const after = (await runProtocolSubcommand('mission-status', {
+    flags: { '--mission-id': created.mission.id, '--cursor': before.cursor }
+  })) as Status;
+  assert.equal(after.status, 'changed');
+  assert.deepEqual(after.capacity.activeObjectiveIds, [queued!.id]);
+  assert.deepEqual(after.capacity.launchableNow, []);
+  assert.deepEqual(after.capacity.held.map(entry => entry.reason).sort(), [
+    'manual',
+    'sibling_active'
+  ]);
+  const refused = await launchBatch(created.mission.id, [{ objectiveId: free!.id }]);
+  assert.equal(refused.results[0]!.reason, 'sibling_active');
+});
+
+test('the default executor follows the caller web-app selection', async () => {
+  const project = await reachableProject('Default selection');
+  const created = await missionWith(project.id, ['First', 'Second']);
+  const listed = (await runProtocolSubcommand('list-execution-targets', {
+    flags: { '--project-id': project.id }
+  })) as {
+    targets: Array<{ executionTargetId: string }>;
+    defaultExecutor: { kind: string; executionTargetId?: string };
+  };
+  const targetId = listed.defaultExecutor.executionTargetId!;
+  const first = await launchBatch(created.mission.id, [{ objectiveId: created.objectives[0]!.id }]);
+  assert.equal(first.results[0]!.executionTargetId, targetId);
+
+  // Clearing the selection with several eligible targets would mean "any"; with
+  // one eligible target the sole target stays the default, as for the Run button.
+  const { updateProjectExecutionTargetSelection } =
+    await import('../packages/core/service/project-execution-target.ts');
+  const { buildWebappServiceContext } = await import('./db.ts');
+  await updateProjectExecutionTargetSelection({
+    ctx: buildWebappServiceContext(),
+    projectId: project.id,
+    executionTargetId: targetId
+  });
+  const second = await launchBatch(created.mission.id, [
+    { objectiveId: created.objectives[1]!.id }
+  ]);
+  assert.equal(second.results[0]!.executionTargetId, targetId);
+});
+
+test('agent requests are claimed like webapp requests', async () => {
+  const project = await reachableProject('Agent claim');
+  const created = await missionWith(project.id, ['Claim me']);
+  const launched = await launchBatch(created.mission.id, [
+    { objectiveId: created.objectives[0]!.id }
+  ]);
+  const claimed = await claimRunnerRequest({
+    projectId: project.id,
+    runner: { runnerInstanceId: `agent-launch-runner-${runnerCounter}`, supportedAgents: ['codex'] }
+  });
+  assert.equal(claimed.request?.id, launched.results[0]!.request!.id);
+  assert.equal(claimed.request?.requestedSource, 'agent');
+});
+
+test('queues remain inspectable after agent launches', async () => {
+  const project = await reachableProject('Queue view');
+  const created = await missionWith(project.id, ['Only']);
+  await postRunQueueEntry(project.id, { objectiveId: created.objectives[0]!.id });
+  await launchBatch(created.mission.id, [{ objectiveId: created.objectives[0]!.id }]);
+  const queues = await getProjectRunQueues(project.id);
+  assert.equal(queues.queues[0]!.entries[0]!.state, 'running');
+});

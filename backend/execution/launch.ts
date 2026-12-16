@@ -266,7 +266,7 @@ export type AgentLaunchOutcome = {
 
 /**
  * Launch one objective for an agent (protocol `launch-objective` and each item
- * of `launch-objectives`, ADR 0136). Records `requested_source = 'agent'`, never
+ * of `launch-objectives`, ADR 0170). Records `requested_source = 'agent'`, never
  * resumes a Run Queue, and pauses a running queue that still holds waiting work
  * of the same mission in the launch transaction. Rejections propagate as
  * {@link LaunchObjectiveRejection} or the permission `ApiError`.

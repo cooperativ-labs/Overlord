@@ -266,8 +266,10 @@ value formats, conditional requirements, and examples.
 | `discuss-objective` | — | `--mission-id`, `--objective-id` |
 | `heartbeat` | `--session-key` | `--mission-id`, `--objective-id`, `--phase`, `--percent`, `--note` |
 | `hook-event` | `--hook-type` | `--prompt`, `--prompt-file`, `--mission-id`, `--objective-id`, `--session-key`, `--external-session-id`, `--turn-index`, `--agent`, `--payload-file`, `--hook-output` |
-| `launch-objective` | `--objective-id`, `--agent` | `--mission-id`, `--model`, `--reasoning-effort`, `--execution-target-id` |
+| `launch-objective` | `--objective-id` | `--mission-id`, `--agent`, `--model`, `--reasoning-effort`, `--execution-target-id` |
+| `launch-objectives` | `--mission-id`, `--objectives-json` or `--objectives-file` | `--operation-id` |
 | `list-deliveries` | — | `--mission-id`, `--objective-id` |
+| `list-execution-targets` | `--project-id` or `--mission-id` | `--objective-id` |
 | `list-items` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id`, `--kind`, `--query`, `--limit`, `--offset` |
 | `load-context` | — | `--workspace-id`, `--mission-id`, `--execution-target-id`, `--objective-id` |
 | `mission-card` | `--mission-id` | `--objective-id` |

@@ -52,6 +52,8 @@ const EXPECTED_PERMISSIONS = {
   'list-deliveries': PERMISSIONS.MISSION_READ,
   'objective-changes': PERMISSIONS.MISSION_READ,
   'launch-objective': PERMISSIONS.EXECUTION_REQUEST_CREATE,
+  'launch-objectives': PERMISSIONS.EXECUTION_REQUEST_CREATE,
+  'list-execution-targets': PERMISSIONS.PROJECT_READ,
   'reorder-objectives': PERMISSIONS.OBJECTIVE_UPDATE,
   'queue-objective': PERMISSIONS.EXECUTION_REQUEST_CREATE,
   'dequeue-objective': PERMISSIONS.EXECUTION_REQUEST_CREATE,

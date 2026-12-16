@@ -1,5 +1,5 @@
 /**
- * The shared objective launch primitive (mission coo:1528, contract ADR 0136).
+ * The shared objective launch primitive (mission coo:1528, contract ADR 0170).
  *
  * Every direct launch runs through {@link launchObjectiveInTransaction}: the web
  * app Run button (REST, `requested_source = 'webapp'`) and every agent launch
@@ -425,9 +425,7 @@ export async function launchObjectiveInTransaction(
   if (!agentKey) {
     throw new LaunchObjectiveRejection(
       'not_launchable',
-      isAgent
-        ? 'Objective has no assigned agent; pass agent to launch it'
-        : 'agent is required',
+      isAgent ? 'Objective has no assigned agent; pass agent to launch it' : 'agent is required',
       400,
       { code: 'agent_required' }
     );
@@ -514,7 +512,8 @@ export async function launchObjectiveInTransaction(
       executionTargetId
     });
   } catch (error) {
-    if (isAgent && error instanceof ServiceError) rejectTarget('resource_not_connected', error.message);
+    if (isAgent && error instanceof ServiceError)
+      rejectTarget('resource_not_connected', error.message);
     throw error;
   }
 

@@ -8,6 +8,7 @@ import {
   type ProtocolAddress,
   readProtocolAddress
 } from './protocol/addressing.ts';
+import { agentLaunchSubcommands } from './protocol/agent-launch.ts';
 import { announcementSubcommands } from './protocol/announcements.ts';
 import { artifactSubcommands } from './protocol/artifacts.ts';
 import { authorizeProtocolWorkspace, protocolContextFor } from './protocol/context.ts';
@@ -115,6 +116,7 @@ const SUBCOMMANDS = mergeSubcommandTables(
   sessionSubcommands,
   itemSubcommands,
   missionSubcommands,
+  agentLaunchSubcommands,
   missionCardSubcommands,
   searchSubcommands,
   runQueueSubcommands,

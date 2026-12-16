@@ -105,6 +105,7 @@ sessionLifecycle:
       - 'Snapshot fields: mission (MissionSummary), objectives in position order with id, displayId, title, state, position, assignedAgent, queue, executionRequest, worker, lastProgress, blockers, pendingDecisions, answerDeliveries and delivery. The cursor is scoped to the workspace and mission and lasts 24 hours.'
       - 'Mission reference required. Without a cursor returns snapshot, mission, ordered objectives and cursor. With cursor and optional wait-ms (0..5000), returns changed with the same fields, timeout with cursor, or cursor_expired.'
       - 'Blockers and pending decisions include reason, responsible actor, authorized actions and a nullable human route. Answer delivery reports the observed lifecycle without exposing the recorded answer. Native approval is a human decision.'
+      - "Optional capacity (ADR 0170): { parallelAllowed, activeObjectiveIds, launchableNow, held: [{ objectiveId, reason }], defaultExecutor }. held reason is sibling_active, manual, no_instruction or not_launchable; launchableNow is computed with the launch checks (sibling lock, objective state, assigned agent, instructions), ignores Run Queue membership, and is an advisory snapshot that launch re-checks under the mission lock. defaultExecutor is the caller's web-app target selection ({ kind: target, executionTargetId, label, reachable }) or { kind: any }. capacity is part of the cursor hash."
   mission-items:
     transport: protocol
     cliSummary: 'Page full open-item detail (--limit 1..200 --offset 0); requires a session'
@@ -727,13 +728,13 @@ missionDiscovery:
 
   launch-objective:
     transport: protocol
-    cliSummary: 'Queue an objective for execution'
-    description: 'Queue the normal execution request for one objective'
+    cliSummary: 'Launch one objective as an agent (agent defaults to the assigned agent)'
+    description: 'Queue the normal execution request for one objective as an agent launch'
     requiredFlags:
       - --objective-id
-      - --agent
     optionalFlags:
       - --mission-id
+      - --agent
       - --model
       - --reasoning-effort
       - --execution-target-id
@@ -741,9 +742,47 @@ missionDiscovery:
     rules:
       - 'Uses execution_request:create in the objective workspace and preserves existing objective launchability, active-sibling, execution-target, and active-request idempotency checks'
       - 'An objective UUID or full objective display id is accepted; a display id supplies the mission address'
+      - "--agent is optional and defaults to the objective's assigned agent; manual (human) objectives are refused"
+      - "Records requested_source 'agent' and never unpauses or resumes a Run Queue (ADR 0170). Only the web-app Run button (REST) records 'webapp' and starts the objective's queue"
+      - 'When the launch creates a request while an unpaused Run Queue holds a waiting or blocked entry of the same mission, that queue is paused in the same transaction (in-flight entries keep running) and a status_change mission event names the agent launch; a refused launch pauses nothing'
+      - "The default target is the caller's web-app selection for the project (null: any eligible runner). The default and an explicit target are both refused with execution_target_unavailable when unreachable, without the objective's resource, without an active grant, or with runners that report other agents; there is no fallback"
+      - 'Response: the ExecutionRequestDto plus pausedQueueIds (string array)'
     sideEffects:
       - queues-execution-request
       - may-transition-draft-objective-to-launching
+      - may-pause-run-queue
+
+  launch-objectives:
+    transport: protocol
+    cliSummary: 'Launch several objectives of one mission in the supplied order, each with its own executor'
+    description: 'Agent batch launch: try 1..20 objectives of one mission in the supplied order, each in its own transaction'
+    requiredFlags: [--mission-id, --objectives-json | --objectives-file]
+    optionalFlags: [--operation-id]
+    responseShape: LaunchObjectivesResultDto
+    rules:
+      - 'Protocol-only; no REST route. Requires execution_request:create in each objective workspace; a refusal is reported per item.'
+      - 'Items: JSON array of 1..20 objects { objectiveId, agent?, model?, reasoningEffort?, executor? } with unique objectiveId. executor is omitted or { kind: default }, { kind: target, executionTargetId }, or { kind: inline } (rejected executor_unsupported until inline execution ships).'
+      - 'Items are tried in the supplied order, never objectives.position order, each through the shared launch primitive with launch-objective semantics (requested_source agent, no queue resume, same-mission running queue pause). Queue membership is ignored for eligibility and ordering. Partial success; there is no atomic mode.'
+      - 'With --operation-id (8..128 of [A-Za-z0-9._:-]) each request uses idempotency key agent_launch:<operationId>:<objectiveId>; re-sending returns the original request. Without it the active-request check still prevents duplicates.'
+      - 'Result per item: { objectiveId, status: launched, request, executionTargetId, executor } | { objectiveId, status: already_active, request, executionTargetId } | { objectiveId, status: rejected, reason, message, targetReason? }. reason is one of sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable, executor_unsupported, not_found, wrong_mission; targetReason (target_unavailable only) is one of unreachable, resource_not_connected, agent_unsupported, no_access.'
+      - 'Response LaunchObjectivesResultDto: { missionId, results[] in supplied order, pausedQueueIds[] (union over items) }.'
+    sideEffects:
+      - queues-execution-request
+      - may-transition-draft-objective-to-launching
+      - may-pause-run-queue
+
+  list-execution-targets:
+    transport: protocol
+    cliSummary: 'List the execution targets you can launch a project''s objectives on, and your default'
+    description: 'Read-only list of the caller''s accessible execution targets for a project with launch eligibility'
+    requiredFlags: [--project-id | --mission-id]
+    optionalFlags: [--objective-id]
+    responseShape: ExecutionTargetListDto
+    rules:
+      - 'Requires project:read on the project (a mission reference supplies its project). Lists only active targets the caller has an active grant to and that have a resource linked for the project, exactly the targets launch accepts.'
+      - 'Each target: executionTargetId, type, label, deviceLabel, reachable, resources [{ resourceKey, connected }] for every project resource key, supportedAgents (lowercased union reported by its runners; empty means unknown and not refused).'
+      - "defaultExecutor: { kind: target, executionTargetId, label, reachable } for the caller's web-app selection (or the sole eligible target), else { kind: any }."
+    sideEffects: []
 
   reorder-objectives:
     transport: protocol

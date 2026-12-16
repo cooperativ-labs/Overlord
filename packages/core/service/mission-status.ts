@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { requestDelivery } from './agent-session/request-delivery.js';
 import { type AgentRequestRow, REQUEST_COLUMNS, requestOptions } from './agent-session/requests.js';
+import { readMissionCapacity } from './agent-orchestration.js';
 import type { ServiceContext } from './context.js';
 import { ServiceError } from './errors.js';
 import { LAUNCHABLE_OBJECTIVE_STATES } from './execution-requests.js';
@@ -229,8 +230,17 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
       answersByObjective.set(objectiveId, group);
     }
   }
+  // Advisory launch capacity for orchestrating agents (ADR 0170). Computed in
+  // this snapshot's transaction from the same checks launch applies, and part
+  // of the cursor hash, so a wait wakes when capacity changes.
+  const capacity = await readMissionCapacity({
+    ctx,
+    missionId: mission.id,
+    projectId: mission.projectId
+  });
   return {
     mission,
+    capacity,
     objectives: rows.map(row => {
       const { id, title, state, position } = row;
       const displayId = formatObjectiveDisplayId({
