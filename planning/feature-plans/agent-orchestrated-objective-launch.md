@@ -2,180 +2,291 @@
 
 Mission coo:1528 · supersedes the original "shared launch path / drop synthetic queue" framing
 
-Contract impact: minor
+Contract impact: Part A minor, Part B major (shipped as separate slices and releases)
 
 ## 1. Goal
 
-Let an external AI agent orchestrate a mission: read the objectives, launch any of them in
-whatever order it judges best, run several in parallel, and review each delivery before deciding
-what to launch next. Keep the human path intact: a user-ordered, linear Run Queue (and Mission Run
-preview/start) for people who want sequential execution.
+Let an external AI agent orchestrate a mission:
 
-The user-selected order belongs to the human path only. An orchestrating agent is not bound by
-`objectives.position`, and nothing in the new path may consult it.
+- read the objectives and launch any of them, in whatever order it judges best;
+- launch several at once and run them in parallel;
+- choose per objective where each one runs: a user-declared execution target (for example the
+  user's Mac or a virtual target), the user's default, or inline in the orchestrator's own
+  environment through a subagent;
+- review each delivery before deciding what to launch next.
+
+Keep the human path intact: the user-ordered, linear Run Queue and Mission Run preview/start for
+people who want sequential execution. The user-selected order belongs to the human path only. An
+orchestrating agent is not bound by `objectives.position`, and nothing in the new path may consult
+it.
 
 ## 2. Findings that shape the design
 
-1. **Direct launch already carries what an agent needs.** `launchObjective`
+1. **Direct launch already carries most of what an agent needs.** `launchObjective`
    (`backend/execution/launch.ts`) checks `EXECUTION_REQUEST_CREATE`, resolves the execution
-   target, snapshots agent/model/effort onto the objective, enforces the mission sibling lock,
-   returns an existing active request instead of duplicating, and links a queued objective's entry
-   to the new request. It does not look at objective position.
-2. **Parallelism is a mission flag, not a count.** `missionAllowsParallelObjectives` reads
-   `missions.allow_parallel_objectives`. When true, `findConflictingActiveSibling` returns null;
-   there is no numeric cap and no resource-key conflict check (`resourceKey` is accepted but no
-   longer read). Mission Run's `parallelism` is its own cap and does not exist at mission level.
-   When false, any other objective in `PARALLEL_BLOCKING_OBJECTIVE_STATES` holds the lock.
+   target, snapshots agent/model/effort, enforces the mission sibling lock, returns an existing
+   active request instead of duplicating, and links a queued objective's entry to the new request.
+   It does not look at objective position.
+2. **Parallelism is a mission flag, not a count.** `missions.allow_parallel_objectives`
+   (`missionAllowsParallelObjectives`), on by default. When true, `findConflictingActiveSibling`
+   returns null; there is no numeric cap and resource keys are no longer read. When false, any
+   other objective in `PARALLEL_BLOCKING_OBJECTIVE_STATES` holds the lock. Mission Run's
+   `parallelism` is its own cap.
 3. **The sibling lock is enforced in two places.** `launch.ts` for direct launch, and
-   `createExecutionRequest` only when `requestedSource === 'run_queue'`
-   (`packages/core/service/execution-requests.ts`). A new source would get no database-level
-   guard unless the shared primitive supplies one.
-4. **Runner claim and stale recovery are source-agnostic except for `run_queue` and
-   `local_target_mutation`.** The claim query accepts a request whose objective is in a launchable
-   state; stale-launch recovery treats everything except `run_queue` by objective state. A new
-   `agent` source therefore behaves like `webapp`, which is what we want.
-5. **Auto-advance is queue membership.** `autoAdvance` is derived from a queue entry or
-   `queue_member` (`backend/repository.ts` ~1942, ~7803). Objectives that are not in a queue never
-   auto-advance, so an agent launching unqueued objectives cannot trigger a position-ordered
-   cascade.
-6. **Direct launch resumes the objective's queue** (`resumeRunQueueForObjective`) as an explicit
-   human "start" gesture. An agent launching a queued objective out of order must not do that, or
-   the dispatcher may start the following entries unprompted.
-7. **Why agents drifted to Mission Run.** `overlord_launch_objective` says "Use this only when the
-   user explicitly asks to start a particular objective", records `requested_source: 'webapp'`,
-   and cannot launch several objectives in one call. Mission Run looked like the sanctioned
-   orchestration path, and creates a paused synthetic one-entry queue per unqueued objective to
-   reuse the dispatcher.
+   `createExecutionRequest` only when `requestedSource === 'run_queue'`. A new source gets no
+   database-level guard unless the shared primitive supplies one.
+4. **Runner claim and stale recovery match on status.** Runners claim `queued` requests; stale
+   recovery handles `claimed` (expired claim), `launching` and stuck `launched`. Other than
+   `run_queue` and `local_target_mutation`, sources are treated by objective state, so a new
+   `agent` source behaves like `webapp`.
+5. **Auto-advance is queue membership** (`backend/repository.ts` ~1942, ~7803). Unqueued
+   objectives never auto-advance.
+6. **Direct launch resumes the objective's queue** (`resumeRunQueueForObjective`), a human "start"
+   gesture. An agent launching a queued objective out of order must not do that.
+7. **The default target is already the user's web-app selection.** With no explicit target,
+   `resolveLaunchExecutionTarget` (`packages/core/service/project-execution-target.ts:843`) uses
+   `resolveProjectExecutionTargetForLaunch`: the launching user's `selectedExecutionTargetId` in
+   `project_user_preferences` (per user, per project). `null` means any eligible runner may claim.
+   An explicit target is checked against `listEligibleProjectExecutionTargets` (reachable, primary
+   resource connected) and refused with `execution_target_not_eligible`.
+8. **Agents cannot discover targets.** No protocol command or MCP tool lists eligible execution
+   targets.
+9. **Inline execution has no reservation today.** A subagent can `attach --objective-id`, but the
+   objective stays draft until it does, a second launch can double-assign it, a dead subagent leaves
+   nothing to recover, and an unpinned attach rediscovers "the next runnable draft".
+10. **`execution_requests.status` is a closed vocabulary with a CHECK constraint**
+    (`database/postgres/migrations/002_initial_core.sql:689`; same list in SQLite and
+    `contract/data/README.md`). `launch_mode` (`run`, `ask`) is unrelated to where work runs.
+11. **Existing timers** (`packages/core/service/execution-requests.ts:70-83`): `CLAIM_TTL_MS` 15 min,
+    `LAUNCH_ATTACH_TTL_MS` 15 min (launched to session attach), `LAUNCH_START_TTL_MS` 10 min.
+12. **Why agents drifted to Mission Run.** `overlord_launch_objective` says "Use this only when the
+    user explicitly asks", records `requested_source: 'webapp'`, and launches one objective per
+    call. Mission Run looked like the sanctioned orchestration path.
 
-## 3. Decision
+## 3. Decisions
 
-Agents orchestrate with direct launch plus mission status. Humans keep Run Queue and Mission Run.
-Mission Run, its synthetic queues and the dispatcher are not changed by this plan.
+1. Agents orchestrate with direct launch plus mission status. Humans keep Run Queue and Mission Run.
+   Mission Run, its synthetic queues and the dispatcher are not changed.
+2. Each launched objective has an **executor**, chosen per objective at launch:
+   - `default` (omitted): the launching user's web-app project selection, resolved at launch time;
+     `null` selection means any eligible runner. This is the mission default; no new mission-level
+     field.
+   - `target`: an explicit `executionTargetId` the user has declared and can access.
+   - `inline`: the orchestrator executes it itself, normally through a subagent. Never a default;
+     always explicit.
+3. No silent fallback. An unreachable default or explicit target returns `target_unavailable`.
+4. Inline uses a new execution request status, `delegated` (major change, accepted). It fails safe:
+   every runner claim and recovery path matches other statuses and ignores it by default.
+5. Delegation lease: default 15 minutes (reuse `LAUNCH_ATTACH_TTL_MS`), optional `leaseSeconds`
+   bounded 60 to 3600, renewable, and attach after expiry is refused.
+6. Ship in two parts: Part A (minor) first, then Part B (major).
 
-## 4. Changes
+## 4. Part A: batch launch, targets and capacity (minor)
 
-### 4.1 Shared launch primitive (no behavior change)
+### A1. Shared launch primitive (no behavior change)
 
 - New `packages/core/service/launch-objective.ts` holding the body of the `launchObjective`
   transaction: launchable-state check, sibling lock, target and resource checks, assignment
   snapshot, `recordChange`, launch-config resolution, active-request return, request creation,
   queue-entry linkage.
 - Inputs: objective id, actor ctx, agent/model/effort/target/override, `source`, `resumeQueue`,
-  optional `idempotencyKey` and metadata.
-- Lock order stays mission (`FOR NO KEY UPDATE`) then objective, matching queue dispatch.
-- The primitive enforces the sibling lock for every source, under the mission lock, so it no
-  longer depends on the `run_queue`-only check in `createExecutionRequest`.
-- `backend/execution/launch.ts` becomes an adapter (stale-request preflight, REST/protocol
-  mapping, permission). Existing single launch output and semantics are unchanged.
+  optional `idempotencyKey` and metadata. Part B adds `executor`.
+- Lock order: mission (`FOR NO KEY UPDATE`) then objective, matching queue dispatch.
+- Enforces the sibling lock for every source under the mission lock.
+- `backend/execution/launch.ts` becomes an adapter (stale-request preflight, REST/protocol mapping,
+  permission). Existing single launch is unchanged.
 
-### 4.2 Request source `agent`
+### A2. Request source `agent`
 
-- New open-vocabulary value in `requested_source` (`contract/data/README.md`).
-- The batch command records `agent`; metadata carries `launchedBy: 'agent'`, the actor, and the
-  batch `operationId` when given.
-- Single `launch-objective` keeps `webapp` for the REST path. Whether the protocol/MCP single launch
-  also records `agent` is an open decision (section 7).
+- New open-vocabulary `requested_source` value (`contract/data/README.md`).
+- Protocol/MCP launches record `agent`; REST keeps `webapp`. Metadata: `launchedBy: 'agent'`, the
+  actor, the batch `operationId` when given, and the executor kind.
 - Grep and update every consumer that branches on `webapp` or `run_queue` (UI labels, activity
-  feed, audit, webhooks) before merging.
+  feed, audit, webhooks).
 
-### 4.3 `agent` optional on launch
+### A3. `agent` optional on launch
 
-- When omitted, use the objective's `assigned_agent`; manual/human is rejected as today.
-- `overlord_launch_objective` accepts the same relaxation.
+Default to the objective's `assigned_agent`; manual/human still rejected. Applies to
+`overlord_launch_objective` and the batch command.
 
-### 4.4 New `launch-objectives` protocol command / `overlord_launch_objectives` MCP tool
+### A4. `launch-objectives` protocol command / `overlord_launch_objectives` MCP tool
 
 - Flags: `--mission-id`, optional `--operation-id`, `--objectives-file` (JSON array, 1 to 20
-  items). Item: `objectiveId`, optional `agent`, `model`, `reasoningEffort`, `executionTargetId`.
-- Items are evaluated in the order supplied. Each runs through the primitive in its own
-  transaction with `resumeQueue: false` and `source: 'agent'`.
-- Per-item result: `launched` (request), `already_active` (existing request), or `rejected` with
-  `reason` in `sibling_active | not_launchable | manual | no_instruction | permission |
-  target_unavailable | not_found | wrong_mission`.
-- Partial success is the default; no atomic mode in v1. On a serial mission (flag off) the first
-  item launches and the rest return `sibling_active`.
-- Idempotency: with `--operation-id`, request key `agent_launch:<operationId>:<objectiveId>`
-  (createExecutionRequest returns the existing request). Without it, the active-request check
-  prevents duplicates.
-- Response: new `LaunchObjectivesResultDto { missionId, results[] }`. Protocol-only; no REST route
-  in v1, so `api/openapi.yaml` is untouched unless a route is added later.
+  items). Item: `objectiveId`, optional `agent`, `model`, `reasoningEffort`, and `executor`:
+  `{ kind: 'default' }` (or omitted), `{ kind: 'target', executionTargetId }`, and in Part B
+  `{ kind: 'inline', leaseSeconds? }`. Until Part B ships, `inline` is rejected with
+  `executor_unsupported`.
+- Items are evaluated in the order supplied, each in its own transaction through the primitive with
+  `source: 'agent'` and `resumeQueue: false`.
+- Per-item result: `launched` (request, resolved target), `already_active` (existing request), or
+  `rejected` with `reason` in `sibling_active | not_launchable | manual | no_instruction |
+  permission | target_unavailable | executor_unsupported | not_found | wrong_mission`.
+  `target_unavailable` carries a sub-reason (`unreachable`, `resource_not_connected`,
+  `agent_unsupported`, `no_access`).
+- Partial success; no atomic mode in v1. On a serial mission the first item launches and the rest
+  return `sibling_active`.
+- Idempotency: with `--operation-id`, request key `agent_launch:<operationId>:<objectiveId>`.
+  Without it, the active-request check prevents duplicates.
+- Response `LaunchObjectivesResultDto { missionId, results[] }`. Protocol-only; no REST route.
 
-### 4.5 Capacity in mission status
+### A5. Target validation
 
-Add an optional `capacity` object to `overlord_mission_status` (protocol and MCP):
+- Explicit and default targets go through the same eligibility check: reachable, project resource
+  for the objective's `resourceKey` connected, and the target's runner registrations support the
+  agent. Failure returns `target_unavailable`; never fall back to another target.
+- A `null` default (any eligible runner) is allowed and reported as such.
+
+### A6. `list-execution-targets` protocol command / MCP tool (read-only)
+
+- Input: `--project-id` (or `--mission-id`). Requires `project:read` and only lists targets the
+  caller can access.
+- Output: eligible targets (id, type, label, device label, reachable, resource connected per
+  resource key, supported agents) and `defaultExecutor` (the caller's web-app selection, or
+  "any eligible").
+
+### A7. `capacity` in mission status
+
+Optional object on `overlord_mission_status` (protocol and MCP):
 
 ```
 capacity: {
-  parallelAllowed: boolean,        // missions.allow_parallel_objectives
-  activeObjectiveIds: string[],    // objectives in PARALLEL_BLOCKING_OBJECTIVE_STATES
-  launchableNow: string[],         // would be accepted by launch-objectives right now
-  held: [{ objectiveId, reason }]  // sibling_active | manual | no_instruction | not_launchable
+  parallelAllowed: boolean,
+  activeObjectiveIds: string[],
+  launchableNow: string[],
+  held: [{ objectiveId, reason }],    // sibling_active | manual | no_instruction | not_launchable
+  defaultExecutor: { kind: 'target', executionTargetId, label, reachable } | { kind: 'any' }
 }
 ```
 
-- Computed from `findSiblingLockHolders`, `missionAllowsParallelObjectives` and objective state,
-  so status and launch cannot disagree.
-- Advisory: launch re-checks under the lock.
-- Include it in the status `cursor` so `waitMs` wakes when capacity changes.
-- Wording must say `launchableNow` is a snapshot, not a reservation.
+- Computed from `findSiblingLockHolders`, `missionAllowsParallelObjectives`, objective state and
+  the caller's target selection, so status and launch cannot disagree.
+- Advisory snapshot, not a reservation; launch re-checks under the lock.
+- Included in the status `cursor` so `waitMs` wakes on capacity changes.
+- If this touches `api/openapi.yaml`, bump `info.version`.
 
-### 4.6 Descriptions and guidance
+### A8. Descriptions and guidance
 
-- Reword `overlord_launch_objective` and describe `overlord_launch_objectives`: allowed when the
-  user has asked the agent to orchestrate the mission; the agent chooses the order.
-- Describe `overlord_mission_run` as the human preview-and-run path, not for orchestrating agents.
-- Add an orchestration guide to the connector plugin docs: read status, pick from `launchableNow`,
-  launch, wait on status, review the delivery, then launch more or add follow-up objectives.
-- Run the connector-versions sync and the drift-review skill (API, CLI, MCP, plugins, docs/public,
-  CLI README).
+- Reword `overlord_launch_objective` and describe the new tools: an agent the user asked to
+  orchestrate a mission may launch objectives in its own chosen order and choose their executor.
+- Describe `overlord_mission_run` as the human preview-and-run path.
+- Orchestration guide in the connector plugin docs: read status and targets, pick from
+  `launchableNow`, choose an executor, launch, wait on status, review the delivery, then launch more
+  or add follow-up objectives.
+- Connector-versions sync and the drift-review skill.
 
-### 4.7 Contract and generated artifacts
+### A9. Contract
 
-- `contract/protocol-commands.yaml`: add `launch-objectives`, relax `launch-objective --agent`,
-  describe `capacity`. `contract/protocol.md`, `contract/data/README.md` (new source value).
-- `yarn version:contract minor`, CHANGELOG entry, `yarn connectors:mcp-tools`,
-  `yarn connectors:capabilities`, protocol flag generation.
-- Protocol.md and data README changes require a new ADR under `contract/decisions/` (release
-  range check rule 4). Record: agents orchestrate via direct launch; Mission Run is the human path;
-  agent launches do not resume queues.
-- Conformance manifests are not restamped (minor).
+`contract/protocol-commands.yaml` (new commands, relaxed `--agent`, `capacity`),
+`contract/protocol.md`, `contract/data/README.md` (`agent` source); `yarn version:contract minor`;
+CHANGELOG; `yarn connectors:mcp-tools`; `yarn connectors:capabilities`; protocol flags; ADR
+(agents orchestrate via direct launch, Mission Run is the human path, agent launches do not resume
+queues, per-objective executor with web-app default); `yarn contract:check`.
 
-## 5. Out of scope
+## 5. Part B: inline executor and `delegated` status (major)
 
-Mission Run, synthetic per-objective queues, the Run Queue dispatcher and its `run_queue` source
-are unchanged. Retiring or simplifying Mission Run can follow once agents no longer use it.
+### B1. Status and storage
 
-## 6. Tests
+- Add `delegated` to `execution_requests.status`: a request reserved for a named orchestrator to
+  attach a session to, never claimable by a runner.
+- New nullable column `delegation_expires_at`. Do not reuse `claim_expires_at`.
+- Migrations: Postgres (replace the CHECK constraint) and SQLite (table rebuild for the CHECK),
+  under `database/postgres/migrations/` and `database/sqlite/migrations/`, preserving data.
 
-- Primitive: single launch output identical before and after extraction (existing
-  `backend/launch.test.ts` and queue tests stay green).
-- Batch on a parallel mission: N objectives launch in the supplied order, not position order.
-- Batch on a serial mission: first launches, rest `sibling_active`.
-- Re-sending a batch (same and different `operationId`): `already_active`, no duplicate requests.
+### B2. Inline launch
+
+- `executor: { kind: 'inline', leaseSeconds? }` creates a `delegated` request: no
+  `execution_target_id`, `requested_source: 'agent'`, `delegation_expires_at = now + lease`.
+- The objective moves to `launching`, so it holds the sibling lock and shows as active in
+  `capacity`.
+- Result includes `executionRequestId`, `delegationExpiresAt`, and the exact attach command for the
+  subagent.
+- Lease: default `LAUNCH_ATTACH_TTL_MS` (15 min); `leaseSeconds` bounded 60 to 3600.
+- Renewal: re-sending `launch-objectives` with the same `--operation-id` for a live delegation
+  returns `already_active` and extends `delegation_expires_at` by its lease.
+
+### B3. Attach
+
+- `attach --execution-request-id <id>` accepts a `delegated` request, binds the session, moves the
+  request to `launched` and the objective to executing, in one transaction.
+- Refuse attach to an expired or cancelled delegation with `delegation_expired`; the orchestrator
+  launches again.
+- Record the attaching agent identity as today; it may differ from `assigned_agent`.
+
+### B4. Lifecycle, recovery and cancellation
+
+- `delegated` to `launched` (attach), `expired` (lease lapsed), `cancelled`, or `failed`.
+- Stale recovery expires a lapsed delegation (never requeues it) and resets the objective the same
+  way existing launch expiry does.
+- Existing request cancellation accepts `delegated`.
+
+### B5. Safety audit of status consumers
+
+- Add `delegated` to `ACTIVE_EXECUTION_REQUEST_STATUSES` for the duplicate-launch check, after
+  auditing every use of that list (for example target deletion and queue reconciliation).
+- Confirm runner claim, claim long-poll, the Postgres queue-wake trigger and stale recovery never
+  return or requeue a `delegated` request.
+- Update `ExecutionRequestDto` status in `api/openapi.yaml` (bump `info.version`), generated types,
+  UI status labels, activity feed, and queue-entry reconciliation.
+
+### B6. Inline caveats (document, do not solve)
+
+- Inline runs get no Runner Layer worktree isolation. Parallel inline subagents sharing a checkout
+  are the orchestrator's responsibility.
+- Orchestrators should delegate just before spawning the subagent, not far ahead.
+
+### B7. Contract (major)
+
+`contract/data/README.md` (status vocabulary, new column, closed vocabulary list),
+`contract/protocol.md` and `protocol-commands.yaml` (attach accepts `delegated`, inline executor,
+`delegation_expired`), `contract/architecture.md` if request lifecycle is described there;
+`yarn version:contract major`; restamp every conformance manifest; CHANGELOG with migration and
+compatibility explanation; ADR (new status, fail-safe rationale, lease policy).
+
+## 6. Out of scope
+
+Mission Run, synthetic per-objective queues, the Run Queue dispatcher and its `run_queue` source.
+A mission-level executor override. Retiring Mission Run.
+
+## 7. Tests
+
+Part A:
+- Single launch output identical after extraction (existing `backend/launch.test.ts`, queue tests).
+- Batch on a parallel mission launches in the supplied order, not position order.
+- Batch on a serial mission launches the first and rejects the rest with `sibling_active`.
+- Re-sending a batch returns `already_active`, no duplicate requests.
 - Agent launch of a queued objective in a paused queue leaves the queue paused and links the entry.
-- Manual, non-launchable, no-instruction, cross-mission and unauthorized items get the right
-  reason; one bad item does not stop the rest.
-- Cross-entry concurrency: direct launch, batch launch and the dispatcher racing for one objective
-  and for siblings of one serial mission produce exactly one active request and no deadlock, on
-  SQLite and Postgres.
-- `capacity` equals what launch would accept, including after launches, deliveries and mission
-  flag changes; the status cursor changes with it.
-- Runner claim and stale recovery treat `agent` requests like `webapp` requests.
+- Manual, non-launchable, no-instruction, cross-mission, unauthorized and `inline` (before Part B)
+  items get the right reason without stopping the others.
+- Default executor resolves to the caller's web-app selection; changing the selection changes later
+  launches; an unreachable default or explicit target returns `target_unavailable` with no fallback.
+- `list-execution-targets` lists only accessible targets and matches launch eligibility.
+- `capacity` matches what launch would accept; its cursor changes with it.
+- Cross-entry concurrency (direct launch, batch launch, dispatcher) yields one active request per
+  objective and one active objective per serial mission, no deadlock, on SQLite and Postgres.
+- `agent` requests are claimed and recovered like `webapp` requests.
 
-## 7. Open decisions and verification
+Part B:
+- Inline launch creates `delegated`; no runner claim, long-poll, wake trigger or recovery path
+  returns or requeues it.
+- Attach with the request id binds it and moves request and objective; attach after expiry or
+  cancellation returns `delegation_expired`.
+- Lease expiry expires the request and frees the objective; renewal with the same operation id
+  extends it; `leaseSeconds` bounds are enforced.
+- A second launch of a delegated objective returns `already_active`.
+- Migrations preserve existing rows on SQLite and Postgres.
 
-1. Should protocol/MCP single `launch-objective` record `agent` (consistent) or stay `webapp`
-   (zero behavior change)? Default proposed: `agent` for protocol/MCP, `webapp` for REST.
-2. Should single `launch-objective` also stop resuming queues? Default: no; unchanged.
-3. Verify a paused queue stays paused when an agent-launched entry delivers (queue advance code on
-   delivery, not read yet).
-4. Verify the `agent` source in every consumer (UI, activity feed, webhooks, audit).
-5. Confirm `capacity` fits the existing mission-status response and cursor without a REST schema
-   change; if it does touch `api/openapi.yaml`, bump `info.version`.
+## 8. Open verification
 
-## 8. Slices
+1. A paused queue stays paused when an agent-launched entry delivers.
+2. No consumer mishandles the `agent` source or the `delegated` status, including the sibling
+   `mobile` repository (not visible from this repo).
+3. `capacity` fits the existing status response without a breaking schema change.
+4. How session liveness is detected after attach for inline runs.
 
-1. Primitive extraction, no behavior change, with tests.
-2. `agent` source, optional agent, `launch-objectives` command, contract files, generated artifacts.
-3. `capacity` in mission status.
-4. Descriptions, orchestration guide, connector sync, ADR, version bump and changelog.
+## 9. Slices
+
+1. A1 primitive extraction, no behavior change.
+2. A2 to A5: `agent` source, optional agent, `launch-objectives`, target validation.
+3. A6 and A7: `list-execution-targets` and `capacity`.
+4. A8 and A9: descriptions, guide, contract minor release.
+5. Part B: `delegated` status, inline executor, attach, lease, migrations, contract major release.
