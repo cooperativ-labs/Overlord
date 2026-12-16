@@ -79,7 +79,7 @@ see section 10).
 | D3 | The user-selected order (`objectives.position`) is for humans running a mission sequentially. An orchestrating agent chooses its own order; the agent path never consults position. | Decided |
 | D4 | Parallelism is the mission flag `allow_parallel_objectives`, on by default. No numeric cap is added. On a serial mission the sibling lock still allows one active objective. | Decided |
 | D5 | Agents can launch several objectives in one call (`launch-objectives`, 1 to 20 items). | Decided |
-| D6 | Batch launch is partial success: items are tried in the supplied order, each independently, with a per-item result. No atomic mode in v1. | Proposed (Q2) |
+| D6 | Batch launch is partial success: items are tried in the supplied order, each independently, with a per-item result. No atomic mode in v1. | Decided |
 | D7 | Mission status gains `capacity` (parallel allowed, active objectives, launchable now, held with reasons, default executor). It is computed from the same checks as launch, so the two cannot disagree. | Decided |
 | D8 | **Agents disregard Run Queues.** Queued objectives are treated exactly like unqueued ones for eligibility, ordering and `capacity`. Agent execution never unpauses or resumes a queue. Bookkeeping follows the objective: a launched entry is linked as `running` and removed on delivery, so untouched objectives stay waiting in the paused queue, and resuming it later dispatches only those. | Decided |
 | D9 | Each launched objective has an executor chosen per objective: `default`, `target` (an `executionTargetId` the user declared and can access) or `inline` (the orchestrator runs it, usually through a subagent). | Decided |
@@ -87,8 +87,11 @@ see section 10).
 | D11 | No silent fallback: an unreachable default or explicit target is rejected with `target_unavailable`. | Decided |
 | D12 | Agents can list execution targets (`list-execution-targets`) and see the default executor. | Decided |
 | D13 | Inline uses a new execution request status, `delegated`. The major contract change is accepted. Chosen over an `execution_mode` column because it fails safe: runner claim and recovery paths ignore an unknown status by default. | Decided |
-| D14 | Delegation lease: default 15 minutes (reuses `LAUNCH_ATTACH_TTL_MS`), optional `leaseSeconds` bounded 60 to 3600, renewable by re-sending with the same operation id, and attach after expiry is refused. | Decided (bounds proposed, Q6) |
-| D15 | Requests from agent launches record `requested_source: 'agent'`; the web-app Run button keeps `webapp`. | Proposed (Q1) |
+| D14 | Delegation lease: default 15 minutes (reuses `LAUNCH_ATTACH_TTL_MS`), optional `leaseSeconds` bounded 60 to 1800, renewable by re-sending with the same operation id, and attach after expiry is refused. The 30-minute cap keeps a crashed orchestrator from stranding an objective for long; renewal covers longer waits. | Decided |
+| D15 | **Every agent launch is an `agent` launch.** All protocol/MCP launches, single (`launch-objective`) and batch, record `requested_source: 'agent'` and never unpause or resume a queue. Only the web-app Run button (REST) keeps `webapp` and its existing resume behavior. A person running `ovld protocol launch-objective` by hand no longer starts the objective's queue. | Decided |
+| D19 | **One launch mechanism per mission at a time.** When an agent launch succeeds while a queue that holds a not-yet-started objective of the same mission is running (unpaused), that queue is paused in the same transaction. Entries already in flight keep running; the queue just stops dispatching new ones. The launch result reports the paused queue ids, and each pause is recorded as a mission event. A person resumes the queue when they want it to take over again. | Decided |
+| D20 | No extra restriction on which targets an agent may use: it can launch onto any target its user can access. | Decided |
+| D21 | Parallel inline runs share the orchestrator's checkout. Isolation is the orchestrator's responsibility; it may open a separate checkout or worktree when it judges that necessary. | Decided |
 | D16 | Ship in two releases: Part A (minor) first, then Part B (major). | Decided |
 | D17 | No migration for in-flight work: no missions will be executing when this ships. Old previews and runs can be discarded. | Decided |
 | D18 | The orchestrator is an external agent, so its own objective counting toward the mission's active objectives is out of scope. | Decided |
@@ -111,7 +114,8 @@ see section 10).
 ### A2. Request source `agent`
 
 - New open-vocabulary `requested_source` value (`contract/data/README.md`).
-- Protocol/MCP launches record `agent`; REST keeps `webapp`. Metadata: `launchedBy: 'agent'`, the
+- Every protocol/MCP launch, single and batch, records `agent` and passes `resumeQueue: false`
+  (D15); REST keeps `webapp` and its resume behavior. Metadata: `launchedBy: 'agent'`, the
   actor, the batch `operationId` when given, and the executor kind.
 - Grep and update every consumer that branches on `webapp` or `run_queue` (UI labels, activity
   feed, audit, webhooks).
@@ -129,8 +133,13 @@ Default to the objective's `assigned_agent`; manual/human still rejected. Applie
   `{ kind: 'inline', leaseSeconds? }`. Until Part B ships, `inline` is rejected with
   `executor_unsupported`.
 - Items are evaluated in the order supplied, each in its own transaction through the primitive with
-  `source: 'agent'` and `resumeQueue: false`. Queue membership is ignored (decision 6); a queued
+  `source: 'agent'` and `resumeQueue: false`. Queue membership is ignored (D8); a queued
   objective's entry is linked as `running`, and its queue is never unpaused or resumed.
+- Queue pause (D19): when an item launches, every unpaused queue holding a not-yet-started entry
+  of the same mission is paused in that item's transaction, following the dispatcher's lock order.
+  In-flight entries keep running. The response lists `pausedQueueIds`; each pause records a mission
+  event naming the agent launch as the cause. The same applies to single `launch-objective` from
+  protocol/MCP.
 - Per-item result: `launched` (request, resolved target), `already_active` (existing request), or
   `rejected` with `reason` in `sibling_active | not_launchable | manual | no_instruction |
   permission | target_unavailable | executor_unsupported | not_found | wrong_mission`.
@@ -140,7 +149,7 @@ Default to the objective's `assigned_agent`; manual/human still rejected. Applie
   return `sibling_active`.
 - Idempotency: with `--operation-id`, request key `agent_launch:<operationId>:<objectiveId>`.
   Without it, the active-request check prevents duplicates.
-- Response `LaunchObjectivesResultDto { missionId, results[] }`. Protocol-only; no REST route.
+- Response `LaunchObjectivesResultDto { missionId, results[], pausedQueueIds[] }`. Protocol-only; no REST route.
 
 ### A5. Target validation
 
@@ -214,7 +223,7 @@ queues, per-objective executor with web-app default); `yarn contract:check`.
   `capacity`.
 - Result includes `executionRequestId`, `delegationExpiresAt`, and the exact attach command for the
   subagent.
-- Lease: default `LAUNCH_ATTACH_TTL_MS` (15 min); `leaseSeconds` bounded 60 to 3600.
+- Lease: default `LAUNCH_ATTACH_TTL_MS` (15 min); `leaseSeconds` bounded 60 to 1800.
 - Renewal: re-sending `launch-objectives` with the same `--operation-id` for a live delegation
   returns `already_active` and extends `delegation_expires_at` by its lease.
 
@@ -268,6 +277,12 @@ Part A:
 - Batch on a parallel mission launches in the supplied order, not position order.
 - Batch on a serial mission launches the first and rejects the rest with `sibling_active`.
 - Re-sending a batch returns `already_active`, no duplicate requests.
+- Single protocol/MCP `launch-objective` on a queued objective records `agent` and leaves its
+  queue paused; the web-app Run button still resumes it.
+- Running queue holding X (in flight) and Y, Z (waiting) of one mission: an agent launches Z. The
+  queue is paused in the same transaction, X keeps running, Y is not dispatched when X delivers,
+  `pausedQueueIds` names the queue, and a mission event records the pause. A failed or rejected
+  agent launch pauses nothing.
 - Paused queue holding X, Y, Z: the agent launches Z and Y (in that order, in parallel). The queue
   stays paused, Z and Y show as running and drop out on delivery, X stays waiting, and resuming the
   queue later dispatches only X.
@@ -296,8 +311,9 @@ Part B:
 
 1. A paused queue stays paused when an agent-launched entry delivers (strong evidence from the
    planner tests at `automations/src/objective-manager/rules.test.ts` ~381; not proven).
-   Also check an unpaused (running) queue: an agent launching a later entry must not stall the
-   queue's head or cause a duplicate dispatch.
+   Also confirm that pausing a running queue (D19) cannot race the dispatcher into a duplicate
+   dispatch: the pause and the agent's request must commit before any concurrent tick can
+   dispatch another entry of that mission.
 2. No consumer mishandles the `agent` source or the `delegated` status, including the sibling
    `mobile` repository (not visible from this repo).
 3. `capacity` fits the existing status response without a breaking schema change.
@@ -313,37 +329,8 @@ Part B:
 
 ## 10. Remaining PM questions
 
-Each has a recommended default that the objectives already follow; answering differently changes
-the named section.
-
-**Q1. Single-objective launch from an agent.** Decision D8 says agent execution never resumes a
-queue, but the existing `launch-objective` command (CLI and MCP) still resumes the objective's
-queue, because the web-app Run button and the CLI share it. An agent that uses the single-launch
-tool would therefore unpause your queue. Recommendation: every protocol/MCP launch records `agent`
-and never resumes a queue; only the web-app Run button (REST) keeps resuming. Cost: a person who
-runs `ovld protocol launch-objective` by hand on a queued objective no longer starts the queue.
-Affects A1, A2, A4 and D15.
-
-**Q2. Partial success for batch launch.** Confirm D6. The alternative, all-or-nothing, cannot work
-on a serial mission (only one item can ever start) and makes the agent guess what will fail.
-Affects A4.
-
-**Q3. Agent launches against a queue that is running.** D8 covers paused queues. If a human has
-started a queue and an agent launches one of its later objectives, two drivers act on the same
-mission. Recommendation: allow it (consistent with "disregard the queue"), and require that it
-neither stalls the queue's next item nor dispatches anything twice (verification item in section
-8). Alternative: agents skip objectives whose queue is running.
-
-**Q4. Limiting which targets an agent may use.** An agent acts with your token, so it can launch
-onto any target you can, including your Mac. Recommendation: no extra restriction in v1. If you
-want one, the smallest version is a per-target "allow agent launches" setting checked in A5.
-
-**Q5. Parallel inline subagents share one checkout.** Runner targets give each objective its own
-branch or worktree; inline runs get none. Recommendation: document it as the orchestrator's
-responsibility (B6) and do not build isolation now.
-
-**Q6. Lease bounds.** The 15-minute default comes from existing code. The 1 to 60 minute range for
-`leaseSeconds` is judgment. Confirm, or name other bounds.
+Answered and recorded: partial success (D6), agent launches never unpause (D15), pausing running
+queues (D19), no target restriction (D20), inline isolation (D21), lease bounds (D14).
 
 **Q7. Who updates other clients for `delegated`.** The sibling `mobile` repository and any external
 client that switches on request status must handle the new status before Part B ships. Codex will
@@ -351,6 +338,12 @@ report it, but someone must own the change.
 
 **Q8. Mission Run's future.** After this ships, Mission Run is only the human preview-and-run path.
 Keep it as is, or plan to retire or simplify it later (out of scope here)?
+
+**Q9. Pausing a queue that also holds other missions' work.** A queue can hold objectives from
+several missions. D19 pauses the whole queue, so an agent orchestrating mission A also stops that
+queue from starting mission B's objectives. Recommendation: accept this for v1 (it is visible as a
+mission event and the person resumes the queue), rather than building per-mission pausing inside a
+queue.
 
 **Housekeeping.** The mission title still describes the original Mission Run refactor; rename it in
 the web app.
