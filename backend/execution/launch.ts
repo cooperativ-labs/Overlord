@@ -10,21 +10,22 @@ import type {
   LaunchObjectiveBody,
   ObjectiveEffectiveLaunchConfigDto,
   ObjectiveLaunchCommandDto,
-  ObjectivePromptDto,
-  ObjectiveState
+  ObjectivePromptDto
 } from '@overlord/contract';
 import { formatOvldLaunchCommand, normalizeAgentLaunchFlags } from '@overlord/contract';
-import { OBJECTIVE_LAUNCHED_AT_ASSIGNMENT } from '@overlord/core/service/objective-lifecycle-timestamps';
 import { type DatabaseClient, formatObjectiveDisplayId } from '@overlord/database';
 
 import {
   ACTIVE_EXECUTION_REQUEST_STATUSES,
-  createExecutionRequest,
   type ExecutionRequestSummary,
   expireStaleExecutionRequests,
-  LAUNCHABLE_OBJECTIVE_STATES,
   selectExecutionRequestSummaries
 } from '../../packages/core/service/execution-requests.ts';
+import {
+  AGENT_REQUESTED_SOURCE,
+  launchObjectiveInTransaction,
+  LaunchObjectiveRejection
+} from '../../packages/core/service/launch-objective.ts';
 import {
   LOCAL_TARGET_MUTATION_REQUESTED_SOURCE,
   parseLocalTargetMutation
@@ -32,20 +33,12 @@ import {
 import { isManualAgentKey } from '../../packages/core/service/manual-agent.ts';
 import { dequeueObjectiveAttempt } from '../../packages/core/service/objective-dequeue.ts';
 import {
-  findConflictingActiveSibling,
-  missionAllowsParallelObjectives
-} from '../../packages/core/service/objective-parallelism.ts';
-import {
   resolveLaunchConfig,
   resolveLaunchExecutionTarget
 } from '../../packages/core/service/project-execution-target.ts';
-import { assertLaunchResourceConnected } from '../../packages/core/service/projects.ts';
-import { resumeRunQueueForObjective } from '../../packages/core/service/run-queue.ts';
 import {
   buildWebappServiceContextForWorkspace,
   findActiveMembershipId,
-  nowIso,
-  recordChange,
   requireDatabaseClient,
   resolveActiveProfileId
 } from '../db.ts';
@@ -102,22 +95,6 @@ export async function listMissionExecutionRequests(
   return summaries.map(executionSummaryToDto);
 }
 
-interface LaunchObjectiveRow {
-  id: string;
-  workspace_id: string;
-  project_id: string;
-  mission_id: string;
-  title: string | null;
-  instruction_text: string;
-  state: string;
-  assigned_agent: string | null;
-  model: string | null;
-  reasoning_effort: string | null;
-  launch_config_json: string | null;
-  resource_key: string | null;
-  revision: number;
-}
-
 /**
  * Remove an objective from the runner queue when a user manually completes,
  * disconnects, or deletes it in the UI. Clears any active (queued/claimed/
@@ -164,20 +141,14 @@ export async function dequeueObjective({
   });
 }
 
+type LaunchPreflight = { objectiveId: string; workspaceId: string; missionId: string };
+
 /**
- * Queue an execution request for an objective. Persists the agent/model
- * selection onto the objective, stores an explicit launch override when one is
- * supplied, resolves the effective launch config, moves a draft objective to
- * `launching`, and writes the `execution_requests` row plus the
- * `mission_events` / `entity_changes` records in one transaction.
+ * Direct launches are also a stale-request recovery boundary. Do this before
+ * opening the launch transaction, then re-read inside it, so a Run click cannot
+ * keep returning a request whose runner disappeared mid-launch.
  */
-export async function launchObjective(
-  objectiveRef: string,
-  body: LaunchObjectiveBody
-): Promise<ExecutionRequestDto> {
-  // Direct launches are also a stale-request recovery boundary. Do this before
-  // opening the launch transaction, then re-read inside it below, so a Run click
-  // cannot keep returning a request whose runner disappeared mid-launch.
+async function preflightLaunch(objectiveRef: string): Promise<LaunchPreflight> {
   const db = requireDatabaseClient();
   const { id: preflightObjectiveId } = await resolveObjectiveIdForRest({ ref: objectiveRef, db });
   const preflightObjective = await db.get<{ workspace_id: string; mission_id: string }>(
@@ -197,11 +168,47 @@ export async function launchObjective(
     );
     await expireStaleExecutionRequests({ ctx: preflightCtx });
   }
+  return {
+    objectiveId: preflightObjectiveId,
+    workspaceId: preflightObjective.workspace_id,
+    missionId: preflightObjective.mission_id
+  };
+}
+
+/**
+ * Re-raise a primitive rejection with the exact status, message and hint the
+ * REST Run button has always returned. Only the Manual refusal carried a code.
+ */
+function restLaunchError(error: unknown): unknown {
+  if (!(error instanceof LaunchObjectiveRejection)) return error;
+  return new ApiError(
+    error.status,
+    error.message,
+    error.detail,
+    error.reason === 'manual' ? error.code : undefined
+  );
+}
+
+/**
+ * Queue an execution request for an objective from the web app Run button
+ * (`requested_source = 'webapp'`). Persists the agent/model selection onto the
+ * objective, stores an explicit launch override when one is supplied, resolves
+ * the effective launch config, moves a draft objective to `launching`, resumes
+ * the objective's Run Queue, and writes the `execution_requests` row plus the
+ * `mission_events` / `entity_changes` records in one transaction through the
+ * shared launch primitive.
+ */
+export async function launchObjective(
+  objectiveRef: string,
+  body: LaunchObjectiveBody
+): Promise<ExecutionRequestDto> {
+  await preflightLaunch(objectiveRef);
+  const db = requireDatabaseClient();
   return db.transaction(async tx => {
     const agentKey = (body.agent ?? '').trim();
     if (!agentKey) throw new ApiError(400, 'agent is required');
-    // Clients hide Run for Manual objectives; this keeps MCP, CLI, and stale
-    // clients from queueing an execution request no runner can serve.
+    // Clients hide Run for Manual objectives; this keeps stale clients from
+    // queueing an execution request no runner can serve.
     if (isManualAgentKey(agentKey)) {
       throw new ApiError(
         400,
@@ -211,212 +218,94 @@ export async function launchObjective(
       );
     }
 
-    const { objectiveId, workspaceUserId } = await requireObjectivePermission({
+    const { objectiveId, workspaceId, workspaceUserId } = await requireObjectivePermission({
       objectiveId: objectiveRef,
       permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
       db: tx
     });
-
-    // Take the locks in mission → objective order, as queue dispatch does.
-    // Leave foreign-key checks on the mission available while an objective
-    // edit records its change before releasing the objective row.
-    if (tx.dialect === 'postgres') {
-      await tx.get('SELECT id FROM missions WHERE id = ? FOR NO KEY UPDATE', [
-        preflightObjective.mission_id
-      ]);
+    const ctx = await buildWebappServiceContextForWorkspace(workspaceId, tx, workspaceUserId);
+    try {
+      const result = await launchObjectiveInTransaction({
+        ctx,
+        objectiveId,
+        agent: agentKey,
+        model: body.model ?? null,
+        reasoningEffort: body.reasoningEffort ?? null,
+        executionTargetId: body.executionTargetId,
+        launchConfigOverride: body.launchConfigOverride,
+        source: 'webapp',
+        resumeQueue: true,
+        pauseRunningQueues: false
+      });
+      return executionSummaryToDto(result.request);
+    } catch (error) {
+      throw restLaunchError(error);
     }
-    const objectiveLock = tx.dialect === 'postgres' ? ' FOR NO KEY UPDATE' : '';
-    const objective = await tx.get<LaunchObjectiveRow>(
-      `SELECT id, workspace_id, project_id, mission_id, title, instruction_text, state,
-                assigned_agent, model, reasoning_effort, launch_config_json, resource_key, revision
-           FROM objectives
-          WHERE id = ? AND deleted_at IS NULL${objectiveLock}`,
-      [objectiveId]
-    );
-    if (!objective) throw new ApiError(404, 'Objective not found');
+  });
+}
 
-    if (!LAUNCHABLE_OBJECTIVE_STATES.includes(objective.state as ObjectiveState)) {
-      throw new ApiError(
-        409,
-        `Objective is not launchable from state "${objective.state}"`,
-        'Only draft, submitted, or launching objectives can be launched.'
-      );
-    }
+export type AgentLaunchInput = {
+  objectiveRef: string;
+  /** Mission the caller addressed; an objective of another mission is `wrong_mission`. */
+  expectedMissionId?: string | null;
+  /** Omitted: the objective's assigned agent. */
+  agent?: string | null;
+  model?: string | null;
+  reasoningEffort?: string | null;
+  executionTargetId?: string | null;
+  idempotencyKey?: string | null;
+  metadata?: Record<string, unknown>;
+};
 
-    const serviceCtx = await buildWebappServiceContextForWorkspace(
-      objective.workspace_id,
-      tx,
-      workspaceUserId
-    );
-    const allowParallelObjectives = await missionAllowsParallelObjectives({
-      ctx: serviceCtx,
-      missionId: objective.mission_id
+export type AgentLaunchOutcome = {
+  outcome: 'launched' | 'already_active';
+  request: ExecutionRequestDto;
+  executionTargetId: string | null;
+  pausedQueueIds: string[];
+};
+
+/**
+ * Launch one objective for an agent (protocol `launch-objective` and each item
+ * of `launch-objectives`, ADR 0136). Records `requested_source = 'agent'`, never
+ * resumes a Run Queue, and pauses a running queue that still holds waiting work
+ * of the same mission in the launch transaction. Rejections propagate as
+ * {@link LaunchObjectiveRejection} or the permission `ApiError`.
+ */
+export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<AgentLaunchOutcome> {
+  await preflightLaunch(input.objectiveRef);
+  const db = requireDatabaseClient();
+  return db.transaction(async tx => {
+    const { objectiveId, workspaceId, workspaceUserId } = await requireObjectivePermission({
+      objectiveId: input.objectiveRef,
+      permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
+      db: tx
     });
-    const activeSibling = await findConflictingActiveSibling({
-      ctx: serviceCtx,
-      missionId: objective.mission_id,
-      projectId: objective.project_id,
-      objectiveId: objective.id,
-      resourceKey: objective.resource_key,
-      allowParallelObjectives
-    });
-    if (activeSibling) {
-      throw new ApiError(
-        409,
-        'Another objective on this mission is already active. Add this objective to a Run Queue to run it after the active objective.'
-      );
-    }
-
-    const launchTarget = await resolveLaunchExecutionTarget({
-      ctx: serviceCtx,
-      projectId: objective.project_id,
-      executionTargetId: body.executionTargetId
-    });
-    const { executionTargetId, agentConfigs } = launchTarget;
-    const now = nowIso();
-
-    await assertLaunchResourceConnected({
-      ctx: serviceCtx,
-      projectId: objective.project_id,
-      objectiveResourceKey: objective.resource_key,
-      executionTargetId
-    });
-
-    // Persist the selection (and explicit override) onto the objective so the
-    // queue snapshot and the objective row never disagree about what was asked.
-    const model = body.model ?? null;
-    const reasoningEffort = body.reasoningEffort ?? null;
-    const fields: string[] = [];
-    const setParams: unknown[] = [];
-    const changed: string[] = [];
-    if (objective.assigned_agent !== agentKey) {
-      fields.push('assigned_agent = ?');
-      setParams.push(agentKey);
-      changed.push('assigned_agent');
-    }
-    if (objective.model !== model) {
-      fields.push('model = ?');
-      setParams.push(model);
-      changed.push('model');
-    }
-    if (objective.reasoning_effort !== reasoningEffort) {
-      fields.push('reasoning_effort = ?');
-      setParams.push(reasoningEffort);
-      changed.push('reasoning_effort');
-    }
-    let launchConfigJson = objective.launch_config_json;
-    if (body.launchConfigOverride !== undefined && body.launchConfigOverride !== null) {
-      let parsed: Record<string, Record<string, unknown>>;
-      try {
-        parsed = launchConfigJson
-          ? (JSON.parse(launchConfigJson) as Record<string, Record<string, unknown>>)
-          : {};
-      } catch {
-        parsed = {};
+    const ctx = await buildWebappServiceContextForWorkspace(workspaceId, tx, workspaceUserId);
+    const result = await launchObjectiveInTransaction({
+      ctx,
+      objectiveId,
+      expectedMissionId: input.expectedMissionId ?? null,
+      agent: input.agent ?? null,
+      model: input.model ?? null,
+      reasoningEffort: input.reasoningEffort ?? null,
+      executionTargetId: input.executionTargetId ?? null,
+      source: AGENT_REQUESTED_SOURCE,
+      resumeQueue: false,
+      pauseRunningQueues: true,
+      idempotencyKey: input.idempotencyKey ?? null,
+      metadata: {
+        launchedBy: AGENT_REQUESTED_SOURCE,
+        actorWorkspaceUserId: workspaceUserId,
+        executor: { kind: input.executionTargetId ? 'target' : 'default' },
+        ...(input.metadata ?? {})
       }
-      const launchConfigTargetKey = executionTargetId ?? '*';
-      parsed[launchConfigTargetKey] = {
-        ...(parsed[launchConfigTargetKey] ?? {}),
-        [agentKey]: {
-          preCommand: body.launchConfigOverride.preCommand ?? '',
-          flags: normalizeAgentLaunchFlags(body.launchConfigOverride.flags)
-        }
-      };
-      launchConfigJson = JSON.stringify(parsed);
-      fields.push('launch_config_json = ?');
-      setParams.push(launchConfigJson);
-      changed.push('launch_config_json');
-    }
-    if (objective.state === 'draft') {
-      fields.push(`state = 'launching'`, OBJECTIVE_LAUNCHED_AT_ASSIGNMENT);
-      setParams.push(now);
-      changed.push('state', 'launched_at');
-    }
-
-    let revision = objective.revision;
-    if (fields.length > 0) {
-      revision += 1;
-      await tx.run(
-        `UPDATE objectives SET ${fields.join(', ')}, updated_at = ?, revision = ?
-           WHERE id = ?`,
-        [...setParams, now, revision, objective.id]
-      );
-      await recordChange(
-        {
-          entityType: 'objective',
-          entityId: objective.id,
-          operation: 'update',
-          entityRevision: revision,
-          projectId: objective.project_id,
-          missionId: objective.mission_id,
-          objectiveId: objective.id,
-          changedFields: changed,
-          workspaceId: objective.workspace_id
-        },
-        tx
-      );
-    }
-
-    const resolved = await resolveLaunchConfig({
-      ctx: serviceCtx,
-      objectiveLaunchConfigJson: launchConfigJson,
-      executionTargetId,
-      agentKey,
-      userConfigs: agentConfigs,
-      projectId: objective.project_id,
-      objectiveResourceKey: objective.resource_key
     });
-
-    // Queue membership is inert until the user starts it. Direct Run on a
-    // queued objective is also an explicit queue-start gesture, so resume the
-    // queue in this transaction. Do this before the idempotency return because
-    // a previously delegated objective must still be able to start its queue.
-    await resumeRunQueueForObjective(tx, objective.id);
-
-    // An objective stays in `launching` state until the runner claims and
-    // launches its request; a second Run click in that window must not queue
-    // a duplicate. Once the prior request reaches a terminal status, this
-    // check clears and a relaunch is allowed.
-    const [activeRequest] = await selectExecutionRequestSummaries(tx, {
-      where: `er.objective_id = ? AND er.deleted_at IS NULL
-            AND er.status IN (${[...ACTIVE_EXECUTION_REQUEST_STATUSES, 'launched'].map(() => '?').join(', ')})`,
-      params: [objective.id, ...ACTIVE_EXECUTION_REQUEST_STATUSES, 'launched'],
-      orderBy: 'er.created_at DESC',
-      limit: 1
-    });
-    if (activeRequest) {
-      return executionSummaryToDto(activeRequest);
-    }
-
-    const request = await createExecutionRequest({
-      ctx: serviceCtx,
-      missionId: objective.mission_id,
-      objectiveId: objective.id,
-      requestedAgent: agentKey,
-      requestedModel: model,
-      requestedReasoningEffort: reasoningEffort,
-      launchFlags: {
-        preCommand: resolved.config.preCommand,
-        flags: resolved.config.flags
-      },
-      requestedSource: 'webapp',
-      // WS-C (R3): stamp the project's selected execution target (or the sole
-      // eligible target). NULL still means "any eligible target may claim."
-      executionTargetId,
-      metadata: { launchConfigSource: resolved.source },
-      eventSummary: `Delegated ${agentKey}${model ? ` (${model})` : ''} execution for a runner.`,
-      eventPayload: { agent: agentKey, model, reasoningEffort }
-    });
-    // Direct Run bypasses queue ordering, but if this objective already belongs
-    // to a Run Queue it becomes that queue's in-flight entry so delivery advances it.
-    await tx.run(
-      `UPDATE run_queue_entries
-          SET state = 'running', blocked_reason = NULL, execution_request_id = ?,
-              dispatched_at = COALESCE(dispatched_at, ?), updated_at = ?, revision = revision + 1
-        WHERE objective_id = ? AND deleted_at IS NULL AND state IN ('waiting', 'blocked')`,
-      [request.id, now, now, objective.id]
-    );
-    return executionSummaryToDto(request);
+    return {
+      outcome: result.outcome,
+      request: executionSummaryToDto(result.request),
+      executionTargetId: result.executionTargetId,
+      pausedQueueIds: result.pausedQueueIds
+    };
   });
 }
 
