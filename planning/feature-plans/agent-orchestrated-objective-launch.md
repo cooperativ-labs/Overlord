@@ -4,6 +4,8 @@ Mission coo:1528 · supersedes the original "shared launch path / drop synthetic
 
 Contract impact: Part A minor, Part B major (shipped as separate slices and releases)
 
+Decisions are in section 3; remaining PM questions are in section 10.
+
 ## 1. Goal
 
 Let an external AI agent orchestrate a mission:
@@ -67,27 +69,29 @@ it.
 
 ## 3. Decisions
 
-1. Agents orchestrate with direct launch plus mission status. Humans keep Run Queue and Mission Run.
-   Mission Run, its synthetic queues and the dispatcher are not changed.
-2. Each launched objective has an **executor**, chosen per objective at launch:
-   - `default` (omitted): the launching user's web-app project selection, resolved at launch time;
-     `null` selection means any eligible runner. This is the mission default; no new mission-level
-     field.
-   - `target`: an explicit `executionTargetId` the user has declared and can access.
-   - `inline`: the orchestrator executes it itself, normally through a subagent. Never a default;
-     always explicit.
-3. No silent fallback. An unreachable default or explicit target returns `target_unavailable`.
-4. Inline uses a new execution request status, `delegated` (major change, accepted). It fails safe:
-   every runner claim and recovery path matches other statuses and ignores it by default.
-5. Delegation lease: default 15 minutes (reuse `LAUNCH_ATTACH_TTL_MS`), optional `leaseSeconds`
-   bounded 60 to 3600, renewable, and attach after expiry is refused.
-6. **Agents disregard Run Queues.** An orchestrating agent treats queued objectives exactly like
-   unqueued ones: it may launch them in any order (in parallel when the mission allows it), and
-   queue membership plays no part in launch eligibility, ordering or `capacity`. Agent launches
-   never unpause or resume any queue. Queue bookkeeping still follows the objective: a launched
-   entry is linked as `running` and removed on delivery, so the human sees the objectives the agent
-   has not touched remain waiting in the paused queue, and resuming it later dispatches only those.
-7. Ship in two parts: Part A (minor) first, then Part B (major).
+Status: **Decided** by the PM in discussion, or **Proposed** (the plan's default, not yet confirmed;
+see section 10).
+
+| # | Decision | Status |
+| --- | --- | --- |
+| D1 | The original objective (make Mission Run start unqueued objectives without a synthetic queue) is superseded. The goal is agent orchestration, not a Mission Run refactor. | Decided |
+| D2 | Agents orchestrate with direct launch plus mission status. Humans keep Run Queue and Mission Run. Mission Run, its synthetic queues and the dispatcher are not changed. | Decided |
+| D3 | The user-selected order (`objectives.position`) is for humans running a mission sequentially. An orchestrating agent chooses its own order; the agent path never consults position. | Decided |
+| D4 | Parallelism is the mission flag `allow_parallel_objectives`, on by default. No numeric cap is added. On a serial mission the sibling lock still allows one active objective. | Decided |
+| D5 | Agents can launch several objectives in one call (`launch-objectives`, 1 to 20 items). | Decided |
+| D6 | Batch launch is partial success: items are tried in the supplied order, each independently, with a per-item result. No atomic mode in v1. | Proposed (Q2) |
+| D7 | Mission status gains `capacity` (parallel allowed, active objectives, launchable now, held with reasons, default executor). It is computed from the same checks as launch, so the two cannot disagree. | Decided |
+| D8 | **Agents disregard Run Queues.** Queued objectives are treated exactly like unqueued ones for eligibility, ordering and `capacity`. Agent execution never unpauses or resumes a queue. Bookkeeping follows the objective: a launched entry is linked as `running` and removed on delivery, so untouched objectives stay waiting in the paused queue, and resuming it later dispatches only those. | Decided |
+| D9 | Each launched objective has an executor chosen per objective: `default`, `target` (an `executionTargetId` the user declared and can access) or `inline` (the orchestrator runs it, usually through a subagent). | Decided |
+| D10 | The default executor is the launching user's web-app target selection for the project, resolved at launch time; `null` means any eligible runner. No mission-level executor field. Inline is never a default. | Decided |
+| D11 | No silent fallback: an unreachable default or explicit target is rejected with `target_unavailable`. | Decided |
+| D12 | Agents can list execution targets (`list-execution-targets`) and see the default executor. | Decided |
+| D13 | Inline uses a new execution request status, `delegated`. The major contract change is accepted. Chosen over an `execution_mode` column because it fails safe: runner claim and recovery paths ignore an unknown status by default. | Decided |
+| D14 | Delegation lease: default 15 minutes (reuses `LAUNCH_ATTACH_TTL_MS`), optional `leaseSeconds` bounded 60 to 3600, renewable by re-sending with the same operation id, and attach after expiry is refused. | Decided (bounds proposed, Q6) |
+| D15 | Requests from agent launches record `requested_source: 'agent'`; the web-app Run button keeps `webapp`. | Proposed (Q1) |
+| D16 | Ship in two releases: Part A (minor) first, then Part B (major). | Decided |
+| D17 | No migration for in-flight work: no missions will be executing when this ships. Old previews and runs can be discarded. | Decided |
+| D18 | The orchestrator is an external agent, so its own objective counting toward the mission's active objectives is out of scope. | Decided |
 
 ## 4. Part A: batch launch, targets and capacity (minor)
 
@@ -306,3 +310,47 @@ Part B:
 3. A6 and A7: `list-execution-targets` and `capacity`.
 4. A8 and A9: descriptions, guide, contract minor release.
 5. Part B: `delegated` status, inline executor, attach, lease, migrations, contract major release.
+
+## 10. Remaining PM questions
+
+Each has a recommended default that the objectives already follow; answering differently changes
+the named section.
+
+**Q1. Single-objective launch from an agent.** Decision D8 says agent execution never resumes a
+queue, but the existing `launch-objective` command (CLI and MCP) still resumes the objective's
+queue, because the web-app Run button and the CLI share it. An agent that uses the single-launch
+tool would therefore unpause your queue. Recommendation: every protocol/MCP launch records `agent`
+and never resumes a queue; only the web-app Run button (REST) keeps resuming. Cost: a person who
+runs `ovld protocol launch-objective` by hand on a queued objective no longer starts the queue.
+Affects A1, A2, A4 and D15.
+
+**Q2. Partial success for batch launch.** Confirm D6. The alternative, all-or-nothing, cannot work
+on a serial mission (only one item can ever start) and makes the agent guess what will fail.
+Affects A4.
+
+**Q3. Agent launches against a queue that is running.** D8 covers paused queues. If a human has
+started a queue and an agent launches one of its later objectives, two drivers act on the same
+mission. Recommendation: allow it (consistent with "disregard the queue"), and require that it
+neither stalls the queue's next item nor dispatches anything twice (verification item in section
+8). Alternative: agents skip objectives whose queue is running.
+
+**Q4. Limiting which targets an agent may use.** An agent acts with your token, so it can launch
+onto any target you can, including your Mac. Recommendation: no extra restriction in v1. If you
+want one, the smallest version is a per-target "allow agent launches" setting checked in A5.
+
+**Q5. Parallel inline subagents share one checkout.** Runner targets give each objective its own
+branch or worktree; inline runs get none. Recommendation: document it as the orchestrator's
+responsibility (B6) and do not build isolation now.
+
+**Q6. Lease bounds.** The 15-minute default comes from existing code. The 1 to 60 minute range for
+`leaseSeconds` is judgment. Confirm, or name other bounds.
+
+**Q7. Who updates other clients for `delegated`.** The sibling `mobile` repository and any external
+client that switches on request status must handle the new status before Part B ships. Codex will
+report it, but someone must own the change.
+
+**Q8. Mission Run's future.** After this ships, Mission Run is only the human preview-and-run path.
+Keep it as is, or plan to retire or simplify it later (out of scope here)?
+
+**Housekeeping.** The mission title still describes the original Mission Run refactor; rename it in
+the web app.
