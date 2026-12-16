@@ -4,7 +4,7 @@ Mission coo:1528 · supersedes the original "shared launch path / drop synthetic
 
 Contract impact: Part A minor, Part B major (shipped as separate slices and releases)
 
-Decisions are in section 3; remaining PM questions are in section 10.
+Decisions are in section 3; remaining PM questions are in section 10 (all answered or assigned).
 
 ## 1. Goal
 
@@ -92,6 +92,7 @@ see section 10).
 | D19 | **One launch mechanism per mission at a time.** When an agent launch succeeds while a queue that holds a not-yet-started objective of the same mission is running (unpaused), that queue is paused in the same transaction. Entries already in flight keep running; the queue just stops dispatching new ones. The launch result reports the paused queue ids, and each pause is recorded as a mission event. A person resumes the queue when they want it to take over again. | Decided |
 | D20 | No extra restriction on which targets an agent may use: it can launch onto any target its user can access. | Decided |
 | D21 | Parallel inline runs share the orchestrator's checkout. Isolation is the orchestrator's responsibility; it may open a separate checkout or worktree when it judges that necessary. | Decided |
+| D22 | The D19 pause applies to the whole queue, even when it also holds other missions' objectives. The clean alternative is a separate feature (mission coo:1535): `dequeue-mission` removes all of a mission's objectives from their queues in one call, and orchestrating agents call it before their first launch so no shared queue is paused. | Decided |
 | D16 | Ship in two releases: Part A (minor) first, then Part B (major). | Decided |
 | D17 | No migration for in-flight work: no missions will be executing when this ships. Old previews and runs can be discarded. | Decided |
 | D18 | The orchestrator is an external agent, so its own objective counting toward the mission's active objectives is out of scope. | Decided |
@@ -342,11 +343,8 @@ re-basing, merging or retiring Mission Run. Open points it must settle include w
 launch should pause or refuse a running Mission Run, and whether any person uses Mission Run
 directly.
 
-**Q9. Pausing a queue that also holds other missions' work.** A queue can hold objectives from
-several missions. D19 pauses the whole queue, so an agent orchestrating mission A also stops that
-queue from starting mission B's objectives. Recommendation: accept this for v1 (it is visible as a
-mission event and the person resumes the queue), rather than building per-mission pausing inside a
-queue.
+**Q9. Pausing a queue that also holds other missions' work.** Decided (D22): pause the whole queue
+for now; mission coo:1535 adds `dequeue-mission` so agents can avoid the pause.
 
 **Housekeeping.** The mission title still describes the original Mission Run refactor; rename it in
 the web app.
