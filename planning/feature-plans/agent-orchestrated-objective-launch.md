@@ -42,7 +42,9 @@ it.
 5. **Auto-advance is queue membership** (`backend/repository.ts` ~1942, ~7803). Unqueued
    objectives never auto-advance.
 6. **Direct launch resumes the objective's queue** (`resumeRunQueueForObjective`), a human "start"
-   gesture. An agent launching a queued objective out of order must not do that.
+   gesture. An agent launch must never do that. Direct launch also links a queued objective's
+   entry to the new request (`running`); delivery removes the entry and ticks the dispatcher
+   (`packages/core/service/run-queue.ts` ~204), which keeps the queue truthful.
 7. **The default target is already the user's web-app selection.** With no explicit target,
    `resolveLaunchExecutionTarget` (`packages/core/service/project-execution-target.ts:843`) uses
    `resolveProjectExecutionTargetForLaunch`: the launching user's `selectedExecutionTargetId` in
@@ -79,7 +81,13 @@ it.
    every runner claim and recovery path matches other statuses and ignores it by default.
 5. Delegation lease: default 15 minutes (reuse `LAUNCH_ATTACH_TTL_MS`), optional `leaseSeconds`
    bounded 60 to 3600, renewable, and attach after expiry is refused.
-6. Ship in two parts: Part A (minor) first, then Part B (major).
+6. **Agents disregard Run Queues.** An orchestrating agent treats queued objectives exactly like
+   unqueued ones: it may launch them in any order (in parallel when the mission allows it), and
+   queue membership plays no part in launch eligibility, ordering or `capacity`. Agent launches
+   never unpause or resume any queue. Queue bookkeeping still follows the objective: a launched
+   entry is linked as `running` and removed on delivery, so the human sees the objectives the agent
+   has not touched remain waiting in the paused queue, and resuming it later dispatches only those.
+7. Ship in two parts: Part A (minor) first, then Part B (major).
 
 ## 4. Part A: batch launch, targets and capacity (minor)
 
@@ -117,7 +125,8 @@ Default to the objective's `assigned_agent`; manual/human still rejected. Applie
   `{ kind: 'inline', leaseSeconds? }`. Until Part B ships, `inline` is rejected with
   `executor_unsupported`.
 - Items are evaluated in the order supplied, each in its own transaction through the primitive with
-  `source: 'agent'` and `resumeQueue: false`.
+  `source: 'agent'` and `resumeQueue: false`. Queue membership is ignored (decision 6); a queued
+  objective's entry is linked as `running`, and its queue is never unpaused or resumed.
 - Per-item result: `launched` (request, resolved target), `already_active` (existing request), or
   `rejected` with `reason` in `sibling_active | not_launchable | manual | no_instruction |
   permission | target_unavailable | executor_unsupported | not_found | wrong_mission`.
@@ -161,6 +170,7 @@ capacity: {
 - Computed from `findSiblingLockHolders`, `missionAllowsParallelObjectives`, objective state and
   the caller's target selection, so status and launch cannot disagree.
 - Advisory snapshot, not a reservation; launch re-checks under the lock.
+- Queue membership is not considered and not reported (decision 6).
 - Included in the status `cursor` so `waitMs` wakes on capacity changes.
 - If this touches `api/openapi.yaml`, bump `info.version`.
 
@@ -254,7 +264,10 @@ Part A:
 - Batch on a parallel mission launches in the supplied order, not position order.
 - Batch on a serial mission launches the first and rejects the rest with `sibling_active`.
 - Re-sending a batch returns `already_active`, no duplicate requests.
-- Agent launch of a queued objective in a paused queue leaves the queue paused and links the entry.
+- Paused queue holding X, Y, Z: the agent launches Z and Y (in that order, in parallel). The queue
+  stays paused, Z and Y show as running and drop out on delivery, X stays waiting, and resuming the
+  queue later dispatches only X.
+- `capacity.launchableNow` includes queued objectives exactly as launch accepts them.
 - Manual, non-launchable, no-instruction, cross-mission, unauthorized and `inline` (before Part B)
   items get the right reason without stopping the others.
 - Default executor resolves to the caller's web-app selection; changing the selection changes later
@@ -277,7 +290,10 @@ Part B:
 
 ## 8. Open verification
 
-1. A paused queue stays paused when an agent-launched entry delivers.
+1. A paused queue stays paused when an agent-launched entry delivers (strong evidence from the
+   planner tests at `automations/src/objective-manager/rules.test.ts` ~381; not proven).
+   Also check an unpaused (running) queue: an agent launching a later entry must not stall the
+   queue's head or cause a duplicate dispatch.
 2. No consumer mishandles the `agent` source or the `delegated` status, including the sibling
    `mobile` repository (not visible from this repo).
 3. `capacity` fits the existing status response without a breaking schema change.
