@@ -360,7 +360,9 @@ Inspection stamps no mailbox receipt.
 
 The escalation lookup (ADR 0184) requires mission-read permission and
 applies the same owner checks on every call. Every other caller receives
-404, as if no escalation existed.
+404, as if no escalation existed. The Needs attention list (ADR 0178
+amendment) applies the same checks; every other caller receives an empty
+page, whatever cursor it sends.
 
 Claude cloud wake-up (ADR 0180) binds the cloud reference from that owner's
 authenticated originating Claude session. Only the pinned target owner's

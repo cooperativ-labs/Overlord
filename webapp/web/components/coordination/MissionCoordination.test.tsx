@@ -1,4 +1,8 @@
-import type { MissionCoordinationDto } from '@overlord/contract/api';
+import type {
+  CoordinationAttentionItemDto,
+  CoordinationAttentionPageDto,
+  MissionCoordinationDto
+} from '@overlord/contract/api';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import assert from 'node:assert/strict';
@@ -106,11 +110,17 @@ const ownerView: MissionCoordinationDto = {
   ]
 };
 
-function serve(view: MissionCoordinationDto | { status: number }) {
+const emptyAttention: CoordinationAttentionPageDto = { items: [], nextCursor: null, totalCount: 0 };
+
+function serve(
+  view: MissionCoordinationDto | { status: number },
+  attention: (url: URL) => CoordinationAttentionPageDto = () => emptyAttention
+) {
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     const method = init?.method ?? 'GET';
     calls.push({ method, url, body: typeof init?.body === 'string' ? init.body : undefined });
+    if (url.includes('/attention')) return Response.json(attention(new URL(url, 'http://x')));
     if (url.endsWith('/reissue'))
       return Response.json({
         orchestrationId: 'orch-1',
@@ -193,10 +203,17 @@ describe('MissionCoordination', () => {
     // A closed coordinator can be revoked but not given a new key.
     assert.equal(screen.getAllByText('Issue new key').length, 1);
     assert.equal(screen.getAllByText('Revoke coordinator').length, 2);
-    assert.deepEqual(
-      calls.map(call => [call.method, call.url]),
-      [['GET', '/api/missions/mission-1/orchestrations']]
+    await waitFor(() =>
+      assert.deepEqual(
+        calls.map(call => [call.method, call.url]),
+        [
+          ['GET', '/api/missions/mission-1/orchestrations'],
+          ['GET', '/api/missions/mission-1/attention?limit=20']
+        ]
+      )
     );
+    // Nothing unresolved: no Needs attention section.
+    assert.equal(container.querySelector('[data-needs-attention]'), null);
   });
 
   it('reissues with the current generation and shows the new key once', async () => {
@@ -246,6 +263,11 @@ describe('MissionCoordination', () => {
     await screen.findByText(/Only the member who started it can read/);
     assert.equal(screen.queryByText('Revoke coordinator'), null);
     assert.equal(container.querySelectorAll('li').length, 0);
+    // Only the owner asks for the Needs attention list.
+    assert.equal(
+      calls.some(call => call.url.includes('/attention')),
+      false
+    );
   });
 
   it('renders nothing for an uncoordinated mission', async () => {
@@ -272,6 +294,10 @@ describe('MissionCoordination', () => {
     assert.equal(screen.queryByText('Untitled objective'), null);
     assert.equal(screen.queryByText('Revoke coordinator'), null);
     assert.equal(screen.queryByText('Issue new key'), null);
+    assert.equal(
+      calls.some(call => call.url.includes('/attention')),
+      false
+    );
   });
 
   it('marks each escalated question with its own reference', async () => {
@@ -329,5 +355,172 @@ describe('MissionCoordination', () => {
     );
     assert.equal(messageKindLabel('constructor'), 'Note');
     assert.equal(messageKindLabel('guidance'), 'Guidance');
+  });
+});
+
+function attentionItem(
+  overrides: Partial<CoordinationAttentionItemDto> & { messageId: string; body: string }
+): CoordinationAttentionItemDto {
+  const { messageId, body, ...rest } = overrides;
+  return {
+    attention: 'awaiting_reply',
+    answerable: false,
+    reference: null,
+    agentRequestId: null,
+    agentRequestStatus: null,
+    ownerNotifiedAt: null,
+    orchestrationId: 'orch-1',
+    orchestrationState: 'open',
+    threadId: 'req-1',
+    executionRequestId: 'req-1',
+    objectiveId: 'obj-1',
+    objectiveTitle: 'Build the parser',
+    objectiveDisplayKey: 'ab12',
+    message: message({
+      messageId,
+      author: 'worker',
+      body,
+      needsReply: true,
+      blocking: true,
+      unanswered: true
+    }),
+    ...rest
+  };
+}
+
+const escalation = attentionItem({
+  messageId: 'old-1',
+  body: 'Old <b>schema</b> question',
+  attention: 'escalation',
+  answerable: true,
+  reference: 'Q1',
+  agentRequestId: 'request-1',
+  agentRequestStatus: 'open'
+});
+const idleNotice = attentionItem({
+  messageId: 'old-2',
+  body: 'Idle question',
+  attention: 'idle_notice',
+  ownerNotifiedAt: '2026-12-17T10:30:00.000Z'
+});
+const waiting = attentionItem({ messageId: 'old-3', body: 'Waiting question' });
+
+describe('MissionCoordination needs attention', () => {
+  it('lists unresolved questions above the history, in pages, without answering anything', async () => {
+    serve(ownerView, url =>
+      url.searchParams.get('cursor') === 'page-2'
+        ? { items: [waiting], nextCursor: null, totalCount: 3 }
+        : { items: [escalation, idleNotice], nextCursor: 'page-2', totalCount: 3 }
+    );
+    const { container } = renderView({ missionId: 'mission-1' });
+    const section = await screen.findByRole('region', { name: 'Needs attention' });
+    assert.ok(screen.getByText('(3)'));
+    // Above the recent history.
+    const history = container.querySelector('[data-orchestration-state]')!;
+    assert.ok(section.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING);
+    // Escaped agent text only.
+    assert.ok(screen.getByText('Old <b>schema</b> question'));
+    assert.equal(section.querySelector('b'), null);
+    assert.ok(screen.getByText('Escalated to you · Q1'));
+    assert.ok(screen.getByText('Worker idle'));
+    assert.ok(screen.getByText(/There is no human request/));
+    assert.ok(screen.getByRole('button', { name: 'Answer Q1' }));
+    assert.equal(screen.queryByText('Waiting question'), null);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (1 more)' }));
+    await screen.findByText('Waiting question');
+    assert.ok(screen.getByText('Awaiting agent reply'));
+    assert.equal(screen.queryByRole('button', { name: /Show more/ }), null);
+    assert.deepEqual(
+      [...section.querySelectorAll('[data-attention]')].map(node =>
+        node.getAttribute('data-attention')
+      ),
+      ['escalation', 'idle_notice', 'awaiting_reply']
+    );
+    assert.ok(
+      calls.some(call => call.url === '/api/missions/mission-1/attention?limit=20&cursor=page-2')
+    );
+    // Inspection is read-only.
+    assert.equal(
+      calls.some(call => call.method !== 'GET'),
+      false
+    );
+  });
+
+  it('sends an answerable escalation to its human request card', async () => {
+    serve(ownerView, () => ({ items: [escalation], nextCursor: null, totalCount: 1 }));
+    const card = document.createElement('div');
+    card.setAttribute('data-request-id', 'request-1');
+    const field = document.createElement('textarea');
+    card.append(field);
+    const scrolled: unknown[] = [];
+    card.scrollIntoView = (options?: unknown) => void scrolled.push(options);
+    document.body.append(card);
+    try {
+      renderView({ missionId: 'mission-1' });
+      fireEvent.click(await screen.findByRole('button', { name: 'Answer Q1' }));
+      assert.equal(scrolled.length, 1);
+      assert.equal(document.activeElement, field);
+      assert.ok(screen.getByText(/Answers go through the human request/));
+    } finally {
+      card.remove();
+    }
+    // Without the card on screen, the owner is told where to find it.
+    fireEvent.click(screen.getByRole('button', { name: 'Answer Q1' }));
+    assert.ok(screen.getByText(/Show all blocking questions/));
+  });
+
+  it('marks a closed escalation request as no longer answerable here', async () => {
+    serve(ownerView, () => ({
+      items: [{ ...escalation, answerable: false, agentRequestStatus: 'released_to_terminal' }],
+      nextCursor: null,
+      totalCount: 1
+    }));
+    renderView({ missionId: 'mission-1' });
+    await screen.findByText(/Its human request is released to terminal/);
+    assert.equal(screen.queryByRole('button', { name: 'Answer Q1' }), null);
+  });
+
+  it('drops a settled question on refresh', async () => {
+    let settled = false;
+    const view = structuredClone(ownerView);
+    serve(view, () =>
+      settled
+        ? { items: [idleNotice], nextCursor: null, totalCount: 1 }
+        : { items: [escalation, idleNotice], nextCursor: null, totalCount: 2 }
+    );
+    renderView({ missionId: 'mission-1' });
+    await screen.findByText('Old <b>schema</b> question');
+    settled = true;
+    await clients.at(-1)!.refetchQueries();
+    // Poll directly: the list re-renders on the next tick after the refetch.
+    for (
+      let attempt = 0;
+      attempt < 50 && screen.queryByText('Old <b>schema</b> question') !== null;
+      attempt += 1
+    )
+      await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(screen.queryByText('Old <b>schema</b> question'), null);
+    assert.ok(screen.getByText('Idle question'));
+    assert.ok(screen.getByText('(1)'));
+  });
+
+  it('shows an error with a retry and hides the section when nothing is unresolved', async () => {
+    let fail = true;
+    serve(ownerView, () => {
+      if (fail) throw new Error('boom');
+      return emptyAttention;
+    });
+    const { container } = renderView({ missionId: 'mission-1' });
+    await screen.findByText(/Could not load questions that need attention/);
+    fail = false;
+    fireEvent.click(screen.getByText('Retry'));
+    for (
+      let attempt = 0;
+      attempt < 50 && screen.queryByText(/Could not load questions that need attention/) !== null;
+      attempt += 1
+    )
+      await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(screen.queryByText(/Could not load questions that need attention/), null);
+    assert.equal(container.querySelector('[data-needs-attention]'), null);
   });
 });

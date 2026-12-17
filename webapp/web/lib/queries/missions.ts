@@ -18,6 +18,7 @@ import type {
   UpdateInboxItemBody,
   UpdateMissionBody
 } from '@overlord/contract';
+import type { CoordinationAttentionPageDto } from '@overlord/contract/api';
 import {
   keepPreviousData,
   type QueryClient,
@@ -894,6 +895,30 @@ export const useMissionCoordination = (missionId: string, enabled = true) =>
       query.state.data && !query.state.data.coordinated && !query.state.data.orchestrations.length
         ? 60_000
         : 15_000
+  });
+
+/** Page size of the owner's Needs attention list. */
+export const MISSION_ATTENTION_PAGE_LIMIT = 20;
+
+/**
+ * The owner's Needs attention list (ADR 0178): unresolved coordination
+ * questions, oldest first, in keyset pages. Polling refetches every loaded
+ * page from the first, so settled questions drop out. Everyone but the owner
+ * gets an empty page.
+ */
+export const useMissionAttention = (missionId: string, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: keys.missionAttention(missionId),
+    queryFn: ({ pageParam }: { pageParam: string | null }) =>
+      api.getMissionAttention(missionId, {
+        cursor: pageParam,
+        limit: MISSION_ATTENTION_PAGE_LIMIT
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage: CoordinationAttentionPageDto) => lastPage.nextCursor,
+    enabled: enabled && Boolean(missionId),
+    retry: false,
+    refetchInterval: query => (query.state.status === 'error' ? false : 15_000)
   });
 
 /**

@@ -1,4 +1,5 @@
 import type {
+  CoordinationAttentionItemDto,
   CoordinationMessageDto,
   CoordinationThreadDto,
   OwnedOrchestrationDto
@@ -8,6 +9,7 @@ import { type ReactNode, useState } from 'react';
 
 import { formatDateTime } from '../../lib/format-date.ts';
 import {
+  useMissionAttention,
   useMissionCoordination,
   useReissueCoordinator,
   useRevokeCoordinator
@@ -68,6 +70,11 @@ export function MissionCoordination({
 }) {
   const query = useMissionCoordination(missionId);
   const scoped = objectiveId !== undefined;
+  // Only the owner receives orchestrations, so only the owner asks for the list.
+  const attention = useMissionAttention(
+    missionId,
+    !scoped && (query.data?.orchestrations.length ?? 0) > 0
+  );
 
   if (query.isPending) {
     if (scoped) return null;
@@ -120,6 +127,7 @@ export function MissionCoordination({
         Read-only. Every message below was written by an agent, not by a person. Nothing here
         approves or answers anything.
       </p>
+      {scoped ? null : <NeedsAttention query={attention} />}
       {visible.map(orchestration => (
         <OrchestrationCard
           key={orchestration.orchestrationId}
@@ -405,6 +413,141 @@ function Message({ message }: { message: CoordinationMessageDto }) {
             {message.escalationReference ? ` as ${message.escalationReference}` : ''}
           </span>
         ) : null}
+      </div>
+    </li>
+  );
+}
+
+const ATTENTION_LABEL: Record<CoordinationAttentionItemDto['attention'], string> = {
+  escalation: 'Escalated to you',
+  idle_notice: 'Worker idle',
+  awaiting_reply: 'Awaiting agent reply'
+};
+
+/** Scrolls to the open request card for `requestId` and focuses it. False when it is not shown. */
+export function focusAgentRequestCard(requestId: string): boolean {
+  const card = [...document.querySelectorAll<HTMLElement>('[data-request-id]')].find(
+    node => node.getAttribute('data-request-id') === requestId
+  );
+  if (!card) return false;
+  card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const field =
+    card.querySelector<HTMLElement>('textarea') ?? card.querySelector<HTMLElement>('input');
+  field?.focus({ preventScroll: true });
+  return true;
+}
+
+/**
+ * Unresolved questions of the owner's orchestrations (ADR 0178 amendment),
+ * oldest first and outside the newest-200 thread window. Read-only: an
+ * answerable escalation links to its human request card, the only place to
+ * answer it. Settled questions drop out on the next poll and stay in history.
+ */
+function NeedsAttention({ query }: { query: ReturnType<typeof useMissionAttention> }) {
+  if (query.isPending) return null;
+  if (query.isError) {
+    return (
+      <div role="alert" className="flex flex-wrap items-center gap-2 text-xs text-destructive">
+        <span>Could not load questions that need attention: {query.error.message}</span>
+        <Button variant="ghost" className="h-7 px-2 text-xs" onClick={() => void query.refetch()}>
+          <RefreshCw className="size-3" aria-hidden /> Retry
+        </Button>
+      </div>
+    );
+  }
+  const pages = query.data.pages;
+  const total = pages[0]?.totalCount ?? 0;
+  const items = pages.flatMap(page => page.items);
+  if (total === 0 || items.length === 0) return null;
+  return (
+    <section
+      className="grid min-w-0 gap-2 rounded-md border border-amber-300 bg-amber-50/60 p-3 dark:border-amber-800 dark:bg-amber-950/20"
+      aria-label="Needs attention"
+      data-needs-attention=""
+    >
+      <h3 className="text-xs font-semibold text-(--color-ink)">
+        Needs attention <span className="font-normal text-(--color-ink-dim)">({total})</span>
+      </h3>
+      <ol className="grid min-w-0 gap-3">
+        {items.map(item => (
+          <AttentionItem key={item.message.messageId} item={item} />
+        ))}
+      </ol>
+      {query.hasNextPage ? (
+        <div>
+          <Button
+            variant="ghost"
+            className="h-7 px-2 text-xs"
+            disabled={query.isFetchingNextPage}
+            onClick={() => void query.fetchNextPage()}
+          >
+            {query.isFetchingNextPage
+              ? 'Loading…'
+              : `Show more (${Math.max(total - items.length, 0)} more)`}
+          </Button>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function AttentionItem({ item }: { item: CoordinationAttentionItemDto }) {
+  const [missing, setMissing] = useState(false);
+  const title =
+    item.objectiveTitle && item.objectiveTitle.trim() !== ''
+      ? item.objectiveTitle
+      : 'Untitled objective';
+  return (
+    <li
+      className="grid min-w-0 gap-1"
+      data-attention={item.attention}
+      data-message-id={item.message.messageId}
+    >
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
+          {ATTENTION_LABEL[item.attention]}
+          {item.reference ? ` · ${item.reference}` : ''}
+        </span>
+        <span className="font-medium text-(--color-ink)">{title}</span>
+        {item.objectiveDisplayKey ? (
+          <span className="font-mono text-(--color-ink-dim)">{item.objectiveDisplayKey}</span>
+        ) : null}
+      </div>
+      <ol className="grid min-w-0">
+        <Message message={item.message} />
+      </ol>
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-(--color-ink-dim)">
+        {item.answerable && item.agentRequestId ? (
+          <>
+            <Button
+              variant="secondary"
+              className="h-7 px-2 text-xs"
+              onClick={() => setMissing(!focusAgentRequestCard(item.agentRequestId!))}
+            >
+              Answer {item.reference ?? 'question'}
+            </Button>
+            {missing ? (
+              <span>Show all blocking questions at the top of the mission to answer it.</span>
+            ) : (
+              <span>Answers go through the human request, not the agent thread.</span>
+            )}
+          </>
+        ) : item.attention === 'escalation' ? (
+          <span>
+            {item.agentRequestStatus
+              ? `Its human request is ${item.agentRequestStatus.replaceAll('_', ' ')}; it can no longer be answered here.`
+              : 'No human request was created for it.'}
+          </span>
+        ) : item.attention === 'idle_notice' ? (
+          <span>
+            {item.ownerNotifiedAt
+              ? `You were notified ${formatDateTime(item.ownerNotifiedAt)} that the worker is waiting. `
+              : ''}
+            There is no human request: the coordinator must answer it or the worker can escalate it.
+          </span>
+        ) : (
+          <span>Waiting for an agent to reply. Nothing for you to answer yet.</span>
+        )}
       </div>
     </li>
   );

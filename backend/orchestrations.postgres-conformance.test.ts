@@ -177,6 +177,43 @@ async function exercise() {
       const tokenRead = await read(token);
       assert.equal(tokenRead.status, 200);
       assert.deepEqual(await tokenRead.json(), { coordinated: true, orchestrations: [] });
+      // Needs attention and escalation lookup over HTTP (ADR 0178, ADR 0184).
+      const question = (await call('send-message', {
+        '--coordinator-key': coordinator.coordinatorKey,
+        '--to': requestId,
+        '--operation-id': 'http-attention',
+        '--kind': 'question',
+        '--body': 'http-attention-secret'
+      })) as { messageId: string };
+      const get = (credential: string, suffix: string) =>
+        fetch(server.baseUrl + '/api/missions/' + mission.id + suffix, {
+          headers: { authorization: 'Bearer ' + credential }
+        });
+      const attention = await get(browser, '/attention?limit=1');
+      assert.equal(attention.status, 200);
+      assert.match(attention.headers.get('cache-control') ?? '', /no-store/);
+      const attentionBody = (await attention.json()) as {
+        items: { attention: string; message: { messageId: string; body: string } }[];
+        nextCursor: string | null;
+        totalCount: number;
+      };
+      assert.equal(attentionBody.totalCount, 1);
+      assert.equal(attentionBody.nextCursor, null);
+      assert.equal(attentionBody.items[0]!.message.messageId, question.messageId);
+      assert.equal(attentionBody.items[0]!.attention, 'awaiting_reply');
+      const tokenAttention = await get(token, '/attention');
+      assert.equal(tokenAttention.status, 200);
+      assert.match(tokenAttention.headers.get('cache-control') ?? '', /no-store/);
+      assert.deepEqual(await tokenAttention.json(), {
+        items: [],
+        nextCursor: null,
+        totalCount: 0
+      });
+      assert.equal((await get(browser, '/attention?limit=0')).status, 400);
+      assert.equal((await get(browser, '/attention?limit=abc')).status, 400);
+      assert.equal((await get(browser, '/attention?cursor=bogus')).status, 400);
+      assert.equal((await get(token, '/escalations/unknown-request')).status, 404);
+      assert.equal((await get(browser, '/escalations/unknown-request')).status, 404);
       assert.equal((await api(token, 'reissue', { generation: 2 })).status, 403);
       assert.equal((await api(token, 'revoke', {})).status, 403);
       const response = await api(browser, 'reissue', { generation: coordinator.generation });
@@ -2022,6 +2059,318 @@ async function exerciseSuccessionDelivery() {
   );
 }
 
+type AttentionPage = {
+  items: {
+    attention: string;
+    answerable: boolean;
+    reference: string | null;
+    agentRequestId: string | null;
+    agentRequestStatus: string | null;
+    ownerNotifiedAt: string | null;
+    threadId: string;
+    objectiveId: string;
+    message: { messageId: string; body: string; unanswered: boolean; answeredAt: string | null };
+  }[];
+  nextCursor: string | null;
+  totalCount: number;
+};
+
+/**
+ * ADR 0178 amendment: the owner's Needs attention list shows every unresolved
+ * question beyond the newest-200 window, in keyset pages, drops settled ones
+ * and is empty for everyone else. Reading stamps no receipt.
+ */
+async function exerciseNeedsAttention() {
+  const previousLimit = process.env.OVERLORD_MAILBOX_SENDS_PER_MINUTE;
+  process.env.OVERLORD_MAILBOX_SENDS_PER_MINUTE = '1000';
+  try {
+    await needsAttention();
+  } finally {
+    if (previousLimit === undefined) delete process.env.OVERLORD_MAILBOX_SENDS_PER_MINUTE;
+    else process.env.OVERLORD_MAILBOX_SENDS_PER_MINUTE = previousLimit;
+  }
+}
+
+async function needsAttention() {
+  const { createProject, updateMission } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const {
+    readOwnerAttention,
+    readOwnerCoordination,
+    readOwnerEscalation,
+    processDueQuestion,
+    COORDINATION_QUESTION_DUE_JOB_TYPE
+  } = await import('../packages/core/service/mailbox.ts');
+  const { CLAUDE_WAKE_TOPIC } =
+    await import('../packages/core/service/claude-cloud-wake-policy.ts');
+  const { getRequest, resolveRequest } =
+    await import('../packages/core/service/agent-session/requests.ts');
+  const { buildWebappServiceContext, requireDatabaseClient } = await import('./db.ts');
+  const db = requireDatabaseClient();
+  const ownerCtx = buildWebappServiceContext();
+  const project = await createProject({ name: 'Needs attention' });
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify([{ instructions: 'Long-running worker' }])
+    }
+  })) as { mission: { id: string }; objectives: { id: string }[] };
+  const missionId = created.mission.id;
+  await updateMission(missionId, { allowParallelObjectives: true });
+  const call = <T>(command: string, flags: Record<string, string> = {}) =>
+    runProtocolSubcommand(command, {
+      flags: { '--mission-id': missionId, ...flags }
+    }) as Promise<T>;
+  const coordinator = await call<Coordinator>('open-orchestration', { '--operation-id': 'attn' });
+  const key = { '--coordinator-key': coordinator.coordinatorKey };
+  const [requestId] = (
+    await call<{ results: Item[] }>('launch-objectives', {
+      ...key,
+      '--objectives-json': JSON.stringify([
+        { objectiveId: created.objectives[0]!.id, agent: 'codex', executor: { kind: 'inline' } }
+      ])
+    })
+  ).results.map(item => item.executionRequestId);
+  const worker = await call<Attached>('attach', { '--execution-request-id': requestId! });
+  const workerKey = { '--session-key': worker.sessionKey };
+  const send = (actor: Record<string, string>, to: string, id: string, extra = {}) =>
+    call<Receipt>('send-message', {
+      ...actor,
+      '--to': to,
+      '--operation-id': id,
+      '--kind': 'question',
+      '--body': 'attention-secret ' + id,
+      ...extra
+    });
+  const blocking = { '--blocking': 'true' };
+  const backdate = (id: string, minutes: number) =>
+    db.run('UPDATE orchestration_messages SET stored_at = ? WHERE id = ?', [
+      new Date(Date.now() - minutes * 60_000).toISOString(),
+      id
+    ]);
+
+  // Five unresolved questions, oldest first: an escalation, an idle notice,
+  // two worker questions awaiting the coordinator and one to the worker.
+  const escalated = await send(workerKey, 'orchestrator', 'escalated', blocking);
+  const idle = await send(workerKey, 'orchestrator', 'idle', blocking);
+  const waiting = await send(workerKey, 'orchestrator', 'waiting');
+  const later = await send(workerKey, 'orchestrator', 'later');
+  const toWorker = await send(key, requestId!, 'to-worker');
+  const settledEarly = await send(workerKey, 'orchestrator', 'settled-early');
+  await send(key, requestId!, 'settle-early', {
+    '--kind': 'answer',
+    '--in-reply-to': settledEarly.messageId
+  });
+  const order = [escalated, idle, waiting, later, toWorker].map(r => r.messageId);
+  for (const [index, id] of order.entries()) await backdate(id, 60 - index);
+  await backdate(settledEarly.messageId, 61);
+  const asked = await call<{ eventId: string }>('ask', {
+    ...workerKey,
+    '--blocking-message-id': escalated.messageId
+  });
+  assert.ok(asked.eventId);
+  assert.equal(await processDueQuestion(db, idle.messageId), 'notified');
+  const humanRequest = await db.get<{ id: string; revision: number }>(
+    'SELECT id, revision FROM agent_requests WHERE mission_id = ?',
+    [missionId]
+  );
+  assert.ok(humanRequest);
+
+  // More than 200 newer notes push every question out of the owner's window.
+  for (let index = 0; index < 201; index += 1)
+    await send(key, requestId!, `filler-${index}`, { '--kind': 'note' });
+  const view = (await db.transaction(tx =>
+    readOwnerCoordination({ ...ownerCtx, db: tx }, missionId)
+  )) as OwnerView;
+  const thread = view.orchestrations[0]!.threads[0]!;
+  assert.equal(thread.messages.length, 200);
+  assert.equal(thread.unansweredCount, 5);
+  assert.ok(thread.messages.every(message => !order.includes(message.messageId)));
+
+  const receipts = () =>
+    db.all<Record<string, unknown>>(
+      `SELECT id, fetched_at, acknowledged_at, answered_at FROM orchestration_messages
+       WHERE mission_id = ? ORDER BY id`,
+      [missionId]
+    );
+  const before = await receipts();
+  const read = (ctx: typeof ownerCtx, page: { cursor?: string | null; limit?: number } = {}) =>
+    db.transaction(
+      tx => readOwnerAttention({ ...ctx, db: tx }, missionId, page) as Promise<AttentionPage>
+    );
+  const all = async (ctx: typeof ownerCtx, limit: number) => {
+    const pages: AttentionPage[] = [];
+    let cursor: string | null = null;
+    do {
+      const page: AttentionPage = await read(ctx, { cursor, limit });
+      pages.push(page);
+      cursor = page.nextCursor;
+    } while (cursor !== null && pages.length < 20);
+    return pages;
+  };
+  const pages = await all(ownerCtx, 2);
+  assert.deepEqual(
+    pages.map(page => page.items.length),
+    [2, 2, 1]
+  );
+  assert.ok(pages.every(page => page.totalCount === 5));
+  assert.equal(pages.at(-1)!.nextCursor, null);
+  const items = pages.flatMap(page => page.items);
+  assert.deepEqual(
+    items.map(item => item.message.messageId),
+    order
+  );
+  assert.deepEqual(
+    items.map(item => item.attention),
+    ['escalation', 'idle_notice', 'awaiting_reply', 'awaiting_reply', 'awaiting_reply']
+  );
+  const [first, second] = items as [AttentionPage['items'][0], AttentionPage['items'][0]];
+  assert.equal(first.reference, 'Q1');
+  assert.equal(first.agentRequestId, humanRequest!.id);
+  assert.equal(first.agentRequestStatus, 'open');
+  assert.equal(first.answerable, true);
+  assert.equal(first.threadId, requestId);
+  assert.equal(first.objectiveId, created.objectives[0]!.id);
+  assert.equal(first.message.body, 'attention-secret escalated');
+  assert.equal(second.agentRequestId, null);
+  assert.equal(second.answerable, false);
+  assert.ok(second.ownerNotifiedAt);
+  assert.ok(items.slice(1).every(item => !item.answerable && item.reference === null));
+  assert.ok(items.every(item => item.message.unanswered));
+  assert.equal((await read(ownerCtx)).items.length, 5);
+  // Bounded, validated input.
+  for (const limit of [0, 51, 1.5])
+    await assert.rejects(read(ownerCtx, { limit }), { code: 'invalid_input' });
+  for (const cursor of ['nope', Buffer.from('a1:unknown').toString('base64url'), '!!'])
+    await assert.rejects(read(ownerCtx, { cursor }), { code: 'invalid_cursor' });
+  // Reading stamps no fetch, acknowledgement or answer.
+  assert.deepEqual(await receipts(), before);
+
+  // Settling removes a question on refresh; a cursor on it stays usable.
+  const cursorAfterIdle = pages[0]!.nextCursor!;
+  await send(key, requestId!, 'answer-idle', {
+    '--kind': 'answer',
+    '--in-reply-to': idle.messageId
+  });
+  const resumed = await read(ownerCtx, { cursor: cursorAfterIdle, limit: 2 });
+  assert.deepEqual(
+    resumed.items.map(item => item.message.messageId),
+    [waiting.messageId, later.messageId]
+  );
+  assert.equal(resumed.totalCount, 4);
+  const resolved = await resolveRequest({
+    ctx: buildWebappServiceContext(),
+    requestId: humanRequest!.id,
+    resolution: { text: 'Human answer' },
+    expectedRevision: (await getRequest({ ctx: ownerCtx, requestId: humanRequest!.id }))!.revision
+  });
+  assert.equal(resolved.resolved, true);
+  await send(workerKey, requestId!, 'answer-worker', {
+    '--to': 'orchestrator',
+    '--kind': 'answer',
+    '--in-reply-to': toWorker.messageId
+  });
+  const refreshed = (await all(ownerCtx, 2)).flatMap(page => page.items);
+  assert.deepEqual(
+    refreshed.map(item => item.message.messageId),
+    [waiting.messageId, later.messageId]
+  );
+  assert.equal((await read(ownerCtx)).totalCount, 2);
+  // Settled questions stay in history.
+  const history = await readOwnerEscalation(ownerCtx, missionId, humanRequest!.id);
+  assert.equal(history?.message.messageId, escalated.messageId);
+  assert.ok(history?.message.answeredAt);
+  const kept = await db.get<{ count: number | string }>(
+    'SELECT COUNT(*) AS count FROM orchestration_messages WHERE id IN (?, ?, ?)',
+    [escalated.messageId, idle.messageId, toWorker.messageId]
+  );
+  assert.equal(Number(kept?.count), 3);
+  // A worker fetch and acknowledgement still stamp receipts as before.
+  const inbox = await call<Inbox>('inbox', { ...workerKey });
+  assert.ok(inbox.messages.some(message => message.messageId === toWorker.messageId));
+  const fetched = await db.get<{ fetched_at: string | null; acknowledged_at: string | null }>(
+    'SELECT fetched_at, acknowledged_at FROM orchestration_messages WHERE id = ?',
+    [toWorker.messageId]
+  );
+  assert.ok(fetched?.fetched_at);
+  assert.equal(fetched?.acknowledged_at, null);
+  await call('ack', {
+    ...workerKey,
+    '--message-ids-json': JSON.stringify([toWorker.messageId])
+  });
+  assert.ok(
+    (
+      await db.get<{ acknowledged_at: string | null }>(
+        'SELECT acknowledged_at FROM orchestration_messages WHERE id = ?',
+        [toWorker.messageId]
+      )
+    )?.acknowledged_at
+  );
+
+  // Members, admins, tokens, project grants and agents get an empty page,
+  // with or without a valid cursor.
+  const workspaceId = ownerCtx.workspace.id;
+  const member = await seedAuthenticatedOperatorClient({
+    client: db,
+    workspaceId,
+    profileId: 'attn-member',
+    workspaceUserId: 'attn-member-user'
+  });
+  await db.run(`UPDATE role_assignments SET role_key = 'MEMBER' WHERE workspace_user_id = ?`, [
+    member
+  ]);
+  const admin = await seedAuthenticatedOperatorClient({
+    client: db,
+    workspaceId,
+    profileId: 'attn-admin',
+    workspaceUserId: 'attn-admin-user'
+  });
+  const validCursor = (await read(ownerCtx, { limit: 1 })).nextCursor!;
+  assert.ok(validCursor);
+  const empty = { items: [], nextCursor: null, totalCount: 0 };
+  for (const ctx of [
+    { ...ownerCtx, actorWorkspaceUserId: member },
+    { ...ownerCtx, actorWorkspaceUserId: admin },
+    { ...ownerCtx, actorTokenId: 'owner-token' },
+    { ...ownerCtx, allowedProjectIds: [project.id] },
+    { ...ownerCtx, source: 'protocol' as const },
+    { ...ownerCtx, actorWorkspaceUserId: null }
+  ]) {
+    assert.deepEqual(await read(ctx), empty);
+    assert.deepEqual(await read(ctx, { cursor: validCursor }), empty);
+  }
+  // Current ownership is checked on every call.
+  const ownerId = ownerCtx.actorWorkspaceUserId!;
+  await db.run(`UPDATE workspace_users SET status = 'disabled' WHERE id = ?`, [ownerId]);
+  try {
+    assert.deepEqual(await read(ownerCtx), empty);
+  } finally {
+    await db.run(`UPDATE workspace_users SET status = 'active' WHERE id = ?`, [ownerId]);
+  }
+  assert.equal((await read(ownerCtx)).totalCount, 2);
+  // No agent text reaches events or notifications.
+  const leaked = await db.all<Record<string, unknown>>(
+    `SELECT summary, payload_json FROM mission_events WHERE mission_id = ?`,
+    [missionId]
+  );
+  assert.doesNotMatch(JSON.stringify(leaked), /attention-secret/);
+
+  // SQLite suites share one database: drop this test's pending jobs and alerts.
+  await db.run('DELETE FROM worker_jobs WHERE type = ? AND CAST(payload_json AS TEXT) LIKE ?', [
+    COORDINATION_QUESTION_DUE_JOB_TYPE,
+    '%' + missionId + '%'
+  ]);
+  for (const id of [...order, settledEarly.messageId])
+    await db.run('DELETE FROM worker_jobs WHERE type = ? AND CAST(payload_json AS TEXT) LIKE ?', [
+      COORDINATION_QUESTION_DUE_JOB_TYPE,
+      '%' + id + '%'
+    ]);
+  await db.run(
+    'DELETE FROM outbox_messages WHERE topic = ? AND CAST(payload_json AS TEXT) LIKE ?',
+    [CLAUDE_WAKE_TOPIC, '%' + coordinator.orchestrationId + '%']
+  );
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
@@ -2084,6 +2433,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseEscalationReferences();
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('lists every unresolved question for the owner beyond the 200-message window', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseNeedsAttention();
       } finally {
         await handle.cleanup();
       }

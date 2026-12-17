@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "189.10.0";
+export const contractVersion = "189.11.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "16.5.0";
+export const apiVersion = "16.6.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -2651,6 +2651,61 @@ export interface CoordinationEscalationDto {
   message: CoordinationMessageDto;
 }
 export const coordinationEscalationDtoSchema: z.ZodType<CoordinationEscalationDto> = z.strictObject({ "reference": z.string(), "agentRequestId": z.string().nullable(), "orchestrationId": z.string(), "orchestrationState": z.enum(["open", "closed", "revoked"]), "threadId": z.string(), "executionRequestId": z.string(), "objectiveId": z.string(), "objectiveTitle": z.string().nullable(), "objectiveDisplayKey": z.string().nullable(), "message": coordinationMessageDtoSchema });
+
+export type AgentRequestStatus = "open" | "resolved" | "released_to_terminal" | "expired" | "cancelled";
+export const agentRequestStatusSchema: z.ZodType<AgentRequestStatus> = z.enum(["open", "resolved", "released_to_terminal", "expired", "cancelled"]);
+
+/**
+ * One unresolved question of the caller's own orchestration (ADR 0178 amendment). `message.body` and `message.kind` are untrusted agent text.
+ */
+export interface CoordinationAttentionItemDto {
+  /**
+   * `escalation`: the worker escalated it to a person. `idle_notice`: the worker went idle and the owner received a content-free notice, with no human request. `awaiting_reply`: still waiting for an agent reply.
+   */
+  attention: "escalation" | "idle_notice" | "awaiting_reply";
+  /**
+   * An escalation whose human request is open and can be answered in the request flow.
+   */
+  answerable: boolean;
+  /**
+   * The escalation's per-mission reference (ADR 0184); null when not escalated.
+   */
+  reference: string | null;
+  /**
+   * The human agent request created by the escalation; null when none.
+   */
+  agentRequestId: string | null;
+  /**
+   * Status of that human request; null when none.
+   */
+  agentRequestStatus: AgentRequestStatus | null;
+  /**
+   * When the owner received the idle-worker notice; null when none was sent.
+   */
+  ownerNotifiedAt: DateTime | null;
+  orchestrationId: string;
+  orchestrationState: "open" | "closed" | "revoked";
+  threadId: string;
+  executionRequestId: string;
+  objectiveId: string;
+  objectiveTitle: string | null;
+  objectiveDisplayKey: string | null;
+  message: CoordinationMessageDto;
+}
+export const coordinationAttentionItemDtoSchema: z.ZodType<CoordinationAttentionItemDto> = z.strictObject({ "attention": z.enum(["escalation", "idle_notice", "awaiting_reply"]), "answerable": z.boolean(), "reference": z.string().nullable(), "agentRequestId": z.string().nullable(), "agentRequestStatus": agentRequestStatusSchema.nullable(), "ownerNotifiedAt": dateTimeSchema.nullable(), "orchestrationId": z.string(), "orchestrationState": z.enum(["open", "closed", "revoked"]), "threadId": z.string(), "executionRequestId": z.string(), "objectiveId": z.string(), "objectiveTitle": z.string().nullable(), "objectiveDisplayKey": z.string().nullable(), "message": coordinationMessageDtoSchema });
+
+export interface CoordinationAttentionPageDto {
+  items: CoordinationAttentionItemDto[];
+  /**
+   * Opaque cursor of the next page; null on the last page.
+   */
+  nextCursor: string | null;
+  /**
+   * Unresolved questions across all pages.
+   */
+  totalCount: number;
+}
+export const coordinationAttentionPageDtoSchema: z.ZodType<CoordinationAttentionPageDto> = z.strictObject({ "items": z.array(coordinationAttentionItemDtoSchema).max(50), "nextCursor": z.string().nullable(), "totalCount": z.int().min(0) });
 
 export interface MissionSummarySeenResponse {
   seenAt: DateTime;
@@ -5747,9 +5802,6 @@ export const agentSessionChannelStateSchema: z.ZodType<AgentSessionChannelState>
 export type AgentRequestKind = "question" | "permission" | "choice" | "retry";
 export const agentRequestKindSchema: z.ZodType<AgentRequestKind> = z.enum(["question", "permission", "choice", "retry"]);
 
-export type AgentRequestStatus = "open" | "resolved" | "released_to_terminal" | "expired" | "cancelled";
-export const agentRequestStatusSchema: z.ZodType<AgentRequestStatus> = z.enum(["open", "resolved", "released_to_terminal", "expired", "cancelled"]);
-
 export interface AgentSessionChannelSelfDto {
   channelId: string;
   state: AgentSessionChannelState;
@@ -7923,6 +7975,23 @@ export interface GetMissionCoordinationPathParams {
   missionId: string;
 }
 export const getMissionCoordinationPathParamsSchema: z.ZodType<GetMissionCoordinationPathParams> = z.object({ "missionId": z.string() });
+
+export interface GetMissionAttentionPathParams {
+  missionId: string;
+}
+export const getMissionAttentionPathParamsSchema: z.ZodType<GetMissionAttentionPathParams> = z.object({ "missionId": z.string() });
+
+export interface GetMissionAttentionQueryParams {
+  /**
+   * Page size, default 20; integer from 1 through 50. Anything else answers 400 `invalid_input`.
+   */
+  limit?: string;
+  /**
+   * The opaque `nextCursor` of the previous page. A cursor that does not name one of the caller's own messages in this mission answers 400 `invalid_cursor`.
+   */
+  cursor?: string;
+}
+export const getMissionAttentionQueryParamsSchema: z.ZodType<GetMissionAttentionQueryParams> = z.object({ "limit": z.exactOptional(z.string()), "cursor": z.exactOptional(z.string()) });
 
 export interface GetMissionEscalationPathParams {
   missionId: string;
@@ -12237,6 +12306,25 @@ export const apiOperations = {
     parameters: { path: getMissionCoordinationPathParamsSchema, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionCoordinationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{missionId}/attention: List the owner's unresolved coordination questions
+   */
+  getMissionAttention: {
+    operationId: "getMissionAttention",
+    method: "GET",
+    path: "/api/missions/{missionId}/attention",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: getMissionAttentionPathParamsSchema, query: getMissionAttentionQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: coordinationAttentionPageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
    * GET /api/missions/{missionId}/escalations/{requestId}: Read the private question linked to an escalated human request

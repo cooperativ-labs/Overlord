@@ -29,6 +29,31 @@ behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
 commands to the CLI's key-command help list. No interface, data or behavior
 changes.
 
+## [189.11.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.11.0, from 189.10.0.
+
+### Needs attention
+
+Contract impact: minor. An amendment to ADR 0178 adds the owner's Needs
+attention list. OpenAPI 16.6.0 adds `GET /api/missions/{missionId}/attention`
+(`getMissionAttention`, `mission:read`, webapp consumer) with
+`CoordinationAttentionPageDto` and `CoordinationAttentionItemDto`: every
+unresolved question of the caller's own orchestrations in the mission, oldest
+first, in opaque keyset pages (default 20, at most 50; bad input answers 400
+`invalid_input` or `invalid_cursor`), independent of the newest-200 thread
+window. Each item is classified as `escalation` (with its `Q<n>` reference,
+human request and its status; `answerable` while the request is open),
+`idle_notice` (owner notified, no human request) or `awaiting_reply`. A
+question leaves the list once answered by an agent or resolved by a person and
+stays in history. Same owner checks as ADR 0178 on every call; everyone else,
+admins, tokens and project grants included, gets an empty page. Reading stamps
+no receipt; responses are `private, no-store`. The web coordination view shows
+the list above the recent history and links answerable escalations to their
+request card. No data, Protocol, MCP, CLI or mobile change.
+
 ## [189.10.0] - 2026-12-17
 
 ### Version

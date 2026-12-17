@@ -15,7 +15,11 @@ import { loadConfig } from '../cli/src/config.ts';
 import { isExplicitRuntimeEnv, resolveLayeredEnv } from '../cli/src/env.ts';
 import { handleMcpPost, onHostedMcpTaskSettled } from '../mcp/server.ts';
 import type { LocalTargetBridgeCall } from '../packages/core/service/local-target/desktop-bridge.ts';
-import { readOwnerCoordination, readOwnerEscalation } from '../packages/core/service/mailbox.ts';
+import {
+  readOwnerAttention,
+  readOwnerCoordination,
+  readOwnerEscalation
+} from '../packages/core/service/mailbox.ts';
 import { parseMissionSearchOptions } from '../packages/core/service/mission-search.ts';
 import { ownerAction } from '../packages/core/service/orchestrations.ts';
 
@@ -1915,6 +1919,32 @@ app.get(
       return readOwnerCoordination(
         getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
         missionId
+      );
+    });
+  })
+);
+// Owner Needs attention list (ADR 0178 amendment): every unresolved question of
+// the caller's own orchestrations, paginated. Anyone else gets an empty page.
+app.get(
+  '/api/missions/:missionId/attention',
+  handle(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : null;
+    const rawLimit = req.query.limit;
+    if (rawLimit !== undefined && (typeof rawLimit !== 'string' || !/^\d{1,3}$/.test(rawLimit)))
+      throw new ApiError(400, 'limit must be an integer from 1 to 50', undefined, 'invalid_input');
+    const limit = rawLimit === undefined ? null : Number(rawLimit);
+    return requireDatabaseClient().transaction(async db => {
+      const { missionId, workspaceId, workspaceUserId } = await requireMissionPermission({
+        missionRef: req.params.missionId,
+        permission: PERMISSIONS.MISSION_READ,
+        db
+      });
+      const ctx = await buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
+      return readOwnerAttention(
+        getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
+        missionId,
+        { cursor, limit }
       );
     });
   })

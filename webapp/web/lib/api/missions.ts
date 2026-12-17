@@ -47,6 +47,7 @@ import type {
 import type {
   AgentRequestDismissalBody,
   AgentRequestDismissalResultDto,
+  CoordinationAttentionPageDto,
   CoordinationEscalationDto,
   MissionCoordinationDto,
   ReissueOrchestrationResponse200,
@@ -180,6 +181,20 @@ export const missionsApi = {
   /** Owner inspection (ADR 0178): threads for the owner's web session, otherwise only the flag. */
   getMissionCoordination: (id: string) =>
     request<MissionCoordinationDto>('GET', `/api/missions/${id}/orchestrations`),
+  /** Owner Needs attention list (ADR 0178): unresolved questions, oldest first; empty for anyone else. */
+  getMissionAttention: (
+    missionId: string,
+    options: { cursor?: string | null; limit?: number } = {}
+  ) => {
+    const params = new URLSearchParams();
+    if (options.limit !== undefined) params.set('limit', String(options.limit));
+    if (options.cursor) params.set('cursor', options.cursor);
+    const query = params.toString();
+    return request<CoordinationAttentionPageDto>(
+      'GET',
+      `/api/missions/${missionId}/attention${query ? `?${query}` : ''}`
+    );
+  },
   /** Owner lookup (ADR 0184): the private question behind an escalated human request; 404 otherwise. */
   getMissionEscalation: (missionId: string, requestId: string) =>
     request<CoordinationEscalationDto>(

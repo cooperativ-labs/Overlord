@@ -69,3 +69,24 @@ would contradict Q3.
 Each message adds `escalationReference` and `escalationRequestId`. The owner
 can also read the question linked to one escalated human request directly,
 outside the newest-200 window, under the same owner checks.
+
+## Amendment (Needs attention, contract 189.11.0)
+
+The newest-200 window can hide an unanswered question that the thread still
+counts. `GET /api/missions/{missionId}/attention` lists every unresolved
+question of the caller's own orchestrations in the mission, oldest first, in
+opaque keyset pages of at most 50, independent of the window. Unresolved means
+`unanswered`: it needs a reply and has neither an agent answer nor a person's
+resolution of its escalated request. Each item reuses the owner message shape
+and is classified as an escalation (with the ADR 0184 reference, its human
+request and that request's status; answerable only while the request is
+open), an idle-worker notice (ADR 0177, no human request) or a question still
+awaiting an agent reply. A settled question leaves the list and stays in the
+thread history.
+
+The same owner checks apply on every call. Everyone else, workspace admins,
+API tokens, project-scoped grants and agents included, receives an empty page
+whatever cursor they send; a cursor that does not name one of the owner's
+messages in the mission is rejected. Reading stamps no receipt, the response
+is `private, no-store`, and clients render the text escaped. The list never
+answers anything: an answerable escalation links to its human request card.

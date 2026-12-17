@@ -1763,6 +1763,9 @@ is `private, no-store`, and has no realtime signal, so clients poll it.
 `GET /api/missions/{missionId}/escalations/{requestId}` (ADR 0184) returns
 the private question behind one escalated human request, with its `Q<n>`
 reference, to the same owner session only; everyone else gets 404.
+`GET /api/missions/{missionId}/attention` (ADR 0178 amendment) pages every
+unresolved question of the owner's orchestrations outside that window; everyone
+else gets an empty page.
 The core transaction owns the link between a coordinator and newly inserted
 agent batch requests. Launch provenance and the current eligible session
 remain separate. No runner, mobile or web client upgrade is required to

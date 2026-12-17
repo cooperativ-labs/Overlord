@@ -7,6 +7,7 @@ import { workspaceActorHasPermission } from './actor-permissions.js';
 import { claudeWakeRequestSql, enqueueClaudeWake } from './claude-cloud-wake.js';
 import { CLAUDE_WAKE_TOPIC } from './claude-cloud-wake-policy.js';
 import type { ServiceContext } from './context.js';
+import { ServiceError } from './errors.js';
 import {
   assertCoordinationEnabled,
   authorizeCoordinator,
@@ -1114,6 +1115,144 @@ export async function readOwnerEscalations(
     objectiveDisplayKey: row.objective_display_key,
     message: ownerMessage(row)
   }));
+}
+
+/** Default and largest page of the owner's Needs attention list (ADR 0178 amendment). */
+export const OWNER_ATTENTION_PAGE_LIMIT = 20;
+export const OWNER_ATTENTION_PAGE_MAX = 50;
+
+/** Why an unresolved question needs the owner (ADR 0178 amendment, Needs attention). */
+export type OwnerAttentionKind = 'escalation' | 'idle_notice' | 'awaiting_reply';
+
+type OwnerAttentionRow = OwnerEscalationRow & {
+  owner_notified_at: string | null;
+  escalation_request_status: string | null;
+};
+
+// Unresolved: needs a reply and has neither an agent answer nor a human
+// resolution of its escalated request. The same rule as `unansweredCount`.
+const unresolved = `m.needs_reply = 1 AND m.answered_at IS NULL AND ${humanAnswer} IS NULL`;
+
+function attentionCursor(messageId: string) {
+  return Buffer.from(`a1:${messageId}`).toString('base64url');
+}
+
+function attentionCursorMessage(cursor: string) {
+  const decoded = /^[A-Za-z0-9_-]{1,256}$/.test(cursor)
+    ? Buffer.from(cursor, 'base64url').toString()
+    : '';
+  if (!decoded.startsWith('a1:') || decoded.length <= 3)
+    throw new ServiceError('Invalid cursor', 'invalid_cursor', 400);
+  return decoded.slice(3);
+}
+
+/**
+ * The owner's Needs attention list (ADR 0178 amendment): every unresolved
+ * question in the caller's own orchestrations of a mission, oldest first,
+ * independent of the newest-200 thread window. Includes escalations linked to
+ * their human request, idle-worker notices that created no request, and
+ * questions still waiting for an agent reply. A settled question leaves the
+ * list and stays in thread history. Keyset pages of at most
+ * `OWNER_ATTENTION_PAGE_MAX`. Applies the owner checks of
+ * `readOwnerCoordination` on every call; anyone else gets an empty page.
+ * Reading stamps no fetch, acknowledgement or answer.
+ */
+export async function readOwnerAttention(
+  ctx: ServiceContext,
+  missionId: string,
+  page: { cursor?: string | null; limit?: number | null } = {}
+) {
+  const limit = page.limit ?? OWNER_ATTENTION_PAGE_LIMIT;
+  if (!Number.isInteger(limit) || limit < 1 || limit > OWNER_ATTENTION_PAGE_MAX)
+    throw new ServiceError(
+      `limit must be an integer from 1 to ${OWNER_ATTENTION_PAGE_MAX}`,
+      'invalid_input',
+      400
+    );
+  const empty = { items: [], nextCursor: null, totalCount: 0 };
+  if (!ownerWebCaller(ctx)) return empty;
+  const owned = `${messagesFrom}
+     JOIN orchestrations oc ON oc.id = m.orchestration_id AND oc.workspace_id = m.workspace_id
+       AND oc.mission_id = m.mission_id
+     ${ownedOrchestration('oc')}
+     WHERE m.workspace_id = ? AND m.mission_id = ? AND ${ownedOrchestrationWhere('oc')}`;
+  const scope = [ctx.workspace.id, missionId, ctx.actorWorkspaceUserId];
+  // Non-owners get the same empty page whatever cursor they send.
+  const owner = await ctx.db.get<{ id: string }>(
+    `SELECT oc.id FROM orchestrations oc ${ownedOrchestration('oc')}
+     WHERE oc.workspace_id = ? AND oc.mission_id = ? AND ${ownedOrchestrationWhere('oc')} LIMIT 1`,
+    scope
+  );
+  if (!owner) return empty;
+  let after: string | null = null;
+  if (page.cursor !== undefined && page.cursor !== null && page.cursor !== '') {
+    const messageId = attentionCursorMessage(page.cursor);
+    const anchor = await ctx.db.get<{ id: string }>(`SELECT m.id ${owned} AND m.id = ?`, [
+      ...scope,
+      messageId
+    ]);
+    if (!anchor) throw new ServiceError('Invalid cursor', 'invalid_cursor', 400);
+    after = anchor.id;
+  }
+  const total = await ctx.db.get<{ count: string | number }>(
+    `SELECT COUNT(*) AS count ${owned} AND ${unresolved}`,
+    scope
+  );
+  const totalCount = Number(total?.count ?? 0);
+  if (totalCount === 0) return empty;
+  const anchorStored = '(SELECT c.stored_at FROM orchestration_messages c WHERE c.id = ?)';
+  const rows = await ctx.db.all<OwnerAttentionRow>(
+    `SELECT ${ownerMessageColumns}, oc.closed_at AS orchestration_closed_at,
+       oc.revoked_at AS orchestration_revoked_at, r.objective_id,
+       o.title AS objective_title, o.display_key AS objective_display_key,
+       (SELECT q.status FROM agent_requests q WHERE q.id = m.escalation_request_id
+         AND q.workspace_id = m.workspace_id) AS escalation_request_status
+     ${owned} AND ${unresolved}
+       ${after === null ? '' : `AND (m.stored_at > ${anchorStored} OR (m.stored_at = ${anchorStored} AND m.id > ?))`}
+     ORDER BY m.stored_at, m.id LIMIT ?`,
+    [
+      nowIso(),
+      CLAUDE_WAKE_TOPIC,
+      CLAUDE_WAKE_TOPIC,
+      ...scope,
+      ...(after === null ? [] : [after, after, after]),
+      limit + 1
+    ]
+  );
+  const more = rows.length > limit;
+  if (more) rows.pop();
+  const items = rows.map(row => {
+    const attention: OwnerAttentionKind = row.escalated_at
+      ? 'escalation'
+      : row.owner_notified_at
+        ? 'idle_notice'
+        : 'awaiting_reply';
+    return {
+      attention,
+      answerable: attention === 'escalation' && row.escalation_request_status === 'open',
+      reference:
+        row.escalation_number === null ? null : escalationReference(Number(row.escalation_number)),
+      agentRequestId: row.escalation_request_id,
+      agentRequestStatus: row.escalation_request_status,
+      ownerNotifiedAt: toIsoOrNull(row.owner_notified_at),
+      orchestrationId: row.orchestration_id,
+      orchestrationState: orchestrationState({
+        closed_at: row.orchestration_closed_at,
+        revoked_at: row.orchestration_revoked_at
+      }),
+      threadId: row.request_id,
+      executionRequestId: row.request_id,
+      objectiveId: row.objective_id,
+      objectiveTitle: row.objective_title,
+      objectiveDisplayKey: row.objective_display_key,
+      message: ownerMessage(row)
+    };
+  });
+  return {
+    items,
+    nextCursor: more ? attentionCursor(rows.at(-1)!.id) : null,
+    totalCount
+  };
 }
 
 /**
