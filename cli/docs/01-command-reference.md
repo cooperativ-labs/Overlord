@@ -232,6 +232,7 @@ value formats, conditional requirements, and examples.
 <!-- BEGIN GENERATED PROTOCOL FLAGS -->
 | Subcommand | Required flags | Optional flags |
 | --- | --- | --- |
+| `ack` | `--mission-id`, `--message-ids-json` or `--message-ids-file` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `action-items` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id`, `--filter`, `--limit`, `--offset` |
 | `add-artifact` | `--type`, `--label` | `--mission-id`, `--session-key`, `--objective-id`, `--content-text`, `--content-text-file`, `--external-url` |
 | `add-objectives` | `--objectives-json` or `--objectives-file` | `--session-key`, `--agent`, `--mission-id`, `--objective-id`, `--auto-advance`, `--no-auto-advance`, `--objective-agent`, `--objective-model`, `--objective-reasoning-effort` |
@@ -267,6 +268,7 @@ value formats, conditional requirements, and examples.
 | `discuss-objective` | — | `--mission-id`, `--objective-id` |
 | `heartbeat` | `--session-key` | `--mission-id`, `--objective-id`, `--phase`, `--percent`, `--note` |
 | `hook-event` | `--hook-type` | `--prompt`, `--prompt-file`, `--mission-id`, `--objective-id`, `--session-key`, `--external-session-id`, `--turn-index`, `--agent`, `--payload-file`, `--hook-output` |
+| `inbox` | `--mission-id` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--cursor`, `--limit`, `--wait-ms`, `--orchestration-id` |
 | `launch-objective` | `--objective-id` | `--mission-id`, `--agent`, `--model`, `--reasoning-effort`, `--execution-target-id` |
 | `launch-objectives` | `--mission-id`, `--objectives-json` or `--objectives-file` | `--operation-id`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `list-deliveries` | — | `--mission-id`, `--objective-id` |
@@ -277,7 +279,7 @@ value formats, conditional requirements, and examples.
 | `mission-cards` | `--mission-ids-json` or `--mission-ids-file` or `--query` | `--view`, `--project-id`, `--workspace-id`, `--status`, `--limit` |
 | `mission-items` | `--session-key` | `--mission-id`, `--objective-id`, `--limit`, `--offset` |
 | `mission-run` | `--action` | `--mission-id`, `--objective-id`, `--objectives-json`, `--objectives-file`, `--reviews-json`, `--reviews-file`, `--parallelism`, `--run-id`, `--approve-review` |
-| `mission-status` | — | `--mission-id`, `--objective-id`, `--cursor`, `--wait-ms` |
+| `mission-status` | — | `--mission-id`, `--objective-id`, `--cursor`, `--wait-ms`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `objective-changes` | — | `--mission-id`, `--objective-id`, `--connection-method` |
 | `objective-queue` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id` |
 | `open-orchestration` | `--mission-id`, `--operation-id` | `--session-key`, `--notifications-json`, `--notifications-file`, `--return-coordinator-key` |
@@ -299,8 +301,10 @@ value formats, conditional requirements, and examples.
 | `retry-queue-entry` | `--objective-id` or `--entry` | `--project-id`, `--mission-id` |
 | `run-queue` | — | `--project-id`, `--objective-id`, `--mission-id`, `--queue` |
 | `search` | — | `--query`, `--status`, `--project-id`, `--resource-key`, `--date-field`, `--from`, `--to`, `--limit`, `--response-version`, `--entity-types`, `--objective-states`, `--matches-per-result`, `--reference`, `--cursor`, `--workspace-id` |
+| `send-message` | `--mission-id`, `--operation-id`, `--to`, `--kind`, `--body` or `--body-file` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--in-reply-to`, `--needs-reply`, `--blocking`, `--orchestration-id` |
 | `statuses` | `--project-id` | `--workspace-id` |
 | `sync-changes` | `--session-key` | `--mission-id`, `--objective-id`, `--changes-json`, `--changes-file`, `--capture-json`, `--capture-file` |
+| `thread` | `--mission-id`, `--thread-id` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--cursor`, `--limit`, `--orchestration-id` |
 | `update` | `--session-key` | `--mission-id`, `--objective-id`, `--summary`, `--summary-file`, `--phase`, `--event-type`, `--payload-json`, `--payload-file`, `--external-url`, `--external-session-id`, `--declared-paths-json`, `--declared-paths-file`, `--paths`, `--paths-file`, `--begin-follow-up-work`, `--follow-up-intent`, `--report-draft-json`, `--report-draft-file` |
 | `update-artifact` | `--artifact-id`, `--expected-revision` | `--mission-id`, `--objective-id`, `--label`, `--content-text`, `--content-text-file`, `--external-url` |
 | `update-mission-due-date` | `--mission-id` | `--due-datetime`, `--clear-due-date` |
