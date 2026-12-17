@@ -92,7 +92,11 @@ const EXPECTED_PERMISSIONS = {
   'announcement-post': PERMISSIONS.EVENT_CREATE,
   'announcement-update': PERMISSIONS.EVENT_CREATE,
   'announcement-flag-claim': PERMISSIONS.EVENT_CREATE,
-  'announcement-reply': PERMISSIONS.EVENT_CREATE
+  'announcement-reply': PERMISSIONS.EVENT_CREATE,
+  'send-message': PERMISSIONS.MISSION_READ,
+  inbox: PERMISSIONS.MISSION_READ,
+  ack: PERMISSIONS.MISSION_READ,
+  thread: PERMISSIONS.MISSION_READ
 };
 
 // The protocol subcommands named by contract/authorization.md.
