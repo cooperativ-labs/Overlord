@@ -1098,6 +1098,13 @@ including `overlord_attach_session` and `overlord_resume_follow_up`.
   `owner_reissue_required`. Both are 409. A mismatched origin gives 404.
   A live, owner-authenticated Claude origin carrying a cloud conversation
   reference supplies the address for the wake path in ADR 0180.
+- `attach --external-session-id` records the origin's conversation reference.
+  Both MCP transports expose it as optional `externalSessionId` on
+  `overlord_attach_session`, bound to the same flag and the same attach
+  service, with no MCP-specific validation or storage. A hosted or connector
+  MCP attach with `agent` `claude` and a cloud conversation reference is an
+  eligible origin exactly as a CLI attach is; the binding rule above and in
+  ADR 0180 is unchanged.
 - `close-orchestration` takes the mission and key. Return
   `orchestrationId` and the original `closedAt` on every valid close.
   Workers continue. Invalid keys give 401 `invalid_key`, revocation gives

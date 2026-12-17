@@ -49,3 +49,16 @@ The inbox works when a provider or runner is unavailable. The owner's native
 runner needs a valid Claude sign-in. A running or recently idle conversation
 may respond after Claude queues the alert. Reclaimed cloud conversations have
 no verified revival guarantee.
+
+## Amendment (2026-12-17, contract 189.9.0)
+
+The conversation reference may arrive over any authenticated attach transport.
+Hosted MCP and the local connector MCP accept optional `externalSessionId` on
+`overlord_attach_session` and pass it to the same attach service as
+`ovld protocol attach --external-session-id`. Nothing else changes: only a live
+Claude origin session created by the owner supplies the address when that owner
+opens the coordinator; Overlord pins one owned native macOS target; the first
+recorded account digest gates every send; and sends stop if it changes. A
+hosted coordinator therefore needs no CLI to receive alerts. A conversation
+reference supplied by another member's session, or by a session that is not
+the coordinator's origin, binds nothing.

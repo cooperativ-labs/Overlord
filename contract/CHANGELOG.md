@@ -29,6 +29,19 @@ behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
 commands to the CLI's key-command help list. No interface, data or behavior
 changes.
 
+## [189.9.0] - 2026-12-17
+
+### Coordination
+
+- Contract impact: minor. Hosted MCP and the local connector MCP accept
+  optional `externalSessionId` on `overlord_attach_session`, bound to
+  `attach --external-session-id` and the same attach service. A Claude cloud
+  coordinator attached over MCP can now supply the conversation reference for
+  Claude cloud alerts without the CLI. The ADR 0180 binding (owner's own live
+  origin session, pinned native macOS target, first recorded account digest)
+  is unchanged; ADR 0180 gains an amendment note. Connectors 0.3.117. No REST,
+  data, permission or CLI change.
+
 ## [189.8.0] - 2026-12-17
 
 ### Codex hosting

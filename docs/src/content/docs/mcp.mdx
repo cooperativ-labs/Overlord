@@ -78,7 +78,7 @@ The hosted server advertises these mission-lifecycle tools:
 | `overlord_reorder_run_queue`         | Atomically replaces every entry in one Run Queue.                                                                                            |
 | `overlord_queue_objective`           | Adds, moves, or removes one objective in the project Run Queue, including front or rank placement. Requires `objectiveId`.                   |
 | `overlord_manage_run_queue`          | Creates, updates, deletes, or reorders queue definitions (full-scope token), or retries one held entry with `action: 'retry_entry'`.         |
-| `overlord_attach_session`            | Starts requested work on a mission and opens an MCP session. Pass `objectiveId` to pin which objective runs.                                 |
+| `overlord_attach_session`            | Starts requested work on a mission and opens an MCP session. Pass `objectiveId` to pin which objective runs. A Claude cloud coordinator passes `agent: "claude"` and `externalSessionId: "session_<id>"` to receive [inbox alerts](/agent-coordination/#alert-a-claude-cloud-coordinator). |
 | `overlord_update_session`            | Posts progress, decisions, or discussion updates to an attached session.                                                                     |
 | `overlord_deliver_session`           | Delivers completed work for an attached session.                                                                                             |
 | `overlord_add_artifact`              | Creates a mission artifact mid-turn without delivering.                                                                                      |

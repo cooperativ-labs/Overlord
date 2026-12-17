@@ -136,7 +136,7 @@ The tool catalog is mission-first:
 - `overlord_reorder_run_queue` — atomically replace every entry in one Run Queue
 - `overlord_queue_objective` — add, move, or remove one objective from the project Run Queue, including front or rank placement; requires `objectiveId`
 - `overlord_manage_run_queue` — create, update, delete, or reorder queue definitions with a full-scope token, or retry one held Run Queue entry with `action: 'retry_entry'` (uses `execution_request:create`, not a full-scope token)
-- `overlord_attach_session`
+- `overlord_attach_session` — optional `externalSessionId` records this conversation's harness id, as `ovld protocol attach --external-session-id` does; a Claude cloud coordinator passes its `session_…` id with `agent: "claude"` to receive inbox alerts (ADR 0180)
 - `overlord_update_session`
 - `overlord_deliver_session`
 - `overlord_add_artifact` — create a mission artifact mid-turn without delivering

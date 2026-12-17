@@ -1334,6 +1334,254 @@ async function exerciseClaudeWake(adapter: ConformanceAdapter) {
   assert.equal(completion.orchestrations[0]!.threads[0]!.completionWakeStatus, 'pending');
 }
 
+/**
+ * ADR 0180 amendment: a coordinator attached through hosted MCP records its Claude cloud
+ * conversation with `externalSessionId` and gets the same binding as the CLI path.
+ */
+async function exerciseHostedClaudeWake(adapter: ConformanceAdapter) {
+  const { createProject } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { dispatchMcpRequest } = await import('../mcp/server.ts');
+  const {
+    requireDatabaseClient,
+    buildWebappServiceContext,
+    setActiveWorkspaceUser,
+    setActiveProfileId,
+    withRequestContextAsync
+  } = await import('./db.ts');
+  const { dispatchClaudeWakes } = await import('../packages/core/service/claude-cloud-wake.ts');
+  const { CLAUDE_WAKE, CLAUDE_WAKE_TOPIC } =
+    await import('../packages/core/service/claude-cloud-wake-policy.ts');
+  const { claimNextExecutionRequest } =
+    await import('../packages/core/service/execution-requests.ts');
+  const { ensureCallerDeviceTarget, ensureClientDeviceTarget } =
+    await import('../packages/core/service/execution-targets.ts');
+  const { completeLocalTargetMutationRequest, parseLocalTargetMutation } =
+    await import('../packages/core/service/local-target-mutations.ts');
+  const db = requireDatabaseClient();
+  const ownerCtx = buildWebappServiceContext();
+  const clientDevice = {
+    deviceFingerprint: 'test-native-mac',
+    deviceLabel: 'Test Mac',
+    devicePlatform: 'darwin'
+  };
+  const ctx = { ...ownerCtx, clientDevice, source: 'runner' as const };
+  const target =
+    adapter === 'sqlite'
+      ? await ensureCallerDeviceTarget({ ctx })
+      : await ensureClientDeviceTarget({ ctx, ...clientDevice });
+  await db.run("UPDATE devices SET platform = 'darwin' WHERE id = ?", [target.deviceId]);
+  // The SQLite suite shares one database across cases: retire earlier cases' wake work.
+  await db.run('DELETE FROM outbox_messages WHERE topic = ?', [CLAUDE_WAKE_TOPIC]);
+  await db.run("UPDATE execution_requests SET status = 'cancelled' WHERE status = 'queued'");
+  const project = await createProject({ name: 'Hosted Claude wake test' });
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify(
+        ['Coordinator', 'Worker', 'Other member'].map(instructions => ({ instructions }))
+      )
+    }
+  })) as { mission: { id: string; workspaceId?: string }; objectives: { id: string }[] };
+  const missionId = created.mission.id;
+  let rpcId = 0;
+  const mcp = async <T>(name: string, args: Record<string, unknown>) => {
+    const rpc = (await dispatchMcpRequest({
+      jsonrpc: '2.0',
+      id: ++rpcId,
+      method: 'tools/call',
+      params: { name, arguments: { missionId, ...args } }
+    })) as {
+      result: { isError?: boolean; content: { text: string }[]; structuredContent: T };
+    };
+    return rpc.result;
+  };
+  const conversation = 'session_mockHostedConversation01';
+  const attached = await mcp<Worker>('overlord_attach_session', {
+    objectiveId: created.objectives[0]!.id,
+    agent: 'claude',
+    externalSessionId: conversation
+  });
+  assert.ok(!attached.isError, attached.content[0]?.text);
+  const source = attached.structuredContent;
+  assert.deepEqual(
+    await db.get(
+      'SELECT agent_identifier, connection_method, external_session_id FROM agent_sessions WHERE id = ?',
+      [source.session.id]
+    ),
+    { agent_identifier: 'claude', connection_method: 'mcp', external_session_id: conversation }
+  );
+  const notifications = { questions: true, completion: true };
+
+  // Another member cannot open a coordinator on the owner's hosted session, and the
+  // owner cannot adopt another member's hosted session that names a cloud conversation.
+  const { workspace_id: workspaceId } = (await db.get<{ workspace_id: string }>(
+    'SELECT workspace_id FROM missions WHERE id = ?',
+    [missionId]
+  ))!;
+  const otherMember = await seedAuthenticatedOperatorClient({
+    client: db,
+    workspaceId,
+    profileId: 'hosted-second',
+    workspaceUserId: 'hosted-second-member'
+  });
+  const foreignKey = await withRequestContextAsync(async () => {
+    setActiveProfileId('hosted-second');
+    setActiveWorkspaceUser(otherMember);
+    const refused = await mcp('overlord_open_orchestration', {
+      operationId: 'stolen',
+      sessionKey: source.sessionKey,
+      notifications
+    });
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0]!.text, /not found/);
+    const own = await mcp<Worker>('overlord_attach_session', {
+      objectiveId: created.objectives[2]!.id,
+      agent: 'claude',
+      externalSessionId: 'session_mockForeignConversation1'
+    });
+    assert.ok(!own.isError, own.content[0]?.text);
+    return own.structuredContent.sessionKey;
+  });
+  const adopted = await mcp('overlord_open_orchestration', {
+    operationId: 'adopted',
+    sessionKey: foreignKey,
+    notifications
+  });
+  assert.equal(adopted.isError, true);
+  assert.match(adopted.content[0]!.text, /not found/);
+  assert.equal(
+    await db.get('SELECT id FROM orchestrations WHERE mission_id = ?', [missionId]),
+    undefined
+  );
+
+  const opened = await mcp<Coordinator>('overlord_open_orchestration', {
+    operationId: 'hosted-wake',
+    sessionKey: source.sessionKey,
+    notifications
+  });
+  assert.ok(!opened.isError, opened.content[0]?.text);
+  const coordinator = opened.structuredContent;
+  assert.deepEqual(
+    await db.get(
+      'SELECT origin_session_id, claude_cloud_conversation, claude_wake_account FROM orchestrations WHERE id = ?',
+      [coordinator.orchestrationId]
+    ),
+    {
+      origin_session_id: source.session.id,
+      claude_cloud_conversation: conversation,
+      claude_wake_account: null
+    }
+  );
+  const launched = await mcp<{ results: Item[] }>('overlord_launch_objectives', {
+    operationId: 'hosted-batch',
+    coordinatorKey: coordinator.coordinatorKey,
+    objectives: [
+      { objectiveId: created.objectives[1]!.id, agent: 'codex', executor: { kind: 'inline' } }
+    ]
+  });
+  assert.ok(!launched.isError, launched.content[0]?.text);
+  const worker = (await runProtocolSubcommand('attach', {
+    flags: {
+      '--mission-id': missionId,
+      '--execution-request-id': launched.structuredContent.results[0]!.executionRequestId
+    }
+  })) as Worker;
+  const ask = (operationId: string) =>
+    runProtocolSubcommand('send-message', {
+      flags: {
+        '--mission-id': missionId,
+        '--session-key': worker.sessionKey,
+        '--to': 'orchestrator',
+        '--operation-id': operationId,
+        '--kind': 'question',
+        '--body': 'private-mailbox-marker'
+      }
+    }) as Promise<Receipt>;
+  const question = await ask('hosted-question');
+  const claim = () =>
+    claimNextExecutionRequest({
+      ctx,
+      clientDevice,
+      runner: { runnerInstanceId: 'hosted-claude-wake', capabilities: { [CLAUDE_WAKE]: true } }
+    });
+  const complete = (id: string, value: unknown) =>
+    completeLocalTargetMutationRequest({
+      ctx,
+      requestId: id,
+      result: {
+        ok: true,
+        value,
+        target: {
+          executionTargetId: target.executionTargetId,
+          deviceLabel: null,
+          transport: 'in_process'
+        }
+      }
+    });
+  await dispatchClaudeWakes(db, new Date(Date.now() + 6_000).toISOString());
+  const probe = await claim();
+  assert.equal(parseLocalTargetMutation(probe!.metadata)?.input.operation, 'account');
+  const account = 'c'.repeat(64);
+  await complete(probe!.id, { outcome: 'account', account });
+  const next = new Date(Date.now() + 10_000).toISOString();
+  await dispatchClaudeWakes(db, next);
+  await dispatchClaudeWakes(db, next);
+
+  const job = await claim();
+  const alert = parseLocalTargetMutation(job!.metadata)?.input;
+  assert.equal(alert?.operation, 'alert');
+  assert.equal(alert?.conversation, conversation);
+  assert.equal(alert?.account, account);
+  assert.equal(alert?.wakeId, question.messageId);
+  assert.doesNotMatch(JSON.stringify(job), /private-mailbox-marker/);
+
+  // The Mac reports a changed account: the alert fails and nothing is sent again.
+  await complete(job!.id, { outcome: 'account_changed' });
+  const later = new Date(Date.now() + 20_000).toISOString();
+  await dispatchClaudeWakes(db, later);
+  await dispatchClaudeWakes(db, later);
+  const wakeRow = (id: string) =>
+    db.get('SELECT status, last_error FROM outbox_messages WHERE id = ? AND topic = ?', [
+      id,
+      CLAUDE_WAKE_TOPIC
+    ]);
+  assert.deepEqual(await wakeRow(question.messageId), {
+    status: 'failed',
+    last_error: 'account_changed'
+  });
+  assert.equal(await claim(), null);
+
+  // An alert queued for the first recorded account is refused at claim once the
+  // bound account no longer matches it, so it never reaches the Mac.
+  const again = await ask('hosted-again');
+  const latest = new Date(Date.now() + 30_000).toISOString();
+  await dispatchClaudeWakes(db, latest);
+  await dispatchClaudeWakes(db, latest);
+  const pending = await db.get<{ payload_json: string | { jobId: string } }>(
+    'SELECT payload_json FROM outbox_messages WHERE id = ?',
+    [again.messageId]
+  );
+  const payload =
+    typeof pending!.payload_json === 'string'
+      ? (JSON.parse(pending!.payload_json) as { jobId: string })
+      : pending!.payload_json;
+  assert.ok(payload.jobId);
+  await db.run('UPDATE orchestrations SET claude_wake_account = ? WHERE id = ?', [
+    'd'.repeat(64),
+    coordinator.orchestrationId
+  ]);
+  assert.equal(await claim(), null);
+  assert.deepEqual(
+    await db.get('SELECT status FROM execution_requests WHERE id = ?', [payload.jobId]),
+    { status: 'failed' }
+  );
+  const settled = new Date(Date.now() + 40_000).toISOString();
+  await dispatchClaudeWakes(db, settled);
+  assert.equal((await wakeRow(again.messageId))?.status, 'failed');
+  assert.equal(await claim(), null);
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
@@ -1372,6 +1620,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseClaudeWake(adapter);
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('binds a hosted MCP coordinator conversation exactly like the CLI', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseHostedClaudeWake(adapter);
       } finally {
         await handle.cleanup();
       }

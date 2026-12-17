@@ -2557,6 +2557,7 @@ function overlordMcpToolCatalog({ defaultAgent }) {
         args: {
           agent: { flag: '--agent', default: defaultAgent },
           model: '--model',
+          externalSessionId: '--external-session-id',
           executionTargetId: '--execution-target-id',
           mailboxSuccessor: jsonFile('--mailbox-successor-file', 'object'),
           sessionKey: '--session-key',
@@ -2576,6 +2577,9 @@ function overlordMcpToolCatalog({ defaultAgent }) {
           ),
           agent: stringProperty(`Agent identifier. Defaults to ${defaultAgent}.`),
           model: stringProperty('Optional model identifier.'),
+          externalSessionId: stringProperty(
+            "Optional id of this conversation in its own harness, recorded on the session as on `ovld protocol attach --external-session-id`. A Claude cloud coordinator passes its `session_...` conversation id with agent `claude`, then opens the coordinator with this session's key to receive inbox alerts (ADR 0180). The id alone grants nothing."
+          ),
           executionTargetId: stringProperty(
             'Optional local execution target id for resolving sibling project resource paths.'
           ),
@@ -3717,7 +3721,7 @@ async function handleMessage(message) {
           : { tools: { listChanged: false } },
         serverInfo: {
           name: 'overlord-__OVERLORD_ADAPTER_KEY__',
-          version: '0.3.116'
+          version: '0.3.117'
         }
       }
     });

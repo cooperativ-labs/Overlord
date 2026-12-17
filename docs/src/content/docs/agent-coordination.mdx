@@ -256,15 +256,20 @@ Requirements:
 
 - The coordinator conversation attaches to the mission as `claude` with its
   cloud conversation ID, the `session_…` ID in the conversation's address, as
-  the external session ID:
+  the external session ID. From the CLI:
 
   ```bash
   ovld protocol attach --mission-id coo:123 --agent claude \
     --external-session-id session_<id>
   ```
 
-  It then opens the coordinator with that session's `--session-key` and the
-  notifications it wants. That session must stay live; the cloud ID alone
+  From the hosted MCP connection or the local connector MCP, no CLI needed,
+  call `overlord_attach_session` with `agent: "claude"` and
+  `externalSessionId: "session_<id>"`. Both record the ID in the same way.
+
+  It then opens the coordinator with that session's key (`--session-key`, or
+  `sessionKey` on `overlord_open_orchestration`) and the notifications it
+  wants. That session must stay live and must be your own; the cloud ID alone
   grants nothing.
 - You run an up-to-date native runner on your own Mac (`ovld runner start` or
   `ovld runner service install`) for a local execution target you own.
