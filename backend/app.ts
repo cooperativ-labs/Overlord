@@ -16,6 +16,7 @@ import { isExplicitRuntimeEnv, resolveLayeredEnv } from '../cli/src/env.ts';
 import { handleMcpPost, onHostedMcpTaskSettled } from '../mcp/server.ts';
 import type { LocalTargetBridgeCall } from '../packages/core/service/local-target/desktop-bridge.ts';
 import { parseMissionSearchOptions } from '../packages/core/service/mission-search.ts';
+import { ownerAction } from '../packages/core/service/orchestrations.ts';
 
 import { postMissionBranchObservations } from './branching/mission-branch-observations.ts';
 import { postExecutionTargetObservations } from './branching/target-resource-observations.ts';
@@ -117,10 +118,12 @@ import { AgentSessionSweepWorker } from './agent-session-sweep-worker.ts';
 import { auth, getAllowedBrowserOrigins, requireAuthenticatedSession } from './auth.ts';
 import { ChangeFeedRetentionWorker } from './change-feed-retention-worker.ts';
 import {
+  buildWebappServiceContextForWorkspace,
   currentMaxSeq,
   DATABASE_DIALECT,
   DATABASE_PATH,
   getActiveProfileId,
+  getActiveTokenId,
   getActiveTokenProjectIds,
   getActorWorkspaceUserId,
   getAuthorizedWorkspacesContext,
@@ -195,7 +198,11 @@ import {
   revokeDevicePushToken,
   updateNotificationPreferences
 } from './push-notifications.ts';
-import { requireAnyWorkspacePermission, requireWorkspacePermission } from './rbac.ts';
+import {
+  requireAnyWorkspacePermission,
+  requireMissionPermission,
+  requireWorkspacePermission
+} from './rbac.ts';
 import {
   ExpiredChangeCursor,
   readableChangeFeedWorkspaceIds,
@@ -1870,6 +1877,39 @@ app.get(
   '/api/missions/:id/summary',
   handle(req => getMissionSummary(req.params.id))
 );
+// The normal /api middleware requires a browser session or USER_TOKEN here.
+// Recovery must never be available to a token, including the owner's own.
+async function manageCoordinator(
+  missionRef: string,
+  id: string,
+  action: { kind: 'reissue'; generation: number } | { kind: 'revoke' }
+) {
+  if (getActiveTokenId() !== null || !getActiveProfileId())
+    throw new ApiError(403, 'Web session required', undefined, 'permission_denied');
+  return requireDatabaseClient().transaction(async db => {
+    const { missionId, workspaceId, workspaceUserId } = await requireMissionPermission({
+      missionRef,
+      permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
+      db
+    });
+    const ctx = await buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
+    return ownerAction(ctx, missionId, id, action);
+  });
+}
+app.post(
+  '/api/missions/:missionId/orchestrations/:id/reissue',
+  handle((req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    return manageCoordinator(req.params.missionId, req.params.id, {
+      kind: 'reissue',
+      generation: req.body.generation
+    });
+  })
+);
+app.post(
+  '/api/missions/:missionId/orchestrations/:id/revoke',
+  handle(req => manageCoordinator(req.params.missionId, req.params.id, { kind: 'revoke' }))
+);
 app.put(
   '/api/missions/:id/summary/seen',
   handle(req => markMissionSummarySeen(req.params.id, req.body), { mutates: true })
@@ -2133,7 +2173,14 @@ app.post(
 
 app.post(
   '/api/protocol/:subcommand',
-  handle(req => runProtocolSubcommand(req.params.subcommand, req.body ?? {}), { mutates: true })
+  handle(
+    (req, res) => {
+      if (req.params.subcommand === 'open-orchestration')
+        res.set('Cache-Control', 'private, no-store');
+      return runProtocolSubcommand(req.params.subcommand, req.body ?? {});
+    },
+    { mutates: true }
+  )
 );
 
 app.get(

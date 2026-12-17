@@ -16,8 +16,10 @@ import {
   settleFailedAttempt
 } from '../operation-attempts.js';
 import { printJson, printKeyValue } from '../output.js';
+import { pruneStaleProjectTmp } from '../project-tmp.js';
 import { hasProtocolSubcommandHelp, printProtocolHelp } from '../protocol-help.js';
 import { type CliRuntime } from '../runtime.js';
+import { coordinatorCache } from '../session-key.js';
 
 import { protocolHandlers } from './protocol-handlers.js';
 import { resolveProtocolFileInputs } from './protocol-inputs.js';
@@ -29,7 +31,6 @@ import {
   recordProtocolSession,
   supplyCachedSessionKey
 } from './protocol-session.js';
-import { pruneStaleProjectTmp } from '../project-tmp.js';
 import { asRecord } from './shared.js';
 
 export async function runProtocolCommand({
@@ -95,6 +96,22 @@ export async function runProtocolCommand({
     command,
     workingDirectory
   });
+  const handoff = subcommand === 'open-orchestration' && flags['--return-coordinator-key'] === true;
+  delete flags['--return-coordinator-key'];
+  const coordinator = flags['--orchestration-id'];
+  if (coordinator !== undefined) {
+    if (
+      typeof coordinator !== 'string' ||
+      !missionId ||
+      '--coordinator-key' in flags ||
+      '--coordinator-key-file' in flags
+    )
+      throw new CliError({ message: 'Select one coordinator and a mission.' });
+    const key = coordinatorCache(runtime.backend.baseUrl, missionId, coordinator).read();
+    if (!key) throw new CliError({ message: 'No cached key for this coordinator and login.' });
+    delete flags['--orchestration-id'];
+    flags['--coordinator-key'] = key;
+  }
   const context = {
     runtime,
     subcommand,
@@ -116,7 +133,8 @@ export async function runProtocolCommand({
     return;
   }
 
-  supplyCachedSessionKey(context, command);
+  const replacing = '--mailbox-successor-json' in flags || '--mailbox-successor-file' in flags;
+  if (!replacing) supplyCachedSessionKey(context, command);
   const request = { ...context, fileInputs };
   const recordAttemptResult = handler?.beforeAttempt?.(request);
 
@@ -175,6 +193,7 @@ export async function runProtocolCommand({
     // fail before writeActiveSession, and the objective capture hook would stay inert.
     if (
       subcommand === 'attach' &&
+      !replacing &&
       typeof flags['--execution-request-id'] === 'string' &&
       isUnlinkableExecutionRequestError(error)
     ) {
@@ -202,6 +221,18 @@ export async function runProtocolCommand({
 
   if (attempt) markAttemptAccepted(attempt, result);
   const resultRecord = asRecord(result);
+  if (
+    subcommand === 'open-orchestration' &&
+    !handoff &&
+    missionId &&
+    typeof resultRecord.orchestrationId === 'string' &&
+    typeof resultRecord.coordinatorKey === 'string'
+  ) {
+    coordinatorCache(runtime.backend.baseUrl, missionId, resultRecord.orchestrationId).write(
+      resultRecord.coordinatorKey
+    );
+    delete resultRecord.coordinatorKey;
+  }
   try {
     recordScratch?.(resultRecord);
   } catch {

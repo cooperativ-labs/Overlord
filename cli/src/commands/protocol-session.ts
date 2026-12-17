@@ -1,4 +1,5 @@
 import { missionDisplayIdFromObjectiveRef, type PROTOCOL_COMMANDS } from '@overlord/contract';
+
 import { writeActiveMissionPointer } from '../active-mission.js';
 import { diagnoseObjectiveBinding, writeActiveSession } from '../active-objective-sessions.js';
 import { resolveCodexAttachBinding } from '../agent-session/codex-app-server/conversation.js';
@@ -46,6 +47,9 @@ export function prepareProtocolScope({
   command: (typeof PROTOCOL_COMMANDS)[string] | undefined;
 }) {
   const explicitMissionId = flagValue(parsed.flags, '--mission-id') ?? parsed.positional[0];
+  const successor = '--mailbox-successor-json' in flags || '--mailbox-successor-file' in flags;
+  if (successor && typeof flags['--execution-request-id'] !== 'string')
+    throw new Error('Mailbox succession requires --execution-request-id');
   const codexControlPlane = process.env[CONTROL_PLANE_SURFACE_ENV] === CODEX_APP_SERVER_ADAPTER_KEY;
   const nativeBinding =
     subcommand === 'attach' && codexControlPlane ? resolveCodexAttachBinding() : null;
@@ -110,7 +114,7 @@ export function prepareProtocolScope({
   // channel id (and execution request id) from that script so attach still binds.
   if (command?.cliObjectiveScope) {
     const needsChannelId =
-      subcommand === 'attach' && typeof flags['--session-channel-id'] !== 'string';
+      !successor && subcommand === 'attach' && typeof flags['--session-channel-id'] !== 'string';
     const needsExecutionRequestId =
       subcommand === 'attach' && typeof flags['--execution-request-id'] !== 'string';
     const needsObjectiveId = typeof flags['--objective-id'] !== 'string';

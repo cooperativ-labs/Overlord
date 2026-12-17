@@ -3,12 +3,11 @@
  * Please do not edit it manually.
  */
 
-import type { ColumnType } from 'kysely';
+import type { ColumnType } from "kysely";
 
-export type Generated<T> =
-  T extends ColumnType<infer S, infer I, infer U>
-    ? ColumnType<S, I | undefined, U>
-    : ColumnType<T, T | undefined, T>;
+export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
+  ? ColumnType<S, I | undefined, U>
+  : ColumnType<T, T | undefined, T>;
 
 export interface Account {
   accessToken: string | null;
@@ -204,6 +203,7 @@ export interface AgentSessions {
   deleted_at: string | null;
   delivery_state: string;
   ended_at: string | null;
+  execution_request_id: string | null;
   external_session_id: string | null;
   id: string | null;
   last_heartbeat_at: string | null;
@@ -874,9 +874,13 @@ export interface ExecutionRequests {
   launch_snapshot_id: string | null;
   launch_started_at: string | null;
   launched_session_id: string | null;
+  mailbox_completed_at: string | null;
+  mailbox_generation: number | null;
+  mailbox_session_id: string | null;
   metadata_json: Generated<string>;
   mission_id: string | null;
   objective_id: string | null;
+  orchestration_id: string | null;
   project_id: string;
   requested_agent: string | null;
   requested_by_workspace_user_id: string | null;
@@ -1388,6 +1392,26 @@ export interface Objectives {
   title_source: string | null;
   title_status: string | null;
   updated_at: string;
+  workspace_id: string;
+}
+
+export interface Orchestrations {
+  closed_at: string | null;
+  created_at: string;
+  first_used_at: string | null;
+  generation: number;
+  id: string | null;
+  input_digest: string;
+  key_hash: string | null;
+  last_used_at: string | null;
+  mission_id: string;
+  notifications_json: string;
+  operation_id: string;
+  origin_session_id: string | null;
+  owner_id: string | null;
+  profile_id: string | null;
+  reissued_at: string | null;
+  revoked_at: string | null;
   workspace_id: string;
 }
 
@@ -2049,6 +2073,7 @@ export interface DB {
   notifications: Notifications;
   objective_attachments: ObjectiveAttachments;
   objectives: Objectives;
+  orchestrations: Orchestrations;
   organizations: Organizations;
   outbox_messages: OutboxMessages;
   profiles: Profiles;

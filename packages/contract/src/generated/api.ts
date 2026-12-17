@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "189.0.2";
+export const contractVersion = "189.1.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "16.0.0";
+export const apiVersion = "16.1.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -7789,6 +7789,40 @@ export interface GetMissionsByIdSummaryPathParams {
 }
 export const getMissionsByIdSummaryPathParamsSchema: z.ZodType<GetMissionsByIdSummaryPathParams> = z.object({ "id": z.string() });
 
+export interface ReissueOrchestrationPathParams {
+  missionId: string;
+  id: string;
+}
+export const reissueOrchestrationPathParamsSchema: z.ZodType<ReissueOrchestrationPathParams> = z.object({ "missionId": z.string(), "id": z.string() });
+
+export interface ReissueOrchestrationRequestBody {
+  generation: number;
+}
+export const reissueOrchestrationRequestBodySchema: z.ZodType<ReissueOrchestrationRequestBody> = z.strictObject({ "generation": z.int().min(1) });
+
+export interface ReissueOrchestrationResponse200 {
+  orchestrationId: string;
+  generation: number;
+  coordinatorKey: string;
+  capabilities: string[];
+}
+export const reissueOrchestrationResponse200Schema: z.ZodType<ReissueOrchestrationResponse200> = z.strictObject({ "orchestrationId": z.string(), "generation": z.int(), "coordinatorKey": z.string(), "capabilities": z.array(z.string()) });
+
+export interface RevokeOrchestrationPathParams {
+  missionId: string;
+  id: string;
+}
+export const revokeOrchestrationPathParamsSchema: z.ZodType<RevokeOrchestrationPathParams> = z.object({ "missionId": z.string(), "id": z.string() });
+
+export interface RevokeOrchestrationRequestBody {}
+export const revokeOrchestrationRequestBodySchema: z.ZodType<RevokeOrchestrationRequestBody> = z.strictObject({  });
+
+export interface RevokeOrchestrationResponse200 {
+  orchestrationId: string;
+  revokedAt: string;
+}
+export const revokeOrchestrationResponse200Schema: z.ZodType<RevokeOrchestrationResponse200> = z.strictObject({ "orchestrationId": z.string(), "revokedAt": z.string() });
+
 export interface PutMissionsByIdSummarySeenPathParams {
   /**
    * Mission UUID, or display id (`coo:756`) resolved within the caller's organization; an ambiguous display id answers 409.
@@ -12043,6 +12077,44 @@ export const apiOperations = {
     parameters: { path: getMissionsByIdSummaryPathParamsSchema, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSummaryResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{missionId}/orchestrations/{id}/reissue: Reissue an owned coordinator key
+   */
+  reissueOrchestration: {
+    operationId: "reissueOrchestration",
+    method: "POST",
+    path: "/api/missions/{missionId}/orchestrations/{id}/reissue",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: reissueOrchestrationPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reissueOrchestrationRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: reissueOrchestrationResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{missionId}/orchestrations/{id}/revoke: Revoke an owned coordinator key
+   */
+  revokeOrchestration: {
+    operationId: "revokeOrchestration",
+    method: "POST",
+    path: "/api/missions/{missionId}/orchestrations/{id}/revoke",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: revokeOrchestrationPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: revokeOrchestrationRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: revokeOrchestrationResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
    * PUT /api/missions/{id}/summary/seen: Acknowledge displayed summary evidence

@@ -244,13 +244,14 @@ value formats, conditional requirements, and examples.
 | `announcement-update` | `--session-key`, `--announcement-id`, `--expected-revision` | `--mission-id`, `--objective-id`, `--rule`, `--expected-change`, `--expected-change-file`, `--expected-decision`, `--expected-decision-file`, `--clear-expected-decision`, `--version-claim`, `--version-claims-json`, `--version-claims-file`, `--adr-claim`, `--adr-claims-json`, `--adr-claims-file`, `--claim-updates-json`, `--claim-updates-file`, `--close`, `--close-note`, `--connection-method` |
 | `answer-request` | `--request-id`, `--expected-revision`, `--option-id` or `--text` | — |
 | `ask` | `--session-key`, `--question` or `--question-file` | `--options-json`, `--options-file`, `--no-free-text`, `--mission-id`, `--objective-id` |
-| `attach` | — | `--agent`, `--model`, `--external-session-id`, `--mission-id`, `--session-key`, `--execution-request-id`, `--execution-target-id`, `--session-channel-id`, `--objective-id`, `--capture-binding`, `--connection-method` |
+| `attach` | — | `--agent`, `--model`, `--external-session-id`, `--mission-id`, `--session-key`, `--execution-request-id`, `--mailbox-successor-json`, `--mailbox-successor-file`, `--execution-target-id`, `--session-channel-id`, `--objective-id`, `--capture-binding`, `--connection-method` |
 | `attachment-download-url` | `--attachment-id` | `--mission-id`, `--objective-id`, `--output` |
 | `attachment-list` | — | `--mission-id`, `--objective-id` |
 | `auth-status` | — | `--workspace-id`, `--mission-id`, `--objective-id`, `--session-key` |
 | `capture-change` | `--agent`, `--objective-id` | `--mission-id` |
 | `changes` | `--objective-id` | `--mission-id`, `--session-key` |
 | `close-items` | `--session-key`, `--close-items-json` or `--close-items-file` | `--mission-id`, `--objective-id` |
+| `close-orchestration` | `--mission-id`, `--coordinator-key` or `--coordinator-key-file` | `--orchestration-id` |
 | `connect` | — | `--mission-id`, `--objective-id`, `--agent`, `--external-session-id` |
 | `create` | — | `--title`, `--resource`, `--objectives-json`, `--objectives-file`, `--workspace-id`, `--project-id`, `--unassigned-to-project`, `--agent`, `--assigned-to`, `--session-key`, `--auto-advance`, `--no-auto-advance`, `--objective-agent`, `--objective-model`, `--objective-reasoning-effort`, `--objective-instructions`, `--objective-instructions-file`, `--objective-summary`, `--objective-summary-file` |
 | `create-project` | `--name` | `--workspace-id`, `--description`, `--slug` |
@@ -267,7 +268,7 @@ value formats, conditional requirements, and examples.
 | `heartbeat` | `--session-key` | `--mission-id`, `--objective-id`, `--phase`, `--percent`, `--note` |
 | `hook-event` | `--hook-type` | `--prompt`, `--prompt-file`, `--mission-id`, `--objective-id`, `--session-key`, `--external-session-id`, `--turn-index`, `--agent`, `--payload-file`, `--hook-output` |
 | `launch-objective` | `--objective-id` | `--mission-id`, `--agent`, `--model`, `--reasoning-effort`, `--execution-target-id` |
-| `launch-objectives` | `--mission-id`, `--objectives-json` or `--objectives-file` | `--operation-id` |
+| `launch-objectives` | `--mission-id`, `--objectives-json` or `--objectives-file` | `--operation-id`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `list-deliveries` | — | `--mission-id`, `--objective-id` |
 | `list-execution-targets` | `--project-id` or `--mission-id` | `--objective-id` |
 | `list-items` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id`, `--kind`, `--query`, `--limit`, `--offset` |
@@ -279,6 +280,7 @@ value formats, conditional requirements, and examples.
 | `mission-status` | — | `--mission-id`, `--objective-id`, `--cursor`, `--wait-ms` |
 | `objective-changes` | — | `--mission-id`, `--objective-id`, `--connection-method` |
 | `objective-queue` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id` |
+| `open-orchestration` | `--mission-id`, `--operation-id` | `--session-key`, `--notifications-json`, `--notifications-file`, `--return-coordinator-key` |
 | `project-items` | `--session-key` | `--mission-id`, `--objective-id`, `--kind`, `--query`, `--path`, `--include-own-mission`, `--limit`, `--offset` |
 | `project-missions` | `--project-id` | `--workspace-id`, `--section`, `--offset`, `--limit` |
 | `prompt` | — | `--title`, `--resource`, `--objectives-json`, `--objectives-file`, `--workspace-id`, `--external-session-id`, `--project-id`, `--agent`, `--assigned-to`, `--session-key`, `--auto-advance`, `--no-auto-advance`, `--objective-agent`, `--objective-model`, `--objective-reasoning-effort`, `--objective-instructions`, `--objective-instructions-file`, `--objective-summary`, `--objective-summary-file` |
@@ -293,7 +295,7 @@ value formats, conditional requirements, and examples.
 | `report-draft` | `--session-key` | `--mission-id`, `--objective-id`, `--draft-id`, `--include-withdrawn` |
 | `resolve-items` | `--close-items-json` or `--close-items-file` | — |
 | `restore-items` | `--item-ids-json` or `--item-ids-file` | — |
-| `resume-follow-up` | — | `--execution-target-id`, `--mission-id`, `--objective-id`, `--agent`, `--model`, `--external-session-id`, `--summary`, `--summary-file`, `--connection-method` |
+| `resume-follow-up` | — | `--history-execution-request-id`, `--execution-target-id`, `--mission-id`, `--objective-id`, `--agent`, `--model`, `--external-session-id`, `--summary`, `--summary-file`, `--connection-method` |
 | `retry-queue-entry` | `--objective-id` or `--entry` | `--project-id`, `--mission-id` |
 | `run-queue` | — | `--project-id`, `--objective-id`, `--mission-id`, `--queue` |
 | `search` | — | `--query`, `--status`, `--project-id`, `--resource-key`, `--date-field`, `--from`, `--to`, `--limit`, `--response-version`, `--entity-types`, `--objective-states`, `--matches-per-result`, `--reference`, `--cursor`, `--workspace-id` |
@@ -345,6 +347,8 @@ value formats, conditional requirements, and examples.
 | `help`                       | Print protocol reference (this document's protocol section in long form)                                                                                                                                       |
 | `hook-event`                 | Record connector lifecycle hook                                                                                                                                                                                |
 | `launch-objective`           | Launch one objective as an agent (`requested_source: agent`); never starts its Run Queue; does not attach the calling agent                                                                                     |
+| `open-orchestration`         | Open a coordinator and cache its private key. Use the same operation ID to recover an unused key. |
+| `close-orchestration`        | Close the specified coordinator by cached orchestration ID or key file. Workers continue. |
 | `launch-objectives`          | Launch 1–20 objectives of one mission in the supplied order with per-objective executors and per-item results                                                                                                  |
 | `list-execution-targets`     | List the execution targets you can launch a project's objectives on, and the default executor                                                                                                                  |
 | `list-deliveries`            | Read one mission's newest-first normalized deliveries as `{ items, total, limit }` (summary, verification, follow-up, delivery-report evidence; never raw payload JSON)                                        |

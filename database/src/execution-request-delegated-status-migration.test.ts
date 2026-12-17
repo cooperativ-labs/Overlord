@@ -86,6 +86,35 @@ function preMigrationDatabase() {
   return db;
 }
 
+test('delegation upgrade leaves populated launch and session links unassigned', () => {
+  const db = preMigrationDatabase();
+  try {
+    db.exec(delegated);
+    db.exec(migration('sqlite', '20261217140000_orchestrations.sql'));
+    assert.deepEqual(
+      db
+        .prepare(
+          'SELECT launched_session_id, orchestration_id, mailbox_session_id, mailbox_generation, mailbox_completed_at FROM execution_requests WHERE id = ?'
+        )
+        .get('r1'),
+      {
+        launched_session_id: 's1',
+        orchestration_id: null,
+        mailbox_session_id: null,
+        mailbox_generation: null,
+        mailbox_completed_at: null
+      }
+    );
+    assert.deepEqual(db.prepare('SELECT execution_request_id FROM agent_sessions').get(), {
+      execution_request_id: null
+    });
+    assert.equal(db.prepare('SELECT count(*) FROM orchestrations').pluck().get(), 0);
+    assert.deepEqual(db.pragma('foreign_key_check'), []);
+  } finally {
+    db.close();
+  }
+});
+
 function insertRequest(
   db: ReturnType<typeof preMigrationDatabase>,
   id: string,

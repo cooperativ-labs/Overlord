@@ -1077,3 +1077,47 @@ user operations and independently running queues retain their own authority.
 ### Workspace agent catalog
 
 `ovld protocol agent-catalog` returns the effective catalog without seeding workspace settings. It accepts `--workspace-id` and `--project-id`, requires `objective:read` or `launch:read` in the selected workspace (and `project:read` when a project is supplied), and denies project automation tokens. With multiple memberships and no scope, it returns workspace selection. A project reference matching in multiple accessible workspaces returns project selection; retry with a workspace. `ovld models catalog` exposes the same scope flags and JSON result. Protocol creation accepts `--objective-reasoning-effort` alongside `--objective-agent`; objective JSON items can carry `reasoningEffort`. Manual objectives take no model or reasoning effort.
+
+## Coordinator delegation (ADRs 0173 and 0175)
+
+All operations below use the existing authenticated Protocol envelope.
+Both MCP transports use the corresponding `overlord_` snake-case names,
+including `overlord_attach_session` and `overlord_resume_follow_up`.
+There is no inbox or notification delivery in this slice.
+
+- `open-orchestration` takes a mission, an operation ID of 1–128 ASCII
+  letters, digits, underscores or hyphens, optional live origin session key
+  and optional notifications JSON with booleans `questions` and `completion`
+  (default both false). Return `orchestrationId`, `generation`,
+  `coordinatorKey` and `capabilities: ["polling"]`. A matching unused
+  replay rotates the key. Changed normalized input gives
+  `operation_conflict`, replay after use or owner recovery gives
+  `owner_reissue_required`. Both are 409. A mismatched origin gives 404.
+- `close-orchestration` takes the mission and key. Return
+  `orchestrationId` and the original `closedAt` on every valid close.
+  Workers continue. Invalid keys give 401 `invalid_key`, revocation gives
+  403 `orchestration_revoked`, new coordinated launches after close give
+  409 `orchestration_closed`.
+- Only `launch-objectives` accepts a coordinator key. Verify it before any
+  item and again per transaction. Only matching results add
+  `coordination: {orchestrationId,executionRequestId,requestStatus}`.
+  Read actual request status on replay even when the outer outcome is
+  `launched`. Keep `delegation_expired` and never renew a different
+  coordinator's lease on a coordinated retry. Lost coordination authority
+  rejects remaining items with reason `permission` and `coordinationError`
+  without rolling back earlier items.
+- Fresh `attach` may supply `mailboxSuccessor` JSON with
+  `previousSessionId` and optional boolean `replaceLive` (default false)
+  alongside an explicit execution request ID. Reject a stale predecessor
+  with 409 `stale_binding` and a protected live predecessor with 409
+  `execution_request_already_linked`. Explicit `resume-follow-up` may
+  name a delivered `historyExecutionRequestId` for the same objective
+  (409 `history_unavailable` otherwise). Only an eligible holder receives
+  `coordination: {executionRequestId,threadId,mode}` on attach or follow-up.
+  The thread ID equals the request ID. Mode is active, closed or history.
+  No counts or message bodies are included.
+
+CLI open stores the secret in a separate owner-only cache. Select by exact
+mission reference and `--orchestration-id` or supply a recovered key via
+`--coordinator-key-file` (including stdin). The local MCP shim requests the
+private handoff and passes keys via file inputs. No implicit latest selection.

@@ -1500,6 +1500,7 @@ Live or historical attachment between an agent and one objective.
 | `mission_id`                   | Id           | yes      | FK to `missions`.                                   |
 | `objective_id`                 | Id           | yes      | FK to `objectives`.                                 |
 | `session_key_prefix`           | text         | yes      | Non-secret display/lookup prefix.                   |
+| `execution_request_id` | Id | no | Indexed coordination association, retained after replacement (ADR 0175). |
 | `session_key_hash`             | SecretHash   | yes      | Hash raw session key.                               |
 | `agent_identifier`             | text         | yes      | `codex`, `claude`, etc.                             |
 | `model_identifier`             | text         | no       |                                                     |
@@ -2295,6 +2296,25 @@ Project-scoped named execution sequences. At most one live row per project may h
 
 Authoritative Run Queue membership. Each live objective appears at most once across its project's queues. Rows carry queue/project/workspace/mission/objective identity, mutable `position`, closed state (`waiting`, `blocked`, `dispatched`, `running`), bounded retry count, visible blocked reason, enqueue actor/time, revision, and optional execution-request linkage. Dispatch runs through a project-deduped durable worker job, resolves target and configuration at run time, launches only the selected objective (no other objective changes state), and uses `run_queue:<entryId>:attempt:<n>` idempotency (one key per dispatch attempt). `blocked` means a human must act (`blocked_reason` is `no_instruction`, `no_agent`, `dispatch_failed`, or `request_failed`, optionally followed by `: <detail>`), while `waiting` means eligible or held on a condition that clears by itself (`waiting_reason` is `mission_busy`, `resource_disconnected`, or `retry_pending`, and `null` for simply next in line); `waiting_on_objective_id` names the sibling a `mission_busy` entry is queued behind. The dispatcher honours `missions.allow_parallel_objectives` using the same sibling-lock predicate as the direct-Run path. When two queues hold objectives of one serial mission, the lower-positioned queue dispatches and the other waits with `mission_busy`, proceeding on the tick after the first delivers. An entry whose objective is complete or deleted is dropped from any non-in-flight state, and a retry of an objective wedged in `launching` with no active execution request resets it to `draft` so the relaunch can proceed. `blocked` with `dispatch_failed` / `request_failed` is raised only once the attempt count reaches the dispatcher's ceiling (3). Dispatch is also triggered by the events that change a hold's cause: execution-request failure/expiry/clear, an objective leaving the queue, an objective PATCH that changes `assignedAgent`, `instructionText`, `state`, or `resourceKey` while it has a live entry, a mission PATCH that toggles `allowParallelObjectives`, and a runner reconnect. The 60-second sweep is a safety net rather than the primary release mechanism. Queue mutation transactionally writes the resulting queued-first order through to `objectives.position`; the deprecated `auto_advance`, `approval_reason`, and `auto_advanced_at` columns are retained for schema compatibility. Current execution and queue operations neither read nor write them.
 
+### `orchestrations`
+
+One record per coordinator (ADRs 0173 and 0175). Required text primary key
+`id`, foreign keys `workspace_id` and `mission_id`, `operation_id`, normalized
+`input_digest`, `notifications_json`, positive integer `generation` and
+`created_at`. Nullable timestamps are `first_used_at` for the current key,
+`last_used_at`, `reissued_at`, `closed_at` and `revoked_at`.
+Optional `origin_session_id` references the live originating session.
+`owner_id` references the requesting workspace member, `profile_id` the
+immutable principal. These and the unique SHA-256 `key_hash` are populated
+at creation and cleared on account deletion along with the origin. Revoke
+before removing membership. Preserve the surviving mission's record.
+
+Unique on (workspace_id, owner_id, mission_id, operation_id). Index mission.
+Validate matching tenant and parents transactionally on both engines. Project
+is resolved through the mission. Delete on mission or enclosing project
+deletion. Clear the request foreign key on deletion. No credential or digest
+is published in a feed, event, webhook, launch payload or general context.
+
 ### `execution_requests`
 
 Durable queue for manual run, Run Queue dispatch, and — under
@@ -2340,6 +2360,10 @@ These jobs do not appear in execution-request lists or the change feed.
 | `delegation_expires_at`             | TimestampUTC | cond.    | Lease of a `delegated` request (ADR 0171): required by CHECK while `status = 'delegated'`, null for runner launches. Set to launch time plus the lease (default 15 minutes, 60 to 1800 seconds) and renewed by an operation-id re-send; stale recovery moves a lapsed delegation to `expired`. Never reuses `claim_expires_at`. |
 | `launch_started_at`                 | TimestampUTC | no       |                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `launch_completed_at`               | TimestampUTC | no       |                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `orchestration_id` | Id | no | Indexed FK on newly inserted coordinated agent launches only. |
+| `mailbox_session_id` | Id | no | Current eligible worker FK, distinct from launch provenance. |
+| `mailbox_generation` | integer | no | Starts at one on first binding and increases on succession. |
+| `mailbox_completed_at` | timestamp | no | First delivery seals active coordination even if status stays launched. |
 | `launched_session_id`               | Id           | no       | FK to `agent_sessions` when known.                                                                                                                                                                                                                                                                                                                                                                     |
 | `resolved_resource_id`              | Id           | no       | FK to `project_resources`.                                                                                                                                                                                                                                                                                                                                                                             |
 | `resolved_working_directory`        | Path         | no       | No repository contents. Never set for a `virtual` target.                                                                                                                                                                                                                                                                                                                                              |

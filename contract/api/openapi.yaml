@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 16.0.0
+  version: 16.1.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 189.0.2
+  x-overlord-contract-version: 189.1.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -7721,6 +7721,90 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  "/api/missions/{missionId}/orchestrations/{id}/reissue":
+    parameters:
+      - { name: missionId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: reissueOrchestration
+      tags: [missions]
+      x-overlord-permission: execution_request:create
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Reissue an owned coordinator key
+      description: Requires the original owner in a web session with current launch authority.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [generation]
+              properties:
+                generation: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Owner receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [orchestrationId, generation, coordinatorKey, capabilities]
+                properties:
+                  orchestrationId: { type: string }
+                  generation: { type: integer }
+                  coordinatorKey: { type: string }
+                  capabilities: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  "/api/missions/{missionId}/orchestrations/{id}/revoke":
+    parameters:
+      - { name: missionId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: revokeOrchestration
+      tags: [missions]
+      x-overlord-permission: execution_request:create
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Revoke an owned coordinator key
+      description: Requires the original owner in a web session with current launch authority.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+      responses:
+        '200':
+          description: Owner receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [orchestrationId, revokedAt]
+                properties:
+                  orchestrationId: { type: string }
+                  revokedAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
         '500': { $ref: '#/components/responses/InternalError' }
   "/api/missions/{id}/summary/seen":
     parameters:

@@ -319,3 +319,20 @@ Bounded coordinator runs deny project automation tokens. All actions authorize m
 project, objective and execution-request reads. Preview, start and resume additionally
 require execution-request creation and project update for queue creation. Only the
 creating operator may start or resume a preview. The run UUID grants no permissions.
+
+## Coordinator authority (ADRs 0173 and 0175)
+
+A member login and its native subagents share one trust zone. Require the
+original active member and profile, current mission and project scope and
+`execution_request:create` to coordinate. Deny project automation. The
+optional origin must be a live session created by that member in that mission.
+An origin supplies evidence only. A request ID, native ID or client label
+grants no authority. Worker eligibility additionally requires ordinary attach
+authority and equality of creator, caller, requester and owner.
+
+A coordinator key is 32 random bytes in base64url with the prefix `coord_`.
+Hash as for session keys and redact both kinds. Never substitute one kind for
+the other. Only the original owner's authenticated browser session with current
+launch authority may reissue or revoke. No API token, automation or admin
+override. Hide other owners' records behind 404. Revocation disables both
+coordinator keys and worker availability immediately.

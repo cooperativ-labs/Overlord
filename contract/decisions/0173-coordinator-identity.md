@@ -1,8 +1,8 @@
 # ADR 0173: Coordinator identity and recovery
 
 - Date: 2026-12-17
-- Status: proposed
-- Contract version: pending acceptance with delegation
+- Status: accepted
+- Contract version: 189.1.0
 - Supersedes: none
 
 ## Context
@@ -77,9 +77,12 @@ fails closed for mail. Ordinary attach retains its existing rules.
 
 ## Consequences
 
-The [operation definitions](../../planning/feature-plans/orchestration-operations.md)
-are design inputs. Accept this record with implementation, auth rules, schemas,
-migrations and tests. No current grant or command changes here.
+This decision establishes identity and delegation. ADR 0175 defines worker
+selection. Mail, waiting, inspection and notifications remain prospective.
+No current transport provides a verified coordinator conversation binding.
+Do not infer one from session metadata. The CLI partitions its cache by
+backend, login credential, mission reference and the workspace-bound
+orchestration UUID. Logging in again can therefore require key recovery.
 
 ## Alternatives considered
 

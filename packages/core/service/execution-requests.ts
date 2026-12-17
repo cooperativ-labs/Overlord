@@ -572,6 +572,7 @@ export async function createExecutionRequest({
   launchFlags = {},
   requestedSource,
   idempotencyKey,
+  orchestrationId,
   workingDirectory,
   executionTargetId = null,
   metadata = {},
@@ -588,6 +589,7 @@ export async function createExecutionRequest({
   launchFlags?: Record<string, unknown>;
   requestedSource: string;
   idempotencyKey?: string | null;
+  orchestrationId?: string;
   workingDirectory?: string | null;
   executionTargetId?: string | null;
   metadata?: Record<string, unknown>;
@@ -706,8 +708,8 @@ export async function createExecutionRequest({
             requested_model, requested_reasoning_effort, launch_mode, launch_flags_json,
             requested_source, idempotency_key, status, requested_by_workspace_user_id,
             resolved_resource_id, resolved_working_directory, metadata_json,
-            delegation_expires_at, created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'run', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+            delegation_expires_at, orchestration_id, created_at, updated_at, revision)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'run', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
       [
         id,
         ctx.workspace.id,
@@ -727,6 +729,7 @@ export async function createExecutionRequest({
         resolvedDirectory,
         JSON.stringify(metadata),
         delegationExpiresAt,
+        orchestrationId ?? null,
         now,
         now
       ]

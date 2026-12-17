@@ -39,6 +39,7 @@ import {
   findConflictingActiveSibling,
   missionAllowsParallelObjectives
 } from './objective-parallelism.js';
+import { authorizeCoordinator } from './orchestrations.js';
 import {
   listEligibleProjectExecutionTargets,
   readAgentConfigsForExecutionTarget,
@@ -112,6 +113,8 @@ export type LaunchObjectiveInput = {
   resumeQueue: boolean;
   /** Agent launches: pause running queues that still hold waiting work of this mission. */
   pauseRunningQueues: boolean;
+  /** Transient authority, never included in launch metadata. */
+  coordinatorKey?: string;
   /** `agent_launch:<operationId>:<objectiveId>` for a batch sent with an operation id. */
   idempotencyKey?: string | null;
   /** Extra request metadata (merged under `launchConfigSource`). */
@@ -125,6 +128,7 @@ export type LaunchObjectiveInput = {
 };
 
 export type LaunchObjectiveResult = {
+  orchestrationId?: string;
   outcome: 'launched' | 'already_active';
   request: ExecutionRequestSummary;
   /** Target stamped on the request; null means any eligible runner may claim it. */
@@ -450,6 +454,11 @@ export async function launchObjectiveInTransaction(
   // Agent re-sends are cheap and never mutate: an operation-id replay returns
   // the original request, and a live request is reported as already active
   // before any state, target or sibling check could refuse it.
+  const orchestrationId =
+    isAgent && input.coordinatorKey !== undefined
+      ? (await authorizeCoordinator(ctx, objective.mission_id, input.coordinatorKey))
+          .orchestrationId
+      : undefined;
   const inline = isAgent && input.inline ? input.inline : null;
   if (isAgent) {
     const keyed = input.idempotencyKey
@@ -457,6 +466,13 @@ export async function launchObjectiveInTransaction(
       : undefined;
     const existing = keyed ?? (await findReusableRequest(ctx, objective.id));
     if (existing) {
+      const matches =
+        orchestrationId &&
+        existing.objectiveId === objective.id &&
+        (await tx.get(
+          'SELECT id FROM execution_requests WHERE id = ? AND orchestration_id = ? AND mission_id = ? AND requested_by_workspace_user_id = ?',
+          [existing.id, orchestrationId, objective.mission_id, ctx.actorWorkspaceUserId]
+        ));
       const live = (REUSABLE_REQUEST_STATUSES as readonly string[]).includes(existing.status);
       if (keyed && existing.delegationExpiresAt !== null && !live) {
         // The operation id names a delegation that lapsed or was cleared; its
@@ -469,9 +485,13 @@ export async function launchObjectiveInTransaction(
         );
       }
       const renew =
-        Boolean(keyed) && inline !== null && existing.status === DELEGATED_EXECUTION_REQUEST_STATUS;
+        (!orchestrationId || Boolean(matches)) &&
+        Boolean(keyed) &&
+        inline !== null &&
+        existing.status === DELEGATED_EXECUTION_REQUEST_STATUS;
       const request = renew ? await renewDelegationLease(ctx, existing, inline?.leaseMs) : existing;
       return {
+        ...(matches ? { orchestrationId } : {}),
         outcome: live ? 'already_active' : 'launched',
         request,
         executionTargetId: request.executionTargetId,
@@ -716,6 +736,7 @@ export async function launchObjectiveInTransaction(
       flags: resolved.config.flags
     },
     requestedSource: source,
+    orchestrationId,
     idempotencyKey: input.idempotencyKey ?? null,
     // WS-C (R3): stamp the project's selected execution target (or the sole
     // eligible target). NULL still means "any eligible target may claim."
@@ -744,5 +765,11 @@ export async function launchObjectiveInTransaction(
     ? await pauseQueuesForAgentLaunch({ ctx, queueIds: runningQueueIds, objective, request })
     : [];
 
-  return { outcome: 'launched', request, executionTargetId, pausedQueueIds };
+  return {
+    ...(orchestrationId ? { orchestrationId } : {}),
+    outcome: 'launched',
+    request,
+    executionTargetId,
+    pausedQueueIds
+  };
 }

@@ -30,6 +30,7 @@ type Created = {
 };
 
 type RequestDto = {
+  status: string;
   id: string;
   objectiveId: string;
   requestedSource: string;
@@ -635,3 +636,48 @@ for (const status of ['queued', 'launched'] as const) {
     assert.equal(button.requestedSource, 'webapp');
   });
 }
+
+test('coordinator never adopts a human launch and a failed keyed runner replay reports failed', async () => {
+  const project = await reachableProject('Delegated runner');
+  const { mission, objectives } = await missionWith(project.id, ['Human', 'Agent']);
+  const human = await launchObjective(objectives[0]!.id, { agent: 'codex' });
+  const { dispatchMcpRequest } = await import('../mcp/server.ts');
+  async function tool(name: string, args: Record<string, unknown>) {
+    const rpc = (await dispatchMcpRequest({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: { missionId: mission.id, ...args } }
+    })) as { result: { isError?: boolean; structuredContent: Record<string, unknown> } };
+    assert.ok(!rpc.result.isError);
+    return rpc.result.structuredContent;
+  }
+  const { coordinatorKey, orchestrationId } = await tool('overlord_open_orchestration', {
+    operationId: 'runner'
+  });
+  const batch = async () =>
+    (
+      await tool('overlord_launch_objectives', {
+        coordinatorKey,
+        operationId: 'runner_launch',
+        objectives: objectives.map(o => ({ objectiveId: o.id }))
+      })
+    ).results as Array<
+      ItemResult & { coordination?: { requestStatus: string; orchestrationId: string } }
+    >;
+  const first = await batch();
+  assert.equal(first[0]!.request?.id, human.id);
+  assert.equal(first[0]!.coordination, undefined);
+  assert.equal(first[1]!.coordination?.orchestrationId, orchestrationId);
+  db.prepare("UPDATE execution_requests SET status = 'failed' WHERE id = ?").run(
+    first[1]!.request!.id
+  );
+  const replay = (await batch())[1]!;
+  assert.equal(replay.request?.id, first[1]!.request!.id);
+  assert.equal(replay.request?.status, 'failed');
+  assert.equal(replay.coordination?.requestStatus, 'failed');
+  assert.equal(
+    (await tool('overlord_close_orchestration', { coordinatorKey })).orchestrationId,
+    orchestrationId
+  );
+});

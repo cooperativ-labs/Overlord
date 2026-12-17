@@ -1729,3 +1729,18 @@ strength then code-unit path order, capped at five. Rows sort by best strength,
 then newest delivery (delivery timestamp/id descending), kind, position and id
 ascending. The 2,000-row scan precedes kind/query filtering. No search index,
 new data vocabulary or migration is introduced.
+
+## Coordinator recovery (ADRs 0173 and 0175)
+
+Web owner actions use POST under
+`/api/missions/{missionId}/orchestrations/{id}` in both editions.
+`/reissue` compares the supplied generation under lock (409
+`stale_generation` on conflict), replaces an open key and returns the
+new secret once with no-store caching. A lost response requires explicit
+owner recovery. `/revoke` accepts an empty object, including after close,
+and returns the original revocation time. Neither route is an agent tool.
+These actions never alter queues, workers, human decisions or announcements.
+The core transaction owns the link between a coordinator and newly inserted
+agent batch requests. Launch provenance and the current eligible session
+remain separate. No runner, mobile or web client upgrade is required to
+continue existing launches.

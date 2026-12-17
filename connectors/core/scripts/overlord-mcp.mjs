@@ -1764,11 +1764,69 @@ function overlordMcpToolCatalog({ defaultAgent }) {
       annotations: writeAction
     },
     {
+      name: 'overlord_open_orchestration',
+      title: 'Open a mission coordinator',
+      description:
+        'Use this to open one coordinator under your login. Reuse operationId on a lost response only. An unused key rotates on retry. Keep coordinatorKey private and out of worker prompts.',
+      protocol: {
+        subcommand: 'open-orchestration',
+        args: {
+          missionId: required('--mission-id'),
+          operationId: required('--operation-id'),
+          sessionKey: '--session-key',
+          notifications: jsonFile('--notifications-file', 'object')
+        }
+      },
+      inputSchema: objectSchema(
+        {
+          missionId: stringProperty('Mission UUID or display id.'),
+          operationId: stringProperty('1 to 128 letters, digits, underscores or hyphens.'),
+          sessionKey: stringProperty('Optional live session of this member in this mission.'),
+          notifications: objectSchema(
+            { questions: { type: 'boolean' }, completion: { type: 'boolean' } },
+            ['questions', 'completion']
+          )
+        },
+        ['missionId', 'operationId']
+      ),
+      outputSchema: protocolOutputSchema(
+        'orchestrationId, private coordinatorKey, generation and capabilities.'
+      ),
+      annotations: writeAction
+    },
+    {
+      name: 'overlord_close_orchestration',
+      title: 'Close a mission coordinator',
+      description:
+        'Use this to permanently stop new coordinated launches. Workers continue independently.',
+      protocol: {
+        subcommand: 'close-orchestration',
+        args: {
+          missionId: required('--mission-id'),
+          coordinatorKey: { flag: '--coordinator-key-file', encoding: 'file', required: true }
+        }
+      },
+      inputSchema: objectSchema(
+        {
+          missionId: stringProperty('Mission UUID or display id.'),
+          coordinatorKey: stringProperty('Private coordinator key.')
+        },
+        ['missionId', 'coordinatorKey']
+      ),
+      outputSchema: protocolOutputSchema('orchestrationId and original closedAt.'),
+      annotations: writeAction
+    },
+    {
       name: 'overlord_launch_objectives',
       protocol: {
         subcommand: 'launch-objectives',
         args: {
           missionId: required('--mission-id'),
+          coordinatorKey: {
+            flag: '--coordinator-key-file',
+            encoding: 'file',
+            error: 'Invalid coordinator key'
+          },
           objectives: jsonFile('--objectives-file', 'array', 'objectives must be an array'),
           operationId: '--operation-id'
         }
@@ -1779,6 +1837,9 @@ function overlordMcpToolCatalog({ defaultAgent }) {
       inputSchema: objectSchema(
         {
           missionId: stringProperty('Mission UUID or display id.'),
+          coordinatorKey: stringProperty(
+            'Optionally coordinate only newly inserted requests. Matching requests return coordination with actual requestStatus.'
+          ),
           objectives: {
             type: 'array',
             minItems: 1,
@@ -2301,6 +2362,37 @@ function overlordMcpToolCatalog({ defaultAgent }) {
       annotations: writeAction
     },
     {
+      name: 'overlord_resume_follow_up',
+      title: 'Resume objective follow-up',
+      description:
+        'Use this to start authorized follow-up work on a completed objective. Optionally select the delivered request for read-only coordination history.',
+      protocol: {
+        subcommand: 'resume-follow-up',
+        missionScope: 'required',
+        flags: mcpConnection,
+        args: {
+          historyExecutionRequestId: '--history-execution-request-id',
+          agent: { flag: '--agent', default: defaultAgent },
+          model: '--model',
+          summary: '--summary',
+          executionTargetId: '--execution-target-id'
+        }
+      },
+      inputSchema: objectSchema({
+        missionId: stringProperty('Mission UUID or display id.'),
+        objectiveId: stringProperty('Completed objective.'),
+        historyExecutionRequestId: stringProperty('Delivered request id.'),
+        agent: stringProperty('Agent identifier.'),
+        model: stringProperty('Session model.'),
+        summary: stringProperty('Follow-up purpose.'),
+        executionTargetId: stringProperty('Local execution target.')
+      }),
+      outputSchema: protocolOutputSchema(
+        'Fresh attach response and optional history coordination.'
+      ),
+      annotations: writeAction
+    },
+    {
       name: 'overlord_attach_session',
       protocol: {
         subcommand: 'attach',
@@ -2310,6 +2402,8 @@ function overlordMcpToolCatalog({ defaultAgent }) {
           agent: { flag: '--agent', default: defaultAgent },
           model: '--model',
           executionTargetId: '--execution-target-id',
+          mailboxSuccessor: jsonFile('--mailbox-successor-file', 'object'),
+          sessionKey: '--session-key',
           executionRequestId: '--execution-request-id'
         }
       },
@@ -2328,6 +2422,16 @@ function overlordMcpToolCatalog({ defaultAgent }) {
           model: stringProperty('Optional model identifier.'),
           executionTargetId: stringProperty(
             'Optional local execution target id for resolving sibling project resource paths.'
+          ),
+          mailboxSuccessor: objectSchema(
+            {
+              previousSessionId: stringProperty('Current mailbox holder for this exact request.'),
+              replaceLive: { type: 'boolean' }
+            },
+            ['previousSessionId']
+          ),
+          sessionKey: stringProperty(
+            'Reattach with a live worker session key. Omit for a fresh successor.'
           ),
           executionRequestId: stringProperty(
             'Optional execution request id to bind, such as the delegated request an inline launch returned. Pins attach to its objective.'
@@ -2851,6 +2955,7 @@ async function runBoundProtocol({ subcommand, body, cliFlags }) {
   );
   let directory;
   try {
+    if (subcommand === 'open-orchestration') flags['return-coordinator-key'] = true;
     if (first) flags[first[0].slice(2)] = '-';
     if (rest.length) {
       const scratch = process.env.OVERLORD_TMPDIR;
@@ -3456,7 +3561,7 @@ async function handleMessage(message) {
           : { tools: { listChanged: false } },
         serverInfo: {
           name: 'overlord-__OVERLORD_ADAPTER_KEY__',
-          version: '0.3.113'
+          version: '0.3.114'
         }
       }
     });

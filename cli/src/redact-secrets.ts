@@ -13,8 +13,10 @@
 
 const TOKEN_PATTERN = /out_[A-Za-z0-9_-]{8,}/g;
 
-/** Mask any `out_…` USER_TOKEN secrets found in `value`, keeping the display prefix. */
+/** Only USER_TOKEN credentials have a public display prefix. */
 export function redactSecrets(value: unknown): string {
   const text = typeof value === 'string' ? value : String(value);
-  return text.replace(TOKEN_PATTERN, match => `${match.slice(0, 12)}…[redacted]`);
+  return text
+    .replace(/(?:coord|sess)_[A-Za-z0-9_-]{16,}/g, '[redacted]')
+    .replace(TOKEN_PATTERN, match => `${match.slice(0, 12)}…[redacted]`);
 }

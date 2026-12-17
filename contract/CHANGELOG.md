@@ -21,6 +21,22 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.1.0] - 2026-12-17
+
+### Coordinator delegation
+
+Contract impact: minor. ADRs 0173 and 0175 add mission coordinators, private
+key rotation and web owner recovery. Agent batches can associate newly
+inserted requests. Attach and follow-up can select one eligible worker
+without changing launch provenance. The SQLite and PostgreSQL migrations
+leave old requests and sessions unassociated. OpenAPI adds the owner actions.
+The CLI and both MCP transports expose delegation. Message storage, polling
+and wake-up are outside this change.
+
+### Version
+
+- Minor contract version 189.1.0, from 189.0.2.
+
 ## [189.0.2] - 2026-12-17
 
 ### Version

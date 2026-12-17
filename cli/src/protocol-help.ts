@@ -204,6 +204,9 @@ attach:
   Flag details:
     --mission-id <id>            Display id (e.g. coo:8) or UUID. May be omitted when
                                  --objective-id is a display id such as coo:756.k7xm.
+    --mailbox-successor-json <json> or --mailbox-successor-file <path|->
+                                {previousSessionId,replaceLive?} with an explicit request
+                                and a fresh session. Set replaceLive to replace a live holder.
     --session-key <key>         Reuse an existing session key
     --agent <identifier>       Executing agent. Defaults to native Codex or Claude Code when detected.
     --model <identifier>       Model used by this executor.
@@ -724,6 +727,29 @@ launch-objective:
     unreachable or unsuitable default or explicit target is refused
     (execution_target_unavailable); there is no fallback.
 
+open-orchestration:
+  Purpose:
+    Open a mission coordinator. One member login is one trust zone.
+  Flag details:
+    --mission-id <id> --operation-id <id>   Use 1..128 letters, digits, _ or -
+    --session-key <key>         Optional live session of this member and mission
+    --notifications-json <json> or --notifications-file <path|->
+                                {questions:boolean,completion:boolean}, default both false
+    --return-coordinator-key    Include the secret in the authenticated MCP handoff
+  Returns:
+    orchestrationId, generation and capabilities. The CLI caches the private key.
+    Retry a lost response with the same operation before first use. Later recovery
+    requires the owner in the web app. Never pass the key to workers.
+
+close-orchestration:
+  Purpose:
+    Permanently close coordination. Workers keep running.
+  Flag details:
+    --mission-id <id> --orchestration-id <id>   Select the exact cached key
+    --coordinator-key-file <path|->             Alternative for a recovered key
+  Returns:
+    orchestrationId and the original closedAt.
+
 launch-objectives:
   Purpose:
     Orchestrate a mission: launch 1 to 20 of its objectives in the order you
@@ -731,6 +757,8 @@ launch-objectives:
     launch-objective.
   Flag details:
     --mission-id <id>
+    --orchestration-id <id>    Use this cached coordinator for new requests only
+    --coordinator-key-file <path|-> Alternative for a recovered key
     --objectives-file <path>    JSON array of { objectiveId, agent?, model?,
                                 reasoningEffort?, executor? }; executor is
                                 { kind: "default" }, { kind: "target",
@@ -1523,6 +1551,7 @@ resume-follow-up:
   Purpose:
     Reopen a completed objective for post-delivery implementation follow-up.
   Flag details:
+    --history-execution-request-id <id>   Read-only history of a delivered request
     --mission-id <id>
     --execution-target-id <id> Resolve project resource paths for this target
     --objective-id <id>

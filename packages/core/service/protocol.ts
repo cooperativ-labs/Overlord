@@ -53,7 +53,6 @@ import {
 } from './delivery-report.js';
 import { publicationInstruction } from './delivery-summary-publication.js';
 import { ServiceError } from './errors.js';
-import { linkExecutionRequestToSession } from './execution-requests.js';
 import { findActingDeviceExecutionTargetId } from './execution-targets.js';
 import { bindProviderSessionAgentSession } from './latch-provider-session.js';
 import {
@@ -149,6 +148,7 @@ import {
 } from './session-lookup.js';
 import { generateSessionKey, newId, nowIso } from './util.js';
 import { enqueueWebhookEvent } from './webhook-events.js';
+import { bindWorker, type Coordination, type MailboxSuccessor } from './worker-coordination.js';
 import { enqueueDeliveryComposeJob } from './worker-jobs.js';
 import { resolveAgentMissionAssignee } from './workspace-members.js';
 
@@ -196,6 +196,7 @@ export type AttachResponse = Omit<
   MissionContextResponse,
   'previousObjectives' | 'futureObjectives' | 'history'
 > & {
+  coordination?: Coordination;
   objectives: AttachObjective[];
   directives: MissionEventSummary[];
 };
@@ -991,6 +992,7 @@ export async function attachSession({
   existingSessionKey,
   externalSessionId,
   executionRequestId,
+  mailboxSuccessor,
   executionTargetId = null,
   sessionChannelId = null,
   objectiveId = null,
@@ -1004,6 +1006,7 @@ export async function attachSession({
   existingSessionKey?: string | null;
   externalSessionId?: string | null;
   executionRequestId?: string | null;
+  mailboxSuccessor?: MailboxSuccessor;
   executionTargetId?: string | null;
   /**
    * The channel prepared by the launch path, named by `OVERLORD_SESSION_CHANNEL_ID`.
@@ -1026,6 +1029,9 @@ export async function attachSession({
    */
   captureBindingState?: CaptureBindingState;
 }): Promise<AttachResponse & { sessionKey: string }> {
+  if (mailboxSuccessor && (!executionRequestId || existingSessionKey))
+    throw new ServiceError('Succession needs a fresh session and exact request', 'invalid_input');
+  let coordination: Coordination | undefined;
   if (!CAPTURE_BINDING_STATES.includes(captureBindingState)) {
     throw new ServiceError(
       'captureBindingState must be bound, unbound, or unknown',
@@ -1094,12 +1100,16 @@ export async function attachSession({
         });
       });
     }
-    const linked = await linkExecutionRequestToSession({
-      ctx,
-      missionId: context.mission.id,
-      objectiveId: existing.objective_id,
-      sessionId: existing.id,
-      executionRequestId: executionRequestId ?? null
+    const { linked, coordination } = await ctx.db.transaction(async tx => {
+      await lockMissionObjectiveQueue(tx, mission.id);
+      return bindWorker({
+        reattach: true,
+        ctx: { ...ctx, db: tx },
+        missionId: context.mission.id,
+        objectiveId: existing.objective_id,
+        sessionId: existing.id,
+        executionRequestId: executionRequestId ?? null
+      });
     });
     if (linked) {
       await bindProviderSessionAgentSession({
@@ -1147,6 +1157,7 @@ export async function attachSession({
     });
     return {
       ...refreshedContext,
+      ...(coordination ? { coordination } : {}),
       ...(reattachDraft ? { reportDraft: reattachDraft } : {}),
       session: {
         id: existing.id,
@@ -1303,13 +1314,16 @@ export async function attachSession({
       objectiveId: objective.id
     });
 
-    const linked = await linkExecutionRequestToSession({
+    const binding = await bindWorker({
+      successor: mailboxSuccessor,
       ctx: txCtx,
       missionId: context.mission.id,
       objectiveId: objective.id,
       sessionId,
       executionRequestId: executionRequestId ?? null
     });
+    coordination = binding.coordination;
+    const { linked } = binding;
     if (linked) {
       await bindProviderSessionAgentSession({
         ctx: txCtx,
@@ -1363,6 +1377,7 @@ export async function attachSession({
   });
   return {
     ...refreshedContext,
+    ...(coordination ? { coordination } : {}),
     ...(abandonedDrafts ? { reportDraft: abandonedDrafts } : {}),
     mission: refreshedMission,
     objective: refreshedObjective,
@@ -1664,6 +1679,7 @@ export async function recordHookEvent({
 }
 
 export async function resumeFollowUp({
+  historyExecutionRequestId,
   ctx,
   missionId,
   objectiveId,
@@ -1674,6 +1690,7 @@ export async function resumeFollowUp({
   summary = 'Beginning follow-up work.',
   executionTargetId = null
 }: {
+  historyExecutionRequestId?: string;
   ctx: ServiceContext;
   missionId: string;
   objectiveId?: string | null;
@@ -1684,6 +1701,7 @@ export async function resumeFollowUp({
   summary?: string | null;
   executionTargetId?: string | null;
 }): Promise<AttachResponse & { sessionKey: string }> {
+  let coordination: Coordination | undefined;
   const trimmedSummary = summary?.trim() || 'Beginning follow-up work.';
   const mission = await getMissionSummary({ ctx, missionId });
   const { rawKey, prefix, hash } = generateSessionKey();
@@ -1784,6 +1802,17 @@ export async function resumeFollowUp({
       ]
     );
 
+    if (historyExecutionRequestId)
+      coordination = (
+        await bindWorker({
+          ctx: txCtx,
+          missionId: mission.id,
+          objectiveId: selectedObjective.id,
+          sessionId,
+          history: true,
+          executionRequestId: historyExecutionRequestId
+        })
+      ).coordination;
     await moveMissionToExecute({ ctx: txCtx, missionId: mission.id });
 
     // Explicit follow-up starts a new basis: the objective's accepted
@@ -1848,6 +1877,7 @@ export async function resumeFollowUp({
   });
   return {
     ...context,
+    ...(coordination ? { coordination } : {}),
     ...(followUpDrafts ? { reportDraft: followUpDrafts } : {}),
     session: {
       id: sessionId,
@@ -3848,6 +3878,13 @@ export async function deliverSession({
           now
         });
 
+        await txCtx.db.run(
+          `UPDATE execution_requests SET mailbox_completed_at = ?
+           WHERE workspace_id = ? AND mission_id = ? AND objective_id = ?
+             AND orchestration_id IS NOT NULL AND mailbox_completed_at IS NULL
+             AND (launched_session_id = ? OR id = (SELECT execution_request_id FROM agent_sessions WHERE id = ?))`,
+          [now, ctx.workspace.id, mission.id, session.objective_id, session.id, session.id]
+        );
         await txCtx.db.run(
           `UPDATE agent_sessions
            SET delivery_state = 'delivered', phase = 'review', ended_at = ?, updated_at = ?, revision = revision + 1

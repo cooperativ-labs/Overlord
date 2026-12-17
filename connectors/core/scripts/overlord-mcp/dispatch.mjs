@@ -136,6 +136,7 @@ async function runBoundProtocol({ subcommand, body, cliFlags }) {
   );
   let directory;
   try {
+    if (subcommand === 'open-orchestration') flags['return-coordinator-key'] = true;
     if (first) flags[first[0].slice(2)] = '-';
     if (rest.length) {
       const scratch = process.env.OVERLORD_TMPDIR;

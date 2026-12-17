@@ -1454,6 +1454,35 @@ test('local connector preserves bounded-run selection and saved run identity', a
   assert.equal(flagValue(resume.structuredContent.argv, '--approve-review'), 'first');
 });
 
+test('connector keeps coordinator secrets off argv and passes successor selection', async () => {
+  const missionId = 'coo:42';
+  const opened = await callLocalShimTool('overlord_open_orchestration', {
+    missionId,
+    operationId: 'open_1'
+  });
+  assert.ok(opened.structuredContent.argv.includes('--return-coordinator-key'));
+  const coordinatorKey = 'coord_' + 'x'.repeat(43);
+  for (const name of ['overlord_launch_objectives', 'overlord_close_orchestration']) {
+    const result = await callLocalShimTool(name, {
+      missionId,
+      coordinatorKey,
+      objectives: [{ objectiveId: 'coo:42.abcd' }]
+    });
+    assert.equal(result.structuredContent.fileInputs['--coordinator-key-file'], coordinatorKey);
+    assert.ok(!result.structuredContent.argv.join(' ').includes(coordinatorKey));
+  }
+  const mailboxSuccessor = { previousSessionId: 'original', replaceLive: true };
+  const attach = await callLocalShimTool('overlord_attach_session', {
+    missionId,
+    executionRequestId: 'launch',
+    mailboxSuccessor
+  });
+  assert.equal(
+    attach.structuredContent.fileInputs['--mailbox-successor-file'],
+    JSON.stringify(mailboxSuccessor)
+  );
+});
+
 test('local connector forwards an agent batch launch and target listing', async () => {
   const items = [{ objectiveId: 'coo:42.zzzz', executor: { kind: 'default' } }];
   const batch = await callLocalShimTool('overlord_launch_objectives', {

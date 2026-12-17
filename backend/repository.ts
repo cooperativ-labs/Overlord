@@ -3955,6 +3955,11 @@ export async function deleteProject(id: string): Promise<void> {
     }
 
     await tx.run(
+      `DELETE FROM orchestrations WHERE mission_id IN
+       (SELECT id FROM missions WHERE project_id = ? AND workspace_id = ?)`,
+      [id, workspaceId]
+    );
+    await tx.run(
       `UPDATE projects SET deleted_at = ?, updated_at = ?, revision = ?
        WHERE id = ? AND workspace_id = ?`,
       [now, now, revision, id, workspaceId]
@@ -6276,6 +6281,7 @@ export async function deleteMissions(
          WHERE id = ? AND workspace_id = ?`,
         [now, revision, existing.id, existing.workspace_id]
       );
+      await tx.run('DELETE FROM orchestrations WHERE mission_id = ?', [existing.id]);
 
       await recordChange(
         {

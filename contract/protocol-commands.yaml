@@ -143,6 +143,8 @@ sessionLifecycle:
       - --mission-id
       - --session-key
       - --execution-request-id
+      - --mailbox-successor-json
+      - --mailbox-successor-file
       - --execution-target-id
       # Binds the session channel prepared before launch to the session attach creates.
       # The channel ID only — never its credential, which reaches the backend solely as an
@@ -245,6 +247,7 @@ sessionLifecycle:
     description: 'Explicitly reopen a completed objective for post-delivery implementation follow-up'
     requiredFlags: []
     optionalFlags:
+      - --history-execution-request-id
       - --execution-target-id
       - --mission-id
       - --objective-id
@@ -753,12 +756,33 @@ missionDiscovery:
       - may-transition-draft-objective-to-launching
       - may-pause-run-queue
 
+  open-orchestration:
+    transport: protocol
+    cliSummary: 'Open a mission coordinator and cache its private key'
+    description: 'Create a coordinator or rotate an unused key on identical replay'
+    requiredFlags: [--mission-id, --operation-id]
+    optionalFlags: [--session-key, --notifications-json, --notifications-file]
+    cliOnlyFlags: [--return-coordinator-key]
+    responseShape: '{ orchestrationId, generation, coordinatorKey, capabilities }'
+    sideEffects: [issue-coordinator-key]
+
+  close-orchestration:
+    transport: protocol
+    cliSummary: 'Close a coordinator without cancelling its workers'
+    description: 'Permanently stop new coordinated launches'
+    requiredFlags: [--mission-id, --coordinator-key | --coordinator-key-file]
+    cliOnlyFlags: [--orchestration-id]
+    optionalFlags: []
+    responseShape: '{ orchestrationId, closedAt }'
+    sideEffects: [close-orchestration]
+
   launch-objectives:
     transport: protocol
     cliSummary: 'Launch several objectives of one mission in the supplied order, each with its own executor'
     description: 'Agent batch launch: try 1..20 objectives of one mission in the supplied order, each in its own transaction'
     requiredFlags: [--mission-id, --objectives-json | --objectives-file]
-    optionalFlags: [--operation-id]
+    optionalFlags: [--operation-id, --coordinator-key, --coordinator-key-file]
+    cliOnlyFlags: [--orchestration-id]
     responseShape: LaunchObjectivesResultDto
     rules:
       - 'Protocol-only; no REST route. Requires execution_request:create in each objective workspace; a refusal is reported per item.'
