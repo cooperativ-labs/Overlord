@@ -21,6 +21,16 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.0.2] - 2026-12-17
+
+### Version
+
+- Patch contract version 189.0.2, from 189.0.1.
+
+Contract impact: patch. Restore `delegated` in conformance to match ADR 0171,
+the data contract and both existing databases. No new status or runtime
+change. Proposed ADRs 0173 and 0174 reserve no runtime surface.
+
 ## [189.0.1] - 2026-12-17
 
 ### Version
