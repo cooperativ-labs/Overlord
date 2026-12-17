@@ -1,3 +1,5 @@
+import { claudeWakeRequestSql, enqueueClaudeWake } from './claude-cloud-wake.js';
+import { CLAUDE_WAKE_TOPIC } from './claude-cloud-wake-policy.js';
 import { PERMISSIONS } from '@overlord/auth';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -350,6 +352,8 @@ export async function sendMailboxMessage(
         'UPDATE orchestration_messages SET answered_at = ?, answer_message_id = ? WHERE id = ?',
         [now, message.id, input.inReplyTo]
       );
+    if (from !== coordinator && input.to === coordinator && input.kind === 'question' && needsReply)
+      await enqueueClaudeWake(db, ctx.workspace.id, who.orchestrationId, message.id, 'questions', now);
     if (blocking)
       await enqueueWorkerJob({
         db,
@@ -717,7 +721,28 @@ export async function processDueQuestion(
 /** Newest messages returned per thread in the owner view; older ones are counted, not sent. */
 export const OWNER_THREAD_MESSAGE_LIMIT = 200;
 
-type OwnerMessageRow = MessageRow & { wire_sequence: string };
+function ownerWakeStatus(status: string | null, error: string | null) {
+  switch (status) {
+    case 'processing':
+    case 'pending':
+      return 'pending';
+    case 'failed':
+      if (error === 'uncertain' || error === 'runner_unavailable' || error === 'account_changed')
+        return error;
+      return 'failed';
+    case 'sent':
+    case 'cancelled':
+      return status;
+    default:
+      return undefined;
+  }
+}
+
+type OwnerMessageRow = MessageRow & {
+  wire_sequence: string;
+  wake_status: string | null;
+  wake_error: string | null;
+};
 
 /**
  * The human owner's read-only view of a mission's coordination (ADR 0178).
@@ -778,10 +803,12 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
     for (const request of requests) {
       const rows = await ctx.db.all<OwnerMessageRow>(
         `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, ${undeliverable} AS undeliverable_at,
-         ${humanAnswer} AS human_answered_at
+         ${humanAnswer} AS human_answered_at,
+         (SELECT status FROM outbox_messages WHERE id = m.id AND workspace_id = m.workspace_id AND topic = ?) AS wake_status,
+         (SELECT last_error FROM outbox_messages WHERE id = m.id AND workspace_id = m.workspace_id AND topic = ?) AS wake_error
          ${messagesFrom} WHERE m.orchestration_id = ? AND m.request_id = ?
          ORDER BY m.sequence DESC LIMIT ?`,
-        [now, row.id, request.id, OWNER_THREAD_MESSAGE_LIMIT + 1]
+        [now, CLAUDE_WAKE_TOPIC, CLAUDE_WAKE_TOPIC, row.id, request.id, OWNER_THREAD_MESSAGE_LIMIT + 1]
       );
       const more = rows.length > OWNER_THREAD_MESSAGE_LIMIT;
       if (more) rows.pop();
@@ -814,6 +841,7 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
           answeredAt,
           escalatedAt: toIsoOrNull(message.escalated_at),
           undeliverableAt: toIsoOrNull(message.undeliverable_at),
+          wakeStatus: ownerWakeStatus(message.wake_status, message.wake_error),
           unanswered: Boolean(message.needs_reply) && answeredAt === null
         };
       });
@@ -823,6 +851,11 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
            AND m.answered_at IS NULL AND ${humanAnswer} IS NULL`,
         [row.id, request.id]
       );
+      const completionWake = await ctx.db.get<{ status: string; last_error: string | null }>(
+        `SELECT status,last_error FROM outbox_messages WHERE workspace_id = ? AND topic = ?
+         AND ${claudeWakeRequestSql(ctx.db.dialect)} = ? ORDER BY created_at DESC,id LIMIT 1`,
+        [ctx.workspace.id, CLAUDE_WAKE_TOPIC, request.id]
+      );
       threads.push({
         threadId: request.id,
         executionRequestId: request.id,
@@ -830,6 +863,7 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
         objectiveTitle: request.title,
         objectiveDisplayKey: request.display_key,
         requestStatus: request.status,
+        completionWakeStatus: completionWake && ownerWakeStatus(completionWake.status, completionWake.last_error),
         unansweredCount: Number(unanswered?.count ?? 0),
         omittedCount: total - messages.length,
         messages

@@ -21,6 +21,14 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.6.0] - 2026-12-17
+
+### Coordination
+
+- Contract impact: minor. ADR 0180 adds a private Claude cloud wake outbox and a native
+  Mac runner capability. The owner view reports wake outcomes separately from mailbox
+  receipts. The existing inbox remains authoritative.
+
 ## [189.5.0] - 2026-12-17
 
 ### Version

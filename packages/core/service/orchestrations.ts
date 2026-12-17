@@ -3,6 +3,7 @@ import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { workspaceActorHasPermission } from './actor-permissions.js';
 import type { ServiceContext } from './context.js';
+import { isClaudeCloudConversation } from './claude-cloud-wake-policy.js';
 import { ServiceError } from './errors.js';
 import { hashSessionKey, newId, nowIso, toIsoOrNull } from './util.js';
 
@@ -99,15 +100,21 @@ export async function openOrchestration(
   const profile = await principal(ctx, missionId);
   assertCoordinationEnabled();
   let originId = null;
+  let cloudConversation = null;
   if (input.sessionKey !== undefined) {
-    const origin = await ctx.db.get<{ id: string }>(
-      `SELECT id FROM agent_sessions
+    const origin = await ctx.db.get<{ id: string; agent_identifier: string; external_session_id: string | null }>(
+      `SELECT id, agent_identifier, external_session_id FROM agent_sessions
       WHERE session_key_hash = ? AND workspace_id = ? AND mission_id = ?
       AND created_by_workspace_user_id = ? AND ended_at IS NULL AND deleted_at IS NULL${lock(ctx)}`,
       [hashSessionKey(input.sessionKey), ctx.workspace.id, missionId, ctx.actorWorkspaceUserId]
     );
     if (!origin) throw new CoordinationError('not_found', 404);
     originId = origin.id;
+    if (
+      ['claude', 'claude-code'].includes(origin.agent_identifier) &&
+      isClaudeCloudConversation(origin.external_session_id)
+    )
+      cloudConversation = origin.external_session_id;
   }
   const scope = [ctx.workspace.id, ctx.actorWorkspaceUserId, missionId, input.operationId];
   const digest = hashSessionKey(
@@ -116,8 +123,8 @@ export async function openOrchestration(
   const first = issue(newId(), 1);
   const inserted = await ctx.db.run(
     `INSERT INTO orchestrations
-    (workspace_id,owner_id,mission_id,operation_id,id,profile_id,origin_session_id,input_digest,notifications_json,key_hash,generation,created_at)
-    VALUES (?,?,?,?,?,?,?,?,?,?,1,?) ON CONFLICT (workspace_id,owner_id,mission_id,operation_id) DO NOTHING`,
+    (workspace_id,owner_id,mission_id,operation_id,id,profile_id,origin_session_id,input_digest,notifications_json,key_hash,generation,created_at,claude_cloud_conversation)
+    VALUES (?,?,?,?,?,?,?,?,?,?,1,?,?) ON CONFLICT (workspace_id,owner_id,mission_id,operation_id) DO NOTHING`,
     [
       ...scope,
       first.orchestrationId,
@@ -126,7 +133,8 @@ export async function openOrchestration(
       digest,
       JSON.stringify(input.notifications),
       hashSessionKey(first.coordinatorKey),
-      nowIso()
+      nowIso(),
+      cloudConversation
     ]
   );
   if (inserted.changes) return first;
@@ -190,7 +198,8 @@ export async function ownerAction(
   if (action.kind === 'revoke') {
     const revokedAt = toIsoOrNull(row.revoked_at) ?? nowIso();
     if (!row.revoked_at)
-      await ctx.db.run('UPDATE orchestrations SET revoked_at = ? WHERE id = ?', [
+      await ctx.db.run(`UPDATE orchestrations SET revoked_at = ?, claude_cloud_conversation = NULL,
+        claude_wake_account = NULL, claude_wake_target_id = NULL WHERE id = ?`, [
         revokedAt,
         row.id
       ]);

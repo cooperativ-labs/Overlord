@@ -1,3 +1,4 @@
+import { enqueueClaudeWake } from './claude-cloud-wake.ts';
 import {
   ACTIVE_OBJECTIVE_STATES,
   CAPTURE_GAP_CODES,
@@ -3997,6 +3998,16 @@ export async function deliverSession({
           now
         });
 
+        const completedThread = await txCtx.db.get<{ id: string; orchestration_id: string }>(
+          `SELECT id, orchestration_id FROM execution_requests
+           WHERE workspace_id = ? AND mission_id = ? AND objective_id = ?
+            AND orchestration_id IS NOT NULL AND mailbox_completed_at IS NULL
+            AND (launched_session_id = ? OR id = (SELECT execution_request_id FROM agent_sessions WHERE id = ?))
+           ORDER BY created_at DESC LIMIT 1`,
+          [ctx.workspace.id, mission.id, session.objective_id, session.id, session.id]
+        );
+        if (completedThread)
+          await enqueueClaudeWake(txCtx.db, ctx.workspace.id, completedThread.orchestration_id, deliveryId, 'completion', now, completedThread.id);
         // Read before sealing the mailbox; a warning never blocks delivery.
         const unanswered = await unansweredCoordinatorQuestions(txCtx, session.id);
         await txCtx.db.run(

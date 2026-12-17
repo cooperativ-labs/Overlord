@@ -10,7 +10,9 @@
 
 import { InProcessProvider } from './local-target/in-process-provider.ts';
 import { targetMetadata } from './local-target/registry.ts';
-import { fail } from './local-target/result.ts';
+import { CLAUDE_WAKE } from './claude-cloud-wake-policy.ts';
+import { executeClaudeCloudWake } from './claude-cloud-wake-runner.ts';
+import { fail, ok } from './local-target/result.ts';
 import type { CapabilityResult, TargetMetadata } from './local-target/types.ts';
 import {
   isQueueableCapabilityName,
@@ -117,6 +119,11 @@ export async function executeLocalTargetMutation({
       'LOCAL_TARGET_UNSUPPORTED',
       `The runner does not execute the capability "${String(capability)}".`
     );
+  }
+  if (capability === CLAUDE_WAKE) {
+    if (mutation.resourceKey)
+      return fail(provider.target, 'LOCAL_TARGET_UNSUPPORTED', 'Claude wake is runner-only.');
+    return ok(provider.target, await executeClaudeCloudWake(mutation.input));
   }
   let input = INPUT_PRE_HOOKS[capability]?.(mutation.input) ?? mutation.input;
   if (

@@ -1,3 +1,5 @@
+import { CLAUDE_WAKE_TOPIC } from '../packages/core/service/claude-cloud-wake-policy.ts';
+import { claudeWakeOrchestrationSql } from '../packages/core/service/claude-cloud-wake.ts';
 import {
   DEFAULT_USER_TOKEN_TTL_DAYS,
   generateUserTokenSecret,
@@ -3955,6 +3957,13 @@ export async function deleteProject(id: string): Promise<void> {
     }
 
     await tx.run(
+      `DELETE FROM outbox_messages WHERE workspace_id = ? AND topic = ?
+       AND ${claudeWakeOrchestrationSql(tx.dialect)} IN (SELECT o.id FROM orchestrations o
+         JOIN missions m ON m.id = o.mission_id AND m.workspace_id = o.workspace_id
+         WHERE m.project_id = ? AND m.workspace_id = ?)`,
+      [workspaceId, CLAUDE_WAKE_TOPIC, id, workspaceId]
+    );
+    await tx.run(
       `DELETE FROM orchestrations WHERE mission_id IN
        (SELECT id FROM missions WHERE project_id = ? AND workspace_id = ?)`,
       [id, workspaceId]
@@ -6280,6 +6289,11 @@ export async function deleteMissions(
         `UPDATE missions SET deleted_at = ?, revision = ?
          WHERE id = ? AND workspace_id = ?`,
         [now, revision, existing.id, existing.workspace_id]
+      );
+      await tx.run(
+        `DELETE FROM outbox_messages WHERE workspace_id = ? AND topic = ?
+         AND ${claudeWakeOrchestrationSql(tx.dialect)} IN (SELECT id FROM orchestrations WHERE mission_id = ?)`,
+        [existing.workspace_id, CLAUDE_WAKE_TOPIC, existing.id]
       );
       await tx.run('DELETE FROM orchestrations WHERE mission_id = ?', [existing.id]);
 

@@ -15,6 +15,7 @@
 // provider adapts between these payloads and its DTOs.
 import type { LocalTargetErrorCode, TargetObservationState } from '@overlord/contract';
 
+import { CLAUDE_WAKE } from '../claude-cloud-wake-policy.ts';
 import type { LatchHostIdentityInput, LatchHostIdentityResult } from '../latch-host-identity.ts';
 
 import type {
@@ -629,13 +630,13 @@ export const LOCAL_TARGET_CAPABILITY_NAMES = [
 ] as const satisfies readonly CapabilityName[];
 
 /** Every capability that may be carried over the runner queue. */
-export type QueueableCapabilityName = Exclude<CapabilityName, 'launchAgent'>;
+export type QueueableCapabilityName = Exclude<CapabilityName, 'launchAgent'> | typeof CLAUDE_WAKE;
 
 /** Type guard: is `value` a capability the runner queue will execute? */
 export function isQueueableCapabilityName(value: unknown): value is QueueableCapabilityName {
   return (
     typeof value === 'string' &&
     value !== 'launchAgent' &&
-    (LOCAL_TARGET_CAPABILITY_NAMES as readonly string[]).includes(value)
+    (value === CLAUDE_WAKE || (LOCAL_TARGET_CAPABILITY_NAMES as readonly string[]).includes(value))
   );
 }

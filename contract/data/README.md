@@ -2315,6 +2315,11 @@ is resolved through the mission. Delete on mission or enclosing project
 deletion. Clear the request foreign key on deletion. No credential or digest
 is published in a feed, event, webhook, launch payload or general context.
 
+ADR 0180 adds nullable `claude_cloud_conversation`, `claude_wake_target_id` and
+`claude_wake_account` for the originating conversation, pinned execution target and
+signed-in account digest. These private fields carry no mailbox content and are never
+exposed to clients or change feeds.
+
 ### `orchestration_messages`
 
 Private mailbox rows belong to a workspace, mission, orchestration and exact
@@ -3083,6 +3088,12 @@ Indexes:
 - `(topic, created_at)`.
 
 `topic = 'webhook.deliver.v1'` is the first consumer: one row per `(event × matching webhook_subscription)`, `payload_json = { subscriptionId, eventType, envelope }`.
+
+The private `overlord.coordination.claude-wake.v1` topic (ADR 0180) keeps one wake per
+eligible question, completion or execution failure. Its row ID is the stable wake ID.
+The payload contains the orchestration ID, the request ID for completion or failure,
+and the runner job ID and operation during processing. A retry retains the previous job ID. Processing and queue admission commit together. Owners see only a wake
+status, with an uncertain result represented by a fixed error code on a failed row.
 
 ### `live_activity_push_tokens`
 

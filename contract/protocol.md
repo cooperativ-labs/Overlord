@@ -1083,7 +1083,6 @@ user operations and independently running queues retain their own authority.
 All operations below use the existing authenticated Protocol envelope.
 Both MCP transports use the corresponding `overlord_` snake-case names,
 including `overlord_attach_session` and `overlord_resume_follow_up`.
-There is no inbox or notification delivery in this slice.
 
 - `open-orchestration` takes a mission, an operation ID of 1–128 ASCII
   letters, digits, underscores or hyphens, optional live origin session key
@@ -1093,6 +1092,8 @@ There is no inbox or notification delivery in this slice.
   replay rotates the key. Changed normalized input gives
   `operation_conflict`, replay after use or owner recovery gives
   `owner_reissue_required`. Both are 409. A mismatched origin gives 404.
+  A live, owner-authenticated Claude origin carrying a cloud conversation
+  reference supplies the address for the wake path in ADR 0180.
 - `close-orchestration` takes the mission and key. Return
   `orchestrationId` and the original `closedAt` on every valid close.
   Workers continue. Invalid keys give 401 `invalid_key`, revocation gives
@@ -1246,3 +1247,12 @@ authorization and credential checks:
 question escalation and the idle owner notice keep working, as do owner
 inspection, reissue and revoke. Existing threads stay readable. No data is
 changed or deleted, and clearing the variable restores coordination.
+
+### Claude cloud wake switch (ADR 0180)
+
+With `OVERLORD_CLAUDE_WAKE_DISABLED=true` or `1`, the backend stops
+creating and claiming Claude wake work. A runner with the switch set
+also refuses the alert before invoking Claude. The coordination off switch
+blocks wake creation and claim as well. The inbox and its receipts remain
+available under the usual mailbox permissions. A successful `send-message`
+receipt confirms storage, and the owner may inspect the alert outcome separately.

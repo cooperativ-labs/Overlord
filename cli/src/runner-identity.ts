@@ -1,3 +1,4 @@
+import { CLAUDE_WAKE } from '@overlord/core/service/claude-cloud-wake-policy';
 import {
   PROJECT_RESOURCE_BRANCH_CAPABILITY,
   PROJECT_RESOURCE_CONFLICT_CAPABILITY,
@@ -106,6 +107,7 @@ export function runnerRegistrationPayload(
     runnerLabel: envValue('OVERLORD_DEVICE_LABEL') ?? hostname(),
     runnerVersion: getCliVersion(),
     capabilities: {
+      [CLAUDE_WAKE]: process.platform === 'darwin',
       [PROJECT_RESOURCE_READ_CAPABILITY]: true,
       [PROJECT_RESOURCE_WRITE_CAPABILITY]: true,
       [PROJECT_RESOURCE_SYNC_CAPABILITY]: true,

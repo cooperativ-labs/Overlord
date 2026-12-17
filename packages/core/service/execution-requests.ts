@@ -1,3 +1,5 @@
+import { allowsClaudeWakeClaim, enqueueClaudeWake } from './claude-cloud-wake.ts';
+import { CLAUDE_WAKE, claudeWakeDisabled } from './claude-cloud-wake-policy.ts';
 import {
   type AgentLaunchFlagDto,
   formatAgentLaunchFlagText,
@@ -235,6 +237,7 @@ function parseJsonObject(raw: string): Record<string, unknown> {
 
 function rowToSummary(row: {
   id: string;
+  background_probe_key?: string | null;
   workspace_id: string;
   project_id: string;
   mission_id: string | null;
@@ -261,7 +264,7 @@ function rowToSummary(row: {
   created_at: string;
   updated_at: string;
 }): ExecutionRequestSummary {
-  const metadata = parseJsonObject(row.metadata_json);
+  const metadata = row.background_probe_key === CLAUDE_WAKE ? {} : parseJsonObject(row.metadata_json);
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -893,6 +896,25 @@ export async function claimNextExecutionRequest({
     conditions.push(`COALESCE(${capability}, '') <> ?`);
     params.push(READ_PROJECT_RESOURCE);
   }
+  if (isOwnNativeRunner && runnerInput.capabilities?.[CLAUDE_WAKE] === true && !claudeWakeDisabled()) {
+    conditions.push(`(COALESCE(${capability}, '') <> ? OR
+      (er.requested_by_workspace_user_id = ? AND EXISTS (
+        SELECT 1 FROM execution_targets owner_target
+         JOIN devices mac ON mac.id = owner_target.device_id AND mac.workspace_id = er.workspace_id
+         JOIN workspace_user_execution_targets a ON a.execution_target_id = owner_target.id
+           AND a.workspace_id = er.workspace_id AND a.workspace_user_id = owner_target.owner_workspace_user_id
+           AND a.access_status = 'active' AND a.deleted_at IS NULL
+         WHERE owner_target.id = er.execution_target_id
+           AND owner_target.workspace_id = er.workspace_id
+           AND owner_target.owner_workspace_user_id = er.requested_by_workspace_user_id
+           AND owner_target.status = 'active' AND owner_target.deleted_at IS NULL
+           AND mac.platform = 'darwin' AND mac.status = 'active' AND mac.deleted_at IS NULL
+      )))`);
+    params.push(CLAUDE_WAKE, requester);
+  } else {
+    conditions.push(`COALESCE(${capability}, '') <> ?`);
+    params.push(CLAUDE_WAKE);
+  }
   // Writes: only the target owner's own native runner that advertises them (ADR 0117).
   if (
     isOwnNativeRunner &&
@@ -966,7 +988,14 @@ export async function claimNextExecutionRequest({
     let resourceId: string | null;
     try {
       const mutation = parseLocalTargetMutation(candidate.metadata_json);
-      if (
+      if (mutation?.capability === CLAUDE_WAKE) {
+        if (!(await allowsClaudeWakeClaim(txCtx, candidate, mutation.input))) {
+          await markExecutionFailed({ ctx: txCtx, requestId: candidate.id, error: 'Claude wake is unavailable.' });
+          return null;
+        }
+        workingDirectory = '';
+        resourceId = null;
+      } else if (
         mutation?.capability === READ_PROJECT_RESOURCE ||
         mutation?.capability === WRITE_PROJECT_RESOURCE
       ) {
@@ -1095,7 +1124,11 @@ export async function claimNextExecutionRequest({
     });
 
     const claimed = await getExecutionRequest({ ctx: txCtx, id: candidate.id });
-    return { ...claimed, workingDirectory };
+    return {
+      ...claimed,
+      ...(candidate.background_probe_key === CLAUDE_WAKE ? { metadata: parseJsonObject(metadataJson) } : {}),
+      workingDirectory
+    };
   });
 }
 
@@ -1306,6 +1339,12 @@ export async function markExecutionFailed({
     // stays in the mission event and never in the durable notification payload.
     // A mission-less capability call has nothing to strand and nobody to notify.
     if (row.mission_id !== null) {
+      const thread = await tx.get<{ orchestration_id: string | null }>(
+        'SELECT orchestration_id FROM execution_requests WHERE id = ? AND workspace_id = ?',
+        [requestId, ctx.workspace.id]
+      );
+      if (thread?.orchestration_id)
+        await enqueueClaudeWake(tx, ctx.workspace.id, thread.orchestration_id, requestId, 'completion', now, requestId);
       await emitNotification({
         db: txCtx.db,
         workspaceId: ctx.workspace.id,

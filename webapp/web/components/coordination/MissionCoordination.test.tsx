@@ -58,6 +58,7 @@ const ownerView: MissionCoordinationDto = {
           objectiveTitle: 'Build the parser',
           objectiveDisplayKey: 'ab12',
           requestStatus: 'launched',
+          completionWakeStatus: 'uncertain',
           unansweredCount: 1,
           omittedCount: 0,
           messages: [
@@ -71,6 +72,7 @@ const ownerView: MissionCoordinationDto = {
             message({
               messageId: 'm2',
               author: 'worker',
+              wakeStatus: 'sent',
               kind: 'rm -rf',
               body: 'A worker note'
             })
@@ -166,6 +168,8 @@ describe('MissionCoordination', () => {
     assert.ok(screen.getByText('1 unanswered'));
     assert.ok(screen.getByText('Read by worker'));
     assert.ok(screen.getByText('Unread by coordinator'));
+    assert.ok(screen.getByText('Alert sent'));
+    assert.ok(screen.getByText('Alert unconfirmed'));
     // An unknown kind never shows its raw text as a label.
     assert.equal(screen.queryByText('rm -rf'), null);
     assert.ok(screen.getByText('No messages yet.'));

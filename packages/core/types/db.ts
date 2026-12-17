@@ -1424,6 +1424,9 @@ export interface OrchestrationMessages {
 }
 
 export interface Orchestrations {
+  claude_cloud_conversation: string | null;
+  claude_wake_account: string | null;
+  claude_wake_target_id: string | null;
   closed_at: string | null;
   created_at: string;
   first_used_at: string | null;

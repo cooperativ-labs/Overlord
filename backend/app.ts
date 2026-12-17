@@ -1,3 +1,4 @@
+import { claudeWakeWorker } from './claude-wake-worker.ts';
 import './bootstrap-env.ts';
 
 import { PERMISSIONS } from '@overlord/auth';
@@ -2396,6 +2397,7 @@ export async function start(): Promise<void> {
     ...mutationPollLoops,
     runQueueDispatchWorker,
     coordinationQuestionWorker,
+    claudeWakeWorker,
     terminalSessionObserver,
     new AgentSessionSweepWorker(requireDatabaseClient),
     new ChangeFeedRetentionWorker()

@@ -35,6 +35,16 @@ const AUTHOR_LABEL: Record<CoordinationMessageDto['author'], string> = {
 };
 
 /** Read state from the recipient's side, in the order receipts are recorded. */
+const WAKE_LABEL: Record<NonNullable<CoordinationMessageDto['wakeStatus']>, string> = {
+  pending: 'Alert pending',
+  sent: 'Alert sent',
+  failed: 'Alert failed',
+  uncertain: 'Alert unconfirmed',
+  cancelled: 'Alert cancelled',
+  runner_unavailable: 'Mac runner unavailable or out of date',
+  account_changed: 'Claude account changed'
+};
+
 export function messageReadState(message: CoordinationMessageDto): string {
   const reader = message.author === 'coordinator' ? 'worker' : 'coordinator';
   if (message.acknowledgedAt) return `Acknowledged by ${reader}`;
@@ -314,6 +324,9 @@ function Thread({ thread }: { thread: CoordinationThreadDto }) {
           <span className="font-mono text-(--color-ink-dim)">{thread.objectiveDisplayKey}</span>
         ) : null}
         <span className="text-(--color-ink-dim)">Run {thread.requestStatus}</span>
+        {thread.completionWakeStatus && (
+          <span className="text-(--color-ink-dim)">{WAKE_LABEL[thread.completionWakeStatus]}</span>
+        )}
         {thread.unansweredCount > 0 ? (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
             {thread.unansweredCount} unanswered
@@ -362,6 +375,7 @@ function Message({ message }: { message: CoordinationMessageDto }) {
       </pre>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-(--color-ink-dim)">
         <span>{messageReadState(message)}</span>
+        {message.wakeStatus && <span>{WAKE_LABEL[message.wakeStatus]}</span>}
         {message.unanswered ? (
           <span className="font-medium text-amber-800 dark:text-amber-300">Unanswered</span>
         ) : message.answeredAt ? (

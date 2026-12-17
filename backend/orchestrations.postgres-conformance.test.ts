@@ -1066,6 +1066,151 @@ async function exerciseOffSwitch() {
   }
 }
 
+async function exerciseClaudeWake(adapter: ConformanceAdapter) {
+  const { createProject } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { requireDatabaseClient, buildWebappServiceContext } = await import('./db.ts');
+  const { dispatchClaudeWakes } = await import('../packages/core/service/claude-cloud-wake.ts');
+  const { CLAUDE_WAKE, CLAUDE_WAKE_TOPIC } = await import(
+    '../packages/core/service/claude-cloud-wake-policy.ts'
+  );
+  const { claimNextExecutionRequest } = await import('../packages/core/service/execution-requests.ts');
+  const { ensureCallerDeviceTarget, ensureClientDeviceTarget } = await import(
+    '../packages/core/service/execution-targets.ts'
+  );
+  const { completeLocalTargetMutationRequest, parseLocalTargetMutation } = await import(
+    '../packages/core/service/local-target-mutations.ts'
+  );
+  const { readOwnerCoordination } = await import('../packages/core/service/mailbox.ts');
+  const db = requireDatabaseClient();
+  const ownerCtx = buildWebappServiceContext();
+  const clientDevice = {
+    deviceFingerprint: 'test-native-mac',
+    deviceLabel: 'Test Mac',
+    devicePlatform: 'darwin'
+  };
+  const ctx = { ...ownerCtx, clientDevice, source: 'runner' as const };
+  const target = adapter === 'sqlite'
+    ? await ensureCallerDeviceTarget({ ctx })
+    : await ensureClientDeviceTarget({ ctx, ...clientDevice });
+  await db.run("UPDATE devices SET platform = 'darwin' WHERE id = ?", [target.deviceId]);
+  const project = await createProject({ name: 'Claude wake test' });
+  const result = await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify(
+        ['Coordinator', 'Worker'].map(instructions => ({ instructions }))
+      )
+    }
+  }) as { mission: { id: string }; objectives: { id: string }[] };
+  const missionId = result.mission.id;
+  const call = <T>(command: string, flags: Record<string, string>) =>
+    runProtocolSubcommand(command, { flags: { '--mission-id': missionId, ...flags } }) as Promise<T>;
+  const source = await call<Worker>('attach', {
+    '--objective-id': result.objectives[0]!.id,
+    '--agent': 'claude',
+    '--external-session-id': 'session_mockCloudConversation01'
+  });
+  const coordinator = await call<Coordinator>('open-orchestration', {
+    '--session-key': source.sessionKey,
+    '--operation-id': 'wake',
+    '--notifications-json': '{"questions":true,"completion":true}'
+  });
+  const key = { '--coordinator-key': coordinator.coordinatorKey };
+  const launch = await call<{ results: Item[] }>('launch-objectives', {
+    ...key,
+    '--objectives-json': JSON.stringify([
+      { objectiveId: result.objectives[1]!.id, agent: 'codex', executor: { kind: 'inline' } }
+    ])
+  });
+  const worker = await call<Worker>('attach', {
+    '--execution-request-id': launch.results[0]!.executionRequestId
+  });
+  const send = (id: string) => call<Receipt>('send-message', {
+    '--session-key': worker.sessionKey,
+    '--to': 'orchestrator',
+    '--operation-id': id,
+    '--kind': 'question',
+    '--body': 'private-mailbox-marker'
+  });
+  const first = await send('first');
+  assert.deepEqual(await send('first'), first);
+  const second = await send('second');
+  const future = new Date(Date.now() + 6_000).toISOString();
+  await dispatchClaudeWakes(db, future);
+  const claim = (supported: boolean) => claimNextExecutionRequest({
+    ctx, clientDevice, runner: {
+      runnerInstanceId: 'claude-wake-test',
+      capabilities: { [CLAUDE_WAKE]: supported }
+    }
+  });
+  assert.equal(await claim(false), null);
+  const complete = async (id: string, value: unknown) =>
+    completeLocalTargetMutationRequest({
+      ctx, requestId: id,
+      result: { ok: true, value, target: { executionTargetId: target.executionTargetId, deviceLabel: null, transport: 'in_process' } }
+    });
+  const probe = await claim(true);
+  assert.equal(probe?.missionId, null);
+  assert.equal(parseLocalTargetMutation(probe!.metadata)?.input.operation, 'account');
+  const account = 'a'.repeat(64);
+  await complete(probe!.id, { outcome: 'account', account });
+  const next = new Date(Date.now() + 10_000).toISOString();
+  await dispatchClaudeWakes(db, next);
+  await dispatchClaudeWakes(db, next);
+  const job = await claim(true);
+  assert.equal(job?.missionId, null);
+  const mutation = parseLocalTargetMutation(job!.metadata);
+  assert.equal(mutation?.input.operation, 'alert');
+  assert.equal(mutation?.input.account, account);
+  assert.ok([first.messageId, second.messageId].includes(String(mutation?.input.wakeId)));
+  assert.doesNotMatch(JSON.stringify(job), /private-mailbox-marker/);
+  assert.equal(await claim(true), null);
+  await complete(job!.id, { outcome: 'uncertain' });
+  const receiptTime = new Date(Date.now() + 20_000).toISOString();
+  await dispatchClaudeWakes(db, receiptTime);
+  await dispatchClaudeWakes(db, receiptTime);
+  const status = await db.all<{ status: string; last_error: string }>(
+    'SELECT status,last_error FROM outbox_messages WHERE topic = ? ORDER BY id',
+    [CLAUDE_WAKE_TOPIC]
+  );
+  assert.equal(status.length, 2);
+  assert.ok(status.every(row => row.status === 'failed' && row.last_error === 'uncertain'));
+  assert.equal(await claim(true), null);
+  const view = await readOwnerCoordination(ownerCtx, missionId);
+  assert.equal(view.orchestrations[0]!.threads[0]!.messages[0]!.wakeStatus, 'uncertain');
+  const inbox = await call<{ messages: Message[] }>('inbox', key);
+  assert.equal(inbox.messages.length, 2);
+
+  const lost = await send('lost-result');
+  await dispatchClaudeWakes(db, receiptTime);
+  assert.ok(await claim(true));
+  const recoveredAt = new Date(Date.now() + 90_000).toISOString();
+  await dispatchClaudeWakes(db, recoveredAt);
+  await dispatchClaudeWakes(db, recoveredAt);
+  const recovered = await db.get(
+    'SELECT status,last_error FROM outbox_messages WHERE id = ?', [lost.messageId]
+  );
+  assert.deepEqual(recovered, { status: 'failed', last_error: 'uncertain' });
+  assert.equal(await claim(true), null);
+
+  const prior = process.env.OVERLORD_CLAUDE_WAKE_DISABLED;
+  process.env.OVERLORD_CLAUDE_WAKE_DISABLED = 'true';
+  try {
+    const off = await send('disabled');
+    assert.equal(await db.get('SELECT id FROM outbox_messages WHERE id = ?', [off.messageId]), undefined);
+  } finally {
+    if (prior === undefined) delete process.env.OVERLORD_CLAUDE_WAKE_DISABLED;
+    else process.env.OVERLORD_CLAUDE_WAKE_DISABLED = prior;
+  }
+  await call('deliver', {
+    '--session-key': worker.sessionKey,
+    '--summary': 'Finished the test objective'
+  });
+  const completion = await readOwnerCoordination(ownerCtx, missionId);
+  assert.equal(completion.orchestrations[0]!.threads[0]!.completionWakeStatus, 'pending');
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
@@ -1096,6 +1241,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseOffSwitch();
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('coalesces Claude wakes and keeps ambiguous alerts in the inbox without retry', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseClaudeWake(adapter);
       } finally {
         await handle.cleanup();
       }
