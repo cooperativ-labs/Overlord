@@ -595,3 +595,43 @@ test('hosted MCP overlord_launch_objectives runs the same agent launch', async (
   assert.equal(rpc.result.structuredContent.results[0]!.status, 'launched');
   assert.equal(rpc.result.structuredContent.results[0]!.request!.requestedSource, 'agent');
 });
+
+/** A runner job (answer delivery) as the queue stores it: under the mission's first objective. */
+function runnerJob(objectiveId: string, status: 'queued' | 'launched'): string {
+  const id = `runner-job-${status}-${objectiveId}`;
+  db.prepare(
+    `INSERT INTO execution_requests
+       (id, workspace_id, project_id, mission_id, objective_id, requested_source, status,
+        launch_mode, launch_flags_json, metadata_json, created_at, updated_at, revision)
+     SELECT ?, workspace_id, project_id, mission_id, id, 'local_target_mutation', ?,
+        'run', '{}', '{}', ?, ?, 1
+       FROM objectives WHERE id = ?`
+  ).run(id, status, new Date().toISOString(), new Date().toISOString(), objectiveId);
+  return id;
+}
+
+for (const status of ['queued', 'launched'] as const) {
+  test(`a ${status} runner job is not treated as a launch of its objective`, async () => {
+    const project = await reachableProject(`Runner job ${status}`);
+    const byAgent = await missionWith(project.id, ['Agent launch']);
+    const byButton = await missionWith(project.id, ['Run button']);
+    const agentObjective = byAgent.objectives[0]!.id;
+    const buttonObjective = byButton.objectives[0]!.id;
+    const jobId = runnerJob(agentObjective, status);
+    runnerJob(buttonObjective, status);
+
+    const before = (await runProtocolSubcommand('mission-status', {
+      flags: { '--mission-id': byAgent.mission.id }
+    })) as { objectives: Array<{ executionRequest: { id: string } | null }> };
+    assert.equal(before.objectives[0]!.executionRequest, null);
+
+    const [agentResult] = (await launchBatch(byAgent.mission.id, [{ objectiveId: agentObjective }]))
+      .results;
+    assert.equal(agentResult!.status, 'launched');
+    assert.equal(agentResult!.request?.requestedSource, 'agent');
+    assert.notEqual(agentResult!.request?.id, jobId);
+
+    const button = await launchObjective(buttonObjective, { agent: 'codex' });
+    assert.equal(button.requestedSource, 'webapp');
+  });
+}

@@ -90,6 +90,7 @@ import {
   QUEUED_OBJECTIVE_STATES
 } from '@overlord/contract';
 import type { CreatedGitHubRepositoryDto } from '@overlord/contract/ext/github';
+import { launchRequestSql } from '@overlord/core/service/current-objective-attempt';
 import {
   OBJECTIVE_COMPLETED_AT_ASSIGNMENT,
   OBJECTIVE_LAUNCHED_AT_ASSIGNMENT,
@@ -7526,8 +7527,8 @@ async function updateObjectiveTx(
         }
         const inFlightStatuses = [...ACTIVE_EXECUTION_REQUEST_STATUSES, 'launched'];
         const request = await tx.get(
-          `SELECT id FROM execution_requests
-            WHERE objective_id = ? AND deleted_at IS NULL
+          `SELECT id FROM execution_requests er
+            WHERE objective_id = ? AND deleted_at IS NULL AND ${launchRequestSql('er')}
               AND status IN (${inFlightStatuses.map(() => '?').join(', ')})
             LIMIT 1`,
           [id, ...inFlightStatuses]

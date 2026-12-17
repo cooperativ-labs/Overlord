@@ -16,6 +16,7 @@ import { emitNotification } from './notifications/notifications.js';
 import { recordChange } from './change-feed.js';
 import type { ServiceContext } from './context.js';
 import { resolveMissionId, resolveObjectiveRef, resolveProjectId } from './context.js';
+import { launchRequestSql } from './current-objective-attempt.js';
 import { ServiceError } from './errors.js';
 import {
   recordRunnerHeartbeat,
@@ -1566,10 +1567,11 @@ export async function linkExecutionRequestToSession({
           `SELECT id, workspace_id, project_id, mission_id, objective_id, execution_target_id,
                     status, revision, launch_flags_json, launched_session_id, background_probe_key,
                     delegation_expires_at
-               FROM execution_requests
+               FROM execution_requests er
               WHERE workspace_id = ?
                 AND mission_id = ?
                 AND objective_id = ?
+                AND ${launchRequestSql('er')}
                 AND status IN ('launching', 'launched', 'delegated')
                 AND launched_session_id IS NULL
                 AND deleted_at IS NULL

@@ -2368,6 +2368,12 @@ Indexes:
 - Partial `(delegation_expires_at)` where `status = 'delegated'` and not
   deleted, for lease expiry.
 
+**Runner jobs are not launches (ADR 0172).** A `local_target_mutation` row may
+carry an `objective_id`, but it is never a launch attempt of that objective.
+Duplicate-launch checks, latest-request and current-attempt reads, attach
+linking, Run Queue seeding and wedged-launch reset, the objective resource-edit
+guard and the web app's Run button all ignore it.
+
 **Inline delegation (ADR 0171).** An agent launch with the inline executor
 creates the request as `delegated` instead of `queued`: `requested_source =
 'agent'`, no `execution_target_id`, no resolved resource or working directory,

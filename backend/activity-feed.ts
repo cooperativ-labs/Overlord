@@ -9,6 +9,7 @@ import type {
   ObjectiveState
 } from '@overlord/contract';
 import { PARALLEL_BLOCKING_OBJECTIVE_STATES } from '@overlord/contract';
+import { launchRequestSql } from '@overlord/core/service/current-objective-attempt';
 import { formatObjectiveDisplayId } from '@overlord/database';
 
 import {
@@ -249,7 +250,7 @@ async function loadRuns(workspaceIds: string[]): Promise<RunRow[]> {
             s.model_identifier AS session_model_identifier,
             s.started_at AS session_started_at,
             (SELECT r.created_at FROM execution_requests r
-              WHERE r.objective_id = o.id AND r.deleted_at IS NULL
+              WHERE r.objective_id = o.id AND r.deleted_at IS NULL AND ${launchRequestSql('r')}
               ORDER BY r.created_at DESC, r.id DESC LIMIT 1) AS request_created_at
        FROM objectives o${CONTEXT_JOIN}
        -- The objective's newest session, resolved once rather than once per column.

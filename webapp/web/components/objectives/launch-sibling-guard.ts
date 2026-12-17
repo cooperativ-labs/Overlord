@@ -1,6 +1,8 @@
 import { siblingBlocksParallelLaunch } from '@overlord/automations/objective-manager';
 import type { ExecutionRequestDto, ObjectiveDto, ObjectiveState } from '@overlord/contract';
 
+import { isBackgroundRunnerRequest } from '../../lib/runner-status.ts';
+
 const ACTIVE_SIBLING_STATES: ObjectiveState[] = ['launching', 'executing', 'pending_delivery'];
 const ACTIVE_EXECUTION_REQUEST_STATES: ExecutionRequestDto['status'][] = [
   'queued',
@@ -36,10 +38,12 @@ export function resolveLaunchSiblingGuard({
   allowParallelObjectives: boolean;
   primaryResourceKey: string;
 }): LaunchSiblingGuard {
+  // Runner jobs (answer delivery, session checks) are not launches of the objective.
+  const launchRequests = executionRequests.filter(request => !isBackgroundRunnerRequest(request));
   const activeSiblingObjective =
     siblings.find(o => o.id !== objective.id && ACTIVE_SIBLING_STATES.includes(o.state)) ?? null;
   const activeSiblingRequest =
-    executionRequests.find(request => {
+    launchRequests.find(request => {
       if (request.objectiveId === objective.id) return false;
       if (!ACTIVE_EXECUTION_REQUEST_STATES.includes(request.status)) return false;
       const requestObjective = siblings.find(o => o.id === request.objectiveId);
@@ -61,6 +65,6 @@ export function resolveLaunchSiblingGuard({
   return {
     hasBlockingSibling,
     activeSiblingId: resolvedActiveSibling?.id ?? null,
-    activeRequest: executionRequests.find(r => r.objectiveId === objective.id) ?? null
+    activeRequest: launchRequests.find(r => r.objectiveId === objective.id) ?? null
   };
 }

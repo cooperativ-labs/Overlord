@@ -6,6 +6,7 @@ import { requestDelivery } from './agent-session/request-delivery.js';
 import { type AgentRequestRow, REQUEST_COLUMNS, requestOptions } from './agent-session/requests.js';
 import { readMissionCapacity } from './agent-orchestration.js';
 import type { ServiceContext } from './context.js';
+import { launchRequestSql } from './current-objective-attempt.js';
 import { ServiceError } from './errors.js';
 import { LAUNCHABLE_OBJECTIVE_STATES } from './execution-requests.js';
 import { isManualAgentKey } from './manual-agent.js';
@@ -185,8 +186,9 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
     LEFT JOIN run_queue_entries qe ON qe.objective_id=o.id AND qe.workspace_id=o.workspace_id
       AND qe.mission_id=o.mission_id AND qe.deleted_at IS NULL
     LEFT JOIN run_queues q ON q.id=qe.queue_id AND q.workspace_id=o.workspace_id AND q.deleted_at IS NULL
-    LEFT JOIN execution_requests r ON r.id = (SELECT id FROM execution_requests
-      WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1)
+    LEFT JOIN execution_requests r ON r.id = (SELECT id FROM execution_requests er
+      WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND deleted_at IS NULL
+        AND ${launchRequestSql('er')} ORDER BY created_at DESC, id DESC LIMIT 1)
     LEFT JOIN agent_sessions s ON s.id = (SELECT id FROM agent_sessions
       WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND ended_at IS NULL AND deleted_at IS NULL ORDER BY started_at DESC, id DESC LIMIT 1)
     LEFT JOIN mission_events e ON e.id = (SELECT id FROM mission_events

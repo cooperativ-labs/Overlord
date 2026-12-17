@@ -12,6 +12,7 @@ import {
 import type { DatabaseClient } from '@overlord/database';
 
 import { insertEntityChange } from './change-feed.js';
+import { launchRequestSql } from './current-objective-attempt.js';
 import { runQueueDiagnosticCode } from './dispatch-diagnostics.js';
 import { ServiceError } from './errors.js';
 import { lockMissionObjectiveQueue } from './objective-queue.js';
@@ -222,7 +223,7 @@ async function seedRunningPredecessors(
           o.state IN (${sqlObjectiveStates(ACTIVE_OBJECTIVE_STATES)})
           OR (o.state = 'launching' AND EXISTS (
             SELECT 1 FROM execution_requests er
-             WHERE er.objective_id = o.id AND er.deleted_at IS NULL
+             WHERE er.objective_id = o.id AND er.deleted_at IS NULL AND ${launchRequestSql('er')}
                AND er.status IN (${ACTIVE_REQUEST_STATUSES.map(() => '?').join(',')})
           ))
         )
@@ -237,7 +238,7 @@ async function seedRunningPredecessors(
   for (let i = 0; i < running.length; i++) {
     const objective = running[i]!;
     const request = await db.get<{ id: string }>(
-      'SELECT id FROM execution_requests WHERE objective_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1',
+      `SELECT id FROM execution_requests er WHERE objective_id = ? AND deleted_at IS NULL AND ${launchRequestSql('er')} ORDER BY created_at DESC, id DESC LIMIT 1`,
       [objective.id]
     );
     await db.run(
@@ -830,7 +831,7 @@ export async function enqueueRunQueueEntry(
     const alreadyRunning = isObjectiveStateIn(objective.state, ACTIVE_OBJECTIVE_STATES);
     const request = alreadyRunning
       ? await tx.get<{ id: string }>(
-          'SELECT id FROM execution_requests WHERE objective_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 1',
+          `SELECT id FROM execution_requests er WHERE objective_id = ? AND deleted_at IS NULL AND ${launchRequestSql('er')} ORDER BY created_at DESC, id DESC LIMIT 1`,
           [objectiveId]
         )
       : undefined;
@@ -1072,7 +1073,7 @@ export async function resetWedgedLaunchingObjective(
        WHERE id = ? AND state = 'launching'
          AND NOT EXISTS (
            SELECT 1 FROM execution_requests er
-            WHERE er.objective_id = ? AND er.deleted_at IS NULL
+            WHERE er.objective_id = ? AND er.deleted_at IS NULL AND ${launchRequestSql('er')}
               AND er.status IN (${ACTIVE_REQUEST_STATUSES.map(() => '?').join(',')})
          )`,
     [now, objectiveId, objectiveId, ...ACTIVE_REQUEST_STATUSES]

@@ -21,6 +21,7 @@ import { normalizeAgentLaunchFlags } from '@overlord/contract';
 
 import { recordChange } from './change-feed.js';
 import type { ServiceContext } from './context.js';
+import { launchRequestSql } from './current-objective-attempt.js';
 import { ServiceError } from './errors.js';
 import {
   ACTIVE_EXECUTION_REQUEST_STATUSES,
@@ -156,7 +157,7 @@ async function findReusableRequest(
   objectiveId: string
 ): Promise<ExecutionRequestSummary | undefined> {
   const [active] = await selectExecutionRequestSummaries(ctx.db, {
-    where: `er.objective_id = ? AND er.deleted_at IS NULL
+    where: `er.objective_id = ? AND er.deleted_at IS NULL AND ${launchRequestSql('er')}
           AND er.status IN (${REUSABLE_REQUEST_STATUSES.map(() => '?').join(', ')})`,
     params: [objectiveId, ...REUSABLE_REQUEST_STATUSES],
     orderBy: 'er.created_at DESC',

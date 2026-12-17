@@ -21,6 +21,16 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.0.1] - 2026-12-17
+
+### Version
+
+- Patch contract version 189.0.1, from 189.0.0.
+
+Contract impact: patch. [ADR 0172](decisions/0172-runner-jobs-are-not-launch-attempts.md)
+states that `local_target_mutation` rows are not launch attempts, and applies that to
+every launch-related read (mission coo:1544). No schema, API or protocol change.
+
 ## [189.0.0] - 2026-12-16
 
 ### Version
