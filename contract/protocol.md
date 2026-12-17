@@ -376,6 +376,10 @@ and answering a decision it is blocked on.
   `ovld agent-session attach`; protocol attach inside the thread binds the channel by objective.
   Every other launch mints no channel. A launch that cannot use the mode falls back to the
   terminal launch with a warning (ADR 0092)
+- **Optional Latch host (ADR 0182)**: with `OVERLORD_CODEX_HOST=latch` on an
+  app-server launch, Latch runs the private server and relays the channel client's
+  WebSocket traffic. The same environment restrictions, heartbeat, history and
+  ADR 0094 answer rules apply. Host failure MUST NOT switch to terminal delivery.
 - **Failure rule**: the harness retains authority on timeout, backend error, missing binding,
   auth failure or malformed response. No failure may manufacture an approval or retry with a
   broader credential.

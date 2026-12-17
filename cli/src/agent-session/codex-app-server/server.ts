@@ -156,14 +156,30 @@ export async function spawnPrivateAppServer({
   readyTimeoutMs?: number;
 }): Promise<PrivateAppServer> {
   const socketPath = newSocketPath(prepareSocketDirectory(home));
-  const child = spawn(codexBin, ['app-server', '--listen', `unix://${socketPath}`], {
+  // ADR 0182. Only the transport changes. The same channel client owns the turn.
+  const hosted = env.OVERLORD_CODEX_HOST === 'latch';
+  const args = hosted
+    ? ['__codex-app-server', codexBin, socketPath]
+    : ['app-server', '--listen', `unix://${socketPath}`];
+  const child = spawn(hosted ? 'latch' : codexBin, args, {
     cwd,
     env: buildServerEnv(env),
     detached: true,
     stdio: ['ignore', 'ignore', 'ignore']
   });
   let exited = false;
+  child.once('error', () => {
+    if (!child.pid) exited = true;
+  });
   child.once('exit', () => {
+    // A killed host cannot reap its private child. Both share the detached group.
+    if (hosted && child.pid) {
+      try {
+        process.kill(-child.pid, 'SIGKILL');
+      } catch {
+        // Already gone.
+      }
+    }
     exited = true;
   });
   const watchdog = child.pid ? startServerWatchdog(process.pid, child.pid) : null;
@@ -195,6 +211,7 @@ export async function spawnPrivateAppServer({
       }
     }
     rmSync(socketPath, { force: true });
+    if (hosted) rmSync(socketPath.replace(/\.sock$/, '.upstream'), { force: true });
     if (
       exited &&
       realSocket &&
@@ -207,11 +224,16 @@ export async function spawnPrivateAppServer({
 
   const deadline = Date.now() + readyTimeoutMs;
   while (Date.now() < deadline) {
-    if (exited) throw new Error('codex app-server exited before it was ready');
+    if (exited) {
+      await stop();
+      throw new Error('codex app-server exited before it was ready');
+    }
     if (existsSync(socketPath)) {
       try {
         if (statSync(socketPath).isSocket()) {
-          realSocket = realpathSync(socketPath);
+          realSocket = realpathSync(
+            hosted ? socketPath.replace(/\.sock$/, '.upstream') : socketPath
+          );
           return { socketPath, child, stop };
         }
       } catch {

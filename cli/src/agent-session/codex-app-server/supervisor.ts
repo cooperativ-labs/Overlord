@@ -350,7 +350,14 @@ export async function runCodexAppServerSupervisor(
         if (event) {
           const posted = await options.client.post<{ accepted?: { duplicate: boolean }[] }>(
             '/events',
-            { nativeSessionId: tracker.threadId, events: [event] }
+            {
+              nativeSessionId: tracker.threadId,
+              // The codec represents missing metadata as null. AgentSessionEventInput
+              // accepts omitted fields. Keep the sealed payload and event id intact.
+              events: [
+                Object.fromEntries(Object.entries(event).filter(([, value]) => value != null))
+              ]
+            }
           );
           if (posted.ok) {
             if (posted.value.accepted?.[0]?.duplicate) result.duplicates += 1;

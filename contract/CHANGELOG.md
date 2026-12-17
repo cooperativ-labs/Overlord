@@ -29,6 +29,13 @@ behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
 commands to the CLI's key-command help list. No interface, data or behavior
 changes.
 
+## [189.8.0] - 2026-12-17
+
+### Codex hosting
+
+- Contract impact: minor. ADR 0182 permits a private Latch host behind the
+  existing control-plane client. No DTO, credential, storage or permission changes.
+
 ## [189.7.0] - 2026-12-17
 
 ### Coordination
