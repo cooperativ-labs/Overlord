@@ -355,7 +355,9 @@ export async function runCodexAppServerSupervisor(
               // The codec represents missing metadata as null. AgentSessionEventInput
               // accepts omitted fields. Keep the sealed payload and event id intact.
               events: [
-                Object.fromEntries(Object.entries(event).filter(([, value]) => value != null))
+                Object.fromEntries(
+                  Object.entries(event).filter(([, value]) => value !== null && value !== undefined)
+                )
               ]
             }
           );
