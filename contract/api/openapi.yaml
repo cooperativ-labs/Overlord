@@ -7025,7 +7025,7 @@ paths:
         next scheduled duplicate when the mission has a schedule; entering `execute` from another type
         marks it returned-to-execute. A move to another project stays inside the mission's workspace and
         is refused with 409 `mission_has_queued_objectives` while any objective of the mission has a live
-        Run Queue entry (ADR 0180).
+        Run Queue entry (ADR 0183).
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       requestBody:
         required: true

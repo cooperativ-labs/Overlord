@@ -280,7 +280,7 @@ Owns:
   log detail or response projection. `createExecutionRequest` refuses a
   `requested_source = run_queue` request that would give a serial mission a second active
   objective (`objective_sibling_active`, 409).
-- **Mission project move and Run Queues** (ADR 0180): queues belong to their project, so queue
+- **Mission project move and Run Queues** (ADR 0183): queues belong to their project, so queue
   state never follows a mission to another project. `patchMissionsById` with a new `projectId`
   is refused (409, `mission_has_queued_objectives`) while any objective of the mission has a
   live Run Queue entry, in any state; the client removes those entries first. A permitted move,

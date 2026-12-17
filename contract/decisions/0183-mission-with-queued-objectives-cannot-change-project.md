@@ -1,4 +1,4 @@
-# ADR 0180: A mission with queued objectives cannot change project
+# ADR 0183: A mission with queued objectives cannot change project
 
 - Date: 2026-12-17
 - Status: accepted

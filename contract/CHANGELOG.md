@@ -27,7 +27,7 @@ headers. Protocol, MCP and native mobile need no client changes.
 
 - Minor contract version 189.1.0, from 189.0.1.
 
-Contract impact: minor. [ADR 0180](decisions/0180-mission-with-queued-objectives-cannot-change-project.md)
+Contract impact: minor. [ADR 0183](decisions/0183-mission-with-queued-objectives-cannot-change-project.md)
 defines what a cross-project mission move does to Run Queue state (mission coo:1552).
 It used to fail with a 500 on PostgreSQL and leave queue rows in the old project on SQLite.
 
