@@ -1,5 +1,6 @@
 
 export default new Map([
+["src/content/docs/agent-coordination.mdx", () => import("astro:content-layer-deferred-module?astro%3Acontent-layer-deferred-module=&fileName=src%2Fcontent%2Fdocs%2Fagent-coordination.mdx&astroContentModuleFlag=true")],
 ["src/content/docs/agent-sessions.mdx", () => import("astro:content-layer-deferred-module?astro%3Acontent-layer-deferred-module=&fileName=src%2Fcontent%2Fdocs%2Fagent-sessions.mdx&astroContentModuleFlag=true")],
 ["src/content/docs/agents.mdx", () => import("astro:content-layer-deferred-module?astro%3Acontent-layer-deferred-module=&fileName=src%2Fcontent%2Fdocs%2Fagents.mdx&astroContentModuleFlag=true")],
 ["src/content/docs/authentication-and-permissions.mdx", () => import("astro:content-layer-deferred-module?astro%3Acontent-layer-deferred-module=&fileName=src%2Fcontent%2Fdocs%2Fauthentication-and-permissions.mdx&astroContentModuleFlag=true")],
