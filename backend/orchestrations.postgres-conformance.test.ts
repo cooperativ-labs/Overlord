@@ -812,6 +812,7 @@ type OwnerView = {
       threadId: string;
       objectiveId: string;
       unansweredCount: number;
+      omittedCount: number;
       messages: {
         messageId: string;
         author: string;
@@ -2371,6 +2372,94 @@ async function needsAttention() {
   );
 }
 
+/**
+ * The owner view's refresh cost does not grow with the number of threads: one
+ * thread and twelve threads read with the same handful of queries.
+ */
+async function exerciseOwnerViewQueryBudget() {
+  const { createProject, updateMission } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { readOwnerCoordination } = await import('../packages/core/service/mailbox.ts');
+  const { buildWebappServiceContext, requireDatabaseClient } = await import('./db.ts');
+  const db = requireDatabaseClient();
+  const ownerCtx = buildWebappServiceContext();
+  const project = await createProject({ name: 'Owner view budget' });
+  const measure = async (threads: number) => {
+    const created = (await runProtocolSubcommand('create', {
+      flags: {
+        '--project-id': project.id,
+        '--objectives-json': JSON.stringify(
+          Array.from({ length: threads }, (_, index) => ({ instructions: 'Worker ' + index }))
+        )
+      }
+    })) as { mission: { id: string }; objectives: { id: string }[] };
+    const missionId = created.mission.id;
+    await updateMission(missionId, { allowParallelObjectives: true });
+    const call = <T>(command: string, flags: Record<string, string> = {}) =>
+      runProtocolSubcommand(command, {
+        flags: { '--mission-id': missionId, ...flags }
+      }) as Promise<T>;
+    const coordinator = await call<Coordinator>('open-orchestration', {
+      '--operation-id': 'budget'
+    });
+    const key = { '--coordinator-key': coordinator.coordinatorKey };
+    const requestIds: string[] = [];
+    for (let index = 0; index < threads; index += 10)
+      requestIds.push(
+        ...(
+          await call<{ results: Item[] }>('launch-objectives', {
+            ...key,
+            '--objectives-json': JSON.stringify(
+              created.objectives.slice(index, index + 10).map(({ id }) => ({
+                objectiveId: id,
+                agent: 'codex',
+                executor: { kind: 'inline' }
+              }))
+            )
+          })
+        ).results.map(item => item.executionRequestId)
+      );
+    for (const [index, requestId] of requestIds.entries())
+      await call<Receipt>('send-message', {
+        ...key,
+        '--to': requestId,
+        '--operation-id': 'budget-' + index,
+        '--kind': 'question',
+        '--body': 'Ready? ' + index
+      });
+    let queries = 0;
+    const view = (await db.transaction(tx => {
+      const counted = new Proxy(tx, {
+        get(target, property, receiver) {
+          const value = Reflect.get(target, property, receiver);
+          if (property === 'get' || property === 'all' || property === 'run')
+            return (...args: unknown[]) => {
+              queries += 1;
+              return (value as (...rest: unknown[]) => unknown).apply(target, args);
+            };
+          return typeof value === 'function' ? value.bind(target) : value;
+        }
+      });
+      return readOwnerCoordination({ ...ownerCtx, db: counted }, missionId);
+    })) as OwnerView;
+    const listed = view.orchestrations[0]!.threads;
+    assert.deepEqual(
+      listed.map(thread => thread.threadId),
+      requestIds
+    );
+    for (const thread of listed) {
+      assert.equal(thread.messages.length, 1);
+      assert.equal(thread.unansweredCount, 1);
+      assert.equal(thread.omittedCount, 0);
+    }
+    return queries;
+  };
+  const one = await measure(1);
+  const twelve = await measure(12);
+  assert.ok(one <= 6, `owner view used ${one} queries`);
+  assert.equal(twelve, one);
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
@@ -2449,6 +2538,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseOwnerView();
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('reads the owner view in a bounded number of queries however many threads', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseOwnerViewQueryBudget();
       } finally {
         await handle.cleanup();
       }

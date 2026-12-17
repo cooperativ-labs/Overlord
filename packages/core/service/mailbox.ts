@@ -841,6 +841,10 @@ export async function processDueQuestion(
   });
 }
 
+// Unresolved: needs a reply and has neither an agent answer nor a human
+// resolution of its escalated request. The same rule as `unansweredCount`.
+const unresolved = `m.needs_reply = 1 AND m.answered_at IS NULL AND ${humanAnswer} IS NULL`;
+
 /** Newest messages returned per thread in the owner view; older ones are counted, not sent. */
 export const OWNER_THREAD_MESSAGE_LIMIT = 200;
 
@@ -935,6 +939,11 @@ const ownedOrchestrationWhere = (o: string) =>
  * Every other caller with mission visibility, including a workspace admin,
  * receives only whether a coordinated run exists. Reading here never stamps a
  * fetch, acknowledgement or answer: the human is not a mailbox endpoint.
+ *
+ * Reads are batched by mission, so a refresh costs at most five queries
+ * however many threads the caller owns: existence, owned orchestrations,
+ * their requests, the newest messages of every thread with its counts, and
+ * the latest completion alert of every thread.
  */
 export async function readOwnerCoordination(ctx: ServiceContext, missionId: string) {
   const exists = await ctx.db.get<{ id: string }>(
@@ -961,64 +970,126 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
   );
   if (!owned.length) return { coordinated, orchestrations: [] };
   const now = nowIso();
-  const orchestrations = [];
-  for (const row of owned) {
-    const requests = await ctx.db.all<{
-      id: string;
-      objective_id: string;
-      status: string;
-      created_at: string;
-      title: string | null;
-      display_key: string | null;
-    }>(
-      `SELECT r.id, r.objective_id, r.status, r.created_at, o.title, o.display_key
-       FROM execution_requests r JOIN objectives o ON o.id = r.objective_id
-         AND o.workspace_id = r.workspace_id AND o.mission_id = r.mission_id
-       WHERE r.workspace_id = ? AND r.mission_id = ? AND r.orchestration_id = ?
-       ORDER BY r.created_at, r.id`,
-      [ctx.workspace.id, missionId, row.id]
+  const ownedIds = owned.map(row => row.id);
+  const inOwned = `(${sqlPlaceholders(ownedIds.length)})`;
+  const requests = await ctx.db.all<{
+    id: string;
+    orchestration_id: string;
+    objective_id: string;
+    status: string;
+    title: string | null;
+    display_key: string | null;
+  }>(
+    `SELECT r.id, r.orchestration_id, r.objective_id, r.status, o.title, o.display_key
+     FROM execution_requests r JOIN objectives o ON o.id = r.objective_id
+       AND o.workspace_id = r.workspace_id AND o.mission_id = r.mission_id
+     WHERE r.workspace_id = ? AND r.mission_id = ? AND r.orchestration_id IN ${inOwned}
+     ORDER BY r.created_at, r.id`,
+    [ctx.workspace.id, missionId, ...ownedIds]
+  );
+  const threadKey = (orchestrationId: string, requestId: string) =>
+    `${orchestrationId}\u0000${requestId}`;
+  const messagesByThread = new Map<string, OwnerMessageRow[]>();
+  const countsByThread = new Map<string, { total: number; unanswered: number }>();
+  const completionByRequest = new Map<string, { status: string; last_error: string | null }>();
+  if (requests.length) {
+    // Numbers every message of the owned threads newest first and counts them
+    // over the narrow thread index, then reads full rows (bodies included)
+    // only for the newest OWNER_THREAD_MESSAGE_LIMIT of each thread. On
+    // PostgreSQL the small request and objective sets are fenced so a cold
+    // planner cannot loop index scans per message; SQLite inlines them.
+    const fence = ctx.db.dialect === 'postgres' ? 'MATERIALIZED' : '';
+    const rows = await ctx.db.all<
+      OwnerMessageRow & { thread_total: number | string; thread_unanswered: number | string }
+    >(
+      `WITH w AS MATERIALIZED (
+         SELECT m.id,
+           ROW_NUMBER() OVER (PARTITION BY m.orchestration_id, m.request_id ORDER BY m.sequence DESC) AS thread_rank,
+           COUNT(*) OVER (PARTITION BY m.orchestration_id, m.request_id) AS thread_total,
+           SUM(CASE WHEN ${unresolved} THEN 1 ELSE 0 END)
+             OVER (PARTITION BY m.orchestration_id, m.request_id) AS thread_unanswered
+         FROM orchestration_messages m
+         WHERE m.orchestration_id IN ${inOwned}
+       ), owned_requests AS ${fence} (
+         SELECT r.* FROM execution_requests r
+         WHERE r.workspace_id = ? AND r.mission_id = ? AND r.orchestration_id IN ${inOwned}
+       ), mission_objectives AS ${fence} (
+         SELECT o.* FROM objectives o WHERE o.workspace_id = ? AND o.mission_id = ?
+       )
+       SELECT ${ownerMessageColumns}, w.thread_total, w.thread_unanswered
+       FROM w JOIN orchestration_messages m ON m.id = w.id
+       JOIN owned_requests r ON r.id = m.request_id AND r.workspace_id = m.workspace_id
+         AND r.mission_id = m.mission_id AND r.orchestration_id = m.orchestration_id
+       JOIN mission_objectives o ON o.id = r.objective_id AND o.workspace_id = r.workspace_id
+         AND o.mission_id = r.mission_id
+       WHERE w.thread_rank <= ?
+       ORDER BY m.orchestration_id, m.request_id, m.sequence`,
+      [
+        ...ownedIds,
+        ctx.workspace.id,
+        missionId,
+        ...ownedIds,
+        ctx.workspace.id,
+        missionId,
+        now,
+        CLAUDE_WAKE_TOPIC,
+        CLAUDE_WAKE_TOPIC,
+        OWNER_THREAD_MESSAGE_LIMIT
+      ]
     );
-    const threads = [];
-    for (const request of requests) {
-      const rows = await ctx.db.all<OwnerMessageRow>(
-        `SELECT ${ownerMessageColumns}
-         ${messagesFrom} WHERE m.orchestration_id = ? AND m.request_id = ?
-         ORDER BY m.sequence DESC LIMIT ?`,
-        [
-          now,
-          CLAUDE_WAKE_TOPIC,
-          CLAUDE_WAKE_TOPIC,
-          row.id,
-          request.id,
-          OWNER_THREAD_MESSAGE_LIMIT + 1
-        ]
-      );
-      const more = rows.length > OWNER_THREAD_MESSAGE_LIMIT;
-      if (more) rows.pop();
-      rows.reverse();
-      const total = more
-        ? Number(
-            (
-              await ctx.db.get<{ count: string | number }>(
-                'SELECT COUNT(*) AS count FROM orchestration_messages WHERE orchestration_id = ? AND request_id = ?',
-                [row.id, request.id]
-              )
-            )?.count ?? 0
-          )
-        : rows.length;
-      const messages = rows.map(ownerMessage);
-      const unanswered = await ctx.db.get<{ count: string | number }>(
-        `SELECT COUNT(*) AS count FROM orchestration_messages m
-         WHERE m.orchestration_id = ? AND m.request_id = ? AND m.needs_reply = 1
-           AND m.answered_at IS NULL AND ${humanAnswer} IS NULL`,
-        [row.id, request.id]
-      );
-      const completionWake = await ctx.db.get<{ status: string; last_error: string | null }>(
-        `SELECT status,last_error FROM outbox_messages WHERE workspace_id = ? AND topic = ?
-         AND ${claudeWakeRequestSql(ctx.db.dialect)} = ? ORDER BY created_at DESC,id LIMIT 1`,
-        [ctx.workspace.id, CLAUDE_WAKE_TOPIC, request.id]
-      );
-      threads.push({
+    for (const row of rows) {
+      const key = threadKey(row.orchestration_id, row.request_id);
+      let thread = messagesByThread.get(key);
+      if (!thread) {
+        thread = [];
+        messagesByThread.set(key, thread);
+        countsByThread.set(key, {
+          total: Number(row.thread_total),
+          unanswered: Number(row.thread_unanswered)
+        });
+      }
+      thread.push(row);
+    }
+    // The newest completion alert of each request, as the single-thread read
+    // ordered them: latest created first, then id.
+    const wakeRequest = claudeWakeRequestSql(ctx.db.dialect);
+    const wakes = await ctx.db.all<{
+      request_id: string;
+      status: string;
+      last_error: string | null;
+    }>(
+      `SELECT request_id, status, last_error FROM (
+         SELECT ${wakeRequest} AS request_id, status, last_error,
+           ROW_NUMBER() OVER (PARTITION BY ${wakeRequest} ORDER BY created_at DESC, id) AS wake_rank
+         FROM outbox_messages
+         WHERE workspace_id = ? AND topic = ? AND ${wakeRequest} IN (
+           SELECT r.id FROM execution_requests r
+           WHERE r.workspace_id = ? AND r.mission_id = ? AND r.orchestration_id IN ${inOwned})
+       ) latest WHERE wake_rank = 1`,
+      [ctx.workspace.id, CLAUDE_WAKE_TOPIC, ctx.workspace.id, missionId, ...ownedIds]
+    );
+    for (const wake of wakes) completionByRequest.set(wake.request_id, wake);
+  }
+  const requestsByOrchestration = new Map<string, typeof requests>();
+  for (const request of requests) {
+    const list = requestsByOrchestration.get(request.orchestration_id) ?? [];
+    list.push(request);
+    requestsByOrchestration.set(request.orchestration_id, list);
+  }
+  const orchestrations = owned.map(row => ({
+    orchestrationId: row.id,
+    generation: Number(row.generation),
+    state: orchestrationState(row),
+    createdAt: toIsoOrNull(row.created_at)!,
+    lastUsedAt: toIsoOrNull(row.last_used_at),
+    closedAt: toIsoOrNull(row.closed_at),
+    revokedAt: toIsoOrNull(row.revoked_at),
+    threads: (requestsByOrchestration.get(row.id) ?? []).map(request => {
+      const key = threadKey(row.id, request.id);
+      const messages = (messagesByThread.get(key) ?? []).map(ownerMessage);
+      const counts = countsByThread.get(key);
+      const completionWake = completionByRequest.get(request.id);
+      return {
         threadId: request.id,
         executionRequestId: request.id,
         objectiveId: request.objective_id,
@@ -1028,22 +1099,12 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
         ...(completionWake?.last_error === 'held' ? { completionHeld: true } : {}),
         completionWakeStatus:
           completionWake && ownerWakeStatus(completionWake.status, completionWake.last_error),
-        unansweredCount: Number(unanswered?.count ?? 0),
-        omittedCount: total - messages.length,
+        unansweredCount: counts?.unanswered ?? 0,
+        omittedCount: (counts?.total ?? 0) - messages.length,
         messages
-      });
-    }
-    orchestrations.push({
-      orchestrationId: row.id,
-      generation: Number(row.generation),
-      state: orchestrationState(row),
-      createdAt: toIsoOrNull(row.created_at)!,
-      lastUsedAt: toIsoOrNull(row.last_used_at),
-      closedAt: toIsoOrNull(row.closed_at),
-      revokedAt: toIsoOrNull(row.revoked_at),
-      threads
-    });
-  }
+      };
+    })
+  }));
   return { coordinated, orchestrations };
 }
 
@@ -1128,10 +1189,6 @@ type OwnerAttentionRow = OwnerEscalationRow & {
   owner_notified_at: string | null;
   escalation_request_status: string | null;
 };
-
-// Unresolved: needs a reply and has neither an agent answer nor a human
-// resolution of its escalated request. The same rule as `unansweredCount`.
-const unresolved = `m.needs_reply = 1 AND m.answered_at IS NULL AND ${humanAnswer} IS NULL`;
 
 function attentionCursor(messageId: string) {
   return Buffer.from(`a1:${messageId}`).toString('base64url');

@@ -181,3 +181,42 @@ while its process is still running. So a worker can run
 woken by the exit. Untested: the interactive terminal UI, a conversation
 whose process has exited or been closed, Claude Code on the web after the
 browser closes, and the 15-minute duration. Those remain open for step 6.
+
+## Owner view query budget
+
+Objective coo:1539.jjk3, 2026-12-17. Contract impact: none.
+
+`readOwnerCoordination` (polled every 15 seconds by `useMissionCoordination`)
+used to run 3 queries plus 3 per thread (4 when a thread passed the
+200-message window). It now runs at most 5 queries per refresh, whatever the
+thread count: coordination flag, owned orchestrations, their requests, one
+window-function query for every thread's newest 200 messages with its total
+and unresolved counts, and one window-function query for every thread's latest
+completion alert. Counting runs over the thread index; full rows and bodies
+are read only for visible messages. On PostgreSQL the request and objective
+sets are `MATERIALIZED` so a cold planner cannot loop index scans per
+message. The response is unchanged: ordering, omitted and unanswered counts,
+wake states, escalation fields, owner-only access and stamp-free reads. The
+polling cadence is unchanged.
+
+Measured with a throwaway harness that seeded one orchestration per mission,
+two of three threads with a question and a note, message and completion
+wake rows in every wake state, and one thread of 207 messages. Each row
+compares the old and new implementation in the same transaction, median of
+15 reads, local SQLite and PostgreSQL 16. Responses were deep-equal at every
+size, for the owner and for non-owner callers.
+
+| Threads | Queries old → new | SQLite ms old → new | PostgreSQL ms old → new (analyzed) | PostgreSQL ms old → new (never analyzed) |
+| ------- | ----------------- | ------------------- | ---------------------------------- | ---------------------------------------- |
+| 1       | 7 → 5             | 1.9 → 2.7           | 3.9 → 5.5                          | 5.2 → 9.7                                |
+| 10      | 34 → 5            | 4.2 → 2.8           | 20.5 → 8.0                         | 17.9 → 10.4                              |
+| 100     | 304 → 5           | 31.5 → 4.4          | 125.1 → 9.7                        | 210.2 → 38.5                             |
+
+Deviations: with one long thread the new read is 1–4 ms slower, because it
+numbers all of that thread's messages instead of stopping at 201. Without
+`MATERIALIZED`, a never-analyzed PostgreSQL schema planned the 100-thread
+read at about 340 ms; the fence keeps it at 38 ms. The Needs attention read
+(`readOwnerAttention`) measured 1–8 ms at 100 threads on both databases. It
+already uses the `(workspace_id, mission_id, escalation_number)` index
+prefix, so no index was added. The conformance suite asserts that one
+thread and twelve threads cost the same number of queries, at most 6.
