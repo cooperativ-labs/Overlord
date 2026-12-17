@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "189.9.0";
+export const contractVersion = "189.10.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "16.4.0";
+export const apiVersion = "16.5.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -2550,6 +2550,14 @@ export interface CoordinationMessageDto {
   acknowledgedAt: DateTime | null;
   answeredAt: DateTime | null;
   escalatedAt: DateTime | null;
+  /**
+   * The escalation's per-mission reference (ADR 0184), such as `Q2`; null when not escalated.
+   */
+  escalationReference: string | null;
+  /**
+   * The human agent request created by the escalation; null when not escalated or when no request was created.
+   */
+  escalationRequestId: string | null;
   undeliverableAt: DateTime | null;
   /**
    * Latch held the accepted alert behind an active turn.
@@ -2568,7 +2576,7 @@ export interface CoordinationMessageDto {
    */
   unanswered: boolean;
 }
-export const coordinationMessageDtoSchema: z.ZodType<CoordinationMessageDto> = z.strictObject({ "messageId": z.string(), "sequence": z.string(), "author": z.enum(["coordinator", "worker"]), "authorKind": z.enum(["agent"]), "kind": z.string(), "body": z.string(), "needsReply": z.boolean(), "blocking": z.boolean(), "inReplyTo": z.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "undeliverableAt": dateTimeSchema.nullable(), "held": z.exactOptional(z.boolean()), "pollingOnly": z.exactOptional(z.boolean()), "wakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": z.boolean() });
+export const coordinationMessageDtoSchema: z.ZodType<CoordinationMessageDto> = z.strictObject({ "messageId": z.string(), "sequence": z.string(), "author": z.enum(["coordinator", "worker"]), "authorKind": z.enum(["agent"]), "kind": z.string(), "body": z.string(), "needsReply": z.boolean(), "blocking": z.boolean(), "inReplyTo": z.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "escalationReference": z.string().nullable(), "escalationRequestId": z.string().nullable(), "undeliverableAt": dateTimeSchema.nullable(), "held": z.exactOptional(z.boolean()), "pollingOnly": z.exactOptional(z.boolean()), "wakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": z.boolean() });
 
 export interface CoordinationThreadDto {
   threadId: string;
@@ -2623,6 +2631,26 @@ export interface MissionCoordinationDto {
   orchestrations: OwnedOrchestrationDto[];
 }
 export const missionCoordinationDtoSchema: z.ZodType<MissionCoordinationDto> = z.strictObject({ "coordinated": z.boolean(), "orchestrations": z.array(ownedOrchestrationDtoSchema) });
+
+/**
+ * One escalated worker question of the caller's own orchestration (ADR 0184). `message.body` and `message.kind` are untrusted agent text.
+ */
+export interface CoordinationEscalationDto {
+  /**
+   * Per-mission reference such as `Q2`.
+   */
+  reference: string;
+  agentRequestId: string | null;
+  orchestrationId: string;
+  orchestrationState: "open" | "closed" | "revoked";
+  threadId: string;
+  executionRequestId: string;
+  objectiveId: string;
+  objectiveTitle: string | null;
+  objectiveDisplayKey: string | null;
+  message: CoordinationMessageDto;
+}
+export const coordinationEscalationDtoSchema: z.ZodType<CoordinationEscalationDto> = z.strictObject({ "reference": z.string(), "agentRequestId": z.string().nullable(), "orchestrationId": z.string(), "orchestrationState": z.enum(["open", "closed", "revoked"]), "threadId": z.string(), "executionRequestId": z.string(), "objectiveId": z.string(), "objectiveTitle": z.string().nullable(), "objectiveDisplayKey": z.string().nullable(), "message": coordinationMessageDtoSchema });
 
 export interface MissionSummarySeenResponse {
   seenAt: DateTime;
@@ -5893,8 +5921,12 @@ export interface AgentRequestDto {
   applicationState: string;
   resolvedAt: DateTime | null;
   createdAt: DateTime;
+  /**
+   * Present only on a worker escalation of a blocking coordination question (ADR 0184): the stable, server-generated per-mission reference, such as `Q2`, that also marks the private question in the owner's coordination view. Never agent text.
+   */
+  escalationReference?: string;
 }
-const agentRequestDtoShape = { "id": z.string(), "channelId": z.string(), "missionId": z.string().nullable(), "objectiveId": z.string().nullable(), "kind": agentRequestKindSchema, "summary": z.string(), "options": z.array(agentRequestOptionSchema), "allowsFreeText": z.boolean(), "status": agentRequestStatusSchema, "resolution": jsonValueSchema, "revision": z.int().min(1), "windowExpiresAt": z.string().nullable(), "releasedReason": z.string().nullable(), "applicationState": z.string(), "resolvedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema };
+const agentRequestDtoShape = { "id": z.string(), "channelId": z.string(), "missionId": z.string().nullable(), "objectiveId": z.string().nullable(), "kind": agentRequestKindSchema, "summary": z.string(), "options": z.array(agentRequestOptionSchema), "allowsFreeText": z.boolean(), "status": agentRequestStatusSchema, "resolution": jsonValueSchema, "revision": z.int().min(1), "windowExpiresAt": z.string().nullable(), "releasedReason": z.string().nullable(), "applicationState": z.string(), "resolvedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "escalationReference": z.exactOptional(z.string()) };
 export const agentRequestDtoSchema: z.ZodType<AgentRequestDto> = z.object(agentRequestDtoShape);
 
 export interface AgentRequestDeliveryDto {
@@ -7891,6 +7923,12 @@ export interface GetMissionCoordinationPathParams {
   missionId: string;
 }
 export const getMissionCoordinationPathParamsSchema: z.ZodType<GetMissionCoordinationPathParams> = z.object({ "missionId": z.string() });
+
+export interface GetMissionEscalationPathParams {
+  missionId: string;
+  requestId: string;
+}
+export const getMissionEscalationPathParamsSchema: z.ZodType<GetMissionEscalationPathParams> = z.object({ "missionId": z.string(), "requestId": z.string() });
 
 export interface ReissueOrchestrationPathParams {
   missionId: string;
@@ -12199,6 +12237,25 @@ export const apiOperations = {
     parameters: { path: getMissionCoordinationPathParamsSchema, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionCoordinationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{missionId}/escalations/{requestId}: Read the private question linked to an escalated human request
+   */
+  getMissionEscalation: {
+    operationId: "getMissionEscalation",
+    method: "GET",
+    path: "/api/missions/{missionId}/escalations/{requestId}",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: getMissionEscalationPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: coordinationEscalationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
   },
   /**
    * POST /api/missions/{missionId}/orchestrations/{id}/reissue: Reissue an owned coordinator key

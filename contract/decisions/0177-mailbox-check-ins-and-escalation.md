@@ -52,3 +52,8 @@ A new notification type would change the REST notification vocabulary that
 mobile clients decode. Copying the question into the human request would
 move untrusted text into a prompt and mission event. A server-side escalation
 without the worker would create a decision the worker cannot receive.
+
+## Amendment (ADR 0184)
+
+The fixed question now names a server-generated per-mission reference
+`Q<n>`, so two escalations never read the same. It contains no agent text.

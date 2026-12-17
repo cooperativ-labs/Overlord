@@ -360,6 +360,7 @@ function Message({ message }: { message: CoordinationMessageDto }) {
     <li
       className="grid min-w-0 gap-1 rounded-md border border-dashed border-(--color-border) bg-muted/40 p-2"
       data-message-author={message.author}
+      data-escalation-reference={message.escalationReference ?? undefined}
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <Bot className="size-3 shrink-0 text-(--color-ink-dim)" aria-hidden />
@@ -369,6 +370,14 @@ function Message({ message }: { message: CoordinationMessageDto }) {
         </span>
         <span className="text-(--color-ink-dim)">{messageKindLabel(message.kind)}</span>
         {message.blocking ? <span className="text-(--color-ink-dim)">Blocking</span> : null}
+        {message.escalationReference ? (
+          <span
+            className="rounded-full bg-amber-100 px-2 py-0.5 font-mono text-[11px] text-amber-900 dark:bg-amber-900/40 dark:text-amber-200"
+            title="The reference shown on the human request for this question"
+          >
+            {message.escalationReference}
+          </span>
+        ) : null}
         <time className="text-(--color-ink-dim)" dateTime={message.storedAt}>
           {formatDateTime(message.storedAt)}
         </time>
@@ -391,7 +400,10 @@ function Message({ message }: { message: CoordinationMessageDto }) {
           <span>Answered {formatDateTime(message.answeredAt)}</span>
         ) : null}
         {message.escalatedAt ? (
-          <span>Escalated to a human {formatDateTime(message.escalatedAt)}</span>
+          <span>
+            Escalated to a human {formatDateTime(message.escalatedAt)}
+            {message.escalationReference ? ` as ${message.escalationReference}` : ''}
+          </span>
         ) : null}
       </div>
     </li>

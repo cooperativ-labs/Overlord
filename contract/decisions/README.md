@@ -47,6 +47,7 @@ record and the index disagree.
 - [0179 — Coordination off switch](0179-coordination-off-switch.md)
 - [0180 — Best-effort Claude cloud mailbox alerts](0180-claude-cloud-mailbox-wake.md)
 - [0182 — Latch Codex channel host](0182-latch-codex-channel-host.md)
+- [0184 — Escalation references](0184-escalation-references.md)
 - [0181 — Live Latch mailbox alerts](0181-live-latch-mailbox-alerts.md)
 - [0174 — A durable mailbox for each coordinated request (proposed)](0174-request-mailbox.md)
 - [0168 — Serve hosted MCP through a dedicated gateway](0168-hosted-mcp-gateway.md)

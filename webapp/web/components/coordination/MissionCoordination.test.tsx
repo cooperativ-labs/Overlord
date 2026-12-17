@@ -33,6 +33,8 @@ function message(overrides: Partial<Message>): Message {
     acknowledgedAt: null,
     answeredAt: null,
     escalatedAt: null,
+    escalationReference: null,
+    escalationRequestId: null,
     undeliverableAt: null,
     unanswered: false,
     ...overrides
@@ -270,6 +272,50 @@ describe('MissionCoordination', () => {
     assert.equal(screen.queryByText('Untitled objective'), null);
     assert.equal(screen.queryByText('Revoke coordinator'), null);
     assert.equal(screen.queryByText('Issue new key'), null);
+  });
+
+  it('marks each escalated question with its own reference', async () => {
+    const view = structuredClone(ownerView);
+    view.orchestrations[0]!.threads[0]!.messages.push(
+      message({
+        messageId: 'm3',
+        author: 'worker',
+        blocking: true,
+        needsReply: true,
+        body: 'Which schema?',
+        escalatedAt: '2026-12-17T10:20:00.000Z',
+        escalationReference: 'Q1',
+        escalationRequestId: 'request-1'
+      }),
+      message({
+        messageId: 'm4',
+        author: 'worker',
+        blocking: true,
+        needsReply: true,
+        body: 'Which port?',
+        escalatedAt: '2026-12-17T10:21:00.000Z',
+        escalationReference: 'Q2',
+        escalationRequestId: 'request-2'
+      })
+    );
+    serve(view);
+    const { container } = renderView({ missionId: 'mission-1' });
+    await screen.findByText('Which schema?');
+    assert.ok(screen.getByText('Q1'));
+    assert.ok(screen.getByText('Q2'));
+    assert.ok(screen.getByText(/Escalated to a human .* as Q1/));
+    assert.ok(screen.getByText(/Escalated to a human .* as Q2/));
+    const marked = [...container.querySelectorAll('[data-escalation-reference]')];
+    assert.deepEqual(
+      marked.map(node => [
+        node.getAttribute('data-escalation-reference'),
+        node.querySelector('pre')?.textContent
+      ]),
+      [
+        ['Q1', 'Which schema?'],
+        ['Q2', 'Which port?']
+      ]
+    );
   });
 
   it('labels read state from the recipient side', () => {

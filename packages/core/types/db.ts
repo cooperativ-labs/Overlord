@@ -1403,6 +1403,7 @@ export interface OrchestrationMessages {
   body_base64: string;
   escalated_at: string | null;
   escalation_event_id: string | null;
+  escalation_number: number | null;
   escalation_request_id: string | null;
   fetched_at: string | null;
   id: string | null;

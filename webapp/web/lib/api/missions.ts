@@ -47,6 +47,7 @@ import type {
 import type {
   AgentRequestDismissalBody,
   AgentRequestDismissalResultDto,
+  CoordinationEscalationDto,
   MissionCoordinationDto,
   ReissueOrchestrationResponse200,
   RevokeOrchestrationResponse200
@@ -179,6 +180,12 @@ export const missionsApi = {
   /** Owner inspection (ADR 0178): threads for the owner's web session, otherwise only the flag. */
   getMissionCoordination: (id: string) =>
     request<MissionCoordinationDto>('GET', `/api/missions/${id}/orchestrations`),
+  /** Owner lookup (ADR 0184): the private question behind an escalated human request; 404 otherwise. */
+  getMissionEscalation: (missionId: string, requestId: string) =>
+    request<CoordinationEscalationDto>(
+      'GET',
+      `/api/missions/${missionId}/escalations/${encodeURIComponent(requestId)}`
+    ),
   /** Owner-only key reissue; the new key is in this one response and is never stored. */
   reissueOrchestration: (missionId: string, orchestrationId: string, generation: number) =>
     request<ReissueOrchestrationResponse200>(

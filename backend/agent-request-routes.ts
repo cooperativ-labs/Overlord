@@ -34,7 +34,7 @@ import {
 } from '../packages/core/service/agent-session/request-delivery.ts';
 import { type ServiceContext } from '../packages/core/service/context.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
-import { asRecord } from '../packages/core/service/execution-requests.ts';
+import { asRecord, parseMetadataJson } from '../packages/core/service/execution-requests.ts';
 import { resolveDefaultLocalTargetProvider } from '../packages/core/service/local-target/default-registry.ts';
 import { cancelQueuedLocalTargetMutation } from '../packages/core/service/local-target-mutations.ts';
 
@@ -73,8 +73,17 @@ export function requestDto(request: AgentRequestRow): AgentRequestDto {
     releasedReason: request.released_reason,
     applicationState: request.application_state,
     resolvedAt: request.resolved_at,
-    createdAt: request.created_at
+    createdAt: request.created_at,
+    ...escalationReferenceOf(request)
   };
+}
+
+/** ADR 0184: the server-generated reference of a worker escalation, when this request is one. */
+function escalationReferenceOf(request: AgentRequestRow): { escalationReference?: string } {
+  const reference = parseMetadataJson(request.details_json).escalationReference;
+  return typeof reference === 'string' && /^Q[1-9]\d*$/.test(reference)
+    ? { escalationReference: reference }
+    : {};
 }
 
 /**

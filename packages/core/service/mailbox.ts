@@ -37,9 +37,18 @@ export const ESCALATION_DELAY_MS = 900_000;
 export const IDLE_NOTICE_GRACE_MS = 60_000;
 /** Durable job that checks one blocking question once it is due. Payload `{ messageId }`. */
 export const COORDINATION_QUESTION_DUE_JOB_TYPE = 'overlord.coordination.question.due.v1';
-/** Fixed human question. Message text never crosses into the human flow. */
-export const ESCALATION_QUESTION =
-  'A worker has waited 15 minutes for its coordinator to answer a blocking question. Answer here to unblock it. The question is in the private coordination thread for this objective.';
+/** The human-readable form of a per-mission escalation number (ADR 0184). */
+export function escalationReference(number: number): string {
+  return `Q${number}`;
+}
+
+/**
+ * Fixed human question naming the escalation reference (ADR 0177, ADR 0184).
+ * Message text never crosses into the human flow; the reference is server-generated.
+ */
+export function escalationQuestion(reference: string): string {
+  return `A worker has waited 15 minutes for its coordinator to answer blocking question ${reference}. Answer here to unblock it. Question ${reference} is in the private coordination thread for this objective.`;
+}
 
 export async function mailboxTransaction<T>(
   ctx: ServiceContext,
@@ -391,6 +400,7 @@ export async function sendMailboxMessage(
 
 type MessageRow = {
   id: string;
+  orchestration_id: string;
   request_id: string;
   wire_sequence: string;
   sender: string;
@@ -407,6 +417,8 @@ type MessageRow = {
   answered_at: string | null;
   answer_message_id: string | null;
   escalated_at: string | null;
+  escalation_number: number | string | null;
+  escalation_request_id: string | null;
   human_answered_at: string | null;
   undeliverable_at: string | null;
 };
@@ -665,18 +677,42 @@ export async function prepareEscalation(
   return { messageId };
 }
 
+/**
+ * Allocates the next per-mission escalation number (ADR 0184). Call inside the
+ * escalation's mailbox transaction. On PostgreSQL the mission row lock
+ * serializes allocation across orchestrations of the mission; SQLite already
+ * serializes writers. A unique index backs the allocation.
+ */
+export async function allocateEscalationNumber(
+  ctx: ServiceContext,
+  missionId: string
+): Promise<number> {
+  if (ctx.db.dialect === 'postgres')
+    await ctx.db.get('SELECT id FROM missions WHERE id = ? AND workspace_id = ? FOR UPDATE', [
+      missionId,
+      ctx.workspace.id
+    ]);
+  const row = await ctx.db.get<{ last: number | string | null }>(
+    `SELECT MAX(escalation_number) AS last FROM orchestration_messages
+     WHERE workspace_id = ? AND mission_id = ?`,
+    [ctx.workspace.id, missionId]
+  );
+  return Number(row?.last ?? 0) + 1;
+}
+
 /** Records the human request created for an escalation, in the same transaction. */
 export async function recordEscalation(
   ctx: ServiceContext,
   messageId: string,
   eventId: string,
   requestId: string | null,
+  escalationNumber: number,
   now: string
 ): Promise<void> {
   await ctx.db.run(
     `UPDATE orchestration_messages SET escalated_at = ?, escalation_event_id = ?,
-       escalation_request_id = ? WHERE id = ? AND escalated_at IS NULL`,
-    [now, eventId, requestId, messageId]
+       escalation_request_id = ?, escalation_number = ? WHERE id = ? AND escalated_at IS NULL`,
+    [now, eventId, requestId, escalationNumber, messageId]
   );
 }
 
@@ -763,6 +799,65 @@ type OwnerMessageRow = MessageRow & {
   wake_error: string | null;
 };
 
+/** Message columns of the owner view. Binds `now` and the wake topic twice, in order. */
+const ownerMessageColumns = `m.*, CAST(m.sequence AS TEXT) AS wire_sequence, ${undeliverable} AS undeliverable_at,
+  ${humanAnswer} AS human_answered_at,
+  (SELECT status FROM outbox_messages WHERE id = m.id AND workspace_id = m.workspace_id AND topic = ?) AS wake_status,
+  (SELECT last_error FROM outbox_messages WHERE id = m.id AND workspace_id = m.workspace_id AND topic = ?) AS wake_error`;
+
+function ownerMessage(message: OwnerMessageRow) {
+  const answeredAt = toIsoOrNull(message.answered_at ?? message.human_answered_at);
+  return {
+    messageId: message.id,
+    sequence: message.wire_sequence,
+    author: message.sender === coordinator ? ('coordinator' as const) : ('worker' as const),
+    authorKind: 'agent' as const,
+    kind: Buffer.from(message.kind_base64, 'base64').toString(),
+    body: Buffer.from(message.body_base64, 'base64').toString(),
+    needsReply: Boolean(message.needs_reply),
+    blocking: Boolean(message.blocking),
+    inReplyTo: message.in_reply_to,
+    storedAt: toIsoOrNull(message.stored_at)!,
+    fetchedAt: toIsoOrNull(message.fetched_at),
+    acknowledgedAt: toIsoOrNull(message.acknowledged_at),
+    answeredAt,
+    escalatedAt: toIsoOrNull(message.escalated_at),
+    escalationReference:
+      message.escalation_number === null
+        ? null
+        : escalationReference(Number(message.escalation_number)),
+    escalationRequestId: message.escalation_request_id,
+    undeliverableAt: toIsoOrNull(message.undeliverable_at),
+    ...(message.wake_error === 'held' ? { held: true } : {}),
+    ...(message.wake_error === 'polling' || (!message.wake_status && Boolean(message.needs_reply))
+      ? { pollingOnly: true }
+      : {}),
+    wakeStatus: ownerWakeStatus(message.wake_status, message.wake_error),
+    unanswered: Boolean(message.needs_reply) && answeredAt === null
+  };
+}
+
+/**
+ * True when the caller may read owner coordination content at all (ADR 0178):
+ * a browser session with no API token or project-scoped grant and a member identity.
+ */
+function ownerWebCaller(
+  ctx: ServiceContext
+): ctx is ServiceContext & { actorWorkspaceUserId: string } {
+  return (
+    ctx.source === 'webapp' &&
+    !ctx.actorTokenId &&
+    !Array.isArray(ctx.allowedProjectIds) &&
+    Boolean(ctx.actorWorkspaceUserId)
+  );
+}
+
+/** Joins and conditions that limit orchestration `o` to the caller's current ownership. */
+const ownedOrchestration = (o: string) => `JOIN workspace_users u ON u.id = ${o}.owner_id
+       AND u.workspace_id = ${o}.workspace_id AND u.profile_id = ${o}.profile_id`;
+const ownedOrchestrationWhere = (o: string) =>
+  `${o}.owner_id = ? AND u.status = 'active' AND u.deleted_at IS NULL`;
+
 /**
  * The human owner's read-only view of a mission's coordination (ADR 0178).
  *
@@ -780,8 +875,7 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
     [ctx.workspace.id, missionId]
   );
   const coordinated = exists !== undefined;
-  const web = ctx.source === 'webapp' && !ctx.actorTokenId && !Array.isArray(ctx.allowedProjectIds);
-  if (!web || !ctx.actorWorkspaceUserId) return { coordinated, orchestrations: [] };
+  if (!ownerWebCaller(ctx)) return { coordinated, orchestrations: [] };
   const owned = await ctx.db.all<{
     id: string;
     generation: number;
@@ -791,11 +885,8 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
     revoked_at: string | null;
   }>(
     `SELECT o.id, o.generation, o.created_at, o.last_used_at, o.closed_at, o.revoked_at
-     FROM orchestrations o
-     JOIN workspace_users u ON u.id = o.owner_id AND u.workspace_id = o.workspace_id
-       AND u.profile_id = o.profile_id
-     WHERE o.workspace_id = ? AND o.mission_id = ? AND o.owner_id = ?
-       AND u.status = 'active' AND u.deleted_at IS NULL
+     FROM orchestrations o ${ownedOrchestration('o')}
+     WHERE o.workspace_id = ? AND o.mission_id = ? AND ${ownedOrchestrationWhere('o')}
      ORDER BY o.created_at, o.id`,
     [ctx.workspace.id, missionId, ctx.actorWorkspaceUserId]
   );
@@ -821,10 +912,7 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
     const threads = [];
     for (const request of requests) {
       const rows = await ctx.db.all<OwnerMessageRow>(
-        `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, ${undeliverable} AS undeliverable_at,
-         ${humanAnswer} AS human_answered_at,
-         (SELECT status FROM outbox_messages WHERE id = m.id AND workspace_id = m.workspace_id AND topic = ?) AS wake_status,
-         (SELECT last_error FROM outbox_messages WHERE id = m.id AND workspace_id = m.workspace_id AND topic = ?) AS wake_error
+        `SELECT ${ownerMessageColumns}
          ${messagesFrom} WHERE m.orchestration_id = ? AND m.request_id = ?
          ORDER BY m.sequence DESC LIMIT ?`,
         [
@@ -849,33 +937,7 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
             )?.count ?? 0
           )
         : rows.length;
-      const messages = rows.map(message => {
-        const answeredAt = toIsoOrNull(message.answered_at ?? message.human_answered_at);
-        return {
-          messageId: message.id,
-          sequence: message.wire_sequence,
-          author: message.sender === coordinator ? ('coordinator' as const) : ('worker' as const),
-          authorKind: 'agent' as const,
-          kind: Buffer.from(message.kind_base64, 'base64').toString(),
-          body: Buffer.from(message.body_base64, 'base64').toString(),
-          needsReply: Boolean(message.needs_reply),
-          blocking: Boolean(message.blocking),
-          inReplyTo: message.in_reply_to,
-          storedAt: toIsoOrNull(message.stored_at)!,
-          fetchedAt: toIsoOrNull(message.fetched_at),
-          acknowledgedAt: toIsoOrNull(message.acknowledged_at),
-          answeredAt,
-          escalatedAt: toIsoOrNull(message.escalated_at),
-          undeliverableAt: toIsoOrNull(message.undeliverable_at),
-          ...(message.wake_error === 'held' ? { held: true } : {}),
-          ...(message.wake_error === 'polling' ||
-          (!message.wake_status && Boolean(message.needs_reply))
-            ? { pollingOnly: true }
-            : {}),
-          wakeStatus: ownerWakeStatus(message.wake_status, message.wake_error),
-          unanswered: Boolean(message.needs_reply) && answeredAt === null
-        };
-      });
+      const messages = rows.map(ownerMessage);
       const unanswered = await ctx.db.get<{ count: string | number }>(
         `SELECT COUNT(*) AS count FROM orchestration_messages m
          WHERE m.orchestration_id = ? AND m.request_id = ? AND m.needs_reply = 1
@@ -905,11 +967,7 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
     orchestrations.push({
       orchestrationId: row.id,
       generation: Number(row.generation),
-      state: row.revoked_at
-        ? ('revoked' as const)
-        : row.closed_at
-          ? ('closed' as const)
-          : ('open' as const),
+      state: orchestrationState(row),
       createdAt: toIsoOrNull(row.created_at)!,
       lastUsedAt: toIsoOrNull(row.last_used_at),
       closedAt: toIsoOrNull(row.closed_at),
@@ -918,4 +976,87 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
     });
   }
   return { coordinated, orchestrations };
+}
+
+function orchestrationState(row: { closed_at: string | null; revoked_at: string | null }) {
+  return row.revoked_at
+    ? ('revoked' as const)
+    : row.closed_at
+      ? ('closed' as const)
+      : ('open' as const);
+}
+
+type OwnerEscalationRow = OwnerMessageRow & {
+  orchestration_closed_at: string | null;
+  orchestration_revoked_at: string | null;
+  objective_id: string;
+  objective_title: string | null;
+  objective_display_key: string | null;
+};
+
+/**
+ * The caller's own escalated worker questions in a mission (ADR 0184),
+ * oldest reference first. Applies the owner checks of `readOwnerCoordination`
+ * on every call and is independent of the owner view's newest-200 thread
+ * window. Anyone but the current owner's web session gets an empty list.
+ * Pass `agentRequestId` to find the question linked to one human request.
+ * Reading stamps no fetch, acknowledgement or answer.
+ */
+export async function readOwnerEscalations(
+  ctx: ServiceContext,
+  missionId: string,
+  filter: { agentRequestId?: string } = {}
+) {
+  if (!ownerWebCaller(ctx)) return [];
+  const byRequest = filter.agentRequestId !== undefined;
+  const rows = await ctx.db.all<OwnerEscalationRow>(
+    `SELECT ${ownerMessageColumns}, oc.closed_at AS orchestration_closed_at,
+       oc.revoked_at AS orchestration_revoked_at, r.objective_id,
+       o.title AS objective_title, o.display_key AS objective_display_key
+     ${messagesFrom}
+     JOIN orchestrations oc ON oc.id = m.orchestration_id AND oc.workspace_id = m.workspace_id
+       AND oc.mission_id = m.mission_id
+     ${ownedOrchestration('oc')}
+     WHERE m.workspace_id = ? AND m.mission_id = ? AND m.escalation_number IS NOT NULL
+       AND ${ownedOrchestrationWhere('oc')}
+       ${byRequest ? 'AND m.escalation_request_id = ?' : ''}
+     ORDER BY m.escalation_number`,
+    [
+      nowIso(),
+      CLAUDE_WAKE_TOPIC,
+      CLAUDE_WAKE_TOPIC,
+      ctx.workspace.id,
+      missionId,
+      ctx.actorWorkspaceUserId,
+      ...(byRequest ? [filter.agentRequestId] : [])
+    ]
+  );
+  return rows.map(row => ({
+    reference: escalationReference(Number(row.escalation_number)),
+    agentRequestId: row.escalation_request_id,
+    orchestrationId: row.orchestration_id,
+    orchestrationState: orchestrationState({
+      closed_at: row.orchestration_closed_at,
+      revoked_at: row.orchestration_revoked_at
+    }),
+    threadId: row.request_id,
+    executionRequestId: row.request_id,
+    objectiveId: row.objective_id,
+    objectiveTitle: row.objective_title,
+    objectiveDisplayKey: row.objective_display_key,
+    message: ownerMessage(row)
+  }));
+}
+
+/**
+ * The private question linked to one escalated human request (ADR 0184), or
+ * null when it does not exist or the caller is not its current owner.
+ */
+export async function readOwnerEscalation(
+  ctx: ServiceContext,
+  missionId: string,
+  agentRequestId: string
+) {
+  const [escalation] = await readOwnerEscalations(ctx, missionId, { agentRequestId });
+  return escalation ?? null;
 }

@@ -62,7 +62,9 @@ import {
   enqueueLiveActivityStartForMission
 } from './live-activity-jobs.js';
 import {
-  ESCALATION_QUESTION,
+  allocateEscalationNumber,
+  escalationQuestion,
+  escalationReference,
   mailboxTransaction,
   prepareEscalation,
   recordEscalation,
@@ -3199,10 +3201,10 @@ export async function askQuestion({
         'invalid_input',
         400
       );
-    question = ESCALATION_QUESTION;
   }
+  // An escalation's fixed question names a reference allocated under the mailbox lock.
   const trimmed = question.trim();
-  if (!trimmed) {
+  if (!trimmed && blockingMessageId === undefined) {
     throw new ServiceError('Question is required', 'validation_error');
   }
   if (!allowsFreeText && options.length === 0) {
@@ -3224,15 +3226,24 @@ export async function askQuestion({
     return mailboxTransaction(ctx, async tx => {
       const prepared = await prepareEscalation(tx, mission.id, sessionKey, blockingMessageId, now);
       if ('replayEventId' in prepared) return { eventId: prepared.replayEventId };
-      const requestId = await writeAsk(eventId);
-      await recordEscalation(tx, prepared.messageId, eventId, requestId, now);
+      // ADR 0184: a stable server-generated reference links the human request
+      // to its private question. It is the only escalation-specific text.
+      const escalationNumber = await allocateEscalationNumber(tx, mission.id);
+      const reference = escalationReference(escalationNumber);
+      const requestId = await writeAsk(eventId, escalationQuestion(reference), reference);
+      await recordEscalation(tx, prepared.messageId, eventId, requestId, escalationNumber, now);
       return { eventId };
     });
   }
-  await writeAsk(eventId);
+  await writeAsk(eventId, trimmed);
   return { eventId };
 
-  async function writeAsk(eventId: string): Promise<string | null> {
+  async function writeAsk(
+    eventId: string,
+    summary: string,
+    escalation?: string
+  ): Promise<string | null> {
+    const linked = escalation === undefined ? {} : { escalationReference: escalation };
     let agentRequestId: string | null = null;
     await ctx.db.transaction(async tx => {
       const txCtx = { ...ctx, db: tx };
@@ -3256,7 +3267,7 @@ export async function askQuestion({
           mission.id,
           session.objective_id,
           session.id,
-          trimmed,
+          summary,
           ctx.source,
           ctx.actorWorkspaceUserId,
           now
@@ -3276,7 +3287,7 @@ export async function askQuestion({
           ctx: txCtx,
           channel,
           kind: !allowsFreeText && options.length > 0 ? 'choice' : 'question',
-          summary: trimmed,
+          summary,
           options,
           allowsFreeText,
           // `source_event_id` references `agent_session_events`; an ask is a
@@ -3284,12 +3295,12 @@ export async function askQuestion({
           // one way and in the event's `payload_json.agentRequestId` the other.
           sourceEventId: null,
           windowExpiresAt: null,
-          details: { missionEventId: eventId }
+          details: { missionEventId: eventId, ...linked }
         });
         agentRequestId = request.id;
         await txCtx.db.run(
           `UPDATE mission_events SET payload_json = ? WHERE id = ? AND workspace_id = ?`,
-          [JSON.stringify({ agentRequestId: request.id }), eventId, ctx.workspace.id]
+          [JSON.stringify({ agentRequestId: request.id, ...linked }), eventId, ctx.workspace.id]
         );
       }
       await enqueueWebhookEvent(txCtx, {

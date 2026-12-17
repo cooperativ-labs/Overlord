@@ -981,6 +981,254 @@ async function exerciseOwnerView() {
   assert.deepEqual(await view({ ...ownerCtx, actorWorkspaceUserId: member }), flagOnly);
 }
 
+/**
+ * ADR 0184: two escalations from one worker session carry distinct, stable
+ * references on the human request and the private question, settle
+ * independently and are readable directly by the current owner only.
+ */
+async function exerciseEscalationReferences() {
+  const { createProject, updateMission } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { readOwnerCoordination, readOwnerEscalation, readOwnerEscalations } =
+    await import('../packages/core/service/mailbox.ts');
+  const { getRequest, resolveRequest } =
+    await import('../packages/core/service/agent-session/requests.ts');
+  const { requestDto } = await import('./agent-request-routes.ts');
+  const { buildWebappServiceContext, requireDatabaseClient } = await import('./db.ts');
+  const db = requireDatabaseClient();
+  const ownerCtx = buildWebappServiceContext();
+  const project = await createProject({ name: 'Escalation references' });
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify([{ instructions: 'Twice blocked worker' }])
+    }
+  })) as { mission: { id: string }; objectives: { id: string }[] };
+  const missionId = created.mission.id;
+  await updateMission(missionId, { allowParallelObjectives: true });
+  const call = <T>(command: string, flags: Record<string, string> = {}) =>
+    runProtocolSubcommand(command, {
+      flags: { '--mission-id': missionId, ...flags }
+    }) as Promise<T>;
+  const coordinator = await call<Coordinator>('open-orchestration', { '--operation-id': 'refs' });
+  const key = { '--coordinator-key': coordinator.coordinatorKey };
+  const [requestId] = (
+    await call<{ results: Item[] }>('launch-objectives', {
+      ...key,
+      '--objectives-json': JSON.stringify([
+        { objectiveId: created.objectives[0]!.id, agent: 'codex', executor: { kind: 'inline' } }
+      ])
+    })
+  ).results.map(item => item.executionRequestId);
+  const worker = await call<Attached>('attach', { '--execution-request-id': requestId! });
+  const workerKey = { '--session-key': worker.sessionKey };
+  const ask = (operationId: string, body: string) =>
+    call<Receipt>('send-message', {
+      ...workerKey,
+      '--to': 'orchestrator',
+      '--operation-id': operationId,
+      '--kind': 'question',
+      '--blocking': 'true',
+      '--body': body
+    });
+  const backdate = (id: string) =>
+    db.run('UPDATE orchestration_messages SET stored_at = ? WHERE id = ?', [
+      new Date(Date.now() - 16 * 60_000).toISOString(),
+      id
+    ]);
+  const escalate = (id: string) =>
+    call<{ eventId: string }>('ask', { ...workerKey, '--blocking-message-id': id });
+
+  const first = await ask('schema', 'Which schema? <b>ref-secret-one</b>');
+  const second = await ask('port', 'Which port? ref-secret-two');
+  await backdate(first.messageId);
+  await backdate(second.messageId);
+  const firstAsk = await escalate(first.messageId);
+  const secondAsk = await escalate(second.messageId);
+  assert.notEqual(firstAsk.eventId, secondAsk.eventId);
+  // Retries replay the original ask and keep the reference.
+  assert.deepEqual(await escalate(second.messageId), secondAsk);
+  assert.deepEqual(await escalate(first.messageId), firstAsk);
+
+  const requests = await db.all<{ id: string; summary: string; details_json: string }>(
+    'SELECT id, summary, details_json FROM agent_requests WHERE mission_id = ? ORDER BY created_at, id',
+    [missionId]
+  );
+  assert.equal(requests.length, 2);
+  const linked = await db.all<{
+    id: string;
+    escalation_request_id: string;
+    escalation_number: number;
+  }>(
+    `SELECT id, escalation_request_id, escalation_number FROM orchestration_messages
+     WHERE mission_id = ? AND escalation_number IS NOT NULL ORDER BY escalation_number`,
+    [missionId]
+  );
+  assert.deepEqual(
+    linked.map(row => [row.id, Number(row.escalation_number)]),
+    [
+      [first.messageId, 1],
+      [second.messageId, 2]
+    ]
+  );
+  const requestFor = (reference: string, messageId: string) => {
+    const requestRowId = linked.find(row => row.id === messageId)!.escalation_request_id;
+    const row = requests.find(item => item.id === requestRowId)!;
+    assert.match(row.summary, new RegExp(`blocking question ${reference}\\.`));
+    assert.doesNotMatch(row.summary, /ref-secret/);
+    return row.id;
+  };
+  const q1 = requestFor('Q1', first.messageId);
+  const q2 = requestFor('Q2', second.messageId);
+  assert.notEqual(
+    requests.find(row => row.id === q1)!.summary,
+    requests.find(row => row.id === q2)!.summary
+  );
+  const dtoOf = async (id: string) =>
+    requestDto((await getRequest({ ctx: ownerCtx, requestId: id }))!);
+  assert.equal((await dtoOf(q1)).escalationReference, 'Q1');
+  assert.equal((await dtoOf(q2)).escalationReference, 'Q2');
+  for (const eventId of [firstAsk.eventId, secondAsk.eventId]) {
+    const event = await db.get<{ summary: string; payload_json: string }>(
+      'SELECT summary, payload_json FROM mission_events WHERE id = ?',
+      [eventId]
+    );
+    assert.doesNotMatch(String(event?.summary) + String(event?.payload_json), /ref-secret/);
+  }
+  const notifications = await db.all<Record<string, unknown>>(
+    'SELECT * FROM notifications WHERE mission_id = ?',
+    [missionId]
+  );
+  assert.doesNotMatch(JSON.stringify(notifications), /ref-secret/);
+
+  // The owner reads each question directly, outside the newest-200 window.
+  const previousLimit = process.env.OVERLORD_MAILBOX_SENDS_PER_MINUTE;
+  process.env.OVERLORD_MAILBOX_SENDS_PER_MINUTE = '1000';
+  try {
+    for (let index = 0; index < 200; index += 1)
+      await call<Receipt>('send-message', {
+        ...key,
+        '--to': requestId!,
+        '--operation-id': `filler-${index}`,
+        '--kind': 'note',
+        '--body': `Filler ${index}`
+      });
+  } finally {
+    if (previousLimit === undefined) delete process.env.OVERLORD_MAILBOX_SENDS_PER_MINUTE;
+    else process.env.OVERLORD_MAILBOX_SENDS_PER_MINUTE = previousLimit;
+  }
+  const lookup = (ctx: typeof ownerCtx, id: string) =>
+    db.transaction(tx => readOwnerEscalation({ ...ctx, db: tx }, missionId, id));
+  const list = (ctx: typeof ownerCtx) =>
+    db.transaction(tx => readOwnerEscalations({ ...ctx, db: tx }, missionId));
+  const window = (await db.transaction(tx =>
+    readOwnerCoordination({ ...ownerCtx, db: tx }, missionId)
+  )) as OwnerView;
+  const windowed = window.orchestrations[0]!.threads[0]!;
+  assert.ok(windowed.messages.every(message => message.messageId !== first.messageId));
+  const one = await lookup(ownerCtx, q1);
+  assert.equal(one?.reference, 'Q1');
+  assert.equal(one?.agentRequestId, q1);
+  assert.equal(one?.threadId, requestId);
+  assert.equal(one?.objectiveId, created.objectives[0]!.id);
+  assert.equal(one?.message.messageId, first.messageId);
+  assert.equal(one?.message.body, 'Which schema? <b>ref-secret-one</b>');
+  assert.equal(one?.message.escalationReference, 'Q1');
+  assert.equal(one?.message.escalationRequestId, q1);
+  assert.equal(one?.message.answeredAt, null);
+  assert.equal((await lookup(ownerCtx, q2))?.message.messageId, second.messageId);
+  assert.deepEqual(
+    (await list(ownerCtx)).map(item => [item.reference, item.agentRequestId]),
+    [
+      ['Q1', q1],
+      ['Q2', q2]
+    ]
+  );
+  assert.equal(await lookup(ownerCtx, 'unknown-request'), null);
+  // Reading stamps no receipt.
+  assert.equal(
+    (
+      await db.get<{ fetched_at: string | null }>(
+        'SELECT fetched_at FROM orchestration_messages WHERE id = ?',
+        [first.messageId]
+      )
+    )?.fetched_at,
+    null
+  );
+
+  // Answer in reverse order: each human answer settles only its own question.
+  const answer = async (id: string, text: string) => {
+    const row = await getRequest({ ctx: ownerCtx, requestId: id });
+    const result = await resolveRequest({
+      ctx: buildWebappServiceContext(),
+      requestId: id,
+      resolution: { text },
+      expectedRevision: row!.revision
+    });
+    assert.equal(result.resolved, true);
+  };
+  await answer(q2, 'Use 8080');
+  assert.ok((await lookup(ownerCtx, q2))?.message.answeredAt);
+  assert.equal((await lookup(ownerCtx, q2))?.message.unanswered, false);
+  assert.equal((await lookup(ownerCtx, q1))?.message.answeredAt, null);
+  assert.equal((await lookup(ownerCtx, q1))?.message.unanswered, true);
+  await answer(q1, 'Use the new schema');
+  assert.ok((await lookup(ownerCtx, q1))?.message.answeredAt);
+  const settled = await call<Thread>('thread', {
+    ...workerKey,
+    '--thread-id': requestId!,
+    '--limit': '10'
+  });
+  assert.ok(settled.messages.find(m => m.messageId === first.messageId)?.answeredAt);
+  assert.ok(settled.messages.find(m => m.messageId === second.messageId)?.answeredAt);
+  // References survive settlement and retries.
+  assert.deepEqual(await escalate(first.messageId), firstAsk);
+  assert.deepEqual(
+    (await list(ownerCtx)).map(item => item.reference),
+    ['Q1', 'Q2']
+  );
+  assert.equal((await dtoOf(q1)).escalationReference, 'Q1');
+
+  // Other members, admins, tokens and agents learn nothing.
+  const workspaceId = ownerCtx.workspace.id;
+  const member = await seedAuthenticatedOperatorClient({
+    client: db,
+    workspaceId,
+    profileId: 'refs-member',
+    workspaceUserId: 'refs-member-user'
+  });
+  await db.run(`UPDATE role_assignments SET role_key = 'MEMBER' WHERE workspace_user_id = ?`, [
+    member
+  ]);
+  const admin = await seedAuthenticatedOperatorClient({
+    client: db,
+    workspaceId,
+    profileId: 'refs-admin',
+    workspaceUserId: 'refs-admin-user'
+  });
+  for (const ctx of [
+    { ...ownerCtx, actorWorkspaceUserId: member },
+    { ...ownerCtx, actorWorkspaceUserId: admin },
+    { ...ownerCtx, actorTokenId: 'owner-token' },
+    { ...ownerCtx, allowedProjectIds: [project.id] },
+    { ...ownerCtx, source: 'protocol' as const },
+    { ...ownerCtx, actorWorkspaceUserId: null }
+  ]) {
+    assert.equal(await lookup(ctx, q1), null);
+    assert.equal(await lookup(ctx, q2), null);
+    assert.deepEqual(await list(ctx), []);
+  }
+  // Current ownership is checked on every lookup.
+  const ownerId = ownerCtx.actorWorkspaceUserId!;
+  await db.run(`UPDATE workspace_users SET status = 'disabled' WHERE id = ?`, [ownerId]);
+  try {
+    assert.equal(await lookup(ownerCtx, q1), null);
+  } finally {
+    await db.run(`UPDATE workspace_users SET status = 'active' WHERE id = ?`, [ownerId]);
+  }
+  assert.equal((await lookup(ownerCtx, q1))?.reference, 'Q1');
+}
+
 /** ADR 0179: the operator off switch stops new coordination and keeps threads readable. */
 async function exerciseOffSwitch() {
   const { createProject, updateMission } = await import('./repository.ts');
@@ -1628,6 +1876,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseHostedClaudeWake(adapter);
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('links each escalated human request to its own question by a stable reference', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseEscalationReferences();
       } finally {
         await handle.cleanup();
       }

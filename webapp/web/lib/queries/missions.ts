@@ -896,6 +896,20 @@ export const useMissionCoordination = (missionId: string, enabled = true) =>
         : 15_000
   });
 
+/**
+ * The private question behind an escalated human request (ADR 0184). Only the
+ * coordination owner's web session gets it; everyone else gets a 404, which is
+ * not retried.
+ */
+export const useMissionEscalation = (missionId: string, requestId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.missionEscalation(missionId, requestId),
+    queryFn: () => api.getMissionEscalation(missionId, requestId),
+    enabled: enabled && Boolean(missionId) && Boolean(requestId),
+    retry: false,
+    refetchInterval: query => (query.state.status === 'error' ? false : 15_000)
+  });
+
 /** Owner reissue. The returned key is shown once by the caller and never cached. */
 export function useReissueCoordinator(missionId: string) {
   const qc = useQueryClient();

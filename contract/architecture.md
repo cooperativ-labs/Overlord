@@ -1760,6 +1760,9 @@ read-only inspection in both editions. Any mission reader receives
 `coordinated`; only the owner's browser session receives its orchestrations,
 threads and agent-written messages with receipts. The read stamps no receipt,
 is `private, no-store`, and has no realtime signal, so clients poll it.
+`GET /api/missions/{missionId}/escalations/{requestId}` (ADR 0184) returns
+the private question behind one escalated human request, with its `Q<n>`
+reference, to the same owner session only; everyone else gets 404.
 The core transaction owns the link between a coordinator and newly inserted
 agent batch requests. Launch provenance and the current eligible session
 remain separate. No runner, mobile or web client upgrade is required to

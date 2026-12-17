@@ -29,6 +29,30 @@ behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
 commands to the CLI's key-command help list. No interface, data or behavior
 changes.
 
+## [189.10.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.10.0, from 189.9.0.
+
+### Escalation references
+
+Contract impact: minor. ADR 0184 gives each worker escalation a stable,
+server-generated per-mission reference `Q<n>` (nullable
+`orchestration_messages.escalation_number`, unique per workspace and mission,
+additive migration on both engines). The fixed human question of ADR 0177 names
+the reference, so two escalations from one worker no longer read the same.
+`AgentRequestDto` adds optional `escalationReference`; `CoordinationMessageDto`
+adds `escalationReference` and `escalationRequestId`. OpenAPI 16.5.0 adds
+`GET /api/missions/{missionId}/escalations/{requestId}` (`getMissionEscalation`,
+`mission:read`, webapp consumer): the private question behind one escalated
+human request, independent of the owner view's 200-message window, for the
+current owner's web session only under the ADR 0178 checks; everyone else gets
+404. Reading stamps no receipt and responses are `private, no-store`. Answers
+stay in the human request flow. The web request card shows the reference and
+the owner's question; the coordination view marks the message. No Protocol
+command, MCP, CLI or mobile change.
+
 ## [189.9.0] - 2026-12-17
 
 ### Coordination

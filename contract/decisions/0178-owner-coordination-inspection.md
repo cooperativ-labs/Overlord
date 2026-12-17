@@ -63,3 +63,9 @@ Reusing the agent `thread` command would require a coordinator key in the
 browser and would stamp receipts. Adding the flag to the mission detail DTO
 would change a widely used shape for a rarely needed fact. Admin read access
 would contradict Q3.
+
+## Amendment (ADR 0184)
+
+Each message adds `escalationReference` and `escalationRequestId`. The owner
+can also read the question linked to one escalated human request directly,
+outside the newest-200 window, under the same owner checks.

@@ -2356,6 +2356,10 @@ foreign keys; mission deletion removes both sides. The human answer time is
 read from the resolved `agent_requests` row, never copied from agent text.
 Nullable `owner_notified_at` records the single content-free owner notice for
 an idle worker. Escalation and notice never carry message text.
+Nullable `escalation_number` (ADR 0184) is the per-mission escalation number
+shown as reference `Q<n>`, assigned once with `escalated_at` and unique per
+workspace and mission. An index on `escalation_request_id` serves the owner
+lookup from a human request.
 
 ### `execution_requests`
 

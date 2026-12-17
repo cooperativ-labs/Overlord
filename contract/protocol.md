@@ -1223,7 +1223,8 @@ Without a coordinator key the previous snapshot and cursor behavior applies.
   (otherwise 404 `not_found`), stored at least 900 seconds earlier (409
   `escalation_not_due`) and unanswered (409 `already_settled`). A retry returns
   the original `eventId` and creates nothing. The message records
-  `escalatedAt`.
+  `escalatedAt` and a per-mission reference `Q<n>` (ADR 0184) that the fixed
+  question names, so two escalations never read the same. A retry keeps it.
 - The first answer wins. After escalation, a coordinator `answer` gets 409
   `already_settled`; only the human resolution of the escalated request sets
   the message `answeredAt`. Agent messages never resolve a human request.

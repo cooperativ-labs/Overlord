@@ -358,6 +358,10 @@ orchestration. Every other caller, including a workspace admin, an API
 token or an agent, receives only whether a coordinated run exists.
 Inspection stamps no mailbox receipt.
 
+The escalation lookup (ADR 0184) requires mission-read permission and
+applies the same owner checks on every call. Every other caller receives
+404, as if no escalation existed.
+
 Claude cloud wake-up (ADR 0180) binds the cloud reference from that owner's
 authenticated originating Claude session. Only the pinned target owner's
 registered native Mac runner may claim and report a wake attempt. The dispatch
