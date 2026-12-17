@@ -639,7 +639,11 @@ for (const status of ['queued', 'launched'] as const) {
 
 test('coordinator never adopts a human launch and a failed keyed runner replay reports failed', async () => {
   const project = await reachableProject('Delegated runner');
-  const { mission, objectives } = await missionWith(project.id, ['Human', 'Agent']);
+  const { mission, objectives } = await missionWith(project.id, [
+    'Human',
+    'Agent',
+    'Inline mailbox'
+  ]);
   const human = await launchObjective(objectives[0]!.id, { agent: 'codex' });
   const { dispatchMcpRequest } = await import('../mcp/server.ts');
   async function tool(name: string, args: Record<string, unknown>) {
@@ -649,7 +653,7 @@ test('coordinator never adopts a human launch and a failed keyed runner replay r
       method: 'tools/call',
       params: { name, arguments: { missionId: mission.id, ...args } }
     })) as { result: { isError?: boolean; structuredContent: Record<string, unknown> } };
-    assert.ok(!rpc.result.isError);
+    assert.ok(!rpc.result.isError, JSON.stringify(rpc.result));
     return rpc.result.structuredContent;
   }
   const { coordinatorKey, orchestrationId } = await tool('overlord_open_orchestration', {
@@ -660,7 +664,10 @@ test('coordinator never adopts a human launch and a failed keyed runner replay r
       await tool('overlord_launch_objectives', {
         coordinatorKey,
         operationId: 'runner_launch',
-        objectives: objectives.map(o => ({ objectiveId: o.id }))
+        objectives: objectives.map((o, index) => ({
+          objectiveId: o.id,
+          ...(index === 2 ? { executor: { kind: 'inline' }, agent: 'codex' } : {})
+        }))
       })
     ).results as Array<
       ItemResult & { coordination?: { requestStatus: string; orchestrationId: string } }
@@ -669,6 +676,28 @@ test('coordinator never adopts a human launch and a failed keyed runner replay r
   assert.equal(first[0]!.request?.id, human.id);
   assert.equal(first[0]!.coordination, undefined);
   assert.equal(first[1]!.coordination?.orchestrationId, orchestrationId);
+  const requestId = first[2]!.request!.id;
+  const receipt = await tool('overlord_send_message', {
+    coordinatorKey,
+    operationId: 'private_message',
+    to: requestId,
+    kind: 'question',
+    body: '  Is the runner ready?  ',
+    needsReply: false
+  });
+  const worker = await tool('overlord_attach_session', { executionRequestId: requestId });
+  const workerInbox = await tool('overlord_inbox', { sessionKey: worker.sessionKey });
+  const received = (workerInbox.messages as Record<string, unknown>[])[0]!;
+  assert.equal(received.messageId, receipt.messageId);
+  assert.equal(received.body, '  Is the runner ready?  ');
+  assert.equal(received.needsReply, false);
+  await tool('overlord_ack', { sessionKey: worker.sessionKey, messageIds: [receipt.messageId] });
+  const thread = await tool('overlord_thread', { coordinatorKey, threadId: requestId });
+  assert.ok((thread.messages as Record<string, unknown>[])[0]!.acknowledgedAt);
+  assert.deepEqual((await tool('overlord_mission_status', { coordinatorKey })).coordination, {
+    unreadMessages: 0,
+    latestInboxSequence: '0'
+  });
   db.prepare("UPDATE execution_requests SET status = 'failed' WHERE id = ?").run(
     first[1]!.request!.id
   );

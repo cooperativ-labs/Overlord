@@ -2315,6 +2315,35 @@ is resolved through the mission. Delete on mission or enclosing project
 deletion. Clear the request foreign key on deletion. No credential or digest
 is published in a feed, event, webhook, launch payload or general context.
 
+### `orchestration_messages`
+
+Private mailbox rows belong to a workspace, mission, orchestration and exact
+execution request. These are foreign keys and service transactions verify
+the matching parent chain. Project is resolved through the mission. Mission
+and enclosing project deletion cascade through the orchestration. Account
+deletion revokes credentials and clears the optional author session reference
+for the deleted member. Surviving mission history is retained.
+
+`orchestrations.mailbox_sequence` is a 64-bit counter starting at zero.
+Hold the orchestration lock through allocation and insert. The nullable
+`mailbox_cursor_secret` is generated on first mailbox use and stored only
+on the private record. Account deletion clears it.
+
+Each message has immutable `id`, `sequence`, `sender`, `recipient`,
+`operation_id`, `payload_digest`, `kind_base64`, `body_base64`, `needs_reply`,
+`blocking`, optional `in_reply_to` and `stored_at`. An endpoint is
+`orchestrator` or the execution request ID. `sender_session_id` records the
+authoring worker session where applicable. Text fields containing message
+content preserve UTF-8 bytes across database engines. Sequence and sender
+operation ID are unique per orchestration (operation IDs scoped to sender).
+Indexes support recipient paging, thread paging and rate enforcement.
+
+Nullable `fetched_at`, `acknowledged_at`, `answered_at` and
+`answer_message_id` record independent receipts. Undeliverable time is
+derived from the durable request lifecycle for outstanding worker mail,
+including an unswept delegation expiry. Message text and thread identity
+stay out of generic events, webhooks, feeds, logs, prompts and search.
+
 ### `execution_requests`
 
 Durable queue for manual run, Run Queue dispatch, and — under
@@ -3706,6 +3735,7 @@ Open extension values:
 - `workspaces.kind`, `profiles.kind`, `execution_targets.type`, `project_resources.type`, `storage_buckets.storage_backend`, `artifacts.type`, `mission_events.source`, `entity_changes.entity_type`, `entity_changes.source`, `outbox_messages.topic`, `worker_jobs.type` (including core-documented `overlord.delivery.compose.v1`, `overlord.mission.summary.compose.v1` and `overlord.objective.brief.compose.v1`), RBAC permission names, connector identifiers, and `webhook_subscriptions.event_types_json` values (the webhook event catalog).
 - `execution_targets.type` documents `local` and `virtual` as core values. No surface realizes a `virtual` target (ADR 0145).
 - Virtual execution target open vocabularies: `execution_target_registrations.gateway_key` (namespaced adapter key, e.g. `racecar` — **not** an `execution_targets.type`), `execution_target_registrations.health` (`healthy`, `degraded`, `unreachable`, `unknown`), `project_resource_sources.source_kind` (`git`, `local_checkout`, `source_bundle`, …), `execution_request_observations.kind` (`progress`, `launch`, `failure`, `lifecycle_resource`, …), `execution_request_grants.kind` (`launch`, `attachment`, `download`, `credential_reference`, …), `execution_requests.failure_code` (typed, e.g. `source_incompatible`), `execution_requests.failure_phase` (`claim`, `source`, `environment`, `launch`, …), and `mission_target_resources.kind` (`car`, `environment`, `run`, …).
+- Private mailbox kinds (decoded `orchestration_messages.kind_base64`, ADR 0176): `note`, `question`, `answer`, `guidance` and `intervention_request`. Reads preserve other values and clients treat them as notes.
 - Extension values must be namespaced unless they are accepted into core documentation.
 - `execution_requests.status` remains the **closed** vocabulary above and is **not** extended by virtual targets: preparation and realization are recorded as append-only `execution_request_observations`, not as new statuses.
 

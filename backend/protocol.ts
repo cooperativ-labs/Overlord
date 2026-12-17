@@ -14,6 +14,7 @@ import { artifactSubcommands } from './protocol/artifacts.ts';
 import { authorizeProtocolWorkspace, protocolContextFor } from './protocol/context.ts';
 import { type ProtocolRequestBody, type SubcommandTable } from './protocol/flags.ts';
 import { itemSubcommands } from './protocol/items.ts';
+import { mailboxSubcommands } from './protocol/mailbox.ts';
 import { missionCardSubcommands } from './protocol/mission-cards.ts';
 import { missionSubcommands } from './protocol/missions.ts';
 import { objectiveQueueSubcommands } from './protocol/objective-queue.ts';
@@ -117,6 +118,7 @@ const SUBCOMMANDS = mergeSubcommandTables(
   itemSubcommands,
   missionSubcommands,
   agentLaunchSubcommands,
+  mailboxSubcommands,
   missionCardSubcommands,
   searchSubcommands,
   runQueueSubcommands,

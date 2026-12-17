@@ -98,7 +98,8 @@ sessionLifecycle:
     cliSummary: 'Read all objectives or wait for a change from a saved cursor'
     description: Read mission lifecycle state or resume a bounded wait from a prior snapshot.
     requiredFlags: []
-    optionalFlags: [--mission-id, --objective-id, --cursor, --wait-ms]
+    optionalFlags: [--mission-id, --objective-id, --cursor, --wait-ms, --coordinator-key, --coordinator-key-file]
+    cliOnlyFlags: [--orchestration-id]
     responseShapeVersion: 1
     sideEffects: []
     notes:
@@ -106,6 +107,7 @@ sessionLifecycle:
       - 'Mission reference required. Without a cursor returns snapshot, mission, ordered objectives and cursor. With cursor and optional wait-ms (0..5000), returns changed with the same fields, timeout with cursor, or cursor_expired.'
       - 'Blockers and pending decisions include reason, responsible actor, authorized actions and a nullable human route. Answer delivery reports the observed lifecycle without exposing the recorded answer. Native approval is a human decision.'
       - "Optional capacity (ADR 0170): { parallelAllowed, activeObjectiveIds, launchableNow, held: [{ objectiveId, reason }], defaultExecutor }. held reason is sibling_active, manual, no_instruction or not_launchable; launchableNow is computed with the launch checks (sibling lock, objective state, assigned agent, instructions), ignores Run Queue membership, and is an advisory snapshot that launch re-checks under the mission lock. defaultExecutor is the caller's web-app target selection ({ kind: target, executionTargetId, label, reachable }) or { kind: any }. capacity is part of the cursor hash."
+      - 'A verified coordinator key adds private coordination unreadMessages and latestInboxSequence. Cursors from a different scope give invalid_cursor.'
   mission-items:
     transport: protocol
     cliSummary: 'Page full open-item detail (--limit 1..200 --offset 0); requires a session'
@@ -775,6 +777,54 @@ missionDiscovery:
     optionalFlags: []
     responseShape: '{ orchestrationId, closedAt }'
     sideEffects: [close-orchestration]
+
+  send-message:
+    transport: protocol
+    cliSummary: 'Store a private agent message with an operation ID and --body-file PATH (or -)'
+    description: 'Send to orchestrator or a linked execution request'
+    requiredFlags: [--mission-id, --operation-id, --to, --kind, --body | --body-file]
+    optionalFlags: [--objective-id, --session-key, --coordinator-key, --coordinator-key-file, --in-reply-to, --needs-reply, --blocking]
+    cliOnlyFlags: [--orchestration-id]
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
+    responseShape: '{ messageId, threadId, storedAt }'
+    sideEffects: [store-private-message]
+
+  inbox:
+    transport: protocol
+    cliSummary: 'Read unacknowledged private messages, optionally waiting up to 5000 ms'
+    description: 'Read the authenticated endpoint inbox'
+    requiredFlags: [--mission-id]
+    optionalFlags: [--objective-id, --session-key, --coordinator-key, --coordinator-key-file, --cursor, --limit, --wait-ms]
+    cliOnlyFlags: [--orchestration-id]
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
+    responseShape: '{ messages, nextCursor, outstandingCount }'
+    sideEffects: [record-first-fetch]
+
+  ack:
+    transport: protocol
+    cliSummary: 'Acknowledge 1 to 50 received messages atomically'
+    description: 'Acknowledge explicit message IDs'
+    requiredFlags: [--mission-id, --message-ids-json | --message-ids-file]
+    optionalFlags: [--objective-id, --session-key, --coordinator-key, --coordinator-key-file]
+    cliOnlyFlags: [--orchestration-id]
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
+    responseShape: '{ acknowledgements }'
+    sideEffects: [record-acknowledgement]
+
+  thread:
+    transport: protocol
+    cliSummary: 'Read a private conversation by execution request ID'
+    description: 'Page through both directions of an authorized thread'
+    requiredFlags: [--mission-id, --thread-id]
+    optionalFlags: [--objective-id, --session-key, --coordinator-key, --coordinator-key-file, --cursor, --limit]
+    cliOnlyFlags: [--orchestration-id]
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
+    responseShape: '{ messages, nextCursor }'
+    sideEffects: [record-first-fetch]
 
   launch-objectives:
     transport: protocol

@@ -4,6 +4,7 @@ import { mkdtempSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, it } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { listenForTest } from './http/test-app-fixture.ts';
 import {
@@ -331,12 +332,242 @@ async function exercise() {
   assert.equal(retired.profile_id, null);
   assert.equal(retired.key_hash, null);
 }
+type Message = {
+  messageId: string;
+  body: string;
+  sequence: string;
+  fetchedAt?: string;
+  answeredAt?: string;
+  acknowledgedAt?: string;
+  undeliverableAt?: string;
+};
+type Inbox = { messages: Message[]; nextCursor: string; outstandingCount: number };
+type Thread = { messages: Message[]; nextCursor: string | null };
+type Receipt = { messageId: string; threadId: string; storedAt: string };
+type Status = {
+  cursor: string;
+  status: string;
+  coordination?: { unreadMessages: number; latestInboxSequence: string };
+};
+
+async function exerciseMailbox() {
+  const { createProject, updateMission, deleteMission } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { ownerAction } = await import('../packages/core/service/orchestrations.ts');
+  const { buildWebappServiceContext, requireDatabaseClient } = await import('./db.ts');
+  const project = await createProject({ name: 'Mailbox origin' });
+  const destination = await createProject({ name: 'Mailbox destination' });
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify(
+        ['First worker', 'Second worker', 'Expired worker'].map(instructions => ({ instructions }))
+      )
+    }
+  })) as { mission: { id: string }; objectives: { id: string }[] };
+  const missionId = created.mission.id;
+  await updateMission(missionId, { allowParallelObjectives: true });
+  const call = <T>(command: string, flags: Record<string, string> = {}) =>
+    runProtocolSubcommand(command, {
+      flags: { '--mission-id': missionId, ...flags }
+    }) as Promise<T>;
+  const coordinator = await call<Coordinator>('open-orchestration', {
+    '--operation-id': 'mailbox'
+  });
+  const key = { '--coordinator-key': coordinator.coordinatorKey };
+  const unrelated = await call<Coordinator>('open-orchestration', {
+    '--operation-id': 'unrelated'
+  });
+  const launch = async (ids: string[]) =>
+    (
+      await call<{ results: Item[] }>('launch-objectives', {
+        ...key,
+        '--objectives-json': JSON.stringify(
+          ids.map(objectiveId => ({ objectiveId, agent: 'codex', executor: { kind: 'inline' } }))
+        )
+      })
+    ).results.map(item => item.executionRequestId);
+  const [first, second, expired] = await launch(created.objectives.map(objective => objective.id));
+  const send = (
+    actor: Record<string, string>,
+    to: string,
+    operationId: string,
+    body: string,
+    extra: Record<string, string> = {}
+  ) =>
+    call<Receipt>('send-message', {
+      ...actor,
+      '--to': to,
+      '--operation-id': operationId,
+      '--body': body,
+      '--kind': 'note',
+      ...extra
+    });
+  const inbox = (actor: Record<string, string>, extra: Record<string, string> = {}) =>
+    call<Inbox>('inbox', { ...actor, ...extra });
+  const thread = (actor: Record<string, string>, id: string) =>
+    call<Thread>('thread', { ...actor, '--thread-id': id });
+  const ack = (actor: Record<string, string>, ids: string[]) =>
+    call<{ acknowledgements: { messageId: string; acknowledgedAt: string }[] }>('ack', {
+      ...actor,
+      '--message-ids-json': JSON.stringify(ids)
+    });
+  const attach = (requestId: string, predecessor?: string) =>
+    call<Worker>('attach', {
+      '--execution-request-id': requestId,
+      ...(predecessor
+        ? {
+            '--mailbox-successor-json': JSON.stringify({
+              previousSessionId: predecessor,
+              replaceLive: true
+            })
+          }
+        : {})
+    });
+
+  const db = requireDatabaseClient();
+  const ordinary = await call<Status>('mission-status');
+  const privateStatus = await call<Status>('mission-status', key);
+  assert.deepEqual(privateStatus.coordination, { unreadMessages: 0, latestInboxSequence: '0' });
+  assert.equal(ordinary.coordination, undefined);
+  await assert.rejects(call('mission-status', { ...key, '--cursor': ordinary.cursor }), {
+    code: 'invalid_cursor'
+  });
+  await assert.rejects(call('mission-status', { '--cursor': privateStatus.cursor }), {
+    code: 'invalid_cursor'
+  });
+
+  const body = '  private-mailbox-🧪\n/approve\u0000  ';
+  const held = await send(key, first!, 'held', body, { '--kind': 'question' });
+  assert.deepEqual(await send(key, first!, 'held', body, { '--kind': 'question' }), held);
+  await assert.rejects(send(key, first!, 'held', body), { code: 'operation_conflict' });
+  await assert.rejects(send(key, first!, 'large', '🧪'.repeat(2049)), { code: 'body_too_large' });
+  const lost = await send(key, expired!, 'will-expire', 'Pinned to original reservation');
+  await db.run('UPDATE execution_requests SET delegation_expires_at = ? WHERE id = ?', [
+    '2020-01-01T00:00:00.000Z',
+    expired
+  ]);
+  await assert.rejects(send(key, expired!, 'too-late', 'Late'), { code: 'request_expired' });
+  assert.equal((await thread(key, expired!)).messages[0]?.messageId, lost.messageId);
+  assert.ok((await thread(key, expired!)).messages[0]?.undeliverableAt);
+  const [relaunch] = await launch([created.objectives[2]!.id]);
+  assert.notEqual(relaunch, expired);
+  const fresh = await attach(relaunch!);
+  assert.deepEqual((await inbox({ '--session-key': fresh.sessionKey })).messages, []);
+
+  const original = await attach(first!);
+  const b = await attach(second!);
+  const firstKey = { '--session-key': original.sessionKey };
+  const bKey = { '--session-key': b.sessionKey };
+  const received = await inbox(firstKey);
+  assert.equal(received.messages[0]?.body, body);
+  assert.ok(received.messages[0]?.fetchedAt);
+  assert.deepEqual((await inbox(firstKey, { '--cursor': received.nextCursor })).messages, []);
+  await assert.rejects(inbox(bKey, { '--cursor': received.nextCursor }), {
+    code: 'invalid_cursor'
+  });
+  await assert.rejects(thread(bKey, first!), { code: 'not_found' });
+  await assert.rejects(thread({ '--coordinator-key': unrelated.coordinatorKey }, first!), {
+    code: 'not_found'
+  });
+  await assert.rejects(ack(firstKey, [held.messageId, lost.messageId]), { code: 'not_found' });
+
+  const replacement = await attach(first!, original.session.id);
+  const aKey = { '--session-key': replacement.sessionKey };
+  await assert.rejects(inbox(firstKey), { code: 'mailbox_replaced' });
+  await assert.rejects(inbox(aKey, { '--cursor': received.nextCursor }), {
+    code: 'invalid_cursor'
+  });
+  assert.deepEqual((await inbox(aKey)).messages, received.messages);
+  const acknowledged = await ack(aKey, [held.messageId]);
+  assert.deepEqual(await ack(aKey, [held.messageId]), acknowledged);
+  assert.equal((await thread(aKey, first!)).messages[0]?.answeredAt, undefined);
+  const reply = { '--kind': 'answer', '--in-reply-to': held.messageId };
+  await assert.rejects(send(bKey, 'orchestrator', 'cross', 'Cross-thread answer', reply), {
+    code: 'invalid_reply'
+  });
+
+  const baseline = await inbox(key);
+  const writes = [
+    send(aKey, 'orchestrator', 'answer', 'First answer', reply),
+    ...Array.from({ length: 12 }, (_, index) =>
+      send(index % 2 ? aKey : bKey, 'orchestrator', 'concurrent-' + index, 'Message ' + index)
+    )
+  ];
+  let cursor = baseline.nextCursor;
+  const messages: Message[] = [];
+  while (messages.length < writes.length) {
+    const page = await inbox(key, { '--cursor': cursor, '--limit': '1', '--wait-ms': '1000' });
+    assert.equal(page.messages.length, 1);
+    cursor = page.nextCursor;
+    messages.push(...page.messages);
+  }
+  const sent = await Promise.all(writes);
+  assert.deepEqual(
+    messages.map(message => message.messageId).sort(),
+    sent.map(receipt => receipt.messageId).sort()
+  );
+  assert.ok(
+    messages.every(
+      (message, index) => !index || BigInt(message.sequence) > BigInt(messages[index - 1]!.sequence)
+    )
+  );
+  assert.deepEqual(await send(aKey, 'orchestrator', 'answer', 'First answer', reply), sent[0]);
+  await assert.rejects(send(aKey, 'orchestrator', 'answer-again', 'Second answer', reply), {
+    code: 'already_settled'
+  });
+  assert.ok((await thread(aKey, first!)).messages[0]?.answeredAt);
+  const changed = await call<Status>('mission-status', {
+    ...key,
+    '--cursor': privateStatus.cursor
+  });
+  assert.equal(changed.status, 'changed');
+  assert.equal(changed.coordination?.unreadMessages, 13);
+  assert.equal(changed.coordination?.latestInboxSequence, messages.at(-1)?.sequence);
+  assert.ok(!JSON.stringify(changed).includes('First answer'));
+  assert.equal((await call<Status>('mission-status')).coordination, undefined);
+  await ack(
+    key,
+    messages.map(message => message.messageId)
+  );
+  assert.equal((await inbox(key)).outstandingCount, 0);
+
+  await updateMission(missionId, { projectId: destination.id });
+  assert.equal((await thread(key, first!)).messages[0]?.body, body);
+  const waiting = assert.rejects(inbox(aKey, { '--wait-ms': '1500' }), {
+    code: 'orchestration_revoked'
+  });
+  await delay(100);
+  await db.transaction(tx =>
+    ownerAction(
+      { ...buildWebappServiceContext(), db: tx },
+      missionId,
+      coordinator.orchestrationId,
+      { kind: 'revoke' }
+    )
+  );
+  await waiting;
+  await deleteMission(missionId);
+  assert.equal(
+    await db.get('SELECT id FROM orchestration_messages WHERE mission_id = ?', [missionId]),
+    undefined
+  );
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
       const handle = await open(adapter);
       try {
         await exercise();
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('orders concurrent worker mail, preserves receipts and rechecks private access', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseMailbox();
       } finally {
         await handle.cleanup();
       }

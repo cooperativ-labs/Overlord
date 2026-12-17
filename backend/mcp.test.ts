@@ -1483,6 +1483,41 @@ test('connector keeps coordinator secrets off argv and passes successor selectio
   );
 });
 
+test('connector forwards mailbox commands and keeps body text out of argv', async () => {
+  const missionId = 'coo:42';
+  const coordinatorKey = 'coord_' + 'x'.repeat(43);
+  const body = '  line one\nline two  ';
+  const sent = await callLocalShimTool('overlord_send_message', {
+    missionId,
+    coordinatorKey,
+    operationId: 'one',
+    to: 'worker',
+    kind: 'question',
+    body,
+    needsReply: false
+  });
+  assert.equal(sent.structuredContent.argv[1], 'send-message');
+  assert.equal(sent.structuredContent.fileInputs['--body-file'], body);
+  assert.equal(sent.structuredContent.fileInputs['--coordinator-key-file'], coordinatorKey);
+  assert.ok(!sent.structuredContent.argv.join(' ').includes('line one'));
+  assert.equal(flagValue(sent.structuredContent.argv, '--needs-reply'), 'false');
+
+  for (const [command, options] of [
+    ['inbox', { waitMs: 200 }],
+    ['ack', { messageIds: ['one'] }],
+    ['thread', { threadId: 'worker' }],
+    ['mission_status', {}]
+  ] as const) {
+    const result = await callLocalShimTool('overlord_' + command, {
+      missionId,
+      coordinatorKey,
+      ...options
+    });
+    assert.equal(result.structuredContent.argv[1], command.replace('_', '-'));
+    assert.equal(result.structuredContent.fileInputs['--coordinator-key-file'], coordinatorKey);
+  }
+});
+
 test('local connector forwards an agent batch launch and target listing', async () => {
   const items = [{ objectiveId: 'coo:42.zzzz', executor: { kind: 'default' } }];
   const batch = await callLocalShimTool('overlord_launch_objectives', {

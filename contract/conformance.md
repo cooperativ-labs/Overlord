@@ -110,6 +110,7 @@ HTTP(S) bridge must not dispatch the Codex scheme (ADR 0124).
 - `outbox_messages.topic`, `worker_jobs.type`
 - RBAC permission names
 - Connector/agent identifiers
+- Decoded `orchestration_messages.kind_base64` (ADR 0176)
 
 Full value lists live in the database schema contract "Controlled Vocabularies" section.
 

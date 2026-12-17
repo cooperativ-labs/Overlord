@@ -134,7 +134,8 @@ export async function runProtocolCommand({
   }
 
   const replacing = '--mailbox-successor-json' in flags || '--mailbox-successor-file' in flags;
-  if (!replacing) supplyCachedSessionKey(context, command);
+  if (!replacing && !('--coordinator-key' in flags) && !('--coordinator-key-file' in flags))
+    supplyCachedSessionKey(context, command);
   const request = { ...context, fileInputs };
   const recordAttemptResult = handler?.beforeAttempt?.(request);
 
@@ -157,7 +158,7 @@ export async function runProtocolCommand({
   const launchObjectiveEnv = applyCaptureBinding(context);
 
   const protocolBody = {
-    args,
+    args: subcommand === 'send-message' ? [] : args,
     positional: parsed.positional,
     flags,
     fileInputs,

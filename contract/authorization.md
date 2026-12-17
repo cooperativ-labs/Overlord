@@ -320,7 +320,7 @@ project, objective and execution-request reads. Preview, start and resume additi
 require execution-request creation and project update for queue creation. Only the
 creating operator may start or resume a preview. The run UUID grants no permissions.
 
-## Coordinator authority (ADRs 0173 and 0175)
+## Coordinator authority (ADRs 0173, 0175 and 0176)
 
 A member login and its native subagents share one trust zone. Require the
 original active member and profile, current mission and project scope and
@@ -336,3 +336,11 @@ the other. Only the original owner's authenticated browser session with current
 launch authority may reissue or revoke. No API token, automation or admin
 override. Hide other owners' records behind 404. Revocation disables both
 coordinator keys and worker availability immediately.
+
+Private mailbox polling requires current mission-read permission and an
+authenticated endpoint. The coordinator must still have execution-request
+create authority. The worker must still have session attach authority and
+hold the exact request's current mailbox binding. No project automation
+credential can access the mailbox. Membership alone never authorizes a
+thread. Closed coordination preserves authenticated reads, revocation
+invalidates both endpoints, and each bounded poll rechecks access.

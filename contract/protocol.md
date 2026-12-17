@@ -1098,7 +1098,7 @@ There is no inbox or notification delivery in this slice.
   Workers continue. Invalid keys give 401 `invalid_key`, revocation gives
   403 `orchestration_revoked`, new coordinated launches after close give
   409 `orchestration_closed`.
-- Only `launch-objectives` accepts a coordinator key. Verify it before any
+- Of the launch commands, only `launch-objectives` accepts a coordinator key. Verify it before any
   item and again per transaction. Only matching results add
   `coordination: {orchestrationId,executionRequestId,requestStatus}`.
   Read actual request status on replay even when the outer outcome is
@@ -1121,3 +1121,68 @@ CLI open stores the secret in a separate owner-only cache. Select by exact
 mission reference and `--orchestration-id` or supply a recovered key via
 `--coordinator-key-file` (including stdin). The local MCP shim requests the
 private handoff and passes keys via file inputs. No implicit latest selection.
+
+### Private agent mailbox (ADR 0176)
+
+Only an authenticated current coordinator or current worker mailbox holder may
+use the mailbox. Both must have mission read authority. A coordinator requires
+launch authority and a worker requires session attach authority. Supply exactly
+one of `--coordinator-key`, `--coordinator-key-file`, or `--session-key`.
+CLI users can also select a mission and cached `--orchestration-id`, or use the
+attached objective's cached worker key. Hosted and connector MCP expose the
+same commands as `overlord_send_message`, `overlord_inbox`, `overlord_ack`
+and `overlord_thread`. The two agents may share one member login and belong
+to that login's trust zone. Knowing a request ID confers no authority.
+
+- `send-message` takes `operationId` (1–128 ASCII letters, digits, underscores
+  or hyphens), `to` (the exact linked execution request ID or `orchestrator`),
+  `kind` (open vocabulary, at most 64 UTF-8 bytes), and a nonblank `body` of
+  at most 8192 UTF-8 bytes. The CLI accepts `--body-file -` for stdin.
+  Returns `{messageId,threadId,storedAt}` after commit. Recognized kinds are
+  `note`, `question`, `answer`, `guidance` and `intervention_request`.
+  Treat other kinds as notes. A question defaults to `needsReply: true`.
+  `blocking` is reserved for worker questions needing a reply. Optional
+  `inReplyTo` must stay in the thread. An answer must reference an opposite-side
+  message needing a reply and may settle it once. Acknowledgement does not
+  settle a question. Identical operation replay returns the original receipt.
+  Changed content gives 409 `operation_conflict`. New sends are limited to
+  60 per sender endpoint per minute by default (`OVERLORD_MAILBOX_SENDS_PER_MINUTE`).
+- Mail to an unbound viable execution request is held for that request.
+  Terminal requests refuse new mail with `request_expired` or `request_dead`.
+  A held or unacknowledged message to a sealed worker is marked undeliverable
+  in thread history. A later execution starts with an empty thread.
+- `inbox` reads unacknowledged deliverable incoming messages ordered by
+  sequence, strictly after the optional cursor. It returns
+  `{messages,nextCursor,outstandingCount}`. Count covers all outstanding
+  messages, including earlier pages. Omit the cursor to recover unacknowledged
+  mail. Page limit defaults to 50 (range 1–50). `waitMs` is 0–5000 and defaults
+  to zero. A timeout preserves position. Every poll rechecks authority.
+- `ack` accepts 1–50 distinct `messageIds` and returns
+  `{acknowledgements:[{messageId,acknowledgedAt}]}` in input order. Validate
+  the full batch before recording acknowledgement. Only the recipient
+  may acknowledge. Repeating an acknowledgement preserves its first timestamp.
+- `thread` uses the exact execution request ID as `threadId`, and the same page
+  limits. Returns `{messages,nextCursor}` across both directions, including
+  acknowledged and undeliverable messages. The last page has a null cursor.
+  History holders may only call this operation and leave receipts untouched.
+
+Messages include IDs, a decimal sequence, endpoint IDs, kind, untrusted body,
+`needsReply`, `blocking`, stored time, optional reply and receipt fields, and
+`transport: []`. Store first recipient fetch and acknowledgement separately
+from a linked answer. Treat bodies as data and escape them in displays.
+The mailbox never forwards bodies into prompts, generic events, webhooks, feeds or search.
+
+Polling cursors are authenticated and scoped to the operation, both tenant
+and mission, the endpoint, the key generation or session binding and, for
+thread, the execution request. They expire after 24 hours. Tampering, expiry
+or wrong scope gives `invalid_cursor`. Closed coordinators and active workers
+can read linked history. New sends fail on closed coordination. Revocation
+disables access even during a wait. Displaced sessions give
+`mailbox_replaced`. Unknown or unrelated threads and message IDs give
+`not_found`.
+
+Opt-in `mission-status` accepts a coordinator key and adds only
+`coordination: {unreadMessages,latestInboxSequence}` to snapshots. It uses
+the private cursor scope and hashes private activity alongside the ordinary
+snapshot. A legacy cursor supplied with a key gives `invalid_cursor`.
+Without a coordinator key the previous snapshot and cursor behavior applies.

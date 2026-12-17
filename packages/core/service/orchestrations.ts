@@ -130,7 +130,8 @@ export async function authorizeCoordinator(
   ctx: ServiceContext,
   missionId: string,
   key: string,
-  close = false
+  close = false,
+  allowClosed = close
 ) {
   const profile = await principal(ctx, missionId);
   const digest = hashSessionKey(key);
@@ -145,7 +146,7 @@ export async function authorizeCoordinator(
     !timingSafeEqual(Buffer.from(row.key_hash), Buffer.from(digest))
   )
     throw new CoordinationError('invalid_key', 401);
-  checkState(row, close);
+  checkState(row, allowClosed);
   const now = nowIso();
   await ctx.db.run(
     `UPDATE orchestrations SET first_used_at = COALESCE(first_used_at, ?), last_used_at = ?,

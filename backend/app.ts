@@ -2175,7 +2175,15 @@ app.post(
   '/api/protocol/:subcommand',
   handle(
     (req, res) => {
-      if (req.params.subcommand === 'open-orchestration')
+      const command = req.params.subcommand;
+      const privateStatus =
+        command === 'mission-status' &&
+        (req.body?.flags?.['--coordinator-key'] !== undefined ||
+          req.body?.flags?.['--coordinator-key-file'] !== undefined);
+      if (
+        privateStatus ||
+        ['open-orchestration', 'send-message', 'inbox', 'ack', 'thread'].includes(command)
+      )
         res.set('Cache-Control', 'private, no-store');
       return runProtocolSubcommand(req.params.subcommand, req.body ?? {});
     },

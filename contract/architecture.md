@@ -870,6 +870,9 @@ Depends on:
 
 Hosted and connector MCP expose coordinator mission snapshots and cursor waits through
 `overlord_mission_status`, delegating to the protocol service (ADR 0112).
+Both transports also delegate send, inbox, ack and thread to the same private
+mailbox service. Only a verified coordinator receives private unread status
+(ADR 0176).
 
 **Stable identifier**: `mcp`
 **Reference spec**: [`mcp/README.md`](../mcp/README.md)

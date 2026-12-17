@@ -21,6 +21,19 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.2.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.2.0, from 189.1.0.
+
+### Private coordination mailbox
+
+Contract impact: minor. ADR 0176 adds ordered private polling, explicit
+acknowledgements and per-request threads on SQLite and PostgreSQL. Protocol,
+CLI and both MCP transports support send, inbox, ack and thread. A valid
+coordinator key enables private unread activity in mission status.
+
 ## [189.1.0] - 2026-12-17
 
 ### Coordinator delegation

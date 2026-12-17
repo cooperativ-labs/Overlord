@@ -1395,6 +1395,30 @@ export interface Objectives {
   workspace_id: string;
 }
 
+export interface OrchestrationMessages {
+  acknowledged_at: string | null;
+  answer_message_id: string | null;
+  answered_at: string | null;
+  blocking: number;
+  body_base64: string;
+  fetched_at: string | null;
+  id: string | null;
+  in_reply_to: string | null;
+  kind_base64: string;
+  mission_id: string;
+  needs_reply: number;
+  operation_id: string;
+  orchestration_id: string;
+  payload_digest: string;
+  recipient: string;
+  request_id: string;
+  sender: string;
+  sender_session_id: string | null;
+  sequence: number;
+  stored_at: string;
+  workspace_id: string;
+}
+
 export interface Orchestrations {
   closed_at: string | null;
   created_at: string;
@@ -1404,6 +1428,8 @@ export interface Orchestrations {
   input_digest: string;
   key_hash: string | null;
   last_used_at: string | null;
+  mailbox_cursor_secret: string | null;
+  mailbox_sequence: Generated<number>;
   mission_id: string;
   notifications_json: string;
   operation_id: string;
@@ -2073,6 +2099,7 @@ export interface DB {
   notifications: Notifications;
   objective_attachments: ObjectiveAttachments;
   objectives: Objectives;
+  orchestration_messages: OrchestrationMessages;
   orchestrations: Orchestrations;
   organizations: Organizations;
   outbox_messages: OutboxMessages;
