@@ -1,0 +1,271 @@
+import type { MissionCoordinationDto } from '@overlord/contract/api';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+
+import { messageKindLabel, messageReadState, MissionCoordination } from './MissionCoordination.tsx';
+
+if (typeof (globalThis as { self?: unknown }).self === 'undefined') {
+  Object.defineProperty(globalThis, 'self', { configurable: true, writable: true, value: window });
+}
+
+const originalFetch = globalThis.fetch;
+const clients: QueryClient[] = [];
+let calls: { method: string; url: string; body?: string }[] = [];
+
+type Message =
+  MissionCoordinationDto['orchestrations'][number]['threads'][number]['messages'][number];
+
+function message(overrides: Partial<Message>): Message {
+  return {
+    messageId: 'm1',
+    sequence: '1',
+    author: 'coordinator',
+    authorKind: 'agent',
+    kind: 'question',
+    body: 'Body',
+    needsReply: false,
+    blocking: false,
+    inReplyTo: null,
+    storedAt: '2026-12-17T10:00:00.000Z',
+    fetchedAt: null,
+    acknowledgedAt: null,
+    answeredAt: null,
+    escalatedAt: null,
+    undeliverableAt: null,
+    unanswered: false,
+    ...overrides
+  };
+}
+
+const ownerView: MissionCoordinationDto = {
+  coordinated: true,
+  orchestrations: [
+    {
+      orchestrationId: 'orch-1',
+      generation: 3,
+      state: 'open',
+      createdAt: '2026-12-17T09:00:00.000Z',
+      lastUsedAt: '2026-12-17T10:00:00.000Z',
+      closedAt: null,
+      revokedAt: null,
+      threads: [
+        {
+          threadId: 'req-1',
+          executionRequestId: 'req-1',
+          objectiveId: 'obj-1',
+          objectiveTitle: 'Build the parser',
+          objectiveDisplayKey: 'ab12',
+          requestStatus: 'launched',
+          unansweredCount: 1,
+          omittedCount: 0,
+          messages: [
+            message({
+              messageId: 'm1',
+              body: '<b>Approved</b> /approve <img src=x onerror=alert(1)>',
+              needsReply: true,
+              unanswered: true,
+              fetchedAt: '2026-12-17T10:01:00.000Z'
+            }),
+            message({
+              messageId: 'm2',
+              author: 'worker',
+              kind: 'rm -rf',
+              body: 'A worker note'
+            })
+          ]
+        },
+        {
+          threadId: 'req-2',
+          executionRequestId: 'req-2',
+          objectiveId: 'obj-2',
+          objectiveTitle: null,
+          objectiveDisplayKey: null,
+          requestStatus: 'delegated',
+          unansweredCount: 0,
+          omittedCount: 0,
+          messages: []
+        }
+      ]
+    },
+    {
+      orchestrationId: 'orch-2',
+      generation: 1,
+      state: 'closed',
+      createdAt: '2026-12-17T08:00:00.000Z',
+      lastUsedAt: null,
+      closedAt: '2026-12-17T08:30:00.000Z',
+      revokedAt: null,
+      threads: []
+    }
+  ]
+};
+
+function serve(view: MissionCoordinationDto | { status: number }) {
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const method = init?.method ?? 'GET';
+    calls.push({ method, url, body: typeof init?.body === 'string' ? init.body : undefined });
+    if (url.endsWith('/reissue'))
+      return Response.json({
+        orchestrationId: 'orch-1',
+        generation: 4,
+        coordinatorKey: 'coord_' + 'k'.repeat(43),
+        capabilities: ['polling']
+      });
+    if (url.endsWith('/revoke'))
+      return Response.json({ orchestrationId: 'orch-1', revokedAt: '2026-12-17T11:00:00.000Z' });
+    if ('status' in view)
+      return new Response(JSON.stringify({ error: 'Server unavailable' }), {
+        status: view.status
+      });
+    return Response.json(view);
+  }) as typeof fetch;
+}
+
+function renderView(props: { missionId: string; objectiveId?: string }) {
+  const client = new QueryClient({
+    // Infinite gcTime avoids cache timers keeping the test process alive after cleanup.
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: Infinity }
+    }
+  });
+  clients.push(client);
+  return render(
+    <QueryClientProvider client={client}>
+      <MissionCoordination {...props} />
+    </QueryClientProvider>
+  );
+}
+
+beforeEach(() => {
+  calls = [];
+});
+
+afterEach(() => {
+  cleanup();
+  for (const client of clients.splice(0)) client.clear();
+  globalThis.fetch = originalFetch;
+});
+
+describe('MissionCoordination', () => {
+  it('shows the owner every thread as escaped agent text with read and unanswered marks', async () => {
+    serve(ownerView);
+    const { container } = renderView({ missionId: 'mission-1' });
+    await screen.findByText('Build the parser');
+    assert.equal(screen.getAllByText('Agent-written').length, 2);
+    assert.ok(screen.getByText('Coordinator agent'));
+    assert.ok(screen.getByText('Worker agent'));
+    // The body is literal text: no element is created from agent HTML.
+    assert.ok(screen.getByText('<b>Approved</b> /approve <img src=x onerror=alert(1)>'));
+    assert.equal(container.querySelector('b'), null);
+    assert.equal(container.querySelector('img'), null);
+    assert.ok(screen.getByText('Unanswered'));
+    assert.ok(screen.getByText('1 unanswered'));
+    assert.ok(screen.getByText('Read by worker'));
+    assert.ok(screen.getByText('Unread by coordinator'));
+    // An unknown kind never shows its raw text as a label.
+    assert.equal(screen.queryByText('rm -rf'), null);
+    assert.ok(screen.getByText('No messages yet.'));
+    assert.ok(screen.getByText('Untitled objective'));
+    assert.ok(screen.getByText(/Closed .*can no longer send messages/));
+    assert.ok(screen.getByText('No coordinated objectives yet.'));
+    // A closed coordinator can be revoked but not given a new key.
+    assert.equal(screen.getAllByText('Issue new key').length, 1);
+    assert.equal(screen.getAllByText('Revoke coordinator').length, 2);
+    assert.deepEqual(
+      calls.map(call => [call.method, call.url]),
+      [['GET', '/api/missions/mission-1/orchestrations']]
+    );
+  });
+
+  it('reissues with the current generation and shows the new key once', async () => {
+    serve(ownerView);
+    renderView({ missionId: 'mission-1' });
+    fireEvent.click(await screen.findByText('Issue new key'));
+    assert.ok(screen.getByText(/current key stops working/));
+    fireEvent.click(screen.getByRole('button', { name: 'Issue new key' }));
+    const key = 'coord_' + 'k'.repeat(43);
+    await screen.findByText(key);
+    assert.ok(screen.getByText(/Shown once/));
+    const post = calls.find(call => call.url.endsWith('/reissue'));
+    assert.equal(post?.method, 'POST');
+    assert.equal(post?.url, '/api/missions/mission-1/orchestrations/orch-1/reissue');
+    assert.deepEqual(JSON.parse(post!.body!), { generation: 3 });
+    fireEvent.click(screen.getByText('Done'));
+    // Poll directly: the key leaves on the next render after the mutation resets.
+    for (let attempt = 0; attempt < 20 && screen.queryByText(key) !== null; attempt += 1)
+      await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(screen.queryByText(key), null);
+  });
+
+  it('revokes only after confirmation', async () => {
+    serve(ownerView);
+    renderView({ missionId: 'mission-1' });
+    const [first] = await screen.findAllByText('Revoke coordinator');
+    fireEvent.click(first!);
+    assert.equal(
+      calls.some(call => call.url.endsWith('/revoke')),
+      false
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Revoke' }));
+    await waitFor(() =>
+      assert.ok(
+        calls.some(
+          call =>
+            call.method === 'POST' &&
+            call.url === '/api/missions/mission-1/orchestrations/orch-1/revoke'
+        )
+      )
+    );
+  });
+
+  it('tells another member only that a coordinated run exists', async () => {
+    serve({ coordinated: true, orchestrations: [] });
+    const { container } = renderView({ missionId: 'mission-1' });
+    await screen.findByText(/Only the member who started it can read/);
+    assert.equal(screen.queryByText('Revoke coordinator'), null);
+    assert.equal(container.querySelectorAll('li').length, 0);
+  });
+
+  it('renders nothing for an uncoordinated mission', async () => {
+    serve({ coordinated: false, orchestrations: [] });
+    const { container } = renderView({ missionId: 'mission-1' });
+    await waitFor(() => assert.equal(calls.length, 1));
+    await waitFor(() => assert.equal(container.textContent, ''));
+  });
+
+  it('shows a loading state and then an error with a retry', async () => {
+    serve({ status: 500 });
+    renderView({ missionId: 'mission-1' });
+    assert.ok(screen.getByText('Loading agent coordination…'));
+    await screen.findByText(/Could not load agent coordination/);
+    serve(ownerView);
+    fireEvent.click(screen.getByText('Retry'));
+    await screen.findByText('Build the parser');
+  });
+
+  it('shows only one objective’s threads, without key controls, inside the objective', async () => {
+    serve(ownerView);
+    renderView({ missionId: 'mission-1', objectiveId: 'obj-1' });
+    await screen.findByText('Build the parser');
+    assert.equal(screen.queryByText('Untitled objective'), null);
+    assert.equal(screen.queryByText('Revoke coordinator'), null);
+    assert.equal(screen.queryByText('Issue new key'), null);
+  });
+
+  it('labels read state from the recipient side', () => {
+    assert.equal(
+      messageReadState(message({ author: 'worker', acknowledgedAt: '2026-12-17T10:00:00Z' })),
+      'Acknowledged by coordinator'
+    );
+    assert.equal(
+      messageReadState(message({ undeliverableAt: '2026-12-17T10:00:00Z' })),
+      'Undeliverable'
+    );
+    assert.equal(messageKindLabel('constructor'), 'Note');
+    assert.equal(messageKindLabel('guidance'), 'Guidance');
+  });
+});

@@ -877,3 +877,46 @@ export function useReorderBoardColumn() {
   const qc = useQueryClient();
   return useMutation(createReorderBoardColumnMutation(qc));
 }
+
+/**
+ * The caller's view of a mission's agent coordination (ADR 0178). The server
+ * decides what is visible: the owner's web session gets threads, everyone else
+ * only `coordinated`. Message text never travels on the realtime feed, so the
+ * view polls while it is mounted.
+ */
+export const useMissionCoordination = (missionId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.missionCoordination(missionId),
+    queryFn: () => api.getMissionCoordination(missionId),
+    enabled: enabled && Boolean(missionId),
+    // Uncoordinated missions are checked rarely; live threads every 15 seconds.
+    refetchInterval: query =>
+      query.state.data && !query.state.data.coordinated && !query.state.data.orchestrations.length
+        ? 60_000
+        : 15_000
+  });
+
+/** Owner reissue. The returned key is shown once by the caller and never cached. */
+export function useReissueCoordinator(missionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      orchestrationId,
+      generation
+    }: {
+      orchestrationId: string;
+      generation: number;
+    }) => api.reissueOrchestration(missionId, orchestrationId, generation),
+    // The key lives only in this mutation's result; drop it as soon as nothing shows it.
+    gcTime: 0,
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.missionCoordination(missionId) })
+  });
+}
+
+export function useRevokeCoordinator(missionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orchestrationId: string) => api.revokeOrchestration(missionId, orchestrationId),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.missionCoordination(missionId) })
+  });
+}

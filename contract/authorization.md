@@ -320,7 +320,7 @@ project, objective and execution-request reads. Preview, start and resume additi
 require execution-request creation and project update for queue creation. Only the
 creating operator may start or resume a preview. The run UUID grants no permissions.
 
-## Coordinator authority (ADRs 0173, 0175 and 0176)
+## Coordinator authority (ADRs 0173, 0175, 0176 and 0178)
 
 A member login and its native subagents share one trust zone. Require the
 original active member and profile, current mission and project scope and
@@ -350,3 +350,10 @@ the request's mailbox, created by the coordination owner, while coordination
 is not revoked. Escalating a blocking question requires the ask authority plus
 the same worker mailbox checks. The idle-worker notice is addressed only to the
 coordination owner's profile and carries no message content.
+
+Owner inspection (ADR 0178) requires mission-read permission. It returns
+threads only to the orchestration owner's browser session without an API
+token, while that member is active and its profile matches the
+orchestration. Every other caller, including a workspace admin, an API
+token or an agent, receives only whether a coordinated run exists.
+Inspection stamps no mailbox receipt.

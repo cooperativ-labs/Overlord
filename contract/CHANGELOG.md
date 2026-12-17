@@ -21,6 +21,26 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.4.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.4.0, from 189.3.0.
+
+### Owner inspection of coordination threads
+
+Contract impact: minor. ADR 0178 adds `GET /api/missions/{missionId}/orchestrations`
+(OpenAPI 16.2.0, `getMissionCoordination`, `mission:read`, webapp consumer). Every
+caller who can read the mission learns only `coordinated`. The orchestration owner's
+web session without a token also receives its own orchestrations with state, key
+generation and every thread: agent-written messages labelled `authorKind: agent`,
+author side, times, fetch and acknowledgement receipts, answer and escalation times,
+undeliverable time and an `unanswered` mark. Other members, workspace admins and
+tokens receive an empty list. Reading stamps no receipt and responses are
+`private, no-store`. The web app renders the view on the mission and objective,
+and drives the existing owner revoke and reissue routes. No migration, Protocol,
+MCP or mobile change.
+
 ## [189.3.0] - 2026-12-17
 
 ### Version

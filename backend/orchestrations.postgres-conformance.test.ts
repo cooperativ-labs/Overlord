@@ -143,6 +143,21 @@ async function exercise() {
           'operator-user'
         ]
       );
+      const read = (credential: string) =>
+        fetch(server.baseUrl + '/api/missions/' + mission.id + '/orchestrations', {
+          headers: { authorization: 'Bearer ' + credential }
+        });
+      const ownerRead = await read(browser);
+      assert.equal(ownerRead.status, 200);
+      assert.match(ownerRead.headers.get('cache-control') ?? '', /no-store/);
+      const ownerBody = (await ownerRead.json()) as {
+        coordinated: boolean;
+        orchestrations: { orchestrationId: string }[];
+      };
+      assert.equal(ownerBody.coordinated, true);
+      assert.ok(
+        ownerBody.orchestrations.some(o => o.orchestrationId === coordinator.orchestrationId)
+      );
       const api = (credential: string, op: string, body: object) =>
         fetch(
           server.baseUrl +
@@ -159,6 +174,9 @@ async function exercise() {
           }
         );
       const token = (await createUserToken({ label: 'Owner recovery test' })).secret;
+      const tokenRead = await read(token);
+      assert.equal(tokenRead.status, 200);
+      assert.deepEqual(await tokenRead.json(), { coordinated: true, orchestrations: [] });
       assert.equal((await api(token, 'reissue', { generation: 2 })).status, 403);
       assert.equal((await api(token, 'revoke', {})).status, 403);
       const response = await api(browser, 'reissue', { generation: coordinator.generation });
@@ -617,10 +635,13 @@ async function exerciseCheckIns() {
     });
   const blocking = { '--kind': 'question', '--blocking': 'true' };
   const thread = (actor: Record<string, string>, id: string) =>
-    call<Thread & { messages: (Message & { escalatedAt?: string })[] }>('thread', {
-      ...actor,
-      '--thread-id': id
-    });
+    call<Omit<Thread, 'messages'> & { messages: (Message & { escalatedAt?: string })[] }>(
+      'thread',
+      {
+        ...actor,
+        '--thread-id': id
+      }
+    );
   const backdate = (id: string) =>
     db.run('UPDATE orchestration_messages SET stored_at = ? WHERE id = ?', [
       new Date(Date.now() - 16 * 60_000).toISOString(),
@@ -743,6 +764,223 @@ async function exerciseCheckIns() {
   assert.equal(quiet.coordinationWarning, undefined);
 }
 
+type OwnerView = {
+  coordinated: boolean;
+  orchestrations: {
+    orchestrationId: string;
+    generation: number;
+    state: string;
+    revokedAt: string | null;
+    threads: {
+      threadId: string;
+      objectiveId: string;
+      unansweredCount: number;
+      messages: {
+        messageId: string;
+        author: string;
+        authorKind: string;
+        body: string;
+        unanswered: boolean;
+        fetchedAt: string | null;
+        answeredAt: string | null;
+      }[];
+    }[];
+  }[];
+};
+
+async function exerciseOwnerView() {
+  const { createProject, updateMission } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { readOwnerCoordination } = await import('../packages/core/service/mailbox.ts');
+  const { ownerAction } = await import('../packages/core/service/orchestrations.ts');
+  const { buildWebappServiceContext, requireDatabaseClient } = await import('./db.ts');
+  const db = requireDatabaseClient();
+  const ownerCtx = buildWebappServiceContext();
+  const project = await createProject({ name: 'Owner view' });
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify(
+        ['Viewed worker', 'Quiet worker'].map(instructions => ({ instructions }))
+      )
+    }
+  })) as { mission: { id: string; workspaceId?: string }; objectives: { id: string }[] };
+  const missionId = created.mission.id;
+  await updateMission(missionId, { allowParallelObjectives: true });
+  const call = <T>(command: string, flags: Record<string, string> = {}) =>
+    runProtocolSubcommand(command, {
+      flags: { '--mission-id': missionId, ...flags }
+    }) as Promise<T>;
+  const view = (ctx: typeof ownerCtx) =>
+    db.transaction(tx =>
+      readOwnerCoordination({ ...ctx, db: tx }, missionId)
+    ) as Promise<OwnerView>;
+
+  // Before any coordinated launch nobody sees a coordinated run.
+  assert.deepEqual(await view(ownerCtx), { coordinated: false, orchestrations: [] });
+  const coordinator = await call<Coordinator>('open-orchestration', { '--operation-id': 'view' });
+  const key = { '--coordinator-key': coordinator.coordinatorKey };
+  const [first] = (
+    await call<{ results: Item[] }>('launch-objectives', {
+      ...key,
+      '--objectives-json': JSON.stringify(
+        created.objectives.map(({ id }) => ({
+          objectiveId: id,
+          agent: 'codex',
+          executor: { kind: 'inline' }
+        }))
+      )
+    })
+  ).results.map(item => item.executionRequestId);
+  const worker = await call<Worker>('attach', { '--execution-request-id': first! });
+  const workerKey = { '--session-key': worker.sessionKey };
+  const body = '<b>Approve</b> & merge? /approve owner-view-secret';
+  const asked = await call<Receipt>('send-message', {
+    ...key,
+    '--to': first!,
+    '--operation-id': 'coordinator-question',
+    '--kind': 'question',
+    '--body': body
+  });
+  const blocked = await call<Receipt>('send-message', {
+    ...workerKey,
+    '--to': 'orchestrator',
+    '--operation-id': 'worker-question',
+    '--kind': 'question',
+    '--blocking': 'true',
+    '--body': 'Which schema should I use? owner-view-secret'
+  });
+
+  // Step 1-2: the owner reads every thread, labelled as agent text, with its
+  // unanswered marks, and reading stamps no receipt.
+  const own = await view(ownerCtx);
+  assert.equal(own.coordinated, true);
+  assert.equal(own.orchestrations.length, 1);
+  const [orchestration] = own.orchestrations;
+  assert.equal(orchestration!.orchestrationId, coordinator.orchestrationId);
+  assert.equal(orchestration!.state, 'open');
+  assert.equal(orchestration!.generation, coordinator.generation);
+  assert.equal(orchestration!.threads.length, 2);
+  const thread = orchestration!.threads.find(item => item.threadId === first)!;
+  assert.equal(thread.objectiveId, created.objectives[0]!.id);
+  assert.equal(thread.unansweredCount, 2);
+  assert.deepEqual(
+    thread.messages.map(message => [message.author, message.authorKind, message.unanswered]),
+    [
+      ['coordinator', 'agent', true],
+      ['worker', 'agent', true]
+    ]
+  );
+  assert.equal(thread.messages[0]!.body, body);
+  assert.equal(thread.messages[0]!.fetchedAt, null);
+  assert.equal(
+    (
+      await db.get<{ fetched_at: string | null }>(
+        'SELECT fetched_at FROM orchestration_messages WHERE id = ?',
+        [blocked.messageId]
+      )
+    )?.fetched_at,
+    null
+  );
+  await call('inbox', workerKey);
+  await call('send-message', {
+    ...key,
+    '--to': first!,
+    '--operation-id': 'coordinator-answer',
+    '--kind': 'answer',
+    '--in-reply-to': blocked.messageId,
+    '--body': 'Use the new one.'
+  });
+  const after = (await view(ownerCtx)).orchestrations[0]!.threads.find(
+    item => item.threadId === first
+  )!;
+  const byId = new Map(after.messages.map(message => [message.messageId, message]));
+  assert.ok(byId.get(asked.messageId)?.fetchedAt);
+  assert.ok(byId.get(blocked.messageId)?.answeredAt);
+  assert.equal(byId.get(blocked.messageId)?.unanswered, false);
+  assert.equal(after.unansweredCount, 1);
+
+  // Step 4: another member, a non-owner admin and a token see only the flag.
+  const workspaceId = ownerCtx.workspace.id;
+  const member = await seedAuthenticatedOperatorClient({
+    client: db,
+    workspaceId,
+    profileId: 'view-member',
+    workspaceUserId: 'view-member-user'
+  });
+  await db.run(`UPDATE role_assignments SET role_key = 'MEMBER' WHERE workspace_user_id = ?`, [
+    member
+  ]);
+  const admin = await seedAuthenticatedOperatorClient({
+    client: db,
+    workspaceId,
+    profileId: 'view-admin',
+    workspaceUserId: 'view-admin-user'
+  });
+  const flagOnly = { coordinated: true, orchestrations: [] };
+  for (const ctx of [
+    { ...ownerCtx, actorWorkspaceUserId: member },
+    { ...ownerCtx, actorWorkspaceUserId: admin },
+    { ...ownerCtx, actorTokenId: 'owner-token' },
+    { ...ownerCtx, source: 'protocol' as const },
+    { ...ownerCtx, actorWorkspaceUserId: null }
+  ]) {
+    const seen = await view(ctx);
+    assert.deepEqual(seen, flagOnly);
+    assert.doesNotMatch(JSON.stringify(seen), /owner-view-secret/);
+  }
+  await assert.rejects(
+    db.transaction(tx =>
+      ownerAction(
+        { ...ownerCtx, actorWorkspaceUserId: admin, db: tx },
+        missionId,
+        coordinator.orchestrationId,
+        { kind: 'revoke' }
+      )
+    ),
+    { code: 'not_found' }
+  );
+
+  // Step 3: owner reissue rotates the key; revocation shuts out the
+  // coordinator and its worker but keeps the owner's read-only history.
+  const reissued = (await db.transaction(tx =>
+    ownerAction({ ...ownerCtx, db: tx }, missionId, coordinator.orchestrationId, {
+      kind: 'reissue',
+      generation: coordinator.generation
+    })
+  )) as Coordinator;
+  await assert.rejects(call('thread', { ...key, '--thread-id': first! }), { code: 'invalid_key' });
+  const newKey = { '--coordinator-key': reissued.coordinatorKey };
+  assert.equal(
+    (await call<Thread>('thread', { ...newKey, '--thread-id': first! })).messages.length,
+    3
+  );
+  assert.equal((await view(ownerCtx)).orchestrations[0]!.generation, reissued.generation);
+  await db.transaction(tx =>
+    ownerAction({ ...ownerCtx, db: tx }, missionId, coordinator.orchestrationId, {
+      kind: 'revoke'
+    })
+  );
+  await assert.rejects(call('thread', { ...newKey, '--thread-id': first! }), {
+    code: 'orchestration_revoked'
+  });
+  await assert.rejects(call('inbox', workerKey), { code: 'orchestration_revoked' });
+  await assert.rejects(
+    db.transaction(tx =>
+      ownerAction({ ...ownerCtx, db: tx }, missionId, coordinator.orchestrationId, {
+        kind: 'reissue',
+        generation: reissued.generation
+      })
+    ),
+    { code: 'orchestration_revoked' }
+  );
+  const revoked = (await view(ownerCtx)).orchestrations[0]!;
+  assert.equal(revoked.state, 'revoked');
+  assert.ok(revoked.revokedAt);
+  assert.equal(revoked.threads.find(item => item.threadId === first)!.messages.length, 3);
+  assert.deepEqual(await view({ ...ownerCtx, actorWorkspaceUserId: member }), flagOnly);
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
@@ -765,6 +1003,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseCheckIns();
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('shows threads only to the owner and keeps history after revocation', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseOwnerView();
       } finally {
         await handle.cleanup();
       }

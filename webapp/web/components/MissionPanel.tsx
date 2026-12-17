@@ -22,6 +22,7 @@ import {
 } from '../lib/queries.ts';
 import { cn } from '../lib/utils.ts';
 
+import { MissionCoordination } from './coordination/MissionCoordination.tsx';
 import { MissionBlockingQuestions } from './mission-panel/MissionBlockingQuestions.tsx';
 import { MissionOverviewCard } from './mission-panel/MissionOverviewCard.tsx';
 import { ObjectiveDetail } from './objective-detail/ObjectiveDetail.tsx';
@@ -476,6 +477,7 @@ export function MissionPanel({
               <MissionNotes missionId={mission.id} notes={mission.notes} />
               <Separator />
               <div className="flex flex-col gap-6 mt-8">
+                <MissionCoordination missionId={mission.id} />
                 <MissionArtifactsSection missionId={mission.id} objectives={mission.objectives} />
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">

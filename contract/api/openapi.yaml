@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 16.1.0
+  version: 16.2.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 189.3.0
+  x-overlord-contract-version: 189.4.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -7722,6 +7722,35 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
+  "/api/missions/{missionId}/orchestrations":
+    parameters:
+      - { name: missionId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getMissionCoordination
+      tags: [missions]
+      x-overlord-permission: mission:read
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Read the caller's view of a mission's agent coordination
+      description: >-
+        Owner inspection (ADR 0178). Every caller who can read the mission learns only whether a
+        coordinated run exists. The orchestration owner, signed in to the web app without a token
+        and still an active member, also receives their own orchestrations with every thread,
+        its agent-written messages and receipts. Other members, workspace admins and token
+        callers receive an empty `orchestrations` list. Reading stamps no fetch, acknowledgement
+        or answer. Responses carry `Cache-Control: private, no-store`.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] } ]
+      responses:
+        '200':
+          description: The caller's coordination view
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MissionCoordinationDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
   "/api/missions/{missionId}/orchestrations/{id}/reissue":
     parameters:
       - { name: missionId, in: path, required: true, schema: { type: string } }
@@ -13863,6 +13892,87 @@ components:
             A watermark from a summary read (`watermark`, `narrativeWatermark`, `itemsWatermark` or their maximum); any
             `Date.parse`-able text, stored normalized to UTC. It must not be later than the newest
             delivery, question or choice request, retained narrative change, or live cross-mission agent close of the mission.
+    MissionCoordinationDto:
+      type: object
+      additionalProperties: false
+      required: [ coordinated, orchestrations ]
+      properties:
+        coordinated:
+          type: boolean
+          description: True when any execution request of the mission belongs to an orchestration.
+        orchestrations:
+          type: array
+          description: The caller's own orchestrations; always empty for anyone but the owner's web session.
+          items: { $ref: '#/components/schemas/OwnedOrchestrationDto' }
+    OwnedOrchestrationDto:
+      type: object
+      additionalProperties: false
+      required: [ orchestrationId, generation, state, createdAt, lastUsedAt, closedAt, revokedAt, threads ]
+      properties:
+        orchestrationId: { type: string }
+        generation:
+          type: integer
+          description: Current key generation; send it to reissue.
+        state: { type: string, enum: [ open, closed, revoked ] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        lastUsedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        closedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        revokedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        threads:
+          type: array
+          items: { $ref: '#/components/schemas/CoordinationThreadDto' }
+    CoordinationThreadDto:
+      type: object
+      additionalProperties: false
+      required: [ threadId, executionRequestId, objectiveId, objectiveTitle, objectiveDisplayKey, requestStatus, unansweredCount, omittedCount, messages ]
+      properties:
+        threadId: { type: string }
+        executionRequestId: { type: string }
+        objectiveId: { type: string }
+        objectiveTitle: { oneOf: [ { type: string }, { type: 'null' } ] }
+        objectiveDisplayKey: { oneOf: [ { type: string }, { type: 'null' } ] }
+        requestStatus: { type: string }
+        unansweredCount:
+          type: integer
+          description: Messages in the thread that need a reply and have no answer.
+        omittedCount:
+          type: integer
+          description: Older messages not included; at most the newest 200 are returned.
+        messages:
+          type: array
+          items: { $ref: '#/components/schemas/CoordinationMessageDto' }
+    CoordinationMessageDto:
+      type: object
+      additionalProperties: false
+      description: >-
+        One agent-written message. `body` and `kind` are untrusted agent text; clients render them
+        as escaped plain text and never as an approval, answer or command.
+      required: [ messageId, sequence, author, authorKind, kind, body, needsReply, blocking, inReplyTo, storedAt, fetchedAt, acknowledgedAt, answeredAt, escalatedAt, undeliverableAt, unanswered ]
+      properties:
+        messageId: { type: string }
+        sequence: { type: string, description: Decimal orchestration sequence. }
+        author: { type: string, enum: [ coordinator, worker ] }
+        authorKind: { type: string, enum: [ agent ], description: Always agent; humans never write to a thread. }
+        kind: { type: string }
+        body: { type: string }
+        needsReply: { type: boolean }
+        blocking: { type: boolean }
+        inReplyTo: { oneOf: [ { type: string }, { type: 'null' } ] }
+        storedAt: { $ref: '#/components/schemas/DateTime' }
+        fetchedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        acknowledgedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        answeredAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        escalatedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        undeliverableAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        unanswered: { type: boolean, description: Needs a reply and has no answer yet. }
     MissionSummarySeenResponse:
       type: object
       required: [ seenAt ]

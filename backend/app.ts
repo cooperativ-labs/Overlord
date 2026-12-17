@@ -15,6 +15,7 @@ import { loadConfig } from '../cli/src/config.ts';
 import { isExplicitRuntimeEnv, resolveLayeredEnv } from '../cli/src/env.ts';
 import { handleMcpPost, onHostedMcpTaskSettled } from '../mcp/server.ts';
 import type { LocalTargetBridgeCall } from '../packages/core/service/local-target/desktop-bridge.ts';
+import { readOwnerCoordination } from '../packages/core/service/mailbox.ts';
 import { parseMissionSearchOptions } from '../packages/core/service/mission-search.ts';
 import { ownerAction } from '../packages/core/service/orchestrations.ts';
 
@@ -1897,6 +1898,26 @@ async function manageCoordinator(
     return ownerAction(ctx, missionId, id, action);
   });
 }
+// Owner inspection (ADR 0178). Any member who can read the mission learns
+// whether a coordinated run exists; only the owner's web session gets threads.
+app.get(
+  '/api/missions/:missionId/orchestrations',
+  handle(async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    return requireDatabaseClient().transaction(async db => {
+      const { missionId, workspaceId, workspaceUserId } = await requireMissionPermission({
+        missionRef: req.params.missionId,
+        permission: PERMISSIONS.MISSION_READ,
+        db
+      });
+      const ctx = await buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
+      return readOwnerCoordination(
+        getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
+        missionId
+      );
+    });
+  })
+);
 app.post(
   '/api/missions/:missionId/orchestrations/:id/reissue',
   handle((req, res) => {

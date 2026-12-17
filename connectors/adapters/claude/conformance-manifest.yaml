@@ -1,4 +1,4 @@
-contractVersion: "189.3.0"
+contractVersion: "189.4.0"
 componentType: connector
 componentKey: claude
 label: "Claude Code Connector"

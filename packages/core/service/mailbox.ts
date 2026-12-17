@@ -707,3 +707,142 @@ export async function processDueQuestion(
     return 'notified';
   });
 }
+
+/** Newest messages returned per thread in the owner view; older ones are counted, not sent. */
+export const OWNER_THREAD_MESSAGE_LIMIT = 200;
+
+type OwnerMessageRow = MessageRow & { wire_sequence: string };
+
+/**
+ * The human owner's read-only view of a mission's coordination (ADR 0178).
+ *
+ * Only the orchestration owner, signed in to the web app without a token and
+ * still an active member, receives orchestrations, threads and message text.
+ * Every other caller with mission visibility, including a workspace admin,
+ * receives only whether a coordinated run exists. Reading here never stamps a
+ * fetch, acknowledgement or answer: the human is not a mailbox endpoint.
+ */
+export async function readOwnerCoordination(ctx: ServiceContext, missionId: string) {
+  const exists = await ctx.db.get<{ id: string }>(
+    `SELECT r.id FROM execution_requests r JOIN orchestrations o ON o.id = r.orchestration_id
+       AND o.workspace_id = r.workspace_id AND o.mission_id = r.mission_id
+     WHERE r.workspace_id = ? AND r.mission_id = ? AND r.deleted_at IS NULL LIMIT 1`,
+    [ctx.workspace.id, missionId]
+  );
+  const coordinated = exists !== undefined;
+  const web = ctx.source === 'webapp' && !ctx.actorTokenId && !Array.isArray(ctx.allowedProjectIds);
+  if (!web || !ctx.actorWorkspaceUserId) return { coordinated, orchestrations: [] };
+  const owned = await ctx.db.all<{
+    id: string;
+    generation: number;
+    created_at: string;
+    last_used_at: string | null;
+    closed_at: string | null;
+    revoked_at: string | null;
+  }>(
+    `SELECT o.id, o.generation, o.created_at, o.last_used_at, o.closed_at, o.revoked_at
+     FROM orchestrations o
+     JOIN workspace_users u ON u.id = o.owner_id AND u.workspace_id = o.workspace_id
+       AND u.profile_id = o.profile_id
+     WHERE o.workspace_id = ? AND o.mission_id = ? AND o.owner_id = ?
+       AND u.status = 'active' AND u.deleted_at IS NULL
+     ORDER BY o.created_at, o.id`,
+    [ctx.workspace.id, missionId, ctx.actorWorkspaceUserId]
+  );
+  if (!owned.length) return { coordinated, orchestrations: [] };
+  const now = nowIso();
+  const orchestrations = [];
+  for (const row of owned) {
+    const requests = await ctx.db.all<{
+      id: string;
+      objective_id: string;
+      status: string;
+      created_at: string;
+      title: string | null;
+      display_key: string | null;
+    }>(
+      `SELECT r.id, r.objective_id, r.status, r.created_at, o.title, o.display_key
+       FROM execution_requests r JOIN objectives o ON o.id = r.objective_id
+         AND o.workspace_id = r.workspace_id AND o.mission_id = r.mission_id
+       WHERE r.workspace_id = ? AND r.mission_id = ? AND r.orchestration_id = ?
+       ORDER BY r.created_at, r.id`,
+      [ctx.workspace.id, missionId, row.id]
+    );
+    const threads = [];
+    for (const request of requests) {
+      const rows = await ctx.db.all<OwnerMessageRow>(
+        `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, ${undeliverable} AS undeliverable_at,
+         ${humanAnswer} AS human_answered_at
+         ${messagesFrom} WHERE m.orchestration_id = ? AND m.request_id = ?
+         ORDER BY m.sequence DESC LIMIT ?`,
+        [now, row.id, request.id, OWNER_THREAD_MESSAGE_LIMIT + 1]
+      );
+      const more = rows.length > OWNER_THREAD_MESSAGE_LIMIT;
+      if (more) rows.pop();
+      rows.reverse();
+      const total = more
+        ? Number(
+            (
+              await ctx.db.get<{ count: string | number }>(
+                'SELECT COUNT(*) AS count FROM orchestration_messages WHERE orchestration_id = ? AND request_id = ?',
+                [row.id, request.id]
+              )
+            )?.count ?? 0
+          )
+        : rows.length;
+      const messages = rows.map(message => {
+        const answeredAt = toIsoOrNull(message.answered_at ?? message.human_answered_at);
+        return {
+          messageId: message.id,
+          sequence: message.wire_sequence,
+          author: message.sender === coordinator ? ('coordinator' as const) : ('worker' as const),
+          authorKind: 'agent' as const,
+          kind: Buffer.from(message.kind_base64, 'base64').toString(),
+          body: Buffer.from(message.body_base64, 'base64').toString(),
+          needsReply: Boolean(message.needs_reply),
+          blocking: Boolean(message.blocking),
+          inReplyTo: message.in_reply_to,
+          storedAt: toIsoOrNull(message.stored_at)!,
+          fetchedAt: toIsoOrNull(message.fetched_at),
+          acknowledgedAt: toIsoOrNull(message.acknowledged_at),
+          answeredAt,
+          escalatedAt: toIsoOrNull(message.escalated_at),
+          undeliverableAt: toIsoOrNull(message.undeliverable_at),
+          unanswered: Boolean(message.needs_reply) && answeredAt === null
+        };
+      });
+      const unanswered = await ctx.db.get<{ count: string | number }>(
+        `SELECT COUNT(*) AS count FROM orchestration_messages m
+         WHERE m.orchestration_id = ? AND m.request_id = ? AND m.needs_reply = 1
+           AND m.answered_at IS NULL AND ${humanAnswer} IS NULL`,
+        [row.id, request.id]
+      );
+      threads.push({
+        threadId: request.id,
+        executionRequestId: request.id,
+        objectiveId: request.objective_id,
+        objectiveTitle: request.title,
+        objectiveDisplayKey: request.display_key,
+        requestStatus: request.status,
+        unansweredCount: Number(unanswered?.count ?? 0),
+        omittedCount: total - messages.length,
+        messages
+      });
+    }
+    orchestrations.push({
+      orchestrationId: row.id,
+      generation: Number(row.generation),
+      state: row.revoked_at
+        ? ('revoked' as const)
+        : row.closed_at
+          ? ('closed' as const)
+          : ('open' as const),
+      createdAt: toIsoOrNull(row.created_at)!,
+      lastUsedAt: toIsoOrNull(row.last_used_at),
+      closedAt: toIsoOrNull(row.closed_at),
+      revokedAt: toIsoOrNull(row.revoked_at),
+      threads
+    });
+  }
+  return { coordinated, orchestrations };
+}

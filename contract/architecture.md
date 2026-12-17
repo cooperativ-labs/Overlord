@@ -1733,7 +1733,7 @@ then newest delivery (delivery timestamp/id descending), kind, position and id
 ascending. The 2,000-row scan precedes kind/query filtering. No search index,
 new data vocabulary or migration is introduced.
 
-## Coordinator recovery (ADRs 0173 and 0175)
+## Coordinator recovery and inspection (ADRs 0173, 0175 and 0178)
 
 Web owner actions use POST under
 `/api/missions/{missionId}/orchestrations/{id}` in both editions.
@@ -1743,6 +1743,11 @@ new secret once with no-store caching. A lost response requires explicit
 owner recovery. `/revoke` accepts an empty object, including after close,
 and returns the original revocation time. Neither route is an agent tool.
 These actions never alter queues, workers, human decisions or announcements.
+`GET /api/missions/{missionId}/orchestrations` (ADR 0178) is the owner's
+read-only inspection in both editions. Any mission reader receives
+`coordinated`; only the owner's browser session receives its orchestrations,
+threads and agent-written messages with receipts. The read stamps no receipt,
+is `private, no-store`, and has no realtime signal, so clients poll it.
 The core transaction owns the link between a coordinator and newly inserted
 agent batch requests. Launch provenance and the current eligible session
 remain separate. No runner, mobile or web client upgrade is required to

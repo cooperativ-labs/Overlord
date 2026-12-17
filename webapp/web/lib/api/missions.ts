@@ -46,7 +46,10 @@ import type {
 } from '@overlord/contract';
 import type {
   AgentRequestDismissalBody,
-  AgentRequestDismissalResultDto
+  AgentRequestDismissalResultDto,
+  MissionCoordinationDto,
+  ReissueOrchestrationResponse200,
+  RevokeOrchestrationResponse200
 } from '@overlord/contract/api';
 
 import { request } from './request.ts';
@@ -173,6 +176,22 @@ export const missionsApi = {
     request<MissionSummaryResponse>('GET', `/api/missions/${id}/summary`),
   markMissionSummarySeen: (id: string, body: MarkMissionSummarySeenBody) =>
     request<MissionSummarySeenResponse>('PUT', `/api/missions/${id}/summary/seen`, body),
+  /** Owner inspection (ADR 0178): threads for the owner's web session, otherwise only the flag. */
+  getMissionCoordination: (id: string) =>
+    request<MissionCoordinationDto>('GET', `/api/missions/${id}/orchestrations`),
+  /** Owner-only key reissue; the new key is in this one response and is never stored. */
+  reissueOrchestration: (missionId: string, orchestrationId: string, generation: number) =>
+    request<ReissueOrchestrationResponse200>(
+      'POST',
+      `/api/missions/${missionId}/orchestrations/${encodeURIComponent(orchestrationId)}/reissue`,
+      { generation }
+    ),
+  revokeOrchestration: (missionId: string, orchestrationId: string) =>
+    request<RevokeOrchestrationResponse200>(
+      'POST',
+      `/api/missions/${missionId}/orchestrations/${encodeURIComponent(orchestrationId)}/revoke`,
+      {}
+    ),
   listMissionArtifacts: (id: string) =>
     request<ArtifactDto[]>('GET', `/api/missions/${id}/artifacts`),
   createMissionArtifact: (missionId: string, body: CreateArtifactBody) =>
