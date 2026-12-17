@@ -65,10 +65,10 @@ import {
   allocateEscalationNumber,
   escalationQuestion,
   escalationReference,
+  lockDeliveredRun,
   mailboxTransaction,
   prepareEscalation,
   recordEscalation,
-  unansweredCoordinatorQuestions,
   workerUnreadMessages
 } from './mailbox.js';
 import { canCloseForeignItems, withMissionItemLocks } from './mission-item-locks.js';
@@ -158,7 +158,7 @@ import {
   resolveSessionByKey,
   type SessionRow
 } from './session-lookup.js';
-import { generateSessionKey, newId, nowIso } from './util.js';
+import { generateSessionKey, newId, nowIso, sqlPlaceholders } from './util.js';
 import { enqueueWebhookEvent } from './webhook-events.js';
 import { bindWorker, type Coordination, type MailboxSuccessor } from './worker-coordination.js';
 import { enqueueDeliveryComposeJob } from './worker-jobs.js';
@@ -3792,6 +3792,14 @@ export async function deliverSession({
           }
           throw new ServiceError('Invalid or expired session key', 'invalid_session', 401);
         }
+        // Resolve and lock the coordinated run once, before any write (ADR 0175,
+        // 0177): its warning count, seal and completion alert agree even when a
+        // displaced worker delivers its successor's run.
+        const deliveredRun = await lockDeliveredRun(txCtx, {
+          missionId: mission.id,
+          objectiveId: session.objective_id,
+          sessionId: session.id
+        });
 
         // Both narrative bases are compared with the pre-delivery state under
         // the summary row lock before anything is written (ADR 0076). Stale,
@@ -4018,33 +4026,24 @@ export async function deliverSession({
           now
         });
 
-        const completedThread = await txCtx.db.get<{ id: string; orchestration_id: string }>(
-          `SELECT id, orchestration_id FROM execution_requests
-           WHERE workspace_id = ? AND mission_id = ? AND objective_id = ?
-            AND orchestration_id IS NOT NULL AND mailbox_completed_at IS NULL
-            AND (launched_session_id = ? OR id = (SELECT execution_request_id FROM agent_sessions WHERE id = ?))
-           ORDER BY created_at DESC LIMIT 1`,
-          [ctx.workspace.id, mission.id, session.objective_id, session.id, session.id]
-        );
-        if (completedThread)
+        if (deliveredRun) {
           await enqueueClaudeWake(
             txCtx.db,
             ctx.workspace.id,
-            completedThread.orchestration_id,
+            deliveredRun.alert.orchestrationId,
             deliveryId,
             'completion',
             now,
-            completedThread.id
+            deliveredRun.alert.requestId
           );
-        // Read before sealing the mailbox; a warning never blocks delivery.
-        const unanswered = await unansweredCoordinatorQuestions(txCtx, session.id);
-        await txCtx.db.run(
-          `UPDATE execution_requests SET mailbox_completed_at = ?
-           WHERE workspace_id = ? AND mission_id = ? AND objective_id = ?
-             AND orchestration_id IS NOT NULL AND mailbox_completed_at IS NULL
-             AND (launched_session_id = ? OR id = (SELECT execution_request_id FROM agent_sessions WHERE id = ?))`,
-          [now, ctx.workspace.id, mission.id, session.objective_id, session.id, session.id]
-        );
+          // Counted under the lock before this seal; a warning never blocks delivery.
+          await txCtx.db.run(
+            `UPDATE execution_requests SET mailbox_completed_at = ?
+             WHERE mailbox_completed_at IS NULL AND id IN (${sqlPlaceholders(deliveredRun.requestIds.length)})`,
+            [now, ...deliveredRun.requestIds]
+          );
+        }
+        const unanswered = deliveredRun?.unanswered ?? 0;
         await txCtx.db.run(
           `UPDATE agent_sessions
            SET delivery_state = 'delivered', phase = 'review', ended_at = ?, updated_at = ?, revision = revision + 1
