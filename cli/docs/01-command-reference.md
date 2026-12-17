@@ -326,7 +326,7 @@ value formats, conditional requirements, and examples.
 | `announcement-show`          | Read one announcement, every claim and a page of its thread.                                                                                                                                                   |
 | `announcement-update`        | Edit or close your announcement and manage its claims.                                                                                                                                                         |
 | `answer-request`             | Answer an open question or choice as the person, with the revision you read; refuses a stale revision or a request no session can receive                                                                      |
-| `ask`                        | Blocking question that opens an answerable request; stop work after success                                                                                                                                    |
+| `ask`                        | Blocking question that opens an answerable request; stop work after success. `--blocking-message-id` escalates your own blocking coordinator question after 15 minutes |
 | `attach`                     | Start a mission session; returns full working context                                                                                                                                                          |
 | `attachment-download-url`    | Get download URL for one attachment                                                                                                                                                                            |
 | `attachment-list`            | List mission attachments                                                                                                                                                                                       |
@@ -353,6 +353,10 @@ value formats, conditional requirements, and examples.
 | `launch-objective`           | Launch one objective as an agent (`requested_source: agent`); never starts its Run Queue; does not attach the calling agent                                                                                     |
 | `open-orchestration`         | Open a coordinator and cache its private key. Use the same operation ID to recover an unused key. |
 | `close-orchestration`        | Close the specified coordinator by cached orchestration ID or key file. Workers continue. |
+| `send-message`               | Store a private message between a coordinator and a linked worker run; retry with the same operation ID and content for the stored receipt. |
+| `inbox`                      | Read unacknowledged incoming coordination messages; `--wait-for <seconds>` waits without model calls (exit 0 on mail, 2 on timeout). |
+| `ack`                        | Acknowledge 1–50 received coordination messages. Does not answer a question. |
+| `thread`                     | Read both directions of one coordination thread by execution request ID. |
 | `launch-objectives`          | Launch 1–20 objectives of one mission in the supplied order with per-objective executors and per-item results                                                                                                  |
 | `list-execution-targets`     | List the execution targets you can launch a project's objectives on, and the default executor                                                                                                                  |
 | `list-deliveries`            | Read one mission's newest-first normalized deliveries as `{ items, total, limit }` (summary, verification, follow-up, delivery-report evidence; never raw payload JSON)                                        |

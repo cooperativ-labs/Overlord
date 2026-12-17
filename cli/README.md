@@ -11,6 +11,7 @@ This module is the home for everything a user or agent invokes as `ovld …`.
   - [How the published CLI works](#how-the-published-cli-works)
   - [Point the CLI at a backend](#point-the-cli-at-a-backend)
   - [Headless / container setup](#headless--container-setup)
+  - [Coordinate agents](#coordinate-agents)
   - [What requires the backend](#what-requires-the-backend)
 - [For Developers](#for-developers)
   - [Contract Components](#contract-components)
@@ -296,6 +297,34 @@ Notes for headless use:
   your container; it relocates the entire CLI data directory.
 - Interactive `ovld auth login` / `ovld config set` (no args) and `ovld setup`
   require a TTY; use the env vars and explicit flags above in their place.
+
+### Coordinate agents
+
+A coordinating agent can launch objectives and exchange private messages with
+the workers it launched. All agents under one login are one trust zone. The
+full guide, including limits, is
+[Coordinate agents across conversations](../docs/src/content/docs/agent-coordination.mdx).
+
+```bash
+# Coordinator: open (the key is cached, never printed), launch, then wait for mail.
+ovld protocol open-orchestration --mission-id coo:123 --operation-id open-1
+ovld protocol launch-objectives --mission-id coo:123 --orchestration-id <id> \
+  --objectives-file objectives.json --operation-id launch-1
+ovld protocol inbox --mission-id coo:123 --orchestration-id <id> --wait-for 900
+
+# Worker: ask a blocking question (example text), then escalate it to a person
+# with `ask --blocking-message-id` if no answer arrives within 15 minutes.
+echo "Example question" | ovld protocol send-message --mission-id coo:123 \
+  --operation-id q-1 --to orchestrator --kind question --blocking --body-file -
+ovld protocol ask --mission-id coo:123 --session-key <key> --blocking-message-id <messageId>
+```
+
+`inbox --wait-for` makes no model calls and exits `0` on mail, `2` on timeout
+and `1` on error. A lost coordinator key is reissued by the owner in the web
+app; the new key is passed with `--coordinator-key-file -`. Operators can turn
+off new coordination with `OVERLORD_COORDINATION_DISABLED=true` on the backend
+and Claude cloud alerts with `OVERLORD_CLAUDE_WAKE_DISABLED=true` on the backend
+or the Mac runner.
 
 ### What requires the backend
 

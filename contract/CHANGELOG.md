@@ -21,6 +21,14 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+Contract impact: none. Mission coo:1539 (objective 46d4) documents agent
+coordination for users: the new public guide `docs/.../agent-coordination.mdx`,
+the CLI and MCP reference tables, the CLI README, the agent-protocol page and
+the connector orchestration reference (connectors 0.3.116). It describes only
+behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
+commands to the CLI's key-command help list. No interface, data or behavior
+changes.
+
 ## [189.6.0] - 2026-12-17
 
 ### Coordination

@@ -150,7 +150,13 @@ Every command below is available from `ovld protocol help`.
 | `load-context`                     | Read mission context without starting a session.                                                          |
 | `list-deliveries`                  | Read one mission's normalized deliveries as `{ items, total, limit }` (items capped at 200). An objective display id supplies the mission. |
 | `launch-objective`                 | Launch one objective as an agent. Requires `--objective-id` (UUID or display id); `--agent` defaults to the assigned agent. Never starts the objective's Run Queue. |
-| `launch-objectives`                | Launch 1–20 objectives of `--mission-id` from `--objectives-file` in the order given, each with its own executor. |
+| `launch-objectives`                | Launch 1–20 objectives of `--mission-id` from `--objectives-file` in the order given, each with its own executor. Add `--orchestration-id` (or `--coordinator-key-file`) to launch them for a [coordinator](/agent-coordination/). |
+| `open-orchestration`               | Open a [coordinating agent](/agent-coordination/) on `--mission-id` with `--operation-id`; the CLI caches the private coordinator key. Optional `--session-key`, `--notifications-json`. |
+| `close-orchestration`              | Close a coordinator selected by `--orchestration-id` (or `--coordinator-key-file`). Workers continue; history stays readable. |
+| `send-message`                     | Store a private message to `orchestrator` or a linked execution request (`--to`, `--kind`, `--body-file`, `--operation-id`; optional `--in-reply-to`, `--needs-reply`, `--blocking`). |
+| `inbox`                            | Read unacknowledged incoming messages (`--cursor`, `--limit`, `--wait-ms <0..5000>`), or wait without model calls with `--wait-for <seconds>` (exit 0 on mail, 2 on timeout). |
+| `ack`                              | Acknowledge 1–50 received message IDs (`--message-ids-json` / `--message-ids-file`). Does not answer a question. |
+| `thread`                           | Read both directions of one private thread (`--thread-id <execution request ID>`). |
 | `list-execution-targets`           | List launchable execution targets and the default executor for `--project-id` or `--mission-id`. |
 | `reorder-objectives`               | Replace one mission's complete draft/submitted order.                                                     |
 | `run-queue`                        | Read live Run Queues; project scope can come from project, objective, or mission.                         |
@@ -178,14 +184,14 @@ Every command below is available from `ovld protocol help`.
 | `record-work`                      | Record completed chat work as a review mission.                                                           |
 | `update`                           | Post progress and activity; `--paths`/`--paths-file` declare uncaptured paths.                            |
 | `heartbeat`                        | Send liveness information without creating a feed event.                                                  |
-| `ask`                              | Raise a blocking question for a human reviewer and open an answerable request (`--options-json` + `--no-free-text` for a fixed choice). |
+| `ask`                              | Raise a blocking question for a human reviewer and open an answerable request (`--options-json` + `--no-free-text` for a fixed choice). `--blocking-message-id <id>` instead escalates your own blocking coordinator question after 15 minutes without a reply. |
 | `deliver`                          | Finish the session with summary, artifacts, optional declared paths, and an optional mission summary write (`--mission-summary-file`; see [Agent protocol](/docs-for-agents/agent-protocol/#mission-summary)). |
 | `delivery-receipt`                 | Read your own accepted deliver or record-work receipt by `--operation-id` or `--delivery-id` (for example after a lost response). Needs no session key. |
 | `report-draft`                     | Read your session's provisional report draft and what `deliver` would seal from it. Requires `--session-key`. |
 | `delivery-summary-context`         | Read your own accepted delivery's mission-summary publication opportunity and a fresh baseline. Requires `--mission-id`. |
 | `publish-delivery-summary`         | Publish one reconciled mission headline and summary for that delivery. Requires `--mission-id` and a caller-chosen `--operation-id`. |
 | `project-items`                    | List accepted open items of other missions in the attached session's project, ranked by changed files (`--kind`, `--query`, `--path`, `--limit`, `--offset`). Requires `--session-key`. |
-| `mission-status`                   | Read a mission's ordered objective roster, queue and launch blockers, pending decisions and answer delivery (`--mission-id`). Pass the saved `--cursor` with `--wait-ms <0..5000>` to wait for a change; on `cursor_expired`, read again without it. |
+| `mission-status`                   | Read a mission's ordered objective roster, queue and launch blockers, pending decisions and answer delivery (`--mission-id`). Pass the saved `--cursor` with `--wait-ms <0..5000>` to wait for a change; on `cursor_expired`, read again without it. A coordinator can add `--orchestration-id` to include its private unread count. |
 | `mission-run`                      | Preview (`--action preview --objectives-json <ordered refs>`, optional `--parallelism`, `--reviews-json`), then `start`, `inspect`, or `resume` (`--approve-review <objective UUID>`) a bounded mission run by `--run-id`. Requires `--mission-id`. |
 | `mission-items`                    | Read all open items of the attached session's mission with full detail, paged. Requires `--session-key`. |
 | `close-items`                      | Close 1–50 verified open items as `done` or `dismissed` with a reason, without delivering (`--close-items-json` / `--close-items-file`). Requires `--session-key`. |
@@ -318,6 +324,7 @@ text is stored as written.
 | `OVERLORD_OBJECTIVE_ID`                                          | Pin protocol attach to this objective display id (for example `coo:8.k7xm`).                                                                                                                             |
 | `OVERLORD_DEVICE_FINGERPRINT`                                    | Pin this process to a stable execution-target identity. Use when disposable containers (e.g. AgentPod) share one host environment and must not each register a new target from their ephemeral hostname. |
 | `OVERLORD_DEVICE_LABEL`                                          | Override the human-facing device name for this machine's execution target. Optional; falls back to the hostname. Does not affect the fingerprint unless `OVERLORD_DEVICE_FINGERPRINT` is also set.       |
+| `OVERLORD_CLAUDE_WAKE_DISABLED`                                  | Set to `true` or `1` on a Mac runner to refuse [Claude cloud coordinator alerts](/agent-coordination/#alert-a-claude-cloud-coordinator) before Claude is called. Backends read it too. |
 | `SESSION_KEY`                                                    | Session-key fallback for protocol commands.                                                                                                                                                              |
 | `OVLD_HOME`                                                      | Relocate the CLI's credentials and configuration.                                                                                                                                                        |
 | `OVERLORD_WEB_HOST`, `OVERLORD_WEB_PORT`, `OVERLORD_SQLITE_PATH` | Defaults for `ovld serve`.                                                                                                                                                                               |

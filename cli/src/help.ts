@@ -112,7 +112,7 @@ Agents:
   Use ${primaryCommand} protocol help for the full mission lifecycle reference.
   Key protocol commands: auth-status, discover-project, create, prompt, attach,
   connect, load-context, list-deliveries, launch-objective, launch-objectives,
-  open-orchestration, close-orchestration,
+  open-orchestration, close-orchestration, send-message, inbox, ack, thread,
   list-execution-targets, reorder-objectives,
   update, heartbeat, ask, deliver.
 
