@@ -21,6 +21,30 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.5.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.5.0, from 189.4.0.
+
+### Coordination off switch
+
+Contract impact: minor. ADR 0179 adds the operator setting
+`OVERLORD_COORDINATION_DISABLED` (`true` or `1`). While set, after
+authorization, `open-orchestration`, coordinated `launch-objectives` and new
+`send-message` operations answer 503 `coordination_disabled` through the
+Protocol, the CLI and both MCP transports. A coordinated batch is refused
+before any item launches; an identical send replay still returns its stored
+receipt. Inbox, ack, thread, close, coordinator mission status, owner
+inspection, reissue and revoke, attach, check-ins, delivery, escalation and the
+idle owner notice are unchanged, so existing threads stay readable and workers
+finish normally. Launches without a coordinator key, human Run, queues and the
+announcement board are unaffected. No schema, OpenAPI, MCP tool or vocabulary
+change. Affected: `protocol.md` (new "Coordination off switch" section) and
+`protocol-commands.yaml` notes on `open-orchestration`, `send-message` and
+`launch-objectives`. Other modules: none need a change; clients already surface
+unknown error codes from the existing error envelope.
+
 ## [189.4.0] - 2026-12-17
 
 ### Version

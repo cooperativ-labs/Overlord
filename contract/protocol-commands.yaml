@@ -773,6 +773,8 @@ missionDiscovery:
     optionalFlags: [--session-key, --notifications-json, --notifications-file]
     cliOnlyFlags: [--return-coordinator-key]
     responseShape: '{ orchestrationId, generation, coordinatorKey, capabilities }'
+    notes:
+      - 'OVERLORD_COORDINATION_DISABLED=true|1 refuses this command with 503 coordination_disabled after authorization (ADR 0179).'
     sideEffects: [issue-coordinator-key]
 
   close-orchestration:
@@ -795,6 +797,8 @@ missionDiscovery:
     cliObjectiveScope: true
     cliCacheOptionalSessionKey: true
     responseShape: '{ messageId, threadId, storedAt }'
+    notes:
+      - 'OVERLORD_COORDINATION_DISABLED=true|1 refuses a new message with 503 coordination_disabled; an identical replay still returns its receipt (ADR 0179).'
     sideEffects: [store-private-message]
 
   inbox:
@@ -851,6 +855,7 @@ missionDiscovery:
       - 'With --operation-id (8..128 of [A-Za-z0-9._:-]) each request uses idempotency key agent_launch:<operationId>:<objectiveId>; re-sending returns the original request. Without it the active-request check still prevents duplicates.'
       - 'Result per item: { objectiveId, status: launched, request, executionTargetId, executor } | { objectiveId, status: already_active, request, executionTargetId } | { objectiveId, status: rejected, reason, message, targetReason? }. reason is one of sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable, delegation_expired, not_found, wrong_mission; targetReason (target_unavailable only) is one of unreachable, resource_not_connected, agent_unsupported, no_access.'
       - 'Response LaunchObjectivesResultDto: { missionId, results[] in supplied order, pausedQueueIds[] (union over items) }.'
+      - 'With a coordinator key and OVERLORD_COORDINATION_DISABLED=true|1 the batch is refused with 503 coordination_disabled before any item launches (ADR 0179). Batches without a coordinator key are unaffected.'
     sideEffects:
       - queues-execution-request
       - may-transition-draft-objective-to-launching

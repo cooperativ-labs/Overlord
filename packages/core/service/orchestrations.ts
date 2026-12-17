@@ -23,6 +23,21 @@ export class CoordinationError extends ServiceError {
   }
 }
 
+/**
+ * Operator off switch (ADR 0179). `OVERLORD_COORDINATION_DISABLED=true` (or `1`)
+ * refuses new coordination: opening an orchestration, coordinated launches and
+ * new mailbox sends. Reads, acknowledgements, close, owner inspection, revoke,
+ * escalation and ordinary worker execution keep working.
+ */
+export function coordinationDisabled() {
+  const value = process.env.OVERLORD_COORDINATION_DISABLED?.trim().toLowerCase();
+  return value === 'true' || value === '1';
+}
+
+export function assertCoordinationEnabled() {
+  if (coordinationDisabled()) throw new CoordinationError('coordination_disabled', 503);
+}
+
 // All callers hold a transaction and have checked launch authority. Serialize
 // against mission deletion and keep the launch lock order (ADR 0175).
 async function principal(ctx: ServiceContext, missionId: string) {
@@ -82,6 +97,7 @@ export async function openOrchestration(
   }
 ) {
   const profile = await principal(ctx, missionId);
+  assertCoordinationEnabled();
   let originId = null;
   if (input.sessionKey !== undefined) {
     const origin = await ctx.db.get<{ id: string }>(

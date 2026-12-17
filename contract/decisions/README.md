@@ -44,6 +44,7 @@ record and the index disagree.
 - [0176 — Ordered private mailbox polling](0176-private-mailbox-polling.md)
 - [0177 — Mailbox check-ins and blocking question escalation](0177-mailbox-check-ins-and-escalation.md)
 - [0178 — Owner inspection of coordination threads](0178-owner-coordination-inspection.md)
+- [0179 — Coordination off switch](0179-coordination-off-switch.md)
 - [0174 — A durable mailbox for each coordinated request (proposed)](0174-request-mailbox.md)
 - [0168 — Serve hosted MCP through a dedicated gateway](0168-hosted-mcp-gateway.md)
 - [0167 — Preserve harness temp directories during delivery-aware pruning](0167-delivery-aware-scratch-pruning.md)

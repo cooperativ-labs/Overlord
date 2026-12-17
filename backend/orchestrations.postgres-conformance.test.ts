@@ -981,6 +981,91 @@ async function exerciseOwnerView() {
   assert.deepEqual(await view({ ...ownerCtx, actorWorkspaceUserId: member }), flagOnly);
 }
 
+/** ADR 0179: the operator off switch stops new coordination and keeps threads readable. */
+async function exerciseOffSwitch() {
+  const { createProject, updateMission } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { readOwnerCoordination } = await import('../packages/core/service/mailbox.ts');
+  const { requireDatabaseClient, buildWebappServiceContext } = await import('./db.ts');
+  const db = requireDatabaseClient();
+  const project = await createProject({ name: 'Off switch' });
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify(
+        ['Coordinated', 'Refused coordinated', 'Uncoordinated'].map(instructions => ({
+          instructions
+        }))
+      )
+    }
+  })) as { mission: { id: string }; objectives: { id: string }[] };
+  const missionId = created.mission.id;
+  await updateMission(missionId, { allowParallelObjectives: true });
+  const [one, two, three] = created.objectives.map(objective => objective.id);
+  const call = <T>(command: string, flags: Record<string, string> = {}) =>
+    runProtocolSubcommand(command, {
+      flags: { '--mission-id': missionId, ...flags }
+    }) as Promise<T>;
+  const coordinator = await call<Coordinator>('open-orchestration', { '--operation-id': 'off' });
+  const key = { '--coordinator-key': coordinator.coordinatorKey };
+  const launch = (objectiveId: string, extra: Record<string, string> = key) =>
+    call<{ results: Item[] }>('launch-objectives', {
+      ...extra,
+      '--objectives-json': JSON.stringify([
+        { objectiveId, agent: 'codex', executor: { kind: 'inline' } }
+      ])
+    });
+  const requestId = (await launch(one!)).results[0]!.executionRequestId;
+  const worker = await call<Attached>('attach', { '--execution-request-id': requestId });
+  const workerKey = { '--session-key': worker.sessionKey };
+  const send = (actor: Record<string, string>, to: string, operationId: string) =>
+    call<Receipt>('send-message', {
+      ...actor,
+      '--to': to,
+      '--operation-id': operationId,
+      '--kind': 'question',
+      '--body': 'off switch body ' + operationId
+    });
+  const stored = await send(workerKey, 'orchestrator', 'before');
+  const previous = process.env.OVERLORD_COORDINATION_DISABLED;
+  process.env.OVERLORD_COORDINATION_DISABLED = 'true';
+  try {
+    const disabled = { code: 'coordination_disabled', status: 503 };
+    await assert.rejects(call('open-orchestration', { '--operation-id': 'off-2' }), disabled);
+    await assert.rejects(launch(two!), disabled);
+    assert.equal(
+      await db.get('SELECT id FROM execution_requests WHERE objective_id = ?', [two]),
+      undefined
+    );
+    await assert.rejects(send(workerKey, 'orchestrator', 'after'), disabled);
+    await assert.rejects(send(key, requestId, 'reply'), disabled);
+    // An identical retry of a stored send still returns its original receipt.
+    assert.equal((await send(workerKey, 'orchestrator', 'before')).messageId, stored.messageId);
+    const inbox = await call<{ messages: Message[]; outstandingCount: number }>('inbox', key);
+    assert.deepEqual(
+      inbox.messages.map(message => message.messageId),
+      [stored.messageId]
+    );
+    await call('ack', { ...key, '--message-ids-json': JSON.stringify([stored.messageId]) });
+    const thread = await call<{ messages: Message[] }>('thread', {
+      ...workerKey,
+      '--thread-id': requestId
+    });
+    assert.equal(thread.messages.length, 1);
+    const plain = (await launch(three!, {})).results[0]!;
+    assert.equal(plain.status, 'launched');
+    assert.equal(plain.coordination, undefined);
+    const owner = (await db.transaction(tx =>
+      readOwnerCoordination({ ...buildWebappServiceContext(), db: tx }, missionId)
+    )) as OwnerView;
+    assert.equal(owner.orchestrations[0]!.threads[0]!.messages.length, 1);
+    assert.ok((await call<{ closedAt: string }>('close-orchestration', key)).closedAt);
+  } finally {
+    if (previous === undefined) delete process.env.OVERLORD_COORDINATION_DISABLED;
+    else process.env.OVERLORD_COORDINATION_DISABLED = previous;
+  }
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
@@ -1003,6 +1088,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseCheckIns();
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('refuses new coordination behind the off switch and keeps threads readable', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseOffSwitch();
       } finally {
         await handle.cleanup();
       }

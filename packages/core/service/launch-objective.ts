@@ -39,7 +39,7 @@ import {
   findConflictingActiveSibling,
   missionAllowsParallelObjectives
 } from './objective-parallelism.js';
-import { authorizeCoordinator } from './orchestrations.js';
+import { assertCoordinationEnabled, authorizeCoordinator } from './orchestrations.js';
 import {
   listEligibleProjectExecutionTargets,
   readAgentConfigsForExecutionTarget,
@@ -459,6 +459,8 @@ export async function launchObjectiveInTransaction(
       ? (await authorizeCoordinator(ctx, objective.mission_id, input.coordinatorKey))
           .orchestrationId
       : undefined;
+  // ADR 0179: a coordinated launch is new coordination; refuse it per item.
+  if (orchestrationId) assertCoordinationEnabled();
   const inline = isAgent && input.inline ? input.inline : null;
   if (isAgent) {
     const keyed = input.idempotencyKey

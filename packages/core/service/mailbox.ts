@@ -5,7 +5,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { emitNotification } from './notifications/notifications.js';
 import { workspaceActorHasPermission } from './actor-permissions.js';
 import type { ServiceContext } from './context.js';
-import { authorizeCoordinator, CoordinationError } from './orchestrations.js';
+import {
+  assertCoordinationEnabled,
+  authorizeCoordinator,
+  CoordinationError
+} from './orchestrations.js';
 import { hashSessionKey, newId, nowIso, toIsoOrNull } from './util.js';
 import { enqueueWorkerJob } from './worker-jobs.js';
 
@@ -274,6 +278,8 @@ export async function sendMailboxMessage(
       if (prior.payload_digest !== digest) throw new CoordinationError('operation_conflict');
       return receipt(prior);
     }
+    // ADR 0179: an identical retry above still returns its stored receipt.
+    assertCoordinationEnabled();
     const request = await threadRequest(tx, missionId, who, requestId);
     if (who.closed) throw new CoordinationError('orchestration_closed');
     const now = nowIso();

@@ -18,6 +18,7 @@ import {
   type TargetUnavailableReason
 } from '../../packages/core/service/launch-objective.ts';
 import {
+  assertCoordinationEnabled,
   authorizeCoordinator,
   CoordinationError,
   openOrchestration
@@ -327,7 +328,11 @@ export const agentLaunchSubcommands: SubcommandTable = {
       );
       const key = coordinatorKey(body);
       if (key !== undefined)
-        await ctx.db.transaction(tx => authorizeCoordinator({ ...ctx, db: tx }, mission.id, key));
+        await ctx.db.transaction(async tx => {
+          await authorizeCoordinator({ ...ctx, db: tx }, mission.id, key);
+          // ADR 0179: refuse the whole coordinated batch before any item launches.
+          assertCoordinationEnabled();
+        });
       const results: LaunchItemResult[] = [];
       const pausedQueueIds = new Set<string>();
       // Supplied order, one transaction per item; objectives.position is never read.

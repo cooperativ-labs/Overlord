@@ -1223,3 +1223,26 @@ Without a coordinator key the previous snapshot and cursor behavior applies.
 - `deliver` adds `coordinationWarning: {code: "unanswered", count}` when
   coordinator messages to the delivering request still need a reply. The
   warning is part of the stored receipt. Delivery is never blocked.
+
+### Coordination off switch (ADR 0179)
+
+An operator can stop new coordination on a backend by setting
+`OVERLORD_COORDINATION_DISABLED` to `true` or `1`. Any other value, or no
+value, leaves coordination on. While it is set, after authentication,
+authorization and credential checks:
+
+- `open-orchestration` gives 503 `coordination_disabled` and issues no key.
+- `launch-objectives` with a coordinator key gives 503
+  `coordination_disabled` before any item launches. If the switch turns on
+  during a batch, remaining coordinated items are rejected with reason
+  `permission` and `coordinationError: "coordination_disabled"`; committed
+  items stay. Launches without a coordinator key are unchanged.
+- `send-message` gives 503 `coordination_disabled` for a new message from
+  either side. An identical replay of an already stored operation still
+  returns its original receipt.
+
+`inbox`, `ack`, `thread`, `close-orchestration`, coordinator
+`mission-status`, attach, check-ins, delivery and its warning, blocking
+question escalation and the idle owner notice keep working, as do owner
+inspection, reissue and revoke. Existing threads stay readable. No data is
+changed or deleted, and clearing the variable restores coordination.
