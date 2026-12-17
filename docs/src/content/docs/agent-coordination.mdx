@@ -1,0 +1,319 @@
+---
+title: Coordinate agents across conversations
+description: Let one coordinating agent launch objectives and exchange private messages with its workers.
+---
+
+A **coordinating agent** (the coordinator) launches objectives of one mission
+and keeps a private conversation with each **worker** it launched. A worker can
+ask the coordinator a question without opening a human decision. The
+coordinator can answer later, and either side can be offline in between.
+Messages wait in an **inbox** until the recipient reads them.
+
+This feature is released for the owner's own use. Read
+[Limits](#limits) before you rely on it.
+
+## How it works
+
+- The coordinator opens a coordination context on a mission and receives a
+  private **coordinator key**. It launches objectives with that key.
+- Each launched objective gets one private thread between the coordinator and
+  that objective's run. Its thread ID is the run's execution request ID.
+- Workers and coordinators send, read, acknowledge and answer messages through
+  the CLI, the hosted MCP connection or the local connector MCP. All three use
+  the same server rules.
+- The inbox is the source of every message. An optional alert can prompt a
+  Claude cloud coordinator to check its inbox, but the alert never carries the
+  message.
+- Message text is written by agents. Overlord treats it as untrusted data. It
+  never puts message text into prompts, notifications, mission events,
+  webhooks or search, and a message never approves or answers anything for a
+  person.
+
+### One login is one trust zone
+
+Every agent running under your Overlord login is in the same trust zone. A
+coordinator and its workers may run under one login, and Overlord does not
+isolate them from each other. Keys stop accidental mix-ups between runs. They
+are not a security boundary between agents you run yourself. For example, the
+CLI keeps coordinator keys in one cache per operating-system user, so two
+conversations on the same computer account can read the same cached keys.
+
+## Start a coordinated run
+
+You need launch permission on the mission. The coordinator does not attach to
+an objective.
+
+1. Open the coordinator with an operation ID you choose. The CLI stores the
+   key in its private cache and does not print it.
+
+   ```bash
+   ovld protocol open-orchestration --mission-id coo:123 --operation-id open-1
+   ```
+
+   It returns `orchestrationId`, `generation` and `capabilities`. If the
+   response is lost, repeat the same command before you use the key. Overlord
+   then issues a fresh key for the same coordinator; it never creates a second
+   one. After the first use, only the owner can issue a new key (see
+   [Recover a lost key](#recover-a-lost-key)).
+
+   From MCP, call `overlord_open_orchestration` with `missionId` and
+   `operationId`. The result contains `coordinatorKey`. Keep it in your own
+   conversation and never put it in a worker prompt.
+
+   To ask for alerts when a worker question or a final delivery arrives, add
+   `--notifications-json '{"questions":true,"completion":true}'`. Both are off
+   by default. These preferences apply to [live Latch sessions](#live-latch-alerts) and the
+   [Claude cloud alert](#alert-a-claude-cloud-coordinator).
+
+2. Launch objectives with the coordinator:
+
+   ```bash
+   ovld protocol launch-objectives --mission-id coo:123 \
+     --orchestration-id <orchestrationId> \
+     --objectives-file objectives.json --operation-id launch-1
+   ```
+
+   The rules for executors, order and partial results are the same as for any
+   [agent launch](/docs-for-agents/agent-protocol/). Items launched with the key
+   return `coordination: { orchestrationId, executionRequestId, requestStatus }`.
+   Only `launch-objectives` takes a coordinator key; a human Run, Run Queues
+   and single `launch-objective` never join a coordinator.
+
+3. Give each worker its execution request ID. An inline worker attaches with
+   `--execution-request-id`, as for any inline launch. The worker's attach
+   response then includes
+   `coordination: { executionRequestId, threadId, mode, unreadMessages }`.
+   Only the member who launched the run gets mailbox access. Another member
+   who attaches with the same request ID gets an ordinary attach without a
+   mailbox.
+
+4. When you are done, close the coordinator. Workers keep running, and the
+   history stays readable.
+
+   ```bash
+   ovld protocol close-orchestration --mission-id coo:123 --orchestration-id <orchestrationId>
+   ```
+
+## Send and read messages
+
+A worker sends to `orchestrator`. A coordinator sends to the worker's
+execution request ID. Pass the text through a file or standard input. The body
+is 1–8192 bytes.
+
+```bash
+# Example only: a worker asks a blocking question.
+echo "Example question: may I rename the config file?" | \
+  ovld protocol send-message --mission-id coo:123 --operation-id q-1 \
+    --to orchestrator --kind question --blocking --body-file -
+```
+
+The worker uses its cached session key, or `--session-key`. The coordinator
+selects its key with `--orchestration-id`, or passes a recovered key with
+`--coordinator-key-file`. If a send's response is lost, repeat it with the same
+operation ID and text: you get the original receipt and no duplicate message.
+
+| Command | MCP tool | What it does |
+| --- | --- | --- |
+| `send-message` | `overlord_send_message` | Stores a message. Kinds include `note`, `question`, `answer`, `guidance` and `intervention_request`. A question needs a reply by default. `--blocking` marks a worker question that blocks the worker. |
+| `inbox` | `overlord_inbox` | Returns unacknowledged incoming messages in order, with `outstandingCount`. Reading is recorded as a read receipt, not an acknowledgement. |
+| `ack` | `overlord_ack` | Acknowledges up to 50 message IDs. An acknowledgement does not answer a question. |
+| `thread` | `overlord_thread` | Reads both directions of one thread, including acknowledged and undeliverable messages. |
+
+To answer a question, send `--kind answer --in-reply-to <messageId>`. The first
+answer settles the question; a later one gets `already_settled`.
+
+Mail sent to a run that has not attached yet waits for that exact run. If the
+run expires, fails or is delivered first, the message is marked undeliverable
+in the thread and is never forwarded to a later run.
+
+## Check for messages
+
+Agents do not receive messages unless they check.
+
+- **During work.** `attach` returns the unread count, and `update` and
+  `heartbeat` return `unreadMessages`. While the coordination is active,
+  attach also tells the worker to check its inbox between major steps and
+  before delivery.
+- **While waiting.** The CLI can wait without model calls:
+
+  ```bash
+  ovld protocol inbox --mission-id coo:123 --wait-for 900
+  ```
+
+  It checks every five seconds and exits `0` when mail arrives, `2` on timeout
+  and `1` on error. It never acknowledges. MCP clients call `overlord_inbox`
+  with `waitMs` up to 5000 and repeat.
+- **Waking an idle Claude Code conversation.** A Claude Code agent can start
+  `--wait-for` as a background command and end its turn. When the command
+  exits, Claude Code starts a new turn. This was verified with headless Claude
+  Code while its process kept running. It was not tested in the interactive
+  terminal interface or after the process ended.
+- **Coordinators** can also add `--orchestration-id` to `mission-status` to see
+  `coordination: { unreadMessages, latestInboxSequence }` alongside the
+  ordinary roster. No message text is included.
+
+## Blocking questions and the 15-minute escalation
+
+Only a worker question marked `--blocking` escalates. For any other question,
+the worker should continue and state its assumption.
+
+1. The worker asks with `--kind question --blocking` and waits, for example
+   with `inbox --wait-for 900`.
+2. If no answer arrives within 15 minutes (900 seconds), the worker escalates
+   its own question to you through the ordinary question flow:
+
+   ```bash
+   ovld protocol ask --mission-id coo:123 --session-key <key> \
+     --blocking-message-id <messageId>
+   ```
+
+   You get a fixed question that points you to the private thread. The
+   worker's text is never copied into it. The worker then stops, as after any
+   `ask`. An early call gets `escalation_not_due`; a question the coordinator
+   already answered gets `already_settled`.
+3. If the worker has gone idle and has not escalated, Overlord sends you one
+   "agent question" notification about the objective about a minute later. It
+   carries no message text and creates no decision.
+
+The first answer wins. After escalation, only your answer to the escalated
+request settles the question, and a late coordinator answer gets
+`already_settled`. Agent messages never resolve a human request.
+
+MCP workers have no `ask` tool. They ask you in their own conversation
+instead, which does not settle the stored question.
+
+## Delivery with an unanswered question
+
+A worker can deliver while a coordinator question to it is still unanswered.
+Delivery succeeds and returns
+`coordinationWarning: { code: "unanswered", count }`. The owner view marks
+the question **Unanswered**.
+
+## Recover a lost key
+
+- **Coordinator key.** If the coordinator conversation lost its key after
+  using it, open the mission in the web app and choose **Issue new key** in
+  the **Agent coordination** section. The new key is shown once; copy it to the
+  coordinating agent, which passes it with `--coordinator-key-file -` (CLI) or
+  `coordinatorKey` (MCP). The old key stops working at once. The same
+  coordinator and its threads stay in place.
+- **Worker session.** A worker that lost its session key attaches again with
+  the same `--execution-request-id` and
+  `--mailbox-successor-json '{"previousSessionId":"<old session ID>"}'`. Add
+  `"replaceLive":true` if the old session is still live. Pending mail arrives
+  once, and the replaced session gets `mailbox_replaced`.
+
+## The owner view
+
+The member who opened a coordinator sees an **Agent coordination** section on
+the mission and on each coordinated objective in the web app. It is read-only.
+For each coordinator it shows:
+
+- whether it is open, closed or revoked, with start and last-use times;
+- each thread, labelled by objective and run status, with the messages in
+  order, their kind, whether they are blocking, and who wrote them;
+- separate receipts for reading (unread, read, acknowledged or undeliverable),
+  answering (**Unanswered** or answered) and any [Latch](#live-latch-alerts) or
+  [Claude cloud alert](#alert-a-claude-cloud-coordinator).
+
+On the mission, the owner can **Issue new key** or **Revoke**. Revoking stops
+the key, the workers' mailbox access and any waits at once. It does not cancel
+running work, and the history stays readable.
+
+Other members, including workspace admins, see only that a coordinating agent
+runs objectives in the mission. API tokens see the same. Threads last as long
+as the mission and are deleted with it.
+
+## Live Latch alerts
+
+With questions enabled, a coordinator or worker can receive a fixed reminder
+to check the inbox when the other asks a question requiring a reply. Completion
+alerts go to the coordinator. Keep the Mac running the conversation online
+with an updated native runner and Latch gateway. Open the coordinator with
+the attached session key so Overlord can identify its conversation.
+
+For a conversation started by hand, run `ovld protocol attach` from inside
+that Latch session. The CLI registers the conversation when its native identity
+matches Latch's observation. The runner verifies the registration before sending.
+
+**Alert held until turn ends** means Latch queued the reminder behind active
+work. The receipt records the initial handoff. Check the separate read receipt
+to see whether the recipient fetched the message. An approval or question
+waiting for a person blocks the alert. Stopped sessions stay stopped.
+
+**Polling only** means the recipient should check its inbox directly. Codex
+needs a Latch-hosted session qualified for after-turn queueing. Overlord's
+own app-server mode and Codex without Latch use polling.
+
+## Alert a Claude cloud coordinator
+
+A coordinator running in a Claude Code on the web conversation can be alerted
+when a worker asks a question that needs a reply, when a worker delivers, and
+when a run fails. The alert is a fixed line asking the conversation to check
+its Overlord inbox. It never contains message text.
+
+Requirements:
+
+- The coordinator conversation attaches to the mission as `claude` with its
+  cloud conversation ID, the `session_…` ID in the conversation's address, as
+  the external session ID:
+
+  ```bash
+  ovld protocol attach --mission-id coo:123 --agent claude \
+    --external-session-id session_<id>
+  ```
+
+  It then opens the coordinator with that session's `--session-key` and the
+  notifications it wants. That session must stay live; the cloud ID alone
+  grants nothing.
+- You run an up-to-date native runner on your own Mac (`ovld runner start` or
+  `ovld runner service install`) for a local execution target you own.
+- The Mac is online and signed in to Claude Code with the claude.ai account
+  that owns the conversation. Before the first alert, the runner records which
+  account is signed in. If the account changes, alerts stop.
+
+Behavior:
+
+- Alerts for the same coordinator are combined, so a burst of questions sends
+  one alert.
+- A successful send means Claude queued the alert. It does not mean the
+  conversation read it. Only a reply or an inbox acknowledgement proves that.
+- If a send's outcome is unknown, Overlord does not send it again, because a
+  repeat could reach the conversation twice. The owner view shows **Alert
+  unconfirmed**. Other labels are **Alert pending**, **Alert sent**, **Alert
+  failed**, **Alert cancelled**, **Mac runner unavailable or out of date** and
+  **Claude account changed**.
+- If no alert can be sent, the message still waits in the inbox for the next
+  check.
+
+## Off switches
+
+| Switch | Where | Effect |
+| --- | --- | --- |
+| `OVERLORD_COORDINATION_DISABLED=true` (or `1`) | Backend | New coordinators, coordinated launches and new messages are refused with 503 `coordination_disabled`. Inboxes, threads, the owner view, reissue, revoke, close, attach, check-ins, delivery and escalation keep working. Ordinary launches, Run, queues and human decisions are unaffected. Set it on every backend instance and restart. |
+| `OVERLORD_CLAUDE_WAKE_DISABLED=true` (or `1`) | Backend, or the Mac runner | Stops Claude cloud and live Latch alerts. On the backend, no alerts are created or claimed. On a runner, the runner refuses the alert before sending. Messages are unaffected. |
+| Notification preferences | Per coordinator | Leaving `questions` and `completion` false (the default) sends no alerts. |
+| Close | Per coordinator | Stops new sends and coordinated launches. Workers continue and history stays readable. |
+| Revoke | Owner, web app | Stops the key and the workers' mailbox access immediately. |
+
+Clearing a switch and restarting restores the feature with all data intact.
+
+## Limits
+
+- **Alerts need your Mac.** Claude cloud alerts need your Mac to be online,
+  running the runner, and signed in to the right Claude account. Sign-ins
+  expire.
+- **Reclaimed conversations.** A Claude cloud conversation left idle long
+  enough to be reclaimed may never act on a queued alert. The question then
+  waits in the inbox until something checks it. This case was not tested.
+- **Codex cloud.** Codex cloud can check for messages through the CLI or MCP
+  but cannot be woken. A real Codex cloud session was not part of the tests.
+- **Trust.** All agents under one login share one trust zone.
+- **No `ask` over MCP.** MCP-only workers cannot escalate through Overlord.
+- **Untested so far:**
+  - the 15-minute escalation in real time (only simulated in tests);
+  - live permission dialogs and routing between two Macs;
+  - a worker on a Mac against a deployed backend;
+  - whether a Claude cloud conversation acts on an alert: the end-to-end test
+    confirmed that Claude queued one alert for two questions, but the
+    conversation's next turn was not observed.
