@@ -949,3 +949,96 @@ test('the Latch conversation client dials loopback only', () => {
     }
   }
 });
+
+for (const connector of ['claude', 'codex'] as const) {
+  for (const phase of [
+    'idle',
+    'working',
+    'awaiting_input',
+    'exited',
+    'unavailable',
+    'unqualified',
+    'revoked',
+    'question'
+  ]) {
+    test(`inbox alert: ${connector} ${phase}`, async () => {
+      const sent: unknown[] = [];
+      const accepted = phase === 'idle' || phase === 'working';
+      await withGateway(
+        {
+          onOpen: session => {
+            const frame = snapshot({
+              phase: ['unqualified', 'revoked', 'question'].includes(phase) ? 'working' : phase,
+              enabled: true
+            });
+            session.send({
+              ...frame,
+              state: {
+                ...frame.state,
+                connector: { id: connector, version: '1' },
+                pendingRequest: phase === 'question' ? 'request' : null,
+                hostQueueTiming: phase === 'unqualified' ? undefined : 'afterTurn'
+              }
+            });
+          },
+          onMessage: (message, session) => {
+            sent.push(message.type);
+            session.send({
+              type: 'operation_result',
+              operationId: message.operationId,
+              status: phase === 'working' ? 'queued' : 'accepted'
+            });
+          }
+        },
+        async gateway => {
+          const outcome = await sendLatchMessage({
+            gateway,
+            providerSessionId: SESSION_ID,
+            operationId: 'inbox',
+            text: 'alert',
+            alert: {
+              connector,
+              authorize: async () => {
+                if (phase === 'revoked') throw new Error('revoked');
+              }
+            }
+          });
+          assert.deepEqual(sent, accepted ? ['send_message'] : []);
+          assert.equal(outcome.status, accepted ? 'accepted' : 'refused');
+          assert.equal(outcome.held, phase === 'working' ? true : undefined);
+          if (phase === 'unqualified' && connector === 'codex')
+            assert.equal(outcome.pollingOnly, true);
+        }
+      );
+    });
+  }
+}
+
+test('an approval opening during final authorization prevents the alert', async () => {
+  const sent: unknown[] = [];
+  await withGateway(
+    {
+      onOpen: session => {
+        session.send(snapshot({ phase: 'idle', enabled: true }));
+        session.send(stateChanged({ phase: 'awaiting_input', enabled: true }));
+      },
+      onMessage: message => sent.push(message)
+    },
+    async gateway => {
+      const outcome = await sendLatchMessage({
+        gateway,
+        providerSessionId: SESSION_ID,
+        operationId: 'inbox',
+        text: 'alert',
+        alert: {
+          connector: 'claude',
+          authorize: async () => {
+            await new Promise(r => setTimeout(r, 25));
+          }
+        }
+      });
+      assert.equal(outcome.status, 'refused');
+      assert.deepEqual(sent, []);
+    }
+  );
+});

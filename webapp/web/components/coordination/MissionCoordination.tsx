@@ -325,7 +325,11 @@ function Thread({ thread }: { thread: CoordinationThreadDto }) {
         ) : null}
         <span className="text-(--color-ink-dim)">Run {thread.requestStatus}</span>
         {thread.completionWakeStatus && (
-          <span className="text-(--color-ink-dim)">{WAKE_LABEL[thread.completionWakeStatus]}</span>
+          <span className="text-(--color-ink-dim)">
+            {thread.completionHeld
+              ? 'Alert held until turn ends'
+              : WAKE_LABEL[thread.completionWakeStatus]}
+          </span>
         )}
         {thread.unansweredCount > 0 ? (
           <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">
@@ -375,7 +379,12 @@ function Message({ message }: { message: CoordinationMessageDto }) {
       </pre>
       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-(--color-ink-dim)">
         <span>{messageReadState(message)}</span>
-        {message.wakeStatus && <span>{WAKE_LABEL[message.wakeStatus]}</span>}
+        {message.pollingOnly && <span>Polling only</span>}
+        {message.wakeStatus && (
+          <span>
+            {message.held ? 'Alert held until turn ends' : WAKE_LABEL[message.wakeStatus]}
+          </span>
+        )}
         {message.unanswered ? (
           <span className="font-medium text-amber-800 dark:text-amber-300">Unanswered</span>
         ) : message.answeredAt ? (

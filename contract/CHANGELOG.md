@@ -21,6 +21,16 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.7.0] - 2026-12-17
+
+### Coordination
+
+- Contract impact: minor. ADR 0181 adds live Latch alerts to private native
+  runner work, verified local registration and optional owner receipt fields
+  in OpenAPI 16.4.0. No migration or human answer change.
+
+- Minor contract version 189.7.0, from 189.6.0.
+
 ## [189.6.0] - 2026-12-17
 
 ### Coordination

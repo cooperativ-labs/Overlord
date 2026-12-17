@@ -1,5 +1,7 @@
 import { PERMISSIONS } from '@overlord/auth';
 import type { DatabaseClient } from '@overlord/database';
+import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import { workspaceActorHasPermission } from './actor-permissions.ts';
 import {
@@ -10,6 +12,7 @@ import {
 } from './claude-cloud-wake-policy.ts';
 import type { ClaudeWakeInput, ClaudeWakeResult } from './claude-cloud-wake-runner.ts';
 import type { ServiceContext } from './context.ts';
+import { type LiveRoute, liveRoute } from './latch-wake.ts';
 import {
   createLocalTargetMutationRequest,
   parseLocalTargetMutation
@@ -30,6 +33,13 @@ export const claudeWakeRequestSql = (dialect: string) =>
     ? "payload_json->>'requestId'"
     : "json_extract(payload_json, '$.requestId')";
 
+function routeKey(route?: LiveRoute | null) {
+  if (!route) return '';
+  return createHash('sha256')
+    .update(JSON.stringify(route, Object.keys(route).sort()))
+    .digest('hex');
+}
+
 function later(now: string, ms: number) {
   return new Date(Date.parse(now) + ms).toISOString();
 }
@@ -41,9 +51,11 @@ export async function enqueueClaudeWake(
   wakeId: string,
   event: 'questions' | 'completion',
   now: string,
-  requestId?: string
+  requestId?: string,
+  workerId?: string
 ) {
   if (coordinationDisabled() || claudeWakeDisabled()) return;
+  const route = await liveRoute(db, workspaceId, orchestrationId, workerId);
   const preference =
     db.dialect === 'postgres'
       ? "CAST(notifications_json AS jsonb)->>CAST(? AS text) = 'true'"
@@ -53,13 +65,18 @@ export async function enqueueClaudeWake(
        (id,workspace_id,topic,payload_json,status,available_at,attempt_count,created_at,updated_at)
      SELECT ?, workspace_id, ?, ?, 'pending', ?, 0, ?, ?
        FROM orchestrations WHERE id = ? AND workspace_id = ?
-        AND claude_cloud_conversation IS NOT NULL AND revoked_at IS NULL AND closed_at IS NULL
+        AND ${route ? '1=1' : workerId ? '1=0' : 'claude_cloud_conversation IS NOT NULL'} AND revoked_at IS NULL AND closed_at IS NULL
         AND ${preference}
      ON CONFLICT (id) DO NOTHING`,
     [
       wakeId,
       CLAUDE_WAKE_TOPIC,
-      JSON.stringify({ orchestrationId, requestId }),
+      JSON.stringify({
+        orchestrationId,
+        requestId,
+        route: route ?? undefined,
+        routeKey: route ? routeKey(route) : undefined
+      }),
       later(now, COALESCE_MS),
       now,
       now,
@@ -82,7 +99,13 @@ type Binding = {
   claude_wake_account: string | null;
 };
 
-async function readBinding(db: DatabaseClient, workspaceId: string, id: string, forClaim = false) {
+async function readBinding(
+  db: DatabaseClient,
+  workspaceId: string,
+  id: string,
+  forClaim = false,
+  route?: LiveRoute
+) {
   return db.get<Binding>(
     `SELECT o.id, o.workspace_id, o.owner_id, m.project_id, w.slug, w.name,
        o.claude_cloud_conversation, o.claude_wake_target_id, o.claude_wake_account
@@ -92,12 +115,12 @@ async function readBinding(db: DatabaseClient, workspaceId: string, id: string, 
      JOIN workspaces w ON w.id = o.workspace_id AND w.deleted_at IS NULL
      JOIN missions m ON m.id = o.mission_id AND m.workspace_id = o.workspace_id AND m.deleted_at IS NULL
      JOIN projects p ON p.id = m.project_id AND p.workspace_id = o.workspace_id AND p.deleted_at IS NULL
-     JOIN agent_sessions s ON s.id = o.origin_session_id AND s.workspace_id = o.workspace_id
+     JOIN agent_sessions s ON s.id = ${route ? '?' : 'o.origin_session_id'} AND s.workspace_id = o.workspace_id
        AND s.created_by_workspace_user_id = o.owner_id AND s.deleted_at IS NULL AND s.ended_at IS NULL
-       AND s.external_session_id = o.claude_cloud_conversation
+       ${route ? '' : 'AND s.external_session_id = o.claude_cloud_conversation'}
      WHERE o.workspace_id = ? AND o.id = ? AND o.revoked_at IS NULL AND o.closed_at IS NULL
        ${forClaim && db.dialect === 'postgres' ? 'FOR SHARE OF o' : ''}`,
-    [workspaceId, id]
+    [...(route ? [route.sessionId] : []), workspaceId, id]
   );
 }
 
@@ -108,7 +131,23 @@ export async function allowsClaudeWakeClaim(
 ) {
   if (claudeWakeDisabled() || coordinationDisabled() || typeof input.orchestrationId !== 'string')
     return false;
-  const binding = await readBinding(ctx.db, ctx.workspace.id, input.orchestrationId, true);
+  const route = input.operation === 'latch' ? (input.route as LiveRoute) : undefined;
+  const binding = await readBinding(ctx.db, ctx.workspace.id, input.orchestrationId, true, route);
+  if (input.operation === 'latch') {
+    return Boolean(
+      binding &&
+      route &&
+      binding.owner_id === ctx.actorWorkspaceUserId &&
+      binding.project_id === candidate.project_id &&
+      route.targetId === candidate.execution_target_id &&
+      isDeepStrictEqual(
+        route,
+        await liveRoute(ctx.db, ctx.workspace.id, binding.id, route.workerId)
+      ) &&
+      (await pickTarget(ctx.db, { ...binding, claude_wake_target_id: route.targetId })) &&
+      (await workspaceActorHasPermission(ctx, ctx, PERMISSIONS.EXECUTION_REQUEST_CREATE))
+    );
+  }
   return Boolean(
     binding &&
     binding.owner_id === ctx.actorWorkspaceUserId &&
@@ -133,7 +172,8 @@ type WakeRow = {
         requestId?: string;
         jobId?: string;
         previousJobId?: string;
-        operation?: 'account' | 'alert';
+        operation?: 'account' | 'alert' | 'latch';
+        route?: LiveRoute;
       };
 };
 
@@ -149,7 +189,7 @@ async function settle(
   now: string,
   next = now
 ) {
-  const { orchestrationId, requestId, jobId, previousJobId } = wakePayload(row);
+  const { orchestrationId, requestId, jobId, previousJobId, route } = wakePayload(row);
   await db.run(
     'UPDATE outbox_messages SET status = ?, last_error = ?, updated_at = ?, available_at = ?, payload_json = ? WHERE id = ?',
     [
@@ -160,6 +200,7 @@ async function settle(
       JSON.stringify({
         orchestrationId,
         requestId,
+        ...(status === 'pending' && route ? { route, routeKey: routeKey(route) } : {}),
         previousJobId: status === 'pending' ? (jobId ?? previousJobId) : undefined
       }),
       row.id
@@ -201,7 +242,19 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
     if (tx.dialect === 'sqlite')
       await tx.run('UPDATE orchestrations SET mailbox_sequence = mailbox_sequence WHERE 1 = 0');
     const group = claudeWakeOrchestrationSql(tx.dialect);
-    const id = wakePayload(first).orchestrationId;
+    const { orchestrationId: id, route } = wakePayload(first);
+    const recipient =
+      tx.dialect === 'postgres'
+        ? "payload_json->>'routeKey'"
+        : "json_extract(payload_json,'$.routeKey')";
+    const current = async () => {
+      if (
+        route &&
+        !isDeepStrictEqual(route, await liveRoute(tx, first.workspace_id, id, route.workerId))
+      )
+        return null;
+      return readBinding(tx, first.workspace_id, id, false, route);
+    };
     await tx.get(
       `SELECT id FROM orchestrations WHERE id = ? AND workspace_id = ?
        ${tx.dialect === 'postgres' ? 'FOR UPDATE' : ''}`,
@@ -210,9 +263,9 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
     const batch = await tx.all<WakeRow>(
       `SELECT id,status,payload_json,attempt_count FROM outbox_messages
         WHERE topic = ? AND workspace_id = ? AND ${group} = ?
-          AND (status = 'processing' OR (status = 'pending' AND available_at <= ?))
+          AND COALESCE(${recipient},'') = ? AND (status = 'processing' OR (status = 'pending' AND available_at <= ?))
         ORDER BY CASE WHEN status = 'processing' THEN 0 ELSE 1 END, created_at,id LIMIT 100`,
-      [CLAUDE_WAKE_TOPIC, first.workspace_id, id, now]
+      [CLAUDE_WAKE_TOPIC, first.workspace_id, id, routeKey(route), now]
     );
     if (!batch.length) return;
     const active = batch.filter(row => row.status === 'processing');
@@ -223,10 +276,7 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
         [payload.jobId, first.workspace_id]
       );
       const result = job && parseLocalTargetMutation(job.metadata_json)?.result;
-      const stopped =
-        coordinationDisabled() ||
-        claudeWakeDisabled() ||
-        !(await readBinding(tx, first.workspace_id, id));
+      const stopped = coordinationDisabled() || claudeWakeDisabled() || !(await current());
       const expires = !job || later(toIsoOrNull(job.created_at)!, CLAUDE_WAKE_WINDOW_MS) <= now;
       const canWithdraw = stopped && job?.status === 'queued';
       if (
@@ -239,8 +289,8 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
         await tx.run(
           `UPDATE outbox_messages SET available_at = ?
            WHERE topic = ? AND workspace_id = ? AND ${group} = ? AND status IN ('pending','processing')
-             AND available_at <= ?`,
-          [later(now, 2_000), CLAUDE_WAKE_TOPIC, first.workspace_id, id, now]
+             AND COALESCE(${recipient},'') = ? AND available_at <= ?`,
+          [later(now, 2_000), CLAUDE_WAKE_TOPIC, first.workspace_id, id, routeKey(route), now]
         );
         return;
       }
@@ -270,7 +320,14 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
             : payload.operation === 'account' || withdrew?.changes === 1
               ? 'runner_unavailable'
               : 'uncertain');
-        if (outcome === 'sent') await settle(tx, row, 'sent', null, now);
+        if (outcome === 'sent')
+          await settle(
+            tx,
+            row,
+            'sent',
+            value?.outcome === 'sent' && value.held ? 'held' : null,
+            now
+          );
         else if (validAccount && !stopped) {
           await settle(tx, row, 'pending', null, now);
           await tx.run('UPDATE outbox_messages SET attempt_count = 0 WHERE id = ?', [row.id]);
@@ -298,7 +355,7 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
         );
       return;
     }
-    const binding = await readBinding(tx, first.workspace_id, id);
+    const binding = await current();
     if (!binding || claudeWakeDisabled() || coordinationDisabled()) {
       for (const row of batch) await settle(tx, row, 'cancelled', 'disabled', now);
       return;
@@ -309,7 +366,10 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
       actorWorkspaceUserId: binding.owner_id,
       workspace: { id: binding.workspace_id, slug: binding.slug, name: binding.name }
     };
-    const target = await pickTarget(tx, binding);
+    const target = await pickTarget(
+      tx,
+      route ? { ...binding, claude_wake_target_id: route.targetId } : binding
+    );
     if (
       !target ||
       !(await workspaceActorHasPermission(ctx, ctx, PERMISSIONS.EXECUTION_REQUEST_CREATE))
@@ -317,20 +377,23 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
       for (const row of batch) await settle(tx, row, 'failed', 'runner_unavailable', now);
       return;
     }
-    await tx.run(
-      'UPDATE orchestrations SET claude_wake_target_id = ? WHERE id = ? AND claude_wake_target_id IS NULL',
-      [target.id, id]
-    );
+    if (!route)
+      await tx.run(
+        'UPDATE orchestrations SET claude_wake_target_id = ? WHERE id = ? AND claude_wake_target_id IS NULL',
+        [target.id, id]
+      );
     const deadline = later(now, CLAUDE_WAKE_WINDOW_MS);
-    const input: ClaudeWakeInput = binding.claude_wake_account
-      ? {
-          operation: 'alert',
-          deadline,
-          account: binding.claude_wake_account,
-          conversation: binding.claude_cloud_conversation,
-          wakeId: batch[0]!.id
-        }
-      : { operation: 'account', deadline };
+    const input: ClaudeWakeInput = route
+      ? { operation: 'latch', route, deadline, wakeId: batch[0]!.id }
+      : binding.claude_wake_account
+        ? {
+            operation: 'alert',
+            deadline,
+            account: binding.claude_wake_account,
+            conversation: binding.claude_cloud_conversation,
+            wakeId: batch[0]!.id
+          }
+        : { operation: 'account', deadline };
     const job = await createLocalTargetMutationRequest({
       ctx,
       projectId: binding.project_id,

@@ -1,11 +1,11 @@
-import { claudeWakeRequestSql, enqueueClaudeWake } from './claude-cloud-wake.js';
-import { CLAUDE_WAKE_TOPIC } from './claude-cloud-wake-policy.js';
 import { PERMISSIONS } from '@overlord/auth';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { emitNotification } from './notifications/notifications.js';
 import { workspaceActorHasPermission } from './actor-permissions.js';
+import { claudeWakeRequestSql, enqueueClaudeWake } from './claude-cloud-wake.js';
+import { CLAUDE_WAKE_TOPIC } from './claude-cloud-wake-policy.js';
 import type { ServiceContext } from './context.js';
 import {
   assertCoordinationEnabled,
@@ -353,7 +353,25 @@ export async function sendMailboxMessage(
         [now, message.id, input.inReplyTo]
       );
     if (from !== coordinator && input.to === coordinator && input.kind === 'question' && needsReply)
-      await enqueueClaudeWake(db, ctx.workspace.id, who.orchestrationId, message.id, 'questions', now);
+      await enqueueClaudeWake(
+        db,
+        ctx.workspace.id,
+        who.orchestrationId,
+        message.id,
+        'questions',
+        now
+      );
+    if (from === coordinator && input.kind === 'question' && needsReply)
+      await enqueueClaudeWake(
+        db,
+        ctx.workspace.id,
+        who.orchestrationId,
+        message.id,
+        'questions',
+        now,
+        undefined,
+        requestId
+      );
     if (blocking)
       await enqueueWorkerJob({
         db,
@@ -727,6 +745,7 @@ function ownerWakeStatus(status: string | null, error: string | null) {
     case 'pending':
       return 'pending';
     case 'failed':
+      if (error === 'polling') return undefined;
       if (error === 'uncertain' || error === 'runner_unavailable' || error === 'account_changed')
         return error;
       return 'failed';
@@ -808,7 +827,14 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
          (SELECT last_error FROM outbox_messages WHERE id = m.id AND workspace_id = m.workspace_id AND topic = ?) AS wake_error
          ${messagesFrom} WHERE m.orchestration_id = ? AND m.request_id = ?
          ORDER BY m.sequence DESC LIMIT ?`,
-        [now, CLAUDE_WAKE_TOPIC, CLAUDE_WAKE_TOPIC, row.id, request.id, OWNER_THREAD_MESSAGE_LIMIT + 1]
+        [
+          now,
+          CLAUDE_WAKE_TOPIC,
+          CLAUDE_WAKE_TOPIC,
+          row.id,
+          request.id,
+          OWNER_THREAD_MESSAGE_LIMIT + 1
+        ]
       );
       const more = rows.length > OWNER_THREAD_MESSAGE_LIMIT;
       if (more) rows.pop();
@@ -841,6 +867,11 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
           answeredAt,
           escalatedAt: toIsoOrNull(message.escalated_at),
           undeliverableAt: toIsoOrNull(message.undeliverable_at),
+          ...(message.wake_error === 'held' ? { held: true } : {}),
+          ...(message.wake_error === 'polling' ||
+          (!message.wake_status && Boolean(message.needs_reply))
+            ? { pollingOnly: true }
+            : {}),
           wakeStatus: ownerWakeStatus(message.wake_status, message.wake_error),
           unanswered: Boolean(message.needs_reply) && answeredAt === null
         };
@@ -863,7 +894,9 @@ export async function readOwnerCoordination(ctx: ServiceContext, missionId: stri
         objectiveTitle: request.title,
         objectiveDisplayKey: request.display_key,
         requestStatus: request.status,
-        completionWakeStatus: completionWake && ownerWakeStatus(completionWake.status, completionWake.last_error),
+        ...(completionWake?.last_error === 'held' ? { completionHeld: true } : {}),
+        completionWakeStatus:
+          completionWake && ownerWakeStatus(completionWake.status, completionWake.last_error),
         unansweredCount: Number(unanswered?.count ?? 0),
         omittedCount: total - messages.length,
         messages

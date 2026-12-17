@@ -365,3 +365,9 @@ and claim paths recheck the coordinator, the active member and launch authority.
 The runner checks the signed-in Claude account against the recorded digest before
 sending. A provider ID alone grants no permission, and a wake result grants
 no access to the inbox.
+
+Live mailbox alerts (ADR 0181) require the active orchestration owner, current
+worker or origin session, original generation, project and active owned local
+Mac target. Only that target's native runner may claim. Recheck owner access
+and the exact route before sending. A manual binding also requires local
+registration and the owner's matching Latch observer evidence.

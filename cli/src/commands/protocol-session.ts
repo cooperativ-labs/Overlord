@@ -1,4 +1,5 @@
 import { missionDisplayIdFromObjectiveRef, type PROTOCOL_COMMANDS } from '@overlord/contract';
+import { registerLatchWake } from '@overlord/core/service/latch-wake-runner';
 
 import { writeActiveMissionPointer } from '../active-mission.js';
 import { diagnoseObjectiveBinding, writeActiveSession } from '../active-objective-sessions.js';
@@ -343,6 +344,8 @@ export function recordProtocolSession(
         attachedObjectiveId &&
         (subcommand === 'attach' || subcommand === 'connect' || subcommand === 'resume-follow-up')
       ) {
+        if (!process.env[CONTROL_PLANE_SURFACE_ENV])
+          registerLatchWake(resultRecord.sessionKey, nativeSession.nativeSessionId);
         writeNativeSessionIndex({
           ...nativeSession,
           workingDirectory,

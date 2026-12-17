@@ -1256,3 +1256,12 @@ also refuses the alert before invoking Claude. The coordination off switch
 blocks wake creation and claim as well. The inbox and its receipts remain
 available under the usual mailbox permissions. A successful `send-message`
 receipt confirms storage, and the owner may inspect the alert outcome separately.
+
+### Live Latch mailbox alerts (ADR 0181)
+
+CLI attach with a native conversation in Latch can register that conversation
+locally. No supplied terminal identifier grants delivery. Reply-required
+questions in either direction and completion or failure to the coordinator
+follow existing notification preferences. Polling remains authoritative.
+The owner view may report pollingOnly or held, independent of read and answer
+receipts. The coordination and Claude wake switches also disable live sends.

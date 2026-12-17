@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "189.6.0";
+export const contractVersion = "189.7.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "16.3.0";
+export const apiVersion = "16.4.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -2552,7 +2552,15 @@ export interface CoordinationMessageDto {
   escalatedAt: DateTime | null;
   undeliverableAt: DateTime | null;
   /**
-   * Optional Claude cloud notification receipt. Sent means queued by Claude.
+   * Latch held the accepted alert behind an active turn.
+   */
+  held?: boolean;
+  /**
+   * No supported live alert route.
+   */
+  pollingOnly?: boolean;
+  /**
+   * Optional notification receipt. Sent means accepted by the provider, including queued alerts.
    */
   wakeStatus?: "pending" | "sent" | "failed" | "uncertain" | "cancelled" | "runner_unavailable" | "account_changed";
   /**
@@ -2560,7 +2568,7 @@ export interface CoordinationMessageDto {
    */
   unanswered: boolean;
 }
-export const coordinationMessageDtoSchema: z.ZodType<CoordinationMessageDto> = z.strictObject({ "messageId": z.string(), "sequence": z.string(), "author": z.enum(["coordinator", "worker"]), "authorKind": z.enum(["agent"]), "kind": z.string(), "body": z.string(), "needsReply": z.boolean(), "blocking": z.boolean(), "inReplyTo": z.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "undeliverableAt": dateTimeSchema.nullable(), "wakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": z.boolean() });
+export const coordinationMessageDtoSchema: z.ZodType<CoordinationMessageDto> = z.strictObject({ "messageId": z.string(), "sequence": z.string(), "author": z.enum(["coordinator", "worker"]), "authorKind": z.enum(["agent"]), "kind": z.string(), "body": z.string(), "needsReply": z.boolean(), "blocking": z.boolean(), "inReplyTo": z.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "undeliverableAt": dateTimeSchema.nullable(), "held": z.exactOptional(z.boolean()), "pollingOnly": z.exactOptional(z.boolean()), "wakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": z.boolean() });
 
 export interface CoordinationThreadDto {
   threadId: string;
@@ -2570,7 +2578,11 @@ export interface CoordinationThreadDto {
   objectiveDisplayKey: string | null;
   requestStatus: string;
   /**
-   * Optional Claude cloud notification receipt for the worker's completion or failure.
+   * Latch held the completion alert behind an active turn.
+   */
+  completionHeld?: boolean;
+  /**
+   * Optional notification receipt for the worker's completion or failure.
    */
   completionWakeStatus?: "pending" | "sent" | "failed" | "uncertain" | "cancelled" | "runner_unavailable" | "account_changed";
   /**
@@ -2583,7 +2595,7 @@ export interface CoordinationThreadDto {
   omittedCount: number;
   messages: CoordinationMessageDto[];
 }
-export const coordinationThreadDtoSchema: z.ZodType<CoordinationThreadDto> = z.strictObject({ "threadId": z.string(), "executionRequestId": z.string(), "objectiveId": z.string(), "objectiveTitle": z.string().nullable(), "objectiveDisplayKey": z.string().nullable(), "requestStatus": z.string(), "completionWakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unansweredCount": z.int(), "omittedCount": z.int(), "messages": z.array(coordinationMessageDtoSchema) });
+export const coordinationThreadDtoSchema: z.ZodType<CoordinationThreadDto> = z.strictObject({ "threadId": z.string(), "executionRequestId": z.string(), "objectiveId": z.string(), "objectiveTitle": z.string().nullable(), "objectiveDisplayKey": z.string().nullable(), "requestStatus": z.string(), "completionHeld": z.exactOptional(z.boolean()), "completionWakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unansweredCount": z.int(), "omittedCount": z.int(), "messages": z.array(coordinationMessageDtoSchema) });
 
 export interface OwnedOrchestrationDto {
   orchestrationId: string;

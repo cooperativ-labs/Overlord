@@ -488,6 +488,7 @@ export interface StopLatchSessionResult {
  * synthesizes keystrokes or resumes a headless copy of the session.
  */
 export interface SendLatchMessageInput extends LatchSessionInput {
+  alert?: { connector: 'claude' | 'codex'; authorize: () => Promise<void> };
   /**
    * Caller-supplied idempotency key for this delivery. It is the Latch
    * `operationId` *and* the queue's idempotency key, so a retried call can
@@ -511,6 +512,8 @@ export interface SendLatchMessageInput extends LatchSessionInput {
 }
 
 export interface SendLatchMessageResult {
+  held?: boolean;
+  pollingOnly?: boolean;
   providerSessionId: string;
   operationId: string;
   /**

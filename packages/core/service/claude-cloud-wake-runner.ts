@@ -7,12 +7,21 @@ import { promisify } from 'node:util';
 import { claudeWakeDisabled, isClaudeCloudConversation } from './claude-cloud-wake-policy.ts';
 
 export type ClaudeWakeInput =
+  | {
+      operation: 'latch';
+      route: import('./latch-wake.ts').LiveRoute;
+      deadline: string;
+      wakeId: string;
+    }
   | { operation: 'account'; deadline: string }
   | { operation: 'alert'; deadline: string; conversation: string; account: string; wakeId: string };
 
 export type ClaudeWakeResult =
   | { outcome: 'account'; account: string }
-  | { outcome: 'sent' | 'unavailable' | 'refused' | 'uncertain' | 'disabled' | 'account_changed' };
+  | { outcome: 'sent'; held?: boolean }
+  | {
+      outcome: 'polling' | 'unavailable' | 'refused' | 'uncertain' | 'disabled' | 'account_changed';
+    };
 
 const run = promisify(execFile);
 

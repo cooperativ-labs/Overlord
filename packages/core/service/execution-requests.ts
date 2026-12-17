@@ -1,5 +1,3 @@
-import { allowsClaudeWakeClaim, enqueueClaudeWake } from './claude-cloud-wake.ts';
-import { CLAUDE_WAKE, claudeWakeDisabled } from './claude-cloud-wake-policy.ts';
 import {
   type AgentLaunchFlagDto,
   formatAgentLaunchFlagText,
@@ -16,6 +14,8 @@ import type { DatabaseClient } from '@overlord/database';
 
 import { emitNotification } from './notifications/notifications.js';
 import { recordChange } from './change-feed.js';
+import { allowsClaudeWakeClaim, enqueueClaudeWake } from './claude-cloud-wake.ts';
+import { CLAUDE_WAKE, claudeWakeDisabled } from './claude-cloud-wake-policy.ts';
 import type { ServiceContext } from './context.js';
 import { resolveMissionId, resolveObjectiveRef, resolveProjectId } from './context.js';
 import { launchRequestSql } from './current-objective-attempt.js';
@@ -26,6 +26,7 @@ import {
   type RunnerRegistrationInput
 } from './execution-target-runners.js';
 import type { ClientDeviceIdentity } from './execution-targets.js';
+import { findActingDeviceExecutionTargetId } from './execution-targets.ts';
 import { READ_LATCH_HOST_IDENTITY } from './latch-host-identity.ts';
 import { type ExecutionProviderSession, mergeProviderSessionIntoMetadata } from './latch-launch.js';
 import {
@@ -264,7 +265,8 @@ function rowToSummary(row: {
   created_at: string;
   updated_at: string;
 }): ExecutionRequestSummary {
-  const metadata = row.background_probe_key === CLAUDE_WAKE ? {} : parseJsonObject(row.metadata_json);
+  const metadata =
+    row.background_probe_key === CLAUDE_WAKE ? {} : parseJsonObject(row.metadata_json);
   return {
     id: row.id,
     workspaceId: row.workspace_id,
@@ -896,7 +898,15 @@ export async function claimNextExecutionRequest({
     conditions.push(`COALESCE(${capability}, '') <> ?`);
     params.push(READ_PROJECT_RESOURCE);
   }
-  if (isOwnNativeRunner && runnerInput.capabilities?.[CLAUDE_WAKE] === true && !claudeWakeDisabled()) {
+  if (runnerInput.capabilities?.wakeLatch !== true)
+    conditions.push(
+      `(COALESCE(${capability}, '') <> 'wakeClaudeCloud' OR COALESCE(${localTargetMutationOperationSql(ctx.db.dialect)}, '') <> 'latch')`
+    );
+  if (
+    isOwnNativeRunner &&
+    runnerInput.capabilities?.[CLAUDE_WAKE] === true &&
+    !claudeWakeDisabled()
+  ) {
     conditions.push(`(COALESCE(${capability}, '') <> ? OR
       (er.requested_by_workspace_user_id = ? AND EXISTS (
         SELECT 1 FROM execution_targets owner_target
@@ -990,7 +1000,11 @@ export async function claimNextExecutionRequest({
       const mutation = parseLocalTargetMutation(candidate.metadata_json);
       if (mutation?.capability === CLAUDE_WAKE) {
         if (!(await allowsClaudeWakeClaim(txCtx, candidate, mutation.input))) {
-          await markExecutionFailed({ ctx: txCtx, requestId: candidate.id, error: 'Claude wake is unavailable.' });
+          await markExecutionFailed({
+            ctx: txCtx,
+            requestId: candidate.id,
+            error: 'Claude wake is unavailable.'
+          });
           return null;
         }
         workingDirectory = '';
@@ -1126,7 +1140,9 @@ export async function claimNextExecutionRequest({
     const claimed = await getExecutionRequest({ ctx: txCtx, id: candidate.id });
     return {
       ...claimed,
-      ...(candidate.background_probe_key === CLAUDE_WAKE ? { metadata: parseJsonObject(metadataJson) } : {}),
+      ...(candidate.background_probe_key === CLAUDE_WAKE
+        ? { metadata: parseJsonObject(metadataJson) }
+        : {}),
       workingDirectory
     };
   });
@@ -1143,6 +1159,23 @@ export async function markExecutionLaunching({
     const txCtx = { ...ctx, db: tx };
     const row = await getExecutionRequestStateRow({ ctx: txCtx, requestId });
     assertTransition({ row, allowedFrom: ['claimed'], to: 'launching' });
+    if (row.background_probe_key === CLAUDE_WAKE) {
+      const job = await tx.get<{ metadata_json: string }>(
+        `SELECT er.metadata_json FROM execution_requests er
+        JOIN execution_target_runner_registrations reg ON reg.id=er.claimed_by_runner_registration_id
+          AND reg.workspace_id=er.workspace_id AND reg.execution_target_id=er.execution_target_id
+          AND reg.relation='native' AND reg.deleted_at IS NULL
+        WHERE er.id=? AND er.requested_by_workspace_user_id=?`,
+        [row.id, ctx.actorWorkspaceUserId]
+      );
+      const mutation = parseLocalTargetMutation(job?.metadata_json ?? '{}');
+      if (
+        mutation?.input.operation !== 'latch' ||
+        (await findActingDeviceExecutionTargetId({ ctx: txCtx })) !== row.execution_target_id ||
+        !(await allowsClaudeWakeClaim(txCtx, row, mutation.input))
+      )
+        throw new ServiceError('Alert binding expired', 'execution_request_conflict', 409);
+    }
     const now = nowIso();
     const revision = row.revision + 1;
     const updated = await txCtx.db.run(
@@ -1344,7 +1377,15 @@ export async function markExecutionFailed({
         [requestId, ctx.workspace.id]
       );
       if (thread?.orchestration_id)
-        await enqueueClaudeWake(tx, ctx.workspace.id, thread.orchestration_id, requestId, 'completion', now, requestId);
+        await enqueueClaudeWake(
+          tx,
+          ctx.workspace.id,
+          thread.orchestration_id,
+          requestId,
+          'completion',
+          now,
+          requestId
+        );
       await emitNotification({
         db: txCtx.db,
         workspaceId: ctx.workspace.id,

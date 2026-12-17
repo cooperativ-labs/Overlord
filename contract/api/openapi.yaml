@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 16.3.0
+  version: 16.4.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 189.6.0
+  x-overlord-contract-version: 189.7.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -13935,10 +13935,11 @@ components:
         objectiveTitle: { oneOf: [ { type: string }, { type: 'null' } ] }
         objectiveDisplayKey: { oneOf: [ { type: string }, { type: 'null' } ] }
         requestStatus: { type: string }
+        completionHeld: { type: boolean, description: Latch held the completion alert behind an active turn. }
         completionWakeStatus:
           type: string
           enum: [ pending, sent, failed, uncertain, cancelled, runner_unavailable, account_changed ]
-          description: Optional Claude cloud notification receipt for the worker's completion or failure.
+          description: Optional notification receipt for the worker's completion or failure.
         unansweredCount:
           type: integer
           description: Messages in the thread that need a reply and have no answer.
@@ -13976,10 +13977,12 @@ components:
           oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
         undeliverableAt:
           oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        held: { type: boolean, description: Latch held the accepted alert behind an active turn. }
+        pollingOnly: { type: boolean, description: No supported live alert route. }
         wakeStatus:
           type: string
           enum: [ pending, sent, failed, uncertain, cancelled, runner_unavailable, account_changed ]
-          description: Optional Claude cloud notification receipt. Sent means queued by Claude.
+          description: Optional notification receipt. Sent means accepted by the provider, including queued alerts.
         unanswered: { type: boolean, description: Needs a reply and has no answer yet. }
     MissionSummarySeenResponse:
       type: object

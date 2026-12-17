@@ -1,5 +1,5 @@
-import { CLAUDE_WAKE } from '@overlord/core/service/claude-cloud-wake-policy';
 import { normalizeAgentLaunchFlags } from '@overlord/contract';
+import { CLAUDE_WAKE } from '@overlord/core/service/claude-cloud-wake-policy';
 import {
   executeLocalTargetMutation,
   parseMutationFromMetadata
@@ -127,6 +127,9 @@ export async function runRunnerOnce({
     if (mutation) {
       const mutationResult = await executeLocalTargetMutation({
         mutation,
+        authorizeAlert: async () => {
+          await runtime.backend.post({ path: `/api/runner/requests/${requestId}/launching` });
+        },
         workingDirectory:
           typeof requestRecord.workingDirectory === 'string' ? requestRecord.workingDirectory : null
       });

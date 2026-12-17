@@ -1,4 +1,3 @@
-import { enqueueClaudeWake } from './claude-cloud-wake.ts';
 import {
   ACTIVE_OBJECTIVE_STATES,
   CAPTURE_GAP_CODES,
@@ -28,6 +27,7 @@ import { emitNotification } from './notifications/notifications.js';
 import { announcementBoardInstructions } from './announcement-instructions.js';
 import { recordChange } from './change-feed.js';
 import { listObjectiveFileChanges } from './changes.js';
+import { enqueueClaudeWake } from './claude-cloud-wake.ts';
 import type { ServiceContext } from './context.js';
 import { resolveMissionId, resolveObjectiveRef, resolveProjectId } from './context.js';
 import { isUniqueViolation } from './db-errors.js';
@@ -55,6 +55,7 @@ import {
 import { publicationInstruction } from './delivery-summary-publication.js';
 import { ServiceError } from './errors.js';
 import { findActingDeviceExecutionTargetId } from './execution-targets.js';
+import { findActingDeviceExecutionTargetId as wakeTargetForDevice } from './execution-targets.ts';
 import { bindProviderSessionAgentSession } from './latch-provider-session.js';
 import {
   enqueueLiveActivityRefreshForMission,
@@ -1348,7 +1349,7 @@ export async function attachSession({
             session_key_prefix, session_key_hash, agent_identifier, model_identifier,
             connection_method, external_session_id, phase, delivery_state, started_at, last_heartbeat_at,
             metadata_json, capture_binding_state, created_by_workspace_user_id, created_at, updated_at, revision)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'execute', 'not_delivered', ?, ?, '{}', ?, ?, ?, ?, 1)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'execute', 'not_delivered', ?, ?, ?, ?, ?, ?, ?, 1)`,
       [
         sessionId,
         ctx.workspace.id,
@@ -1363,6 +1364,7 @@ export async function attachSession({
         externalSessionId ?? null,
         now,
         now,
+        JSON.stringify({ wakeTarget: (await wakeTargetForDevice({ ctx: txCtx })) ?? undefined }),
         captureBindingState,
         ctx.actorWorkspaceUserId,
         now,
@@ -1993,7 +1995,14 @@ export async function heartbeatSession({
   }
 
   if (note?.trim()) {
-    const metadata = JSON.stringify({ lastHeartbeatNote: note.trim() });
+    const previous = await ctx.db.get<{ metadata_json: string }>(
+      'SELECT metadata_json FROM agent_sessions WHERE id=?',
+      [session.id]
+    );
+    const metadata = JSON.stringify({
+      wakeTarget: JSON.parse(previous?.metadata_json ?? '{}').wakeTarget,
+      lastHeartbeatNote: note.trim()
+    });
     fields.unshift('metadata_json = ?');
     params.unshift(metadata);
   }
@@ -4007,7 +4016,15 @@ export async function deliverSession({
           [ctx.workspace.id, mission.id, session.objective_id, session.id, session.id]
         );
         if (completedThread)
-          await enqueueClaudeWake(txCtx.db, ctx.workspace.id, completedThread.orchestration_id, deliveryId, 'completion', now, completedThread.id);
+          await enqueueClaudeWake(
+            txCtx.db,
+            ctx.workspace.id,
+            completedThread.orchestration_id,
+            deliveryId,
+            'completion',
+            now,
+            completedThread.id
+          );
         // Read before sealing the mailbox; a warning never blocks delivery.
         const unanswered = await unansweredCoordinatorQuestions(txCtx, session.id);
         await txCtx.db.run(

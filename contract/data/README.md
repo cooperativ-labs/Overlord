@@ -3095,6 +3095,14 @@ The payload contains the orchestration ID, the request ID for completion or fail
 and the runner job ID and operation during processing. A retry retains the previous job ID. Processing and queue admission commit together. Owners see only a wake
 status, with an uncertain result represented by a fixed error code on a failed row.
 
+ADR 0181 stores the acting device target hint in agent session metadata
+(`wakeTarget`). Pending and processing live intents add a route and grouping
+digest to the private wake payload. The route pins the recipient session,
+generation, optional worker request, owned target, connector and launch address
+or local registration digest. Settlement removes this route. A sent row may
+carry the fixed detail `held`, a failed row `polling`. Neither changes message
+receipts. No message content is copied to the outbox or runner.
+
 ### `live_activity_push_tokens`
 
 Private ActivityKit registration for one account-level Live Activity. This is an

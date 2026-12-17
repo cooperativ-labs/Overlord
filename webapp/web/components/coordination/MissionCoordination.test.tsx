@@ -153,6 +153,18 @@ afterEach(() => {
 });
 
 describe('MissionCoordination', () => {
+  it('distinguishes held and polling-only alerts from inbox reads', async () => {
+    const view = structuredClone(ownerView);
+    const messages = view.orchestrations[0]!.threads[0]!.messages;
+    messages[0]!.pollingOnly = true;
+    messages[1]!.held = true;
+    serve(view);
+    renderView({ missionId: 'mission-1' });
+    assert.ok(await screen.findByText('Polling only'));
+    assert.ok(screen.getByText('Alert held until turn ends'));
+    assert.ok(screen.getByText('Unread by coordinator'));
+  });
+
   it('shows the owner every thread as escaped agent text with read and unanswered marks', async () => {
     serve(ownerView);
     const { container } = renderView({ missionId: 'mission-1' });
