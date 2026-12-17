@@ -217,6 +217,7 @@ import {
   enqueueObjectiveAfterLastQueuedSibling,
   enqueueRunQueueDispatch,
   removeRunQueueEntryForObjective,
+  retireRunQueueIfEmpty,
   syncRunQueueOrderFromMissionPositions
 } from '../packages/core/service/run-queue.ts';
 import {
@@ -6063,6 +6064,62 @@ async function patchMissionFieldsTx(missionRef: string, body: UpdateMissionBody)
   });
 }
 
+/**
+ * Run Queues belong to their project, so a mission's queue state cannot follow
+ * it to another project. Called first in the move transaction:
+ *
+ * - a live entry (any state) refuses the move with 409
+ *   `mission_has_queued_objectives`; the caller removes the objectives from
+ *   their queues first, so queued intent is never dropped silently;
+ * - the mission's finished (soft-deleted) entries are purged — they reference
+ *   a source-project queue and would otherwise violate
+ *   `run_queue_entries (project_id, mission_id)` on PostgreSQL;
+ * - a live mission queue in the source project is retired when empty, or
+ *   unlinked from the mission when it still holds other missions' entries, so
+ *   the target project can create the mission's queue lazily.
+ *
+ * SQLite runs the move with `foreign_keys` off, so these rules are what keep
+ * both adapters identical.
+ */
+async function detachMissionRunQueuesForProjectMove(
+  tx: DatabaseClient,
+  { missionId, workspaceId }: { missionId: string; workspaceId: string }
+): Promise<void> {
+  // Serializes with enqueue/removal, which lock the same mission row.
+  await lockMissionObjectiveQueue(tx, missionId);
+  const queued = await tx.get<{ id: string }>(
+    `SELECT id FROM run_queue_entries
+      WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL LIMIT 1`,
+    [missionId, workspaceId]
+  );
+  if (queued) {
+    throw new ApiError(
+      409,
+      "Remove this mission's objectives from their Run Queues before moving it to another project",
+      undefined,
+      'mission_has_queued_objectives'
+    );
+  }
+  await tx.run(
+    `DELETE FROM run_queue_entries
+      WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NOT NULL`,
+    [missionId, workspaceId]
+  );
+  const missionQueues = await tx.all<{ id: string }>(
+    `SELECT id FROM run_queues
+      WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL ORDER BY id`,
+    [missionId, workspaceId]
+  );
+  for (const queue of missionQueues) {
+    if (await retireRunQueueIfEmpty(tx, queue.id)) continue;
+    await tx.run(
+      `UPDATE run_queues SET mission_id = NULL, updated_at = ?, revision = revision + 1
+        WHERE id = ?`,
+      [nowIso(), queue.id]
+    );
+  }
+}
+
 async function moveMissionProjectTx({
   body,
   existing,
@@ -6084,6 +6141,10 @@ async function moveMissionProjectTx({
     if (tx.dialect === 'postgres') {
       await tx.exec('SET CONSTRAINTS ALL DEFERRED');
     }
+    await detachMissionRunQueuesForProjectMove(tx, {
+      missionId: id,
+      workspaceId: existing.workspace_id
+    });
 
     const fields = ['project_id = ?', 'status_id = ?', 'status_type = ?', 'board_position = ?'];
     const setParams: unknown[] = [

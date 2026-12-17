@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 16.0.0
+  version: 16.0.1
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 189.0.1
+  x-overlord-contract-version: 189.1.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -7023,7 +7023,9 @@ paths:
       description: >-
         Requires `mission:update` on the mission's workspace. Moving into a `complete` status spawns the
         next scheduled duplicate when the mission has a schedule; entering `execute` from another type
-        marks it returned-to-execute. A move to another project stays inside the mission's workspace.
+        marks it returned-to-execute. A move to another project stays inside the mission's workspace and
+        is refused with 409 `mission_has_queued_objectives` while any objective of the mission has a live
+        Run Queue entry (ADR 0180).
       security: [ { sessionCookie: [] }, { sessionBearer: [] }, { userToken: [] } ]
       requestBody:
         required: true

@@ -21,6 +21,27 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.1.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.1.0, from 189.0.1.
+
+Contract impact: minor. [ADR 0180](decisions/0180-mission-with-queued-objectives-cannot-change-project.md)
+defines what a cross-project mission move does to Run Queue state (mission coo:1552).
+It used to fail with a 500 on PostgreSQL and leave queue rows in the old project on SQLite.
+
+### REST
+
+- `patchMissionsById` with a new `projectId` answers 409 `mission_has_queued_objectives`
+  while any objective of the mission has a live Run Queue entry (OpenAPI 16.0.1).
+
+### Data
+
+- A permitted move deletes the mission's soft-deleted `run_queue_entries` and retires the
+  mission's live queue in the source project, or clears its `mission_id` when it still holds
+  other missions' entries. No schema change.
+
 ## [189.0.1] - 2026-12-17
 
 ### Version
