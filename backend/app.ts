@@ -117,6 +117,7 @@ import {
 import { AgentSessionSweepWorker } from './agent-session-sweep-worker.ts';
 import { auth, getAllowedBrowserOrigins, requireAuthenticatedSession } from './auth.ts';
 import { ChangeFeedRetentionWorker } from './change-feed-retention-worker.ts';
+import { coordinationQuestionWorker } from './coordination-question-worker.ts';
 import {
   buildWebappServiceContextForWorkspace,
   currentMaxSeq,
@@ -2373,6 +2374,7 @@ export async function start(): Promise<void> {
   const backgroundLoops: PollLoop<unknown>[] = [
     ...mutationPollLoops,
     runQueueDispatchWorker,
+    coordinationQuestionWorker,
     terminalSessionObserver,
     new AgentSessionSweepWorker(requireDatabaseClient),
     new ChangeFeedRetentionWorker()

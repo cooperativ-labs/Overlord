@@ -2344,6 +2344,14 @@ derived from the durable request lifecycle for outstanding worker mail,
 including an unswept delegation expiry. Message text and thread identity
 stay out of generic events, webhooks, feeds, logs, prompts and search.
 
+Nullable `escalated_at`, `escalation_event_id` and `escalation_request_id`
+record a worker escalation of its blocking question through the ordinary ask
+flow (ADR 0177). The event and request references are plain IDs without
+foreign keys; mission deletion removes both sides. The human answer time is
+read from the resolved `agent_requests` row, never copied from agent text.
+Nullable `owner_notified_at` records the single content-free owner notice for
+an idle worker. Escalation and notice never carry message text.
+
 ### `execution_requests`
 
 Durable queue for manual run, Run Queue dispatch, and — under
@@ -3732,7 +3740,7 @@ Closed values:
 
 Open extension values:
 
-- `workspaces.kind`, `profiles.kind`, `execution_targets.type`, `project_resources.type`, `storage_buckets.storage_backend`, `artifacts.type`, `mission_events.source`, `entity_changes.entity_type`, `entity_changes.source`, `outbox_messages.topic`, `worker_jobs.type` (including core-documented `overlord.delivery.compose.v1`, `overlord.mission.summary.compose.v1` and `overlord.objective.brief.compose.v1`), RBAC permission names, connector identifiers, and `webhook_subscriptions.event_types_json` values (the webhook event catalog).
+- `workspaces.kind`, `profiles.kind`, `execution_targets.type`, `project_resources.type`, `storage_buckets.storage_backend`, `artifacts.type`, `mission_events.source`, `entity_changes.entity_type`, `entity_changes.source`, `outbox_messages.topic`, `worker_jobs.type` (including core-documented `overlord.coordination.question.due.v1` (payload `{ messageId }` only, ADR 0177), `overlord.delivery.compose.v1`, `overlord.mission.summary.compose.v1` and `overlord.objective.brief.compose.v1`), RBAC permission names, connector identifiers, and `webhook_subscriptions.event_types_json` values (the webhook event catalog).
 - `execution_targets.type` documents `local` and `virtual` as core values. No surface realizes a `virtual` target (ADR 0145).
 - Virtual execution target open vocabularies: `execution_target_registrations.gateway_key` (namespaced adapter key, e.g. `racecar` — **not** an `execution_targets.type`), `execution_target_registrations.health` (`healthy`, `degraded`, `unreachable`, `unknown`), `project_resource_sources.source_kind` (`git`, `local_checkout`, `source_bundle`, …), `execution_request_observations.kind` (`progress`, `launch`, `failure`, `lifecycle_resource`, …), `execution_request_grants.kind` (`launch`, `attachment`, `download`, `credential_reference`, …), `execution_requests.failure_code` (typed, e.g. `source_incompatible`), `execution_requests.failure_phase` (`claim`, `source`, `environment`, `launch`, …), and `mission_target_resources.kind` (`car`, `environment`, `run`, …).
 - Private mailbox kinds (decoded `orchestration_messages.kind_base64`, ADR 0176): `note`, `question`, `answer`, `guidance` and `intervention_request`. Reads preserve other values and clients treat them as notes.

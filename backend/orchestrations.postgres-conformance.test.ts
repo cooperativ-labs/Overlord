@@ -554,6 +554,195 @@ async function exerciseMailbox() {
   );
 }
 
+type CheckIn = { unreadMessages?: number };
+type Attached = Worker & {
+  agentInstructions: string;
+  coordination?: { mode: string; threadId: string; unreadMessages?: number };
+};
+
+async function exerciseCheckIns() {
+  const { createProject, updateMission } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { processDueQuestion, COORDINATION_QUESTION_DUE_JOB_TYPE } =
+    await import('../packages/core/service/mailbox.ts');
+  const { requireDatabaseClient } = await import('./db.ts');
+  const db = requireDatabaseClient();
+  const project = await createProject({ name: 'Check-ins' });
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify(
+        ['Escalating worker', 'Answered worker', 'Uncoordinated'].map(instructions => ({
+          instructions
+        }))
+      )
+    }
+  })) as { mission: { id: string }; objectives: { id: string }[] };
+  const missionId = created.mission.id;
+  await updateMission(missionId, { allowParallelObjectives: true });
+  const call = <T>(command: string, flags: Record<string, string> = {}) =>
+    runProtocolSubcommand(command, {
+      flags: { '--mission-id': missionId, ...flags }
+    }) as Promise<T>;
+  const coordinator = await call<Coordinator>('open-orchestration', { '--operation-id': 'check' });
+  const key = { '--coordinator-key': coordinator.coordinatorKey };
+  const [first, second] = (
+    await call<{ results: Item[] }>('launch-objectives', {
+      ...key,
+      '--objectives-json': JSON.stringify(
+        created.objectives
+          .slice(0, 2)
+          .map(({ id }) => ({ objectiveId: id, agent: 'codex', executor: { kind: 'inline' } }))
+      )
+    })
+  ).results.map(item => item.executionRequestId);
+  const a = await call<Attached>('attach', { '--execution-request-id': first! });
+  const b = await call<Attached>('attach', { '--execution-request-id': second! });
+  const aKey = { '--session-key': a.sessionKey };
+  const bKey = { '--session-key': b.sessionKey };
+  const plain = await call<Attached>('attach', { '--objective-id': created.objectives[2]!.id });
+  const send = (
+    actor: Record<string, string>,
+    to: string,
+    operationId: string,
+    extra: Record<string, string> = {}
+  ) =>
+    call<Receipt>('send-message', {
+      ...actor,
+      '--to': to,
+      '--operation-id': operationId,
+      '--body': 'secret-question-text ' + operationId,
+      '--kind': 'note',
+      ...extra
+    });
+  const blocking = { '--kind': 'question', '--blocking': 'true' };
+  const thread = (actor: Record<string, string>, id: string) =>
+    call<Thread & { messages: (Message & { escalatedAt?: string })[] }>('thread', {
+      ...actor,
+      '--thread-id': id
+    });
+  const backdate = (id: string) =>
+    db.run('UPDATE orchestration_messages SET stored_at = ? WHERE id = ?', [
+      new Date(Date.now() - 16 * 60_000).toISOString(),
+      id
+    ]);
+  const escalate = (actor: Record<string, string>, id: string, extra = {}) =>
+    call<{ eventId: string }>('ask', { ...actor, '--blocking-message-id': id, ...extra });
+
+  // Step 1: a busy worker sees unread counts during ordinary check-ins.
+  assert.equal(a.coordination?.unreadMessages, 0);
+  assert.match(a.agentInstructions, /## Coordinator mailbox/);
+  assert.equal(plain.coordination, undefined);
+  assert.doesNotMatch(plain.agentInstructions, /## Coordinator mailbox/);
+  await send(key, first!, 'note-1');
+  assert.equal((await call<CheckIn>('heartbeat', aKey)).unreadMessages, 1);
+  assert.equal(
+    (await call<CheckIn>('update', { ...aKey, '--summary': 'Working' })).unreadMessages,
+    1
+  );
+  assert.equal(
+    (await call<Attached>('attach', { ...aKey, '--execution-request-id': first! })).coordination
+      ?.unreadMessages,
+    1
+  );
+  assert.equal((await call<CheckIn>('heartbeat', bKey)).unreadMessages, 0);
+  assert.equal(
+    (await call<CheckIn>('heartbeat', { '--session-key': plain.sessionKey })).unreadMessages,
+    undefined
+  );
+
+  // Step 4: a blocking question reaches the human once, after 15 minutes.
+  const question = await send(aKey, 'orchestrator', 'blocked-a', blocking);
+  const job = await db.get<{ run_after: string }>(
+    `SELECT run_after FROM worker_jobs WHERE type = ? AND CAST(payload_json AS TEXT) LIKE ?`,
+    [COORDINATION_QUESTION_DUE_JOB_TYPE, '%' + question.messageId + '%']
+  );
+  assert.equal(Date.parse(String(job?.run_after)) - Date.parse(question.storedAt), 16 * 60_000);
+  await assert.rejects(escalate(aKey, question.messageId), { code: 'escalation_not_due' });
+  await assert.rejects(escalate(bKey, question.messageId), { code: 'not_found' });
+  await backdate(question.messageId);
+  await assert.rejects(escalate(aKey, question.messageId, { '--question': 'Copied text' }), {
+    code: 'invalid_input'
+  });
+  const asked = await escalate(aKey, question.messageId);
+  assert.deepEqual(await escalate(aKey, question.messageId), asked);
+  const requests = await db.all<{ id: string; summary: string; revision: number }>(
+    'SELECT id, summary, revision FROM agent_requests WHERE mission_id = ?',
+    [missionId]
+  );
+  assert.equal(requests.length, 1);
+  assert.doesNotMatch(requests[0]!.summary, /secret-question-text/);
+  const event = await db.get<{ summary: string }>(
+    'SELECT summary FROM mission_events WHERE id = ?',
+    [asked.eventId]
+  );
+  assert.doesNotMatch(String(event?.summary), /secret-question-text/);
+
+  // Step 5: a late coordinator answer sees the question settled; only the
+  // human resolution stamps the answer time.
+  const escalated = (await thread(key, first!)).messages.find(
+    message => message.messageId === question.messageId
+  );
+  assert.ok(escalated?.escalatedAt);
+  assert.equal(escalated?.answeredAt, undefined);
+  await assert.rejects(
+    send(key, first!, 'late', { '--kind': 'answer', '--in-reply-to': question.messageId }),
+    { code: 'already_settled' }
+  );
+  assert.equal(await processDueQuestion(db, question.messageId), 'skipped');
+  const { resolveRequest } = await import('../packages/core/service/agent-session/requests.ts');
+  const { buildWebappServiceContext } = await import('./db.ts');
+  const human = await resolveRequest({
+    ctx: buildWebappServiceContext(),
+    requestId: requests[0]!.id,
+    resolution: { text: 'Human answer' },
+    expectedRevision: requests[0]!.revision
+  });
+  assert.equal(human.resolved, true);
+  assert.ok(
+    (await thread(aKey, first!)).messages.find(m => m.messageId === question.messageId)?.answeredAt
+  );
+
+  // A coordinator answer first settles the question before escalation.
+  const answered = await send(bKey, 'orchestrator', 'blocked-b', blocking);
+  await send(key, second!, 'reply-b', { '--kind': 'answer', '--in-reply-to': answered.messageId });
+  await backdate(answered.messageId);
+  await assert.rejects(escalate(bKey, answered.messageId), { code: 'already_settled' });
+  assert.equal(await processDueQuestion(db, answered.messageId), 'skipped');
+
+  // An idle worker: one content-free owner notice, never a decision.
+  const idle = await send(bKey, 'orchestrator', 'blocked-idle', blocking);
+  assert.equal(await processDueQuestion(db, idle.messageId), 'skipped');
+  await backdate(idle.messageId);
+  const notices = () =>
+    db.get<{ count: number | string }>(
+      `SELECT COUNT(*) AS count FROM notifications WHERE mission_id = ? AND type = 'agent_question'`,
+      [missionId]
+    );
+  const before = Number((await notices())?.count);
+  assert.equal(await processDueQuestion(db, idle.messageId), 'notified');
+  assert.equal(await processDueQuestion(db, idle.messageId), 'skipped');
+  assert.equal(Number((await notices())?.count), before + 1);
+  assert.equal(
+    (await db.all('SELECT id FROM agent_requests WHERE mission_id = ?', [missionId])).length,
+    1
+  );
+
+  // Step 6: delivery warns about an unanswered coordinator question but succeeds.
+  await send(key, second!, 'ask-b', { '--kind': 'question' });
+  const delivered = await call<{
+    deliveryId: string;
+    coordinationWarning?: { code: string; count: number };
+  }>('deliver', { ...bKey, '--summary': 'Done with an open question' });
+  assert.ok(delivered.deliveryId);
+  assert.deepEqual(delivered.coordinationWarning, { code: 'unanswered', count: 1 });
+  const quiet = await call<{ coordinationWarning?: unknown }>('deliver', {
+    ...aKey,
+    '--summary': 'Done'
+  });
+  assert.equal(quiet.coordinationWarning, undefined);
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
@@ -568,6 +757,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseMailbox();
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('reports unread counts, escalates blocking questions once and warns on delivery', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseCheckIns();
       } finally {
         await handle.cleanup();
       }

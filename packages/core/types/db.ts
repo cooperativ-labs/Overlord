@@ -1401,6 +1401,9 @@ export interface OrchestrationMessages {
   answered_at: string | null;
   blocking: number;
   body_base64: string;
+  escalated_at: string | null;
+  escalation_event_id: string | null;
+  escalation_request_id: string | null;
   fetched_at: string | null;
   id: string | null;
   in_reply_to: string | null;
@@ -1409,6 +1412,7 @@ export interface OrchestrationMessages {
   needs_reply: number;
   operation_id: string;
   orchestration_id: string;
+  owner_notified_at: string | null;
   payload_digest: string;
   recipient: string;
   request_id: string;

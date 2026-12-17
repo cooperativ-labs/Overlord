@@ -21,6 +21,7 @@ import { hasProtocolSubcommandHelp, printProtocolHelp } from '../protocol-help.j
 import { type CliRuntime } from '../runtime.js';
 import { coordinatorCache } from '../session-key.js';
 
+import { INBOX_TIMEOUT_EXIT_CODE, parseWaitFor, waitForInbox } from './inbox-wait.js';
 import { protocolHandlers } from './protocol-handlers.js';
 import { resolveProtocolFileInputs } from './protocol-inputs.js';
 import {
@@ -96,6 +97,11 @@ export async function runProtocolCommand({
     command,
     workingDirectory
   });
+  const waitFor = subcommand === 'inbox' ? flags['--wait-for'] : undefined;
+  delete flags['--wait-for'];
+  if (waitFor !== undefined && '--wait-ms' in flags)
+    throw new CliError({ message: 'Use either --wait-for or --wait-ms, not both.' });
+  const waitSeconds = waitFor === undefined ? undefined : parseWaitFor(waitFor);
   const handoff = subcommand === 'open-orchestration' && flags['--return-coordinator-key'] === true;
   delete flags['--return-coordinator-key'];
   const coordinator = flags['--orchestration-id'];
@@ -177,6 +183,20 @@ export async function runProtocolCommand({
   };
 
   const protocolPath = `/api/protocol/${encodeURIComponent(subcommand)}`;
+  if (waitSeconds !== undefined) {
+    const { result, received } = await waitForInbox({
+      seconds: waitSeconds,
+      flags,
+      post: waitFlags =>
+        runtime.backend.post<unknown>({
+          path: protocolPath,
+          body: { ...protocolBody, flags: waitFlags }
+        })
+    });
+    printJson(result);
+    if (!received) process.exitCode = INBOX_TIMEOUT_EXIT_CODE;
+    return;
+  }
   let result: unknown;
   try {
     result = await runtime.backend.post<unknown>({

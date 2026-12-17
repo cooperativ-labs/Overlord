@@ -23,7 +23,8 @@ export async function emitNotification({
   missionId,
   objectiveId = null,
   type,
-  now = nowIso()
+  now = nowIso(),
+  recipientProfileId: explicitRecipient
 }: {
   db: DatabaseClient;
   workspaceId: string;
@@ -31,8 +32,11 @@ export async function emitNotification({
   objectiveId?: string | null;
   type: NotificationType;
   now?: string;
+  /** Overrides assignment addressing, for a notice owned by one member (ADR 0177). */
+  recipientProfileId?: string;
 }): Promise<{ notificationId: string | null; emitted: boolean }> {
-  const recipientProfileId = await missionOwnerProfileId({ db, workspaceId, missionId });
+  const recipientProfileId =
+    explicitRecipient ?? (await missionOwnerProfileId({ db, workspaceId, missionId }));
   if (!recipientProfileId) return { notificationId: null, emitted: false };
 
   const notificationId = newId();

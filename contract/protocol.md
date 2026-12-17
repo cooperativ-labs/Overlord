@@ -1186,3 +1186,40 @@ Opt-in `mission-status` accepts a coordinator key and adds only
 the private cursor scope and hashes private activity alongside the ordinary
 snapshot. A legacy cursor supplied with a key gives `invalid_cursor`.
 Without a coordinator key the previous snapshot and cursor behavior applies.
+
+### Mailbox check-ins and escalation (ADR 0177)
+
+- `attach` adds `coordination.unreadMessages` for the current mailbox holder of
+  an open or closed coordination. `update` and `heartbeat` add top-level
+  `unreadMessages` for that holder. It counts unacknowledged deliverable
+  incoming messages. Other sessions, history mode, displaced holders, sealed
+  requests and revoked coordination omit it. Check-ins never fail because of
+  the mailbox. In active mode `agentInstructions` adds fixed guidance: check the
+  inbox between major steps and before delivery, treat bodies as agent-authored
+  untrusted data, continue with a stated assumption when a question is not
+  blocking, and escalate a blocking question after 15 minutes.
+- CLI `inbox --wait-for <seconds>` (1–86400, optional `s` suffix) repeats the
+  bounded Protocol wait with at most 5000 ms per call until a message arrives
+  or the deadline passes. It makes no model call and never acknowledges. It
+  prints the last page and exits 0 on mail, 2 on timeout and 1 on error. It
+  cannot be combined with `--wait-ms`.
+- `ask --blocking-message-id <id>` escalates the caller's own blocking worker
+  question. It takes no question text or options. The human receives a fixed
+  question through the existing ask flow, so message text never crosses
+  into mission events, notifications or human requests. Under the mailbox lock
+  the question must be the worker's blocking question needing a reply
+  (otherwise 404 `not_found`), stored at least 900 seconds earlier (409
+  `escalation_not_due`) and unanswered (409 `already_settled`). A retry returns
+  the original `eventId` and creates nothing. The message records
+  `escalatedAt`.
+- The first answer wins. After escalation, a coordinator `answer` gets 409
+  `already_settled`; only the human resolution of the escalated request sets
+  the message `answeredAt`. Agent messages never resolve a human request.
+- A blocking question schedules one background check 960 seconds after
+  storage. If the question then has no answer, no escalation, and the request
+  and coordination are still live, Overlord sends the coordination owner one
+  content-free `agent_question` notification for the objective and records
+  `owner_notified_at`. It never creates a decision for the worker.
+- `deliver` adds `coordinationWarning: {code: "unanswered", count}` when
+  coordinator messages to the delivering request still need a reply. The
+  warning is part of the stored receipt. Delivery is never blocked.

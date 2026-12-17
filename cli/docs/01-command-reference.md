@@ -244,7 +244,7 @@ value formats, conditional requirements, and examples.
 | `announcement-show` | `--session-key`, `--announcement-id` | `--mission-id`, `--objective-id`, `--limit`, `--offset`, `--connection-method` |
 | `announcement-update` | `--session-key`, `--announcement-id`, `--expected-revision` | `--mission-id`, `--objective-id`, `--rule`, `--expected-change`, `--expected-change-file`, `--expected-decision`, `--expected-decision-file`, `--clear-expected-decision`, `--version-claim`, `--version-claims-json`, `--version-claims-file`, `--adr-claim`, `--adr-claims-json`, `--adr-claims-file`, `--claim-updates-json`, `--claim-updates-file`, `--close`, `--close-note`, `--connection-method` |
 | `answer-request` | `--request-id`, `--expected-revision`, `--option-id` or `--text` | — |
-| `ask` | `--session-key`, `--question` or `--question-file` | `--options-json`, `--options-file`, `--no-free-text`, `--mission-id`, `--objective-id` |
+| `ask` | `--session-key`, `--question` or `--question-file` or `--blocking-message-id` | `--options-json`, `--options-file`, `--no-free-text`, `--mission-id`, `--objective-id` |
 | `attach` | — | `--agent`, `--model`, `--external-session-id`, `--mission-id`, `--session-key`, `--execution-request-id`, `--mailbox-successor-json`, `--mailbox-successor-file`, `--execution-target-id`, `--session-channel-id`, `--objective-id`, `--capture-binding`, `--connection-method` |
 | `attachment-download-url` | `--attachment-id` | `--mission-id`, `--objective-id`, `--output` |
 | `attachment-list` | — | `--mission-id`, `--objective-id` |
@@ -268,7 +268,7 @@ value formats, conditional requirements, and examples.
 | `discuss-objective` | — | `--mission-id`, `--objective-id` |
 | `heartbeat` | `--session-key` | `--mission-id`, `--objective-id`, `--phase`, `--percent`, `--note` |
 | `hook-event` | `--hook-type` | `--prompt`, `--prompt-file`, `--mission-id`, `--objective-id`, `--session-key`, `--external-session-id`, `--turn-index`, `--agent`, `--payload-file`, `--hook-output` |
-| `inbox` | `--mission-id` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--cursor`, `--limit`, `--wait-ms`, `--orchestration-id` |
+| `inbox` | `--mission-id` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--cursor`, `--limit`, `--wait-ms`, `--orchestration-id`, `--wait-for` |
 | `launch-objective` | `--objective-id` | `--mission-id`, `--agent`, `--model`, `--reasoning-effort`, `--execution-target-id` |
 | `launch-objectives` | `--mission-id`, `--objectives-json` or `--objectives-file` | `--operation-id`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `list-deliveries` | — | `--mission-id`, `--objective-id` |

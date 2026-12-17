@@ -162,7 +162,8 @@ export async function enqueueWorkerJob({
   payload,
   priority = DEFAULT_PRIORITY,
   maxAttempts = DEFAULT_MAX_ATTEMPTS,
-  now = nowIso()
+  now = nowIso(),
+  runAfter = now
 }: {
   db: DatabaseClient;
   workspaceId: string;
@@ -172,6 +173,8 @@ export async function enqueueWorkerJob({
   priority?: number;
   maxAttempts?: number;
   now?: string;
+  /** Earliest claim time. Defaults to now. */
+  runAfter?: string;
 }): Promise<{ jobId: string | null; enqueued: boolean }> {
   const existing = await db.get<{ id: string }>(
     `SELECT id FROM worker_jobs
@@ -192,7 +195,7 @@ export async function enqueueWorkerJob({
          (id, workspace_id, type, status, priority, run_after, attempt_count, max_attempts,
           payload_json, created_at, updated_at, revision)
        VALUES (?, ?, ?, 'queued', ?, ?, 0, ?, ?, ?, ?, 1)`,
-    [jobId, workspaceId, type, priority, now, maxAttempts, JSON.stringify(payload), now, now]
+    [jobId, workspaceId, type, priority, runAfter, maxAttempts, JSON.stringify(payload), now, now]
   );
   return { jobId, enqueued: true };
 }

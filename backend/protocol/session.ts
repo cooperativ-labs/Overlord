@@ -284,7 +284,8 @@ export const sessionSubcommands: SubcommandTable = {
             label: string;
             kind: string;
           }>(body, '--options-json', '--options-file', 'ask options') ?? [],
-        allowsFreeText: !boolFlag(body, '--no-free-text')
+        allowsFreeText: !boolFlag(body, '--no-free-text'),
+        blockingMessageId: strFlag(body, '--blocking-message-id')
       })
   },
 

@@ -344,3 +344,9 @@ hold the exact request's current mailbox binding. No project automation
 credential can access the mailbox. Membership alone never authorizes a
 thread. Closed coordination preserves authenticated reads, revocation
 invalidates both endpoints, and each bounded poll rechecks access.
+
+Check-in unread counts (ADR 0177) are returned only to the session that holds
+the request's mailbox, created by the coordination owner, while coordination
+is not revoked. Escalating a blocking question requires the ask authority plus
+the same worker mailbox checks. The idle-worker notice is addressed only to the
+coordination owner's profile and carries no message content.

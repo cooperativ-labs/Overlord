@@ -769,6 +769,8 @@ inbox:
   --orchestration-id <id> or pass --coordinator-key-file <path|->.
   Returns messages, nextCursor and outstandingCount. Omit the cursor to recover
   all unacknowledged messages. Reading records receipt of a fetch, not acknowledgement.
+  --wait-for <seconds>  Wait up to 1..86400 seconds without model calls, polling
+  5 seconds at a time. Exit 0 when mail arrived, 2 on timeout. Not with --wait-ms.
 
 ack:
   Purpose:
@@ -1408,6 +1410,9 @@ ask:
     --question or --question-file <path|->
     --options-json <json> / --options-file <path|->
     --no-free-text (requires options; creates a structured choice)
+    --blocking-message-id <id>  Instead of a question: escalate your own blocking mailbox
+      question after 15 minutes without a reply. The human sees a fixed question.
+      escalation_not_due means wait longer; already_settled means it was answered.
 
 deliver:
   Purpose:

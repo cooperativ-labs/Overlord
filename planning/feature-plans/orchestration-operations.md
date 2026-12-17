@@ -163,3 +163,21 @@ only in authorized reads. No executable directives or approval semantics.
   `{}` → `{orchestrationId,revokedAt}`, same time on retry even after close.
   Non-owner targeted requests give `404 not_found`. No key required for
   these owner actions. Ship OpenAPI alongside routes.
+
+## Verification record: background wait and an idle Claude Code conversation
+
+Objective coo:1539.zjdd, 2026-12-17, Claude Code 2.1.351 (`claude -p
+--input-format stream-json --output-format stream-json`, Linux cloud
+container, no MCP servers, Bash allowed). One user turn asked the model to
+start `sleep 20 && echo WAKE-MARKER-7` as a background Bash command and end
+its turn. The turn ended with result `waiting`. No further user input was
+sent while stdin stayed open. When the command exited, the CLI emitted a
+`task_notification`, started a new model turn without user input, read the
+output and answered `woke WAKE-MARKER-7 seen`.
+
+Result: a background command does resume an idle Claude Code conversation
+while its process is still running. So a worker can run
+`ovld protocol inbox --wait-for 900` in the background, end its turn and be
+woken by the exit. Untested: the interactive terminal UI, a conversation
+whose process has exited or been closed, Claude Code on the web after the
+browser closes, and the 15-minute duration. Those remain open for step 6.

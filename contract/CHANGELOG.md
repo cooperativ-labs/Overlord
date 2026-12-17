@@ -21,6 +21,24 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
+## [189.3.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.3.0, from 189.2.0.
+
+### Mailbox check-ins and escalation
+
+Contract impact: minor. ADR 0177 adds optional `unreadMessages` to attach
+coordination, update and heartbeat for the current mailbox holder, CLI-only
+`inbox --wait-for` with exit 2 on timeout, and `ask --blocking-message-id`
+to escalate a blocking worker question to the human after 15 minutes with a
+fixed question. The first answer wins (`already_settled`,
+`escalation_not_due`). A background `overlord.coordination.question.due.v1`
+job sends the coordination owner one content-free notice for an idle worker.
+Deliver adds a non-blocking `coordinationWarning`. Additive
+`orchestration_messages` columns on SQLite and PostgreSQL.
+
 ## [189.2.0] - 2026-12-17
 
 ### Version

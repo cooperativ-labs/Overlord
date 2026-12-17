@@ -2,10 +2,12 @@ import { PERMISSIONS } from '@overlord/auth';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
+import { emitNotification } from './notifications/notifications.js';
 import { workspaceActorHasPermission } from './actor-permissions.js';
 import type { ServiceContext } from './context.js';
 import { authorizeCoordinator, CoordinationError } from './orchestrations.js';
 import { hashSessionKey, newId, nowIso, toIsoOrNull } from './util.js';
+import { enqueueWorkerJob } from './worker-jobs.js';
 
 export type MailboxActor = { coordinatorKey: string } | { sessionKey: string };
 
@@ -22,6 +24,16 @@ type Participant = {
 const coordinator = 'orchestrator';
 const liveStatuses = "('queued','claimed','launching','launched','delegated')";
 const cursorLifetime = 86_400_000;
+
+/** A blocking worker question may be escalated to the human this long after storage (ADR 0177). */
+export const ESCALATION_DELAY_MS = 900_000;
+/** The idle-worker owner notice waits this much longer, so a waiting worker escalates first. */
+export const IDLE_NOTICE_GRACE_MS = 60_000;
+/** Durable job that checks one blocking question once it is due. Payload `{ messageId }`. */
+export const COORDINATION_QUESTION_DUE_JOB_TYPE = 'overlord.coordination.question.due.v1';
+/** Fixed human question. Message text never crosses into the human flow. */
+export const ESCALATION_QUESTION =
+  'A worker has waited 15 minutes for its coordinator to answer a blocking question. Answer here to unblock it. The question is in the private coordination thread for this objective.';
 
 export async function mailboxTransaction<T>(
   ctx: ServiceContext,
@@ -281,13 +293,14 @@ export async function sendMailboxMessage(
       throw new CoordinationError('request_dead');
     if (input.inReplyTo) {
       const parent = await db.get<MessageRow>(
-        `SELECT sender, needs_reply, answered_at FROM orchestration_messages
+        `SELECT sender, needs_reply, answered_at, escalated_at FROM orchestration_messages
          WHERE orchestration_id = ? AND request_id = ? AND id = ?`,
         [who.orchestrationId, requestId, input.inReplyTo]
       );
       if (!parent || (input.kind === 'answer' && (parent.sender === from || !parent.needs_reply)))
         throw new CoordinationError('invalid_reply', 400);
-      if (input.kind === 'answer' && parent.answered_at)
+      // First answer wins. Once escalated, only the human request settles it.
+      if (input.kind === 'answer' && (parent.answered_at || parent.escalated_at))
         throw new CoordinationError('already_settled');
     }
     const recent = await db.get<{ count: number | string }>(
@@ -331,6 +344,19 @@ export async function sendMailboxMessage(
         'UPDATE orchestration_messages SET answered_at = ?, answer_message_id = ? WHERE id = ?',
         [now, message.id, input.inReplyTo]
       );
+    if (blocking)
+      await enqueueWorkerJob({
+        db,
+        workspaceId: ctx.workspace.id,
+        type: COORDINATION_QUESTION_DUE_JOB_TYPE,
+        dedupeBy: { field: 'messageId', value: message.id },
+        payload: { messageId: message.id },
+        maxAttempts: 5,
+        now,
+        runAfter: new Date(
+          Date.parse(now) + ESCALATION_DELAY_MS + IDLE_NOTICE_GRACE_MS
+        ).toISOString()
+      });
     return receipt(message);
   });
 }
@@ -352,6 +378,8 @@ type MessageRow = {
   acknowledged_at: string | null;
   answered_at: string | null;
   answer_message_id: string | null;
+  escalated_at: string | null;
+  human_answered_at: string | null;
   undeliverable_at: string | null;
 };
 
@@ -369,6 +397,10 @@ const messagesFrom = `FROM orchestration_messages m JOIN execution_requests r ON
   JOIN objectives o ON o.id = r.objective_id AND o.workspace_id = r.workspace_id
     AND o.mission_id = r.mission_id`;
 const inboxScope = `m.orchestration_id = ? AND m.recipient = ?`;
+// Only a human resolution of the escalated request stamps the answer time.
+const humanAnswer = `(SELECT q.resolved_at FROM agent_requests q
+  WHERE q.id = m.escalation_request_id AND q.workspace_id = m.workspace_id
+    AND q.status = 'resolved')`;
 
 function wire(row: MessageRow) {
   return {
@@ -384,8 +416,9 @@ function wire(row: MessageRow) {
     inReplyTo: row.in_reply_to ?? undefined,
     fetchedAt: toIsoOrNull(row.fetched_at) ?? undefined,
     acknowledgedAt: toIsoOrNull(row.acknowledged_at) ?? undefined,
-    answeredAt: toIsoOrNull(row.answered_at) ?? undefined,
+    answeredAt: toIsoOrNull(row.answered_at ?? row.human_answered_at) ?? undefined,
     answerMessageId: row.answer_message_id ?? undefined,
+    escalatedAt: toIsoOrNull(row.escalated_at) ?? undefined,
     undeliverableAt: toIsoOrNull(row.undeliverable_at) ?? undefined,
     transport: []
   };
@@ -431,7 +464,8 @@ export async function readMailboxInbox(
       const after = position === undefined ? '0' : readMailboxCursor(who, stream, position);
       const now = nowIso();
       const rows = await tx.db.all<MessageRow>(
-        `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, NULL AS undeliverable_at
+        `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, NULL AS undeliverable_at,
+         ${humanAnswer} AS human_answered_at
          ${messagesFrom} WHERE ${inboxScope} AND m.acknowledged_at IS NULL AND m.sequence > ?
          AND (${undeliverable}) IS NULL ORDER BY m.sequence LIMIT ?`,
         [who.orchestrationId, who.endpoint, after, now, limit]
@@ -468,7 +502,8 @@ export async function readMailboxThread(
     const after = cursor === undefined ? '0' : readMailboxCursor(who, stream, cursor);
     const now = nowIso();
     const rows = await tx.db.all<MessageRow>(
-      `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, ${undeliverable} AS undeliverable_at
+      `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, ${undeliverable} AS undeliverable_at,
+       ${humanAnswer} AS human_answered_at
        ${messagesFrom} WHERE m.orchestration_id = ? AND m.request_id = ? AND m.sequence > ?
        ORDER BY m.sequence LIMIT ?`,
       [now, who.orchestrationId, threadId, after, limit + 1]
@@ -509,5 +544,166 @@ export async function acknowledgeMailbox(
     return {
       acknowledgements: ids.map(messageId => ({ messageId, acknowledgedAt: times.get(messageId)! }))
     };
+  });
+}
+
+/**
+ * Outstanding incoming mail for a live worker session that currently holds its
+ * request's mailbox (ADR 0177). Undefined when the session is not coordinated,
+ * was displaced, the request is sealed or coordination was revoked, so an
+ * ordinary check-in never reveals or depends on the mailbox.
+ */
+export async function workerUnreadMessages(
+  ctx: ServiceContext,
+  sessionId: string,
+  now = nowIso()
+): Promise<number | undefined> {
+  const binding = await ctx.db.get<{ request_id: string; orchestration_id: string }>(
+    `SELECT r.id AS request_id, o.id AS orchestration_id
+     FROM agent_sessions s
+     JOIN execution_requests r ON r.id = s.execution_request_id AND r.workspace_id = s.workspace_id
+       AND r.mission_id = s.mission_id AND r.objective_id = s.objective_id
+     JOIN orchestrations o ON o.id = r.orchestration_id AND o.workspace_id = r.workspace_id
+       AND o.mission_id = r.mission_id
+     WHERE s.id = ? AND s.workspace_id = ? AND s.ended_at IS NULL AND s.deleted_at IS NULL
+       AND r.mailbox_session_id = s.id AND r.mailbox_completed_at IS NULL AND r.deleted_at IS NULL
+       AND o.revoked_at IS NULL AND o.owner_id = s.created_by_workspace_user_id
+       AND r.requested_by_workspace_user_id = o.owner_id`,
+    [sessionId, ctx.workspace.id]
+  );
+  if (!binding) return undefined;
+  const row = await ctx.db.get<{ unread: string | number }>(
+    `SELECT COUNT(*) AS unread ${messagesFrom}
+     WHERE ${inboxScope} AND m.acknowledged_at IS NULL AND (${undeliverable}) IS NULL`,
+    [binding.orchestration_id, binding.request_id, now]
+  );
+  return Number(row?.unread ?? 0);
+}
+
+/**
+ * Coordinator messages to this session's request that still need a reply
+ * (ADR 0177, Q4). Read inside the delivery transaction before it seals the
+ * mailbox. Never blocks delivery.
+ */
+export async function unansweredCoordinatorQuestions(
+  ctx: ServiceContext,
+  sessionId: string
+): Promise<number> {
+  const row = await ctx.db.get<{ count: string | number }>(
+    `SELECT COUNT(*) AS count FROM orchestration_messages m
+     JOIN execution_requests r ON r.id = m.request_id AND r.workspace_id = m.workspace_id
+       AND r.orchestration_id = m.orchestration_id
+     JOIN agent_sessions s ON s.workspace_id = r.workspace_id
+       AND s.id = r.mailbox_session_id
+     WHERE s.id = ? AND s.workspace_id = ? AND r.mailbox_completed_at IS NULL
+       AND m.sender = '${coordinator}' AND m.recipient = r.id
+       AND m.needs_reply = 1 AND m.answered_at IS NULL`,
+    [sessionId, ctx.workspace.id]
+  );
+  return Number(row?.count ?? 0);
+}
+
+/**
+ * Validates a worker escalation of its own blocking question under the
+ * mailbox lock (ADR 0177). Returns the earlier ask event on retry, otherwise
+ * the authorized message to escalate. Call inside mailboxTransaction.
+ */
+export async function prepareEscalation(
+  ctx: ServiceContext,
+  missionId: string,
+  sessionKey: string,
+  messageId: string,
+  now = nowIso()
+): Promise<{ replayEventId: string } | { messageId: string }> {
+  const who = await mailboxParticipant(ctx, missionId, { sessionKey });
+  if (who.history) throw new CoordinationError('history_only', 403);
+  const row = await ctx.db.get<{
+    stored_at: string;
+    answered_at: string | null;
+    escalated_at: string | null;
+    escalation_event_id: string | null;
+  }>(
+    `SELECT stored_at, answered_at, escalated_at, escalation_event_id FROM orchestration_messages
+     WHERE id = ? AND orchestration_id = ? AND request_id = ? AND sender = ?
+       AND blocking = 1 AND needs_reply = 1`,
+    [messageId, who.orchestrationId, who.endpoint, who.endpoint]
+  );
+  if (!row) throw new CoordinationError('not_found', 404);
+  if (row.escalated_at && row.escalation_event_id)
+    return { replayEventId: row.escalation_event_id };
+  if (row.answered_at) throw new CoordinationError('already_settled');
+  if (Date.parse(toIsoOrNull(row.stored_at)!) + ESCALATION_DELAY_MS > Date.parse(now))
+    throw new CoordinationError('escalation_not_due');
+  return { messageId };
+}
+
+/** Records the human request created for an escalation, in the same transaction. */
+export async function recordEscalation(
+  ctx: ServiceContext,
+  messageId: string,
+  eventId: string,
+  requestId: string | null,
+  now: string
+): Promise<void> {
+  await ctx.db.run(
+    `UPDATE orchestration_messages SET escalated_at = ?, escalation_event_id = ?,
+       escalation_request_id = ? WHERE id = ? AND escalated_at IS NULL`,
+    [now, eventId, requestId, messageId]
+  );
+}
+
+/**
+ * The due-question job (ADR 0177). When a blocking question has neither an
+ * answer nor a worker escalation, the worker has gone idle: send its owner one
+ * content-free notice. Never creates a decision. Rechecks state under the
+ * mailbox lock and records the notice, so retries and duplicates send once.
+ */
+export async function processDueQuestion(
+  db: ServiceContext['db'],
+  messageId: string,
+  now = nowIso()
+): Promise<'notified' | 'skipped'> {
+  return db.transaction(async tx => {
+    if (tx.dialect === 'sqlite')
+      await tx.run('UPDATE orchestrations SET mailbox_sequence = mailbox_sequence WHERE 1 = 0');
+    const row = await tx.get<{
+      workspace_id: string;
+      mission_id: string;
+      objective_id: string;
+      profile_id: string;
+      stored_at: string;
+    }>(
+      `SELECT m.workspace_id, m.mission_id, r.objective_id, o.profile_id, m.stored_at
+       FROM orchestration_messages m
+       JOIN orchestrations o ON o.id = m.orchestration_id AND o.workspace_id = m.workspace_id
+       JOIN execution_requests r ON r.id = m.request_id AND r.workspace_id = m.workspace_id
+       JOIN workspace_users u ON u.id = o.owner_id AND u.workspace_id = o.workspace_id
+         AND u.profile_id = o.profile_id
+       JOIN missions mi ON mi.id = m.mission_id AND mi.workspace_id = m.workspace_id
+       WHERE m.id = ? AND m.blocking = 1 AND m.needs_reply = 1 AND m.sender = r.id
+         AND m.answered_at IS NULL AND m.escalated_at IS NULL AND m.owner_notified_at IS NULL
+         AND o.revoked_at IS NULL AND o.closed_at IS NULL
+         AND r.mailbox_completed_at IS NULL AND r.deleted_at IS NULL
+         AND r.status IN ${liveStatuses}
+         AND u.status = 'active' AND u.deleted_at IS NULL AND mi.deleted_at IS NULL
+       ${tx.dialect === 'postgres' ? 'FOR UPDATE OF m, o' : ''}`,
+      [messageId]
+    );
+    if (!row || Date.parse(toIsoOrNull(row.stored_at)!) + ESCALATION_DELAY_MS > Date.parse(now))
+      return 'skipped';
+    await tx.run('UPDATE orchestration_messages SET owner_notified_at = ? WHERE id = ?', [
+      now,
+      messageId
+    ]);
+    await emitNotification({
+      db: tx,
+      workspaceId: row.workspace_id,
+      missionId: row.mission_id,
+      objectiveId: row.objective_id,
+      type: 'agent_question',
+      recipientProfileId: row.profile_id,
+      now
+    });
+    return 'notified';
   });
 }
