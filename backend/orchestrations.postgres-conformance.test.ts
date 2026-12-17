@@ -1582,6 +1582,198 @@ async function exerciseHostedClaudeWake(adapter: ConformanceAdapter) {
   assert.equal(await claim(), null);
 }
 
+/**
+ * A displaced worker A still delivers its successor B's run (ADR 0175). The
+ * warning, the seal and the completion alert use one locked run, whichever
+ * session delivers and however sends, retries and deliveries interleave.
+ */
+async function exerciseSuccessionDelivery() {
+  const { createProject, updateMission } = await import('./repository.ts');
+  const { runProtocolSubcommand } = await import('./protocol.ts');
+  const { requireDatabaseClient } = await import('./db.ts');
+  const { CLAUDE_WAKE_TOPIC } =
+    await import('../packages/core/service/claude-cloud-wake-policy.ts');
+  const db = requireDatabaseClient();
+  const project = await createProject({ name: 'Succession delivery' });
+  const created = (await runProtocolSubcommand('create', {
+    flags: {
+      '--project-id': project.id,
+      '--objectives-json': JSON.stringify(
+        ['Coordinator', 'Replaced worker', 'Raced worker', 'Bystander'].map(instructions => ({
+          instructions
+        }))
+      )
+    }
+  })) as { mission: { id: string }; objectives: { id: string }[] };
+  const missionId = created.mission.id;
+  const [coordinatorObjective, sequentialObjective, racedObjective, bystanderObjective] =
+    created.objectives.map(objective => objective.id);
+  await updateMission(missionId, { allowParallelObjectives: true });
+  const call = <T>(command: string, flags: Record<string, string> = {}) =>
+    runProtocolSubcommand(command, {
+      flags: { '--mission-id': missionId, ...flags }
+    }) as Promise<T>;
+  const source = await call<Worker>('attach', {
+    '--objective-id': coordinatorObjective!,
+    '--agent': 'claude',
+    '--external-session-id': 'session_mockSuccessionConversation'
+  });
+  const coordinator = await call<Coordinator>('open-orchestration', {
+    '--session-key': source.sessionKey,
+    '--operation-id': 'succession',
+    '--notifications-json': '{"questions":false,"completion":true}'
+  });
+  const key = { '--coordinator-key': coordinator.coordinatorKey };
+  const [sequential, raced] = (
+    await call<{ results: Item[] }>('launch-objectives', {
+      ...key,
+      '--objectives-json': JSON.stringify(
+        [sequentialObjective, racedObjective].map(objectiveId => ({
+          objectiveId,
+          agent: 'codex',
+          executor: { kind: 'inline' }
+        }))
+      )
+    })
+  ).results.map(item => item.executionRequestId);
+  /** Attaches A, then replaces it with live successor B (same member, explicit consent). */
+  const replaced = async (requestId: string) => {
+    const a = await call<Worker>('attach', { '--execution-request-id': requestId });
+    const b = await call<Worker>('attach', {
+      '--execution-request-id': requestId,
+      '--mailbox-successor-json': JSON.stringify({
+        previousSessionId: a.session.id,
+        replaceLive: true
+      })
+    });
+    await assert.rejects(call('inbox', { '--session-key': a.sessionKey }), {
+      code: 'mailbox_replaced'
+    });
+    return {
+      a,
+      b,
+      aKey: { '--session-key': a.sessionKey },
+      bKey: { '--session-key': b.sessionKey }
+    };
+  };
+  const ask = (requestId: string, operationId: string) =>
+    call<Receipt>('send-message', {
+      ...key,
+      '--to': requestId,
+      '--operation-id': operationId,
+      '--body': 'secret-succession-question ' + operationId,
+      '--kind': 'question'
+    });
+  const run = async (requestId: string) =>
+    (await db.get<{ mailbox_completed_at: string | null; mailbox_session_id: string | null }>(
+      'SELECT mailbox_completed_at, mailbox_session_id FROM execution_requests WHERE id = ?',
+      [requestId]
+    ))!;
+  const alerts = async (deliveryIds: string[]) =>
+    (
+      await db.all<{ id: string }>(
+        `SELECT id FROM outbox_messages WHERE topic = ? AND id IN (${deliveryIds.map(() => '?').join(',')})`,
+        [CLAUDE_WAKE_TOPIC, ...deliveryIds]
+      )
+    ).map(alert => alert.id);
+  type Delivered = {
+    deliveryId: string;
+    replayed?: true;
+    coordinationWarning?: { code: string; count: number };
+  };
+
+  // 1. Live replacement A -> B, a question to B, then delivery by displaced A.
+  const one = await replaced(sequential!);
+  const first = await ask(sequential!, 'q1');
+  assert.equal((await call<Inbox>('inbox', one.bKey)).messages[0]?.messageId, first.messageId);
+  // An unrelated session learns nothing and seals nothing.
+  const bystander = await call<Worker>('attach', { '--objective-id': bystanderObjective! });
+  const unrelated = await call<Delivered>('deliver', {
+    '--session-key': bystander.sessionKey,
+    '--summary': 'Bystander done'
+  });
+  assert.equal(unrelated.coordinationWarning, undefined);
+  assert.equal((await run(sequential!)).mailbox_completed_at, null);
+  const deliverA = () =>
+    call<Delivered>('deliver', {
+      ...one.aKey,
+      '--operation-id': 'deliver-a',
+      '--summary': 'Displaced worker delivered'
+    });
+  const byA = await deliverA();
+  assert.deepEqual(byA.coordinationWarning, { code: 'unanswered', count: 1 });
+  // The warning is in the stored receipt: a retry replays it unchanged.
+  const replay = await deliverA();
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.deliveryId, byA.deliveryId);
+  assert.deepEqual(replay.coordinationWarning, byA.coordinationWarning);
+  // One seal: B's later delivery neither warns nor alerts again, and the
+  // holder never moves back to A. History stays readable to the coordinator.
+  const sealed = await run(sequential!);
+  assert.ok(sealed.mailbox_completed_at);
+  assert.equal(sealed.mailbox_session_id, one.b.session.id);
+  const byB = await call<Delivered>('deliver', { ...one.bKey, '--summary': 'Successor done' });
+  assert.equal(byB.coordinationWarning, undefined);
+  assert.deepEqual(await run(sequential!), sealed);
+  assert.deepEqual(await alerts([byA.deliveryId, byB.deliveryId]), [byA.deliveryId]);
+  const history = await call<Thread>('thread', { ...key, '--thread-id': sequential! });
+  assert.deepEqual(
+    history.messages.map(message => message.messageId),
+    [first.messageId]
+  );
+  await assert.rejects(ask(sequential!, 'after-seal'), { code: 'request_dead' });
+  await assert.rejects(call('inbox', one.aKey), { code: 'invalid_key' });
+
+  // 2. Race a coordinator question, A's delivery with its retry, and B's
+  // delivery. The question commits first and is counted, or finds the run
+  // sealed; exactly one delivery seals, warns and alerts.
+  const two = await replaced(raced!);
+  await ask(raced!, 'r1');
+  const deliverRacedA = () =>
+    call<Delivered>('deliver', {
+      ...two.aKey,
+      '--operation-id': 'deliver-raced-a',
+      '--summary': 'Displaced worker raced'
+    });
+  const [late, aFirst, aRetry, bResult] = await Promise.allSettled([
+    ask(raced!, 'r2'),
+    deliverRacedA(),
+    deliverRacedA(),
+    call<Delivered>('deliver', { ...two.bKey, '--summary': 'Successor raced' })
+  ]);
+  assert.equal(aFirst.status, 'fulfilled');
+  assert.equal(aRetry.status, 'fulfilled');
+  assert.equal(bResult.status, 'fulfilled');
+  const racedA = (aFirst as PromiseFulfilledResult<Delivered>).value;
+  const racedRetry = (aRetry as PromiseFulfilledResult<Delivered>).value;
+  const racedB = (bResult as PromiseFulfilledResult<Delivered>).value;
+  assert.equal(racedRetry.deliveryId, racedA.deliveryId);
+  assert.deepEqual(racedRetry.coordinationWarning, racedA.coordinationWarning);
+  if (late.status === 'rejected')
+    assert.equal((late.reason as { code: string }).code, 'request_dead');
+  const expected = late.status === 'fulfilled' ? 2 : 1;
+  const warned = [racedA, racedB].filter(result => result.coordinationWarning);
+  assert.equal(warned.length, 1);
+  assert.deepEqual(warned[0]!.coordinationWarning, { code: 'unanswered', count: expected });
+  assert.deepEqual(await alerts([racedA.deliveryId, racedB.deliveryId]), [warned[0]!.deliveryId]);
+  assert.equal((await run(raced!)).mailbox_session_id, two.b.session.id);
+  assert.equal(
+    (await call<Thread>('thread', { ...key, '--thread-id': raced! })).messages.length,
+    expected
+  );
+  const events = await db.all<{ summary: string; payload_json: unknown }>(
+    'SELECT summary, payload_json FROM mission_events WHERE mission_id = ?',
+    [missionId]
+  );
+  assert.ok(!JSON.stringify(events).includes('secret-succession-question'));
+  // SQLite suites share one database and wake dispatch takes one batch per
+  // call: drop this test's pending alerts so a later test never sees them.
+  await db.run(
+    'DELETE FROM outbox_messages WHERE topic = ? AND CAST(payload_json AS TEXT) LIKE ?',
+    [CLAUDE_WAKE_TOPIC, '%' + coordinator.orchestrationId + '%']
+  );
+}
+
 for (const adapter of adapters)
   describe('Coordinator delegation [' + adapter + ']', () => {
     it('handles retries, competition, owner rotation, succession, expiry and member isolation', async () => {
@@ -1604,6 +1796,14 @@ for (const adapter of adapters)
       const handle = await open(adapter);
       try {
         await exerciseCheckIns();
+      } finally {
+        await handle.cleanup();
+      }
+    });
+    it('keeps the delivery warning, seal and alert consistent after worker replacement', async () => {
+      const handle = await open(adapter);
+      try {
+        await exerciseSuccessionDelivery();
       } finally {
         await handle.cleanup();
       }

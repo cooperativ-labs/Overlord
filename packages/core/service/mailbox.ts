@@ -12,7 +12,7 @@ import {
   authorizeCoordinator,
   CoordinationError
 } from './orchestrations.js';
-import { hashSessionKey, newId, nowIso, toIsoOrNull } from './util.js';
+import { hashSessionKey, newId, nowIso, sqlPlaceholders, toIsoOrNull } from './util.js';
 import { enqueueWorkerJob } from './worker-jobs.js';
 
 export type MailboxActor = { coordinatorKey: string } | { sessionKey: string };
@@ -608,27 +608,95 @@ export async function workerUnreadMessages(
   return Number(row?.unread ?? 0);
 }
 
+/** The coordinated run a delivery seals, locked for the rest of the delivery transaction. */
+export type DeliveredRun = {
+  /** Every unsealed request associated with the delivering session, in lock order. */
+  requestIds: string[];
+  /** The newest associated request, which receives the completion alert. */
+  alert: { requestId: string; orchestrationId: string };
+  /**
+   * Coordinator questions to these requests that still need a reply (ADR 0177,
+   * Q4). Zero unless the delivering session belongs to the coordinator's owner
+   * and coordination was not revoked, so an unrelated session learns nothing.
+   */
+  unanswered: number;
+};
+
 /**
- * Coordinator messages to this session's request that still need a reply
- * (ADR 0177, Q4). Read inside the delivery transaction before it seals the
- * mailbox. Never blocks delivery.
+ * Resolves and locks the run a delivery seals (ADR 0175, 0177). Delivery
+ * matches the original launch session or the session's own request, so a
+ * displaced worker still seals its successor's run; the warning, the seal and
+ * the completion alert all use this one locked set. Locks follow the
+ * established order: the caller holds the mission, then orchestrations, then
+ * requests, so a racing send either commits first and is counted or finds the
+ * run sealed. Reads no message content and never moves the mailbox holder.
  */
-export async function unansweredCoordinatorQuestions(
+export async function lockDeliveredRun(
   ctx: ServiceContext,
-  sessionId: string
-): Promise<number> {
-  const row = await ctx.db.get<{ count: string | number }>(
+  scope: { missionId: string; objectiveId: string; sessionId: string }
+): Promise<DeliveredRun | undefined> {
+  const { db } = ctx;
+  if (db.dialect === 'sqlite')
+    await db.run('UPDATE orchestrations SET mailbox_sequence = mailbox_sequence WHERE 1 = 0');
+  const association = `FROM execution_requests r
+    WHERE r.workspace_id = ? AND r.mission_id = ? AND r.objective_id = ?
+      AND r.orchestration_id IS NOT NULL AND r.mailbox_completed_at IS NULL
+      AND (r.launched_session_id = ? OR r.id = (SELECT execution_request_id FROM agent_sessions
+        WHERE id = ? AND workspace_id = ?))`;
+  const params = [
+    ctx.workspace.id,
+    scope.missionId,
+    scope.objectiveId,
+    scope.sessionId,
+    scope.sessionId,
+    ctx.workspace.id
+  ];
+  const candidates = await db.all<{ orchestration_id: string }>(
+    `SELECT DISTINCT r.orchestration_id ${association}`,
+    params
+  );
+  if (!candidates.length) return undefined;
+  const orchestrationIds = candidates.map(row => row.orchestration_id).sort();
+  if (db.dialect === 'postgres')
+    for (const id of orchestrationIds)
+      await db.get('SELECT id FROM orchestrations WHERE id = ? FOR UPDATE', [id]);
+  // Re-read under the locks: a competing delivery may have sealed the run.
+  const rows = await db.all<{ id: string; orchestration_id: string; created_at: string }>(
+    `SELECT r.id, r.orchestration_id, r.created_at ${association}
+       AND r.orchestration_id IN (${sqlPlaceholders(orchestrationIds.length)})
+     ORDER BY r.id${db.dialect === 'postgres' ? ' FOR UPDATE OF r' : ''}`,
+    [...params, ...orchestrationIds]
+  );
+  if (!rows.length) return undefined;
+  const newest = [...rows].sort(
+    (a, b) =>
+      Date.parse(toIsoOrNull(b.created_at)!) - Date.parse(toIsoOrNull(a.created_at)!) ||
+      b.id.localeCompare(a.id)
+  )[0]!;
+  const requestIds = rows.map(row => row.id);
+  const count = await db.get<{ count: string | number }>(
     `SELECT COUNT(*) AS count FROM orchestration_messages m
      JOIN execution_requests r ON r.id = m.request_id AND r.workspace_id = m.workspace_id
        AND r.orchestration_id = m.orchestration_id
-     JOIN agent_sessions s ON s.workspace_id = r.workspace_id
-       AND s.id = r.mailbox_session_id
-     WHERE s.id = ? AND s.workspace_id = ? AND r.mailbox_completed_at IS NULL
+     JOIN orchestrations o ON o.id = r.orchestration_id AND o.workspace_id = r.workspace_id
+       AND o.mission_id = r.mission_id
+     JOIN workspace_users u ON u.id = o.owner_id AND u.workspace_id = o.workspace_id
+       AND u.profile_id = o.profile_id
+     JOIN agent_sessions s ON s.id = ? AND s.workspace_id = r.workspace_id
+       AND s.mission_id = r.mission_id AND s.objective_id = r.objective_id
+     WHERE r.id IN (${sqlPlaceholders(requestIds.length)})
+       AND o.revoked_at IS NULL AND u.status = 'active' AND u.deleted_at IS NULL
+       AND s.created_by_workspace_user_id = o.owner_id
+       AND r.requested_by_workspace_user_id = o.owner_id
        AND m.sender = '${coordinator}' AND m.recipient = r.id
        AND m.needs_reply = 1 AND m.answered_at IS NULL`,
-    [sessionId, ctx.workspace.id]
+    [scope.sessionId, ...requestIds]
   );
-  return Number(row?.count ?? 0);
+  return {
+    requestIds,
+    alert: { requestId: newest.id, orchestrationId: newest.orchestration_id },
+    unanswered: Number(count?.count ?? 0)
+  };
 }
 
 /**
