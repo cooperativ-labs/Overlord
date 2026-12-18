@@ -48,6 +48,7 @@ record and the index disagree.
 - [0180 — Best-effort Claude cloud mailbox alerts](0180-claude-cloud-mailbox-wake.md)
 - [0182 — Latch Codex channel host](0182-latch-codex-channel-host.md)
 - [0183 — A mission with queued objectives cannot change project](0183-mission-with-queued-objectives-cannot-change-project.md)
+- [0185 — Self-contained deferred-work suggestions](0185-self-contained-deferred-work-suggestions.md)
 - [0184 — Escalation references](0184-escalation-references.md)
 - [0181 — Live Latch mailbox alerts](0181-live-latch-mailbox-alerts.md)
 - [0174 — A durable mailbox for each coordinated request (proposed)](0174-request-mailbox.md)

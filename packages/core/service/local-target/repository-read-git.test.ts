@@ -310,7 +310,11 @@ describe('readGitStatusGit', () => {
   });
 
   it('is not a repository for a plain directory', async () => {
-    const result = await readGitStatusGit({ resourceId: 'r', repoPath: tempDir('ovld-plain-') });
+    const parent = tempDir('ovld-plain-parent-');
+    git(parent, ['init', '--bare', '-q']);
+    const dir = path.join(parent, 'plain');
+    mkdirSync(dir);
+    const result = await readGitStatusGit({ resourceId: 'r', repoPath: dir });
     assert.ok('code' in result && result.code === 'NOT_GIT_REPOSITORY');
   });
 });

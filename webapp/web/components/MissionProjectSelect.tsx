@@ -8,6 +8,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
+import { ApiRequestError } from '@/lib/api.ts';
 import { useProject, useProjects, useUpdateMission } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils';
 
@@ -49,6 +50,7 @@ export function MissionProjectSelect({
   const projectsQ = useProjects(missionWorkspaceId);
   const update = useUpdateMission(missionId);
   const [pendingProjectId, setPendingProjectId] = useState<string | null>(null);
+  const [moveError, setMoveError] = useState<string | null>(null);
 
   const projects = missionWorkspaceId
     ? (projectsQ.data ?? []).filter(project => project.status === 'active')
@@ -60,6 +62,7 @@ export function MissionProjectSelect({
 
   function handleChange(nextProjectId: string | null) {
     if (!nextProjectId || nextProjectId === selectedProjectId) return;
+    setMoveError(null);
     setPendingProjectId(nextProjectId);
     update.mutate(
       { projectId: nextProjectId },
@@ -68,36 +71,52 @@ export function MissionProjectSelect({
           setPendingProjectId(null);
           onProjectChanged?.(nextProjectId);
         },
-        onError: () => setPendingProjectId(null)
+        onError: error => {
+          setPendingProjectId(null);
+          setMoveError(
+            error instanceof ApiRequestError && error.code === 'mission_has_queued_objectives'
+              ? "This mission can't move while its objectives are in a Run Queue. Remove them from their Run Queues, then try again."
+              : error instanceof Error
+                ? error.message
+                : 'Could not move this mission.'
+          );
+        }
       }
     );
   }
 
   return (
-    <Select value={selectedProjectId} disabled={update.isPending} onValueChange={handleChange}>
-      <SelectTrigger
-        id="mission-project-select"
-        aria-label="Select project"
-        size="sm"
-        className={cn(
-          'h-[22px] w-auto max-w-36 rounded-full border-border/80 bg-transparent px-2 text-xs font-normal text-foreground hover:border-border hover:bg-muted/60 hover:text-foreground'
-        )}
-      >
-        <SelectValue>
-          {currentProject ? (
-            <ProjectOptionLabel project={currentProject} />
-          ) : (
-            <span className="truncate">Project</span>
+    <div>
+      <Select value={selectedProjectId} disabled={update.isPending} onValueChange={handleChange}>
+        <SelectTrigger
+          id="mission-project-select"
+          aria-label="Select project"
+          size="sm"
+          className={cn(
+            'h-[22px] w-auto max-w-36 rounded-full border-border/80 bg-transparent px-2 text-xs font-normal text-foreground hover:border-border hover:bg-muted/60 hover:text-foreground'
           )}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {projects.map(project => (
-          <SelectItem key={project.id} value={project.id}>
-            <ProjectOptionLabel project={project} />
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        >
+          <SelectValue>
+            {currentProject ? (
+              <ProjectOptionLabel project={currentProject} />
+            ) : (
+              <span className="truncate">Project</span>
+            )}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          {projects.map(project => (
+            <SelectItem key={project.id} value={project.id}>
+              <ProjectOptionLabel project={project} />
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {moveError && (
+        <p role="alert" className="mt-1 max-w-64 text-xs text-destructive">
+          {moveError}
+        </p>
+      )}
+    </div>
   );
 }

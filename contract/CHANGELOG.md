@@ -29,6 +29,20 @@ behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
 commands to the CLI's key-command help list. No interface, data or behavior
 changes.
 
+## [189.12.1] - 2026-12-18
+
+### Version
+
+- Patch contract version 189.12.1, from 189.12.0.
+
+### Protocol and MCP
+
+- Clarify that suggestions are optional follow-up beyond the current objective.
+  Share one rule and example across draft updates and direct delivery, with a
+  short attach cue. Use the existing change field for the problem, consequence
+  and proposed change so either promotion yields a self-contained brief
+  (ADR 0185).
+
 ## [189.12.0] - 2026-12-18
 
 ### Version

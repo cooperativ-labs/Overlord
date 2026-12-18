@@ -27,8 +27,7 @@ function commitAll(cwd: string, message: string): void {
 
 function makeRepo(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'ovld-branch-status-'));
-  git(dir, ['init']);
-  git(dir, ['checkout', '-b', 'main']);
+  git(dir, ['init', '-b', 'main']);
   writeFileSync(path.join(dir, 'README.md'), '# Test\n');
   commitAll(dir, 'init');
   return dir;

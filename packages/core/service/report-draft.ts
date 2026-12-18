@@ -1070,7 +1070,7 @@ export function applyEligibilityToRefs(
   return refs.map(ref => {
     if (ref.kind !== 'deferred_work' || ref.ref === null || kept.has(ref.ref)) return ref;
     warnings.push(
-      `Deferred work ${ref.entryId ? `draft entry ${ref.entryId}` : ref.ref} is kept in the accepted report but not shown as out-of-mission work: it matches this objective, a planned objective or a human action.`
+      `Deferred work ${ref.entryId ? `draft entry ${ref.entryId}` : ref.ref} is kept in the accepted report but excluded from suggestions: it matches this objective, a planned objective or a human action.`
     );
     return { ...ref, excludedReason: 'not_out_of_mission_work' as const };
   });

@@ -1,4 +1,8 @@
-import type { MissionDetailDto, MissionSummaryResponse } from '@overlord/contract';
+import {
+  DEFERRED_WORK_EXAMPLE,
+  type MissionDetailDto,
+  type MissionSummaryResponse
+} from '@overlord/contract';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   createMemoryHistory,
@@ -75,6 +79,16 @@ beforeEach(() => {
     }
     if (method === 'GET' && url.pathname.endsWith('/deliveries')) {
       return json(200, { items: fixture.deliveries, total: fixture.deliveries.length });
+    }
+    if (method === 'POST' && ['/api/missions', '/api/objectives'].includes(url.pathname)) {
+      return json(200, {
+        id: 'promoted',
+        displayId: 'coo:999',
+        objectives: [{ displayId: 'coo:999.abcd' }]
+      });
+    }
+    if (method === 'PUT' && url.pathname.includes('/deferred-work/')) {
+      return json(200, { resolution: null });
     }
     return json(404, { error: 'not stubbed' });
   }) as typeof fetch;
@@ -527,7 +541,7 @@ it('shows the live status apart from the summary prose and updates it when the l
 
   // Blocked by the one blocking action; the agent-written prose is untouched and separate.
   assert.deepEqual(liveStatus().kind, 'blocked');
-  assert.match(liveStatus().text, /Blocked/);
+  assert.doesNotMatch(liveStatus().text, /Blocked/);
   assert.match(liveStatus().text, /1 blocking action needs you/);
   selectTab(/Summary/);
   const status = screen.getByRole('group', { name: 'Mission status' });
@@ -660,6 +674,44 @@ it('decides a grouped suggestion for every matching record, and keeps different 
     'only the matching duplicate closes here; the shown record uses the delivery route'
   );
 });
+
+for (const [label, path] of [
+  [/Objective on this mission/, '/api/objectives'],
+  [/New mission/, '/api/missions']
+] as const) {
+  it(`sends a self-contained suggestion brief to ${path}`, async () => {
+    const response = structuredClone(fixture.summaryResponse);
+    const suggestion = response.summary.suggestions[0];
+    Object.assign(suggestion, DEFERRED_WORK_EXAMPLE);
+    const client = await mount(response);
+    client.setQueryData(keys.mission(fixture.mission.id), fixture.mission);
+    selectTab(/Suggested/);
+    const row = screen.getByText(suggestion.title).closest('li')!;
+    fireEvent.click(within(row).getByRole('button', { name: new RegExp(suggestion.title) }));
+    fireEvent.click(within(row).getByRole('button', { name: label }));
+    await settle();
+
+    const post = requests.find(req => req.method === 'POST' && req.path === path);
+    assert.ok(post);
+    const expectedBrief =
+      DEFERRED_WORK_EXAMPLE.change +
+      `\n\nLocation: ${DEFERRED_WORK_EXAMPLE.location}\n\nDone when: ${DEFERRED_WORK_EXAMPLE.doneWhen}`;
+    const body = post.body as {
+      missionId?: string;
+      title: string;
+      instructionText?: string;
+      objectives?: { title: string; instructions: string }[];
+    };
+    assert.equal(body.title, DEFERRED_WORK_EXAMPLE.title);
+    if (path === '/api/missions') {
+      assert.equal(body.objectives?.[0]?.title, DEFERRED_WORK_EXAMPLE.title);
+      assert.equal(body.objectives?.[0]?.instructions, expectedBrief);
+    } else {
+      assert.equal(body.missionId, fixture.mission.id);
+      assert.equal(body.instructionText, expectedBrief);
+    }
+  });
+}
 
 it('is a tablist with arrow-key movement and a linked tab panel', async () => {
   await mount();

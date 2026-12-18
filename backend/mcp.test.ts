@@ -1,4 +1,6 @@
 import {
+  DEFERRED_WORK_EXAMPLE_TEXT,
+  DEFERRED_WORK_GUIDANCE,
   PROTOCOL_CLI_ONLY_FLAGS,
   PROTOCOL_FLAGS,
   type ProtocolRequestBody
@@ -359,6 +361,24 @@ test('hosted and local lifecycle tools expose declared paths and no rationale in
     path.join(repoRoot, 'connectors/core/scripts/overlord-mcp.mjs')
   );
   assertChangeTrackingSchema(local);
+});
+
+test('hosted and local MCP teach the canonical suggestion rule in draft and direct delivery', async () => {
+  const local = await localToolDefinitions(
+    path.join(repoRoot, 'connectors/core/scripts/overlord-mcp.mjs')
+  );
+  for (const tools of [hostedMcpToolDefinitions, local]) {
+    const update = tools.find(tool => tool.name === 'overlord_update_session')!;
+    const deliver = tools.find(tool => tool.name === 'overlord_deliver_session')!;
+    const updateProps = update.inputSchema.properties as Record<string, any>;
+    const deliverProps = deliver.inputSchema.properties as Record<string, any>;
+    const draftContent =
+      updateProps.reportDraft.properties.operations.items.properties.content.description;
+    for (const description of [draftContent, deliverProps.deferredWork.description]) {
+      assert.ok(description.includes(DEFERRED_WORK_GUIDANCE));
+      assert.ok(description.includes(DEFERRED_WORK_EXAMPLE_TEXT));
+    }
+  }
 });
 
 test('hosted MCP tool metadata is publication-ready', () => {

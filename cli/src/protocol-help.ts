@@ -6,6 +6,8 @@ import {
   ANNOUNCEMENT_RETIREMENT_REASONS,
   ANNOUNCEMENT_TEXT_LIMITS,
   ANNOUNCEMENT_VERSION_CONVENTIONS,
+  DEFERRED_WORK_EXAMPLE,
+  DEFERRED_WORK_GUIDANCE,
   formatKnownRiskExample,
   KNOWN_RISK_EXAMPLES,
   KNOWN_RISK_GUIDANCE,
@@ -1388,6 +1390,10 @@ update:
     later batch or after delivery. 409 report_draft_conflict means your expectedRevision is
     stale and nothing was applied; the response details carry the fresh draft. Draft
     entries are provisional: they never become mission items until deliver seals them.
+  Suggested follow-up (deferred_work content):
+${wrapHelp(DEFERRED_WORK_GUIDANCE)}
+    Example:
+${JSON.stringify(DEFERRED_WORK_EXAMPLE, null, 2).replace(/^/gm, '    ')}
 
 heartbeat:
   Purpose:
@@ -1425,13 +1431,11 @@ deliver:
     The payload may also include deliveryReport: { schemaVersion: 1, agentReport: {
       humanActions, tradeoffsMade, knownRisks, deferredWork, assumptions } }. Use empty arrays
     when none apply. Human actions exclude Git operations and routine review/testing.
-    Deferred work is only a recommended new objective that is not part of this mission
-    (for example an out-of-scope bug). Each item is { title, change, location, doneWhen }:
-    an imperative title (<=80), only the specific change needed (<=400), where to find it
-    in the code (<=200), and the observable result in one sentence (<=200). String items
-    are rejected with invalid_input. Never list work already covered by this mission's future
-    objectives, leftover slices of the current objective, or human implementation
-    follow-up (those belong in humanActions). Use an empty array when nothing qualifies.
+  Suggested follow-up (each item in agentReport.deferredWork):
+${wrapHelp(DEFERRED_WORK_GUIDANCE)}
+    Example:
+${JSON.stringify(DEFERRED_WORK_EXAMPLE, null, 2).replace(/^/gm, '    ')}
+    String items are rejected with invalid_input.
   Human action shape (each item in agentReport.humanActions):
     {
       "action":   "Add GEMINI_API_KEY to the production backend service on Railway.", // required. one imperative sentence: what, where, which value.

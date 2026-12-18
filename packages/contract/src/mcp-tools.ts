@@ -15,6 +15,11 @@ import {
   ANNOUNCEMENT_TEXT_LIMITS as LIMITS,
   ANNOUNCEMENT_VERSION_CONVENTIONS
 } from './announcements.js';
+import {
+  DEFERRED_WORK_CHANGE_RULE,
+  DEFERRED_WORK_EXAMPLE_TEXT,
+  DEFERRED_WORK_GUIDANCE
+} from './deferred-work-guidance.js';
 import { formatKnownRiskExamples, KNOWN_RISK_GUIDANCE } from './known-risk-guidance.js';
 import type { McpProtocolBinding, ProtocolArgument } from './mcp-protocol.js';
 
@@ -253,7 +258,8 @@ const reportDraftOperationsProperty = (description: string): Record<string, unkn
         type: 'object',
         additionalProperties: true,
         description:
-          'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up.'
+          'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up. ' +
+          `For deferred_work content: ${DEFERRED_WORK_GUIDANCE} ${DEFERRED_WORK_EXAMPLE_TEXT}`
       },
       reason: stringProperty(
         'withdraw only. Why the observation no longer applies, at most 280 characters.'
@@ -2654,17 +2660,14 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
           },
           deferredWork: {
             type: 'array',
-            description:
-              'Each deferredWork item is one recommended objective outside this mission. Be very concise. title names the work in an imperative phrase. change states only the specific change that is needed. location says where to find it in the code: the file, function, component, or command. doneWhen states the observable result in one sentence. Do not add instructions on how to do the work, background, or rationale. The operator turns the item into an objective or a mission as written, so it must read as a task, not as a note. ' +
-              'Omit work already queued as later objectives of this mission, leftover current-objective work, and human follow-up (those belong in humanActions). ' +
-              'Vague: { title: "Fix flaky test", change: "The sync worker has a flaky test.", location: "backend", doneWhen: "It passes." }. Good: { title: "Advance the fake clock before the second retry", change: "The test asserts the retry fired but never advances the fake clock between attempts, so it passes or fails on real time.", location: "backend/sync-worker.test.ts › retries after a 503", doneWhen: "The test passes 20 consecutive runs with the fake clock driving both attempts." }.',
+            description: `${DEFERRED_WORK_GUIDANCE} ${DEFERRED_WORK_EXAMPLE_TEXT}`,
             items: objectSchema(
               {
                 title: stringProperty(
                   'Required. The work as an imperative phrase, at most 80 characters.'
                 ),
                 change: stringProperty(
-                  'Required. The specific change that is needed, one or two sentences, at most 400 characters.'
+                  `Required. ${DEFERRED_WORK_CHANGE_RULE} At most 400 characters.`
                 ),
                 location: stringProperty(
                   'Required. Where to find it: file, function, component, or command, at most 200 characters.'

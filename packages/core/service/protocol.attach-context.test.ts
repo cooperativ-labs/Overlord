@@ -201,6 +201,16 @@ test('fixed five-objective attach fixture fits 12000 response / 6500 instruction
         objectiveId: objectives[2]!.id,
         connectionMethod
       });
+      const cue = attached.agentInstructions
+        .split('\n')
+        .filter(line => line.includes('suggest follow-up beyond the current objective'));
+      assert.equal(cue.length, 1);
+      const surfaces =
+        connectionMethod === 'mcp'
+          ? ['overlord_update_session', 'overlord_deliver_session']
+          : ['ovld protocol update --help', 'ovld protocol deliver --help'];
+      for (const surface of surfaces) assert.ok(cue[0]!.includes(surface), surface);
+      assert.doesNotMatch(attached.agentInstructions, /In change, state the observed problem/);
       const responseSize = JSON.stringify(attached).length;
       const instructionSize = attached.agentInstructions.length;
       t.diagnostic(

@@ -4,6 +4,7 @@ import {
   type CaptureBindingState,
   type FileChangeSource,
   isObjectiveStateIn,
+  DEFERRED_WORK_CUE,
   KNOWN_RISK_SHORT_RULE,
   MAX_CAPTURE_HEALTH_CODES,
   type ReportDraftAttachBaselineV1,
@@ -225,14 +226,7 @@ const DELIVERY_EVIDENCE_RULES = `
   Human actions are only concrete work a human must perform outside completed agent work; never
   include Git actions or routine review/testing.
   Tradeoffs must describe an implementation decision, alternatives considered, and why it was chosen.
-  ${KNOWN_RISK_SHORT_RULE}
-  Deferred work is only a recommended new objective that is not part of this mission (for
-  example an out-of-scope bug). Each item is an object { title, change, location, doneWhen }:
-  an imperative title, only the specific change needed, where to find it in the code, and
-  the observable result in one sentence; no how-to, background, or rationale. Never list
-  work already in this mission's future objectives, leftover slices of the current
-  objective, or human follow-up such as deploy, secrets, or migrations (those belong in
-  humanActions).`;
+  ${KNOWN_RISK_SHORT_RULE}`;
 
 const CLI_PROTOCOL_WORKFLOW = `
 1. Read the current objective from the top-level \`objective\` field in this JSON response, then immediately begin executing it. This is an execution session: do not wait for more instructions or ask for confirmation.
@@ -253,6 +247,7 @@ Delivery evidence:
   Every delivery should also provide a \`deliveryReport.agentReport\` in \`--payload-json\` or
   \`--payload-file\`: \`humanActions\`, \`tradeoffsMade\`, \`knownRisks\`, \`deferredWork\`, and
   \`assumptions\`. Use empty arrays when none apply.${DELIVERY_EVIDENCE_RULES}
+  ${DEFERRED_WORK_CUE} See \`ovld protocol update --help\` or \`ovld protocol deliver --help\`.
   Risk rules and examples: \`ovld protocol deliver --help\`.`;
 
 const MCP_PROTOCOL_WORKFLOW = `
@@ -275,6 +270,7 @@ Delivery evidence:
   Every delivery should also send \`humanActions\`, \`tradeoffsMade\`, \`knownRisks\`,
   \`deferredWork\`, and \`assumptions\` on \`overlord_deliver_session\`. Use empty arrays when
   none apply.${DELIVERY_EVIDENCE_RULES}
+  ${DEFERRED_WORK_CUE} See \`overlord_update_session\` or \`overlord_deliver_session\`.
   Risk rules and examples: the knownRisks description of \`overlord_deliver_session\`.`;
 
 /**

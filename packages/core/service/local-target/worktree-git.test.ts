@@ -20,8 +20,7 @@ function git(cwd: string, args: string[]): void {
 
 function makeRepo(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'ovld-wt-git-'));
-  git(dir, ['init']);
-  git(dir, ['checkout', '-b', 'main']);
+  git(dir, ['init', '-b', 'main']);
   writeFileSync(path.join(dir, 'README.md'), '# Test\n');
   git(dir, ['add', 'README.md']);
   git(dir, [

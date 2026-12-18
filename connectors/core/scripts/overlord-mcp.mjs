@@ -223,6 +223,20 @@ var ANNOUNCEMENT_RETIREMENT_REASONS = ['stale', 'number_occupied'];
 var ANNOUNCEMENT_VERSION_CONVENTIONS = ['semver_per_change', 'repository_rule'];
 var ANNOUNCEMENT_CLAIM_UPDATE_ACTIONS = ['revise', 'withdraw', 'fulfill'];
 
+// packages/contract/src/deferred-work-guidance.ts
+var DEFERRED_WORK_CUE = 'Optional: suggest follow-up beyond the current objective.';
+var DEFERRED_WORK_CHANGE_RULE =
+  'In change, state the observed problem, its concrete consequence or why it matters, and the specific change to make.';
+var DEFERRED_WORK_EXAMPLE = {
+  title: 'Advance the fake clock before the second retry',
+  change:
+    'The retry test waits on real time and fails intermittently in CI. Advance the fake clock between retry attempts.',
+  location: 'backend/sync-worker.test.ts, retries after a 503',
+  doneWhen: 'The test passes with the fake clock driving both retries.'
+};
+var DEFERRED_WORK_GUIDANCE = `${DEFERRED_WORK_CUE} Omit work needed to finish this objective, work already planned, and human rollout steps (use humanActions). The operator can add a suggestion to this mission or create a new mission. Write it so a new agent can act without the originating transcript. Use an imperative title (80 characters), a precise file, function, component, or command in location (200), and an observable result in doneWhen (200). ${DEFERRED_WORK_CHANGE_RULE} The change field allows 400 characters. Use an empty array on delivery when nothing qualifies.`;
+var DEFERRED_WORK_EXAMPLE_TEXT = `Example: ${JSON.stringify(DEFERRED_WORK_EXAMPLE)}`;
+
 // packages/contract/src/known-risk-guidance.ts
 var KNOWN_RISK_INCLUSION_RULE =
   'Known risks are only credible, consequential failures the delivered change creates or materially increases: a functional regression or data loss; a security or authorization issue, including an intentional change to who can access or modify something, or to which identity or permissions govern an action, that merits review; or a meaningful performance, capacity, or operating-cost regression under realistic workloads. Report one only if knowing it could change whether the PM ships, narrows the rollout, or prioritizes follow-up.';
@@ -436,8 +450,7 @@ var reportDraftOperationsProperty = description => ({
       content: {
         type: 'object',
         additionalProperties: true,
-        description:
-          'upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up.'
+        description: `upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up. For deferred_work content: ${DEFERRED_WORK_GUIDANCE} ${DEFERRED_WORK_EXAMPLE_TEXT}`
       },
       reason: stringProperty(
         'withdraw only. Why the observation no longer applies, at most 280 characters.'
@@ -2778,15 +2791,14 @@ function overlordMcpToolCatalog({ defaultAgent }) {
           },
           deferredWork: {
             type: 'array',
-            description:
-              'Each deferredWork item is one recommended objective outside this mission. Be very concise. title names the work in an imperative phrase. change states only the specific change that is needed. location says where to find it in the code: the file, function, component, or command. doneWhen states the observable result in one sentence. Do not add instructions on how to do the work, background, or rationale. The operator turns the item into an objective or a mission as written, so it must read as a task, not as a note. Omit work already queued as later objectives of this mission, leftover current-objective work, and human follow-up (those belong in humanActions). Vague: { title: "Fix flaky test", change: "The sync worker has a flaky test.", location: "backend", doneWhen: "It passes." }. Good: { title: "Advance the fake clock before the second retry", change: "The test asserts the retry fired but never advances the fake clock between attempts, so it passes or fails on real time.", location: "backend/sync-worker.test.ts \u203A retries after a 503", doneWhen: "The test passes 20 consecutive runs with the fake clock driving both attempts." }.',
+            description: `${DEFERRED_WORK_GUIDANCE} ${DEFERRED_WORK_EXAMPLE_TEXT}`,
             items: objectSchema(
               {
                 title: stringProperty(
                   'Required. The work as an imperative phrase, at most 80 characters.'
                 ),
                 change: stringProperty(
-                  'Required. The specific change that is needed, one or two sentences, at most 400 characters.'
+                  `Required. ${DEFERRED_WORK_CHANGE_RULE} At most 400 characters.`
                 ),
                 location: stringProperty(
                   'Required. Where to find it: file, function, component, or command, at most 200 characters.'
@@ -3721,7 +3733,7 @@ async function handleMessage(message) {
           : { tools: { listChanged: false } },
         serverInfo: {
           name: 'overlord-__OVERLORD_ADAPTER_KEY__',
-          version: '0.3.117'
+          version: '0.3.118'
         }
       }
     });

@@ -109,8 +109,7 @@ describe('InProcessProvider repository reads', () => {
 
   function makeRepo(): string {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'ovld-provider-repo-'));
-    git(dir, ['init']);
-    git(dir, ['checkout', '-b', 'main']);
+    git(dir, ['init', '-b', 'main']);
     writeFileSync(path.join(dir, 'README.md'), '# Test\n');
     git(dir, ['add', 'README.md']);
     git(dir, [

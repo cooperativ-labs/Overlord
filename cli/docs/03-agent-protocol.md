@@ -474,14 +474,14 @@ Delivery rules:
   `agentReport` accepts `humanActions`, `tradeoffsMade`, `knownRisks`, `deferredWork`,
   and `assumptions`; each missing array becomes `[]`. Human actions are for concrete
   work outside the agent's completed changes and must never include Git actions or
-  routine review/testing. Deferred work is only a recommended new objective that is
-  not part of the current mission (for example an out-of-scope bug); it must not
-  restate this mission's future objectives, leftover slices of the current objective,
-  or human follow-up such as deploy, secrets, or migrations. Each deferred-work item
-  is an object `{ title, change, location, doneWhen }`, bounded to 80, 400, 200,
+  routine review/testing. Suggestions are optional follow-up beyond the current objective.
+  Exclude work required to finish it, work already planned, and human rollout actions.
+  The operator can add the suggestion to the current mission or create a new mission.
+  Each item is an object `{ title, change, location, doneWhen }`, bounded to 80, 400, 200,
   and 200 characters respectively. All four fields are required. String items,
   malformed objects, and overlong fields reject the submission with `invalid_input`
-  (contract v166). The composer preserves eligible items verbatim.
+  (contract v166). The composer preserves eligible items verbatim. See
+  `ovld protocol update --help` or `ovld protocol deliver --help` for the writing rule and example.
   Known risks are only credible, consequential failures the delivered change creates or
   materially increases: a functional regression or data loss; a security or authorization
   issue, including an intentional change to who can access or modify something, or to which

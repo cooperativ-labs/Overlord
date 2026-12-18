@@ -46,6 +46,8 @@ jobs:
       # imports the built workspace packages.
       - name: Build the workspace packages the backend imports
         run: yarn contract:build:prod && yarn db:build:prod && yarn auth:build:prod && yarn automations:build:prod && yarn core:build:prod
+      - name: Core tests
+        run: yarn test:core
       - name: OpenAPI route parity
         run: yarn contract:parity
       # The backend suite runs under scripts/api-conformance-report.mjs (ADR 0051): it

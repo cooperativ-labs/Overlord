@@ -1,5 +1,5 @@
 import type { DeliveryDto, MissionDetailDto, MissionSummaryEvidenceDto } from '@overlord/contract';
-import { CheckCircle2, CircleSlash, Clock, HelpCircle, Rocket } from 'lucide-react';
+import { Clock } from 'lucide-react';
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -105,65 +105,18 @@ function useMinuteClock(): string {
 }
 
 /**
- * The mission's live status, shown apart from the agent-written summary: a labelled badge plus the
- * reason. It is derived from live mission, objective, request and item state (`missionLiveStatus`),
+ * The mission's live status reason, shown apart from the agent-written summary. The status itself
+ * is already visible in the selector at the top of the panel. It is derived from live mission,
+ * objective, request and item state (`missionLiveStatus`),
  * so closing the last blocking action or answering the last question changes it on the next
  * refresh, without a delivery. It is a polite live region (a labelled group) and the change is
  * announced.
  */
 function LiveStatusLine({
-  status,
-  highlightWaiting
+  status
 }: {
   status: MissionLiveStatus;
-  highlightWaiting: boolean;
 }) {
-  const badge = (() => {
-    switch (status.kind) {
-      case 'blocked':
-        return (
-          <KindBadge
-            tone="blocked"
-            icon={<CircleSlash className="size-3" aria-hidden="true" />}
-            label={status.label}
-          />
-        );
-      case 'waiting':
-        return (
-          <KindBadge
-            tone={highlightWaiting ? 'question' : 'delivered'}
-            icon={<HelpCircle className="size-3" aria-hidden="true" />}
-            label={status.label}
-          />
-        );
-      case 'in_progress':
-        return (
-          <KindBadge
-            tone="running"
-            icon={<StatusSpinner className="size-3" />}
-            label={status.label}
-          />
-        );
-      case 'launching':
-        return (
-          <KindBadge
-            tone="launching"
-            icon={<Rocket className="size-3" aria-hidden="true" />}
-            label={status.label}
-          />
-        );
-      case 'complete':
-        return (
-          <KindBadge
-            tone="delivered"
-            icon={<CheckCircle2 className="size-3" aria-hidden="true" />}
-            label={status.label}
-          />
-        );
-      case 'idle':
-        return <KindBadge tone="delivered" icon={null} label={status.label} />;
-    }
-  })();
   return (
     <div
       role="group"
@@ -172,7 +125,6 @@ function LiveStatusLine({
       data-live-status={status.kind}
       className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1"
     >
-      {badge}
       {status.detail ? (
         <span className="min-w-0 text-xs text-(--color-ink-dim) wrap-anywhere">
           {status.detail}
@@ -616,10 +568,7 @@ export function MissionOverviewCard({
             </button>
           </p>
         ) : null}
-        <LiveStatusLine
-          status={liveStatus}
-          highlightWaiting={openQuestions.some(request => !request.dismissed)}
-        />
+        <LiveStatusLine status={liveStatus} />
         <OverviewTabs tabs={tabs} selected={selectedTab} onSelect={setRequestedTab} idFor={idFor} />
       </div>
 

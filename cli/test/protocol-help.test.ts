@@ -213,3 +213,23 @@ test('deliver help teaches the canonical known-risk rule and boundary examples',
   assert.ok(KNOWN_RISK_SHORT_RULE.length < 200);
   assert.doesNotMatch(help('update'), /Cache invalidation is untested/);
 });
+
+test('update and deliver help both teach the canonical suggestion rule', async () => {
+  const { DEFERRED_WORK_EXAMPLE, DEFERRED_WORK_GUIDANCE } = await import('@overlord/contract');
+  const { deferredWorkFieldSchemas } = await import('@overlord/contract/delivery-report');
+  for (const field of Object.keys(
+    deferredWorkFieldSchemas
+  ) as (keyof typeof deferredWorkFieldSchemas)[]) {
+    assert.equal(
+      deferredWorkFieldSchemas[field].parse(DEFERRED_WORK_EXAMPLE[field]),
+      DEFERRED_WORK_EXAMPLE[field]
+    );
+  }
+  for (const command of ['update', 'deliver']) {
+    const flat = help(command).replace(/\s+/g, ' ');
+    assert.ok(flat.includes(DEFERRED_WORK_GUIDANCE), command);
+    const example = help(command).match(/    Example:\n(    \{[\s\S]*?\n    \})/);
+    assert.ok(example, command);
+    assert.deepEqual(JSON.parse(example[1]!), DEFERRED_WORK_EXAMPLE);
+  }
+});
