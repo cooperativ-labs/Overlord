@@ -29,6 +29,39 @@ behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
 commands to the CLI's key-command help list. No interface, data or behavior
 changes.
 
+## [189.13.0] - 2026-12-18
+
+### Version
+
+- Minor contract version 189.13.0, from 189.12.1.
+
+### Protocol and MCP
+
+- An agent launch without a coordinator key opens a coordinator and returns
+  `orchestrationId`, `coordinatorKey` and `coordinatorNotice`. `--coordinate
+  false` (MCP `coordinate`) opts out. `launch-objective` gains the batch's
+  `--operation-id`, `--coordinate` and coordinator key flags (ADR 0186).
+- Re-sending a launch with a coordinator key adopts the same member's active,
+  uncoordinated agent request (`coordination.adopted`). Requests of another
+  coordinator, another member or a person, and finished runs, are refused with
+  `coordinationError`.
+- Launch results carry `requestCoordination` and `coordinationWarning`, and
+  mission status carries `executionRequest.coordination`. Only the coordinator's
+  owner sees its ID and state, and no key is included.
+- `update` and `heartbeat` add fixed `unreadInstruction` text when coordinator
+  mail is waiting. A coordinator send's `not_found` message names adoption.
+
+### Data
+
+- `execution_requests.orchestration_id` may also be set once on an active
+  request. No migration. Existing uncoordinated agent requests can be adopted.
+
+### Compatibility
+
+- Additive. Keyless launches still succeed. Connectors should be reinstalled to
+  receive the key through the local MCP shim. Web, mobile, REST and runner
+  clients need no change.
+
 ## [189.12.1] - 2026-12-18
 
 ### Version

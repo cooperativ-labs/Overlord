@@ -102,7 +102,11 @@ export async function runProtocolCommand({
   if (waitFor !== undefined && '--wait-ms' in flags)
     throw new CliError({ message: 'Use either --wait-for or --wait-ms, not both.' });
   const waitSeconds = waitFor === undefined ? undefined : parseWaitFor(waitFor);
-  const handoff = subcommand === 'open-orchestration' && flags['--return-coordinator-key'] === true;
+  const launch = subcommand === 'launch-objective' || subcommand === 'launch-objectives';
+  // The local MCP shim cannot use the CLI's key cache, so it asks for the key.
+  const handoff =
+    (subcommand === 'open-orchestration' && flags['--return-coordinator-key'] === true) ||
+    (launch && process.env.OVERLORD_RETURN_COORDINATOR_KEY === '1');
   delete flags['--return-coordinator-key'];
   const coordinator = flags['--orchestration-id'];
   if (coordinator !== undefined) {
@@ -243,16 +247,28 @@ export async function runProtocolCommand({
   if (attempt) markAttemptAccepted(attempt, result);
   const resultRecord = asRecord(result);
   if (
-    subcommand === 'open-orchestration' &&
+    (subcommand === 'open-orchestration' || launch) &&
     !handoff &&
-    missionId &&
     typeof resultRecord.orchestrationId === 'string' &&
     typeof resultRecord.coordinatorKey === 'string'
   ) {
-    coordinatorCache(runtime.backend.baseUrl, missionId, resultRecord.orchestrationId).write(
-      resultRecord.coordinatorKey
+    // A launch may name only an objective UUID, so cache under the mission id of
+    // the response as well as the reference the caller used.
+    const references = new Set(
+      [missionId, resultRecord.missionId].filter(
+        (reference): reference is string => typeof reference === 'string' && reference !== ''
+      )
     );
-    delete resultRecord.coordinatorKey;
+    for (const reference of references)
+      coordinatorCache(runtime.backend.baseUrl, reference, resultRecord.orchestrationId).write(
+        resultRecord.coordinatorKey
+      );
+    if (references.size > 0) {
+      delete resultRecord.coordinatorKey;
+      if (launch)
+        resultRecord.coordinatorNotice =
+          'A coordinator was opened for this launch and its key is cached. Pass --orchestration-id with this orchestrationId to every later launch and message of this mission.';
+    }
   }
   try {
     recordScratch?.(resultRecord);

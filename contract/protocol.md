@@ -815,6 +815,8 @@ Run Queue order bind only the human path; the agent launch path never reads them
 - **Targets.** `list-execution-targets --project-id <ref> | --mission-id <ref>` (requires
   `project:read`) lists the caller's eligible targets with reachability, resource connection per
   resource key and reported agents, plus `defaultExecutor`.
+- **Coordination (ADR 0186).** Every agent launch is coordinated unless it opts out. See "Coordinator
+  delegation".
 - Hosted and connector MCP expose `overlord_launch_objective`, `overlord_launch_objectives` and
   `overlord_list_execution_targets`. Project automation tokens are refused.
 
@@ -1091,7 +1093,7 @@ user operations and independently running queues retain their own authority.
 
 `ovld protocol agent-catalog` returns the effective catalog without seeding workspace settings. It accepts `--workspace-id` and `--project-id`, requires `objective:read` or `launch:read` in the selected workspace (and `project:read` when a project is supplied), and denies project automation tokens. With multiple memberships and no scope, it returns workspace selection. A project reference matching in multiple accessible workspaces returns project selection; retry with a workspace. `ovld models catalog` exposes the same scope flags and JSON result. Protocol creation accepts `--objective-reasoning-effort` alongside `--objective-agent`; objective JSON items can carry `reasoningEffort`. Manual objectives take no model or reasoning effort.
 
-## Coordinator delegation (ADRs 0173 and 0175)
+## Coordinator delegation (ADRs 0173, 0175 and 0186)
 
 All operations below use the existing authenticated Protocol envelope.
 Both MCP transports use the corresponding `overlord_` snake-case names,
@@ -1119,14 +1121,43 @@ including `overlord_attach_session` and `overlord_resume_follow_up`.
   Workers continue. Invalid keys give 401 `invalid_key`, revocation gives
   403 `orchestration_revoked`, new coordinated launches after close give
   409 `orchestration_closed`.
-- Of the launch commands, only `launch-objectives` accepts a coordinator key. Verify it before any
+- `launch-objective` and `launch-objectives` accept a coordinator key. Verify it before any
   item and again per transaction. Only matching results add
-  `coordination: {orchestrationId,executionRequestId,requestStatus}`.
+  `coordination: {orchestrationId,executionRequestId,requestStatus,adopted?}`.
   Read actual request status on replay even when the outer outcome is
   `launched`. Keep `delegation_expired` and never renew a different
   coordinator's lease on a coordinated retry. Lost coordination authority
   rejects remaining items with reason `permission` and `coordinationError`
   without rolling back earlier items.
+- **Default coordinator (ADR 0186).** An agent launch without a key opens its
+  own coordinator with both notifications off and attaches its new requests.
+  The response adds top-level `orchestrationId`, `coordinatorKey` and
+  `coordinatorNotice`. Never reuse or report another open coordinator's key:
+  only its digest is stored, and it may belong to another conversation. A
+  re-send with the same operation ID finds the same coordinator and, while the
+  key is unused, rotates it; after first use the key is omitted. A coordinator
+  that no request joined is removed and not reported. `--coordinate false`
+  (MCP `coordinate: false`) opts out; combining it with a key gives 400
+  `invalid_input`. Failing to open a default coordinator never blocks a launch.
+  REST Run, Run Queues and `mission-run` open none.
+- **Adoption (ADR 0186).** A launch with a key whose item is already active and
+  uncoordinated links that request to the coordinator and reports
+  `coordination.adopted: true`. It requires `requested_source = 'agent'` and the
+  coordinator owner as requester. A live launched session of that member becomes
+  the first mailbox holder in the same transaction; otherwise attach binds the
+  worker as for any launch. If the launched session has ended, the result warns
+  `worker_ended` and a `mailboxSuccessor` attach can continue. Every other item
+  stays `already_active` and unchanged with `coordinationError`
+  `other_coordinator`, `not_request_owner`, `human_launch`, `request_dead` or
+  `request_expired`. A keyless launch never adopts. Closed and revoked
+  coordinators keep their requests.
+- **Visible state (ADR 0186).** `launched` and `already_active` results carry
+  `requestCoordination: {coordinated,orchestrationId,state}`, and mission status
+  carries the same object as `executionRequest.coordination`. `orchestrationId`
+  and `state` (`open`, `closed` or `revoked`) are null unless the caller owns
+  the coordinator. A live result the caller cannot message carries
+  `coordinationWarning: "<code>: <text>"`, for example
+  `uncoordinated: you cannot message this worker`. Neither ever holds a key.
 - Fresh `attach` may supply `mailboxSuccessor` JSON with
   `previousSessionId` and optional boolean `replaceLive` (default false)
   alongside an explicit execution request ID. Reject a stale predecessor
@@ -1142,6 +1173,10 @@ CLI open stores the secret in a separate owner-only cache. Select by exact
 mission reference and `--orchestration-id` or supply a recovered key via
 `--coordinator-key-file` (including stdin). The local MCP shim requests the
 private handoff and passes keys via file inputs. No implicit latest selection.
+A launch that opened a coordinator is cached the same way, under both the
+caller's mission reference and the mission ID of the response, and the key is
+left out of the output. The shim sets `OVERLORD_RETURN_COORDINATOR_KEY=1` in the
+CLI's environment to receive it instead.
 
 ### Private agent mailbox (ADR 0176)
 
@@ -1159,6 +1194,8 @@ to that login's trust zone. Knowing a request ID confers no authority.
   or hyphens), `to` (the exact linked execution request ID or `orchestrator`),
   `kind` (open vocabulary, at most 64 UTF-8 bytes), and a nonblank `body` of
   at most 8192 UTF-8 bytes. The CLI accepts `--body-file -` for stdin.
+  A coordinator send to a request it does not coordinate gives 404 `not_found`
+  with fixed text that names adoption and never confirms the request exists.
   Returns `{messageId,threadId,storedAt}` after commit. Recognized kinds are
   `note`, `question`, `answer`, `guidance` and `intervention_request`.
   Treat other kinds as notes. A question defaults to `needsReply: true`.
@@ -1212,7 +1249,9 @@ Without a coordinator key the previous snapshot and cursor behavior applies.
 
 - `attach` adds `coordination.unreadMessages` for the current mailbox holder of
   an open or closed coordination. `update` and `heartbeat` add top-level
-  `unreadMessages` for that holder. It counts unacknowledged deliverable
+  `unreadMessages` for that holder, plus fixed `unreadInstruction` text when the
+  count is above zero, because a worker adopted while running never received the
+  attach guidance (ADR 0186). It counts unacknowledged deliverable
   incoming messages. Other sessions, history mode, displaced holders, sealed
   requests and revoked coordination omit it. Check-ins never fail because of
   the mailbox. In active mode `agentInstructions` adds fixed guidance: check the
@@ -1258,7 +1297,8 @@ authorization and credential checks:
   `coordination_disabled` before any item launches. If the switch turns on
   during a batch, remaining coordinated items are rejected with reason
   `permission` and `coordinationError: "coordination_disabled"`; committed
-  items stay. Launches without a coordinator key are unchanged.
+  items stay. Launches without a coordinator key run uncoordinated with the
+  `uncoordinated` warning (ADR 0186).
 - `send-message` gives 503 `coordination_disabled` for a new message from
   either side. An identical replay of an already stored operation still
   returns its original receipt.

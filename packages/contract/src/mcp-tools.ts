@@ -133,6 +133,11 @@ const coordinatorKeyArgument = {
   error: 'Invalid coordinator key'
 } as const;
 const coordinatorKeyProperty = stringProperty('Private coordinator key.');
+const coordinateProperty = {
+  type: 'boolean',
+  description:
+    'Default true. Pass false only to launch workers you will never message; do not combine with coordinatorKey.'
+};
 const mailboxAddress = {
   missionId: required('--mission-id'),
   coordinatorKey: coordinatorKeyArgument,
@@ -1312,7 +1317,7 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
       },
       title: 'Read or wait for mission status',
       description:
-        'Use this to read every objective, including queue and launch blockers, responsible actors, available actions, human decision routes and worker answer delivery, plus capacity (parallelAllowed, activeObjectiveIds, launchableNow, held with reasons, defaultExecutor) for orchestrating launches. Hand native approvals to a person. Reuse the cursor to check for changes or wait up to five seconds. On cursor_expired, read again without a cursor.',
+        'Use this to read every objective, including queue and launch blockers, responsible actors, available actions, human decision routes and worker answer delivery, plus capacity (parallelAllowed, activeObjectiveIds, launchableNow, held with reasons, defaultExecutor) for orchestrating launches. executionRequest.coordination says whether each request has a coordinator and, for your own, which. Hand native approvals to a person. Reuse the cursor to check for changes or wait up to five seconds. On cursor_expired, read again without a cursor.',
       inputSchema: objectSchema(
         {
           missionId: stringProperty('Mission UUID or display id.'),
@@ -1629,12 +1634,15 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
           agent: '--agent',
           model: '--model',
           reasoningEffort: '--reasoning-effort',
-          executionTargetId: '--execution-target-id'
+          executionTargetId: '--execution-target-id',
+          operationId: '--operation-id',
+          coordinatorKey: coordinatorKeyArgument,
+          coordinate: scalar('--coordinate')
         }
       },
       title: 'Launch one objective',
       description:
-        "Use this to start one objective when the user asks for it, or while orchestrating a mission the user asked you to run (to start several at once, use overlord_launch_objectives). It queues the normal Overlord execution request for a runner; it does not attach you to the work. agent defaults to the objective's assigned agent; Manual (human) objectives are refused. The launch ignores Run Queue order, never resumes a queue, and pauses a running queue that still holds waiting objectives of the same mission (returned in pausedQueueIds). The default target is the user's web-app selection; an unreachable or unsuitable target is refused, never replaced. An existing active request is returned instead of duplicated.",
+        "Use this to start one objective when the user asks for it, or while orchestrating a mission the user asked you to run (to start several at once, use overlord_launch_objectives). It queues the normal Overlord execution request for a runner; it does not attach you to the work. agent defaults to the objective's assigned agent; Manual (human) objectives are refused. The launch ignores Run Queue order, never resumes a queue, and pauses a running queue that still holds waiting objectives of the same mission (returned in pausedQueueIds). The default target is the user's web-app selection; an unreachable or unsuitable target is refused, never replaced. An existing active request is returned instead of duplicated. Coordination works as in overlord_launch_objectives: without coordinatorKey it opens a coordinator and returns its private coordinatorKey.",
       inputSchema: objectSchema(
         {
           objectiveId: stringProperty('Objective UUID or display id such as coo:756.k7xm.'),
@@ -1649,12 +1657,19 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
           ),
           executionTargetId: stringProperty(
             "Optional execution target id from overlord_list_execution_targets. Omit to use the user's default target."
-          )
+          ),
+          operationId: stringProperty(
+            'Retry identity (8-128 letters, digits, ".", "_", ":" or "-"). Reuse it after a lost response to recover the request and its coordinatorKey.'
+          ),
+          coordinatorKey: stringProperty(
+            'Private key of your coordinator for this mission. Also adopts a running uncoordinated request.'
+          ),
+          coordinate: coordinateProperty
         },
         ['objectiveId']
       ),
       outputSchema: protocolOutputSchema(
-        'The queued or already-active ExecutionRequestDto (requestedSource agent) plus pausedQueueIds.'
+        'The queued or already-active ExecutionRequestDto (requestedSource agent) plus pausedQueueIds, requestCoordination, coordination, coordinationWarning, and orchestrationId with coordinatorKey when a coordinator was opened.'
       ),
       annotations: writeAction
     },
@@ -1662,7 +1677,7 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
       name: 'overlord_open_orchestration',
       title: 'Open a mission coordinator',
       description:
-        'Use this to open one coordinator under your login. Reuse operationId on a lost response only. An unused key rotates on retry. Keep coordinatorKey private and out of worker prompts.',
+        'Use this before launching objectives you will coordinate, then pass coordinatorKey to every launch. It opens one coordinator under your login, so you can message workers and receive their questions. To reach a worker that is already running uncoordinated, re-send overlord_launch_objectives with the key. Reuse operationId on a lost response only. An unused key rotates on retry. Keep coordinatorKey private and out of worker prompts.',
       protocol: {
         subcommand: 'open-orchestration',
         args: {
@@ -1715,7 +1730,7 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
       name: 'overlord_send_message',
       title: 'Send a private agent message',
       description:
-        'Use this to store agent-authored text for the coordinator or exact linked execution request. Reuse operationId on retry. An answer must reference the message it answers.',
+        'Use this to store agent-authored text for the coordinator or exact linked execution request. Reuse operationId on retry. An answer must reference the message it answers. not_found from a coordinator means it does not coordinate that request: adopt it by re-sending overlord_launch_objectives for its objective with your coordinatorKey, then send again.',
       protocol: {
         subcommand: 'send-message',
         rules: mailboxActorRule,
@@ -1843,24 +1858,22 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
         subcommand: 'launch-objectives',
         args: {
           missionId: required('--mission-id'),
-          coordinatorKey: {
-            flag: '--coordinator-key-file',
-            encoding: 'file',
-            error: 'Invalid coordinator key'
-          },
+          coordinatorKey: coordinatorKeyArgument,
+          coordinate: scalar('--coordinate'),
           objectives: jsonFile('--objectives-file', 'array', 'objectives must be an array'),
           operationId: '--operation-id'
         }
       },
       title: 'Launch several objectives',
       description:
-        "Use this when the user asked you to orchestrate a mission: launch 1 to 20 of its objectives in the order you choose, to run in parallel where the mission allows. Pick candidates from overlord_mission_status capacity.launchableNow; objective order and Run Queues do not bind you. Each item is tried in the order given, in its own transaction, and gets its own result: launched, already_active, or rejected with a reason (sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable with targetReason, delegation_expired, not_found, wrong_mission); one refusal never stops the others. executor per item: omit or {kind:'default'} for the user's web-app target, {kind:'target', executionTargetId} for a target from overlord_list_execution_targets, or {kind:'inline', leaseSeconds?} to run it yourself, usually through a subagent: it reserves the objective as a delegated request (lease 60-1800 s, default 900) and returns executionRequestId, delegationExpiresAt and attachCommand; the subagent attaches with that executionRequestId before the lease ends, and re-sending with the same operationId renews the lease. Delegate just before you spawn the subagent. Inline runs share your checkout; isolating parallel inline runs is your job. A launch pauses a running Run Queue that still holds waiting objectives of the same mission (pausedQueueIds). Send an operationId and reuse it on retries so nothing launches twice. Then wait with overlord_mission_status and review each delivery before launching more.",
+        "Use this when the user asked you to orchestrate a mission: launch 1 to 20 of its objectives in the order you choose, to run in parallel where the mission allows. Pick candidates from overlord_mission_status capacity.launchableNow; objective order and Run Queues do not bind you. Each item is tried in the order given, in its own transaction, and gets its own result: launched, already_active, or rejected with a reason (sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable with targetReason, delegation_expired, not_found, wrong_mission); one refusal never stops the others. executor per item: omit or {kind:'default'} for the user's web-app target, {kind:'target', executionTargetId} for a target from overlord_list_execution_targets, or {kind:'inline', leaseSeconds?} to run it yourself, usually through a subagent: it reserves the objective as a delegated request (lease 60-1800 s, default 900) and returns executionRequestId, delegationExpiresAt and attachCommand; the subagent attaches with that executionRequestId before the lease ends, and re-sending with the same operationId renews the lease. Delegate just before you spawn the subagent. Inline runs share your checkout; isolating parallel inline runs is your job. A launch pauses a running Run Queue that still holds waiting objectives of the same mission (pausedQueueIds). Send an operationId and reuse it on retries so nothing launches twice. Pass your coordinatorKey from overlord_open_orchestration on every launch. Without one, the launch opens a coordinator and returns its private coordinatorKey; keep it for later launches and messages. coordinate:false opts out, and you then cannot message the workers. Sending coordinatorKey for an already_active, uncoordinated agent launch adopts it; a request of another coordinator, another member or a person is never taken over. Heed coordinationWarning. Then wait with overlord_mission_status and review each delivery before launching more.",
       inputSchema: objectSchema(
         {
           missionId: stringProperty('Mission UUID or display id.'),
           coordinatorKey: stringProperty(
-            'Optionally coordinate only newly inserted requests. Matching requests return coordination with actual requestStatus.'
+            'Private key of your coordinator for this mission. Coordinates new requests and adopts running uncoordinated ones; those results carry coordination.'
           ),
+          coordinate: coordinateProperty,
           objectives: {
             type: 'array',
             minItems: 1,
@@ -1901,7 +1914,7 @@ export function overlordMcpToolCatalog({ defaultAgent }: McpToolCatalogOptions):
         ['missionId', 'objectives']
       ),
       outputSchema: protocolOutputSchema(
-        'LaunchObjectivesResultDto: missionId, results in the order given (objectiveId, status, request, executionTargetId, and for inline executionRequestId, delegationExpiresAt, attachCommand; or reason, message, targetReason), pausedQueueIds.'
+        'LaunchObjectivesResultDto: missionId, results in the order given (objectiveId, status, request, executionTargetId, and for inline executionRequestId, delegationExpiresAt, attachCommand; or reason, message, targetReason; plus requestCoordination, coordination, coordinationWarning), pausedQueueIds, and orchestrationId with coordinatorKey when a coordinator was opened.'
       ),
       annotations: writeAction
     },

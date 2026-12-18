@@ -18,6 +18,7 @@ import {
 } from './mailbox.js';
 import { isManualAgentKey } from './manual-agent.js';
 import { getMissionSummary } from './missions.js';
+import { requestCoordination } from './orchestrations.js';
 
 const cursorLifetime = 86_400_000;
 
@@ -168,6 +169,10 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
     request_error: string | null;
     requested_agent: string | null;
     target_id: string | null;
+    orchestration_id: string | null;
+    orchestration_owner_id: string | null;
+    orchestration_closed_at: string | null;
+    orchestration_revoked_at: string | null;
     worker_id: string | null;
     agent: string;
     phase: string;
@@ -186,6 +191,8 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
       (SELECT COUNT(*) FROM run_queue_entries ahead WHERE ahead.queue_id=q.id AND ahead.deleted_at IS NULL
         AND (ahead.position < qe.position OR (ahead.position=qe.position AND ahead.id <= qe.id))) queue_position,
       r.id request_id, r.status request_status, r.last_error request_error, r.requested_agent, r.execution_target_id target_id,
+      r.orchestration_id, c.owner_id orchestration_owner_id, c.closed_at orchestration_closed_at,
+      c.revoked_at orchestration_revoked_at,
       s.id worker_id, s.agent_identifier agent, s.phase, s.started_at,
       e.id progress_id, e.type progress_type, e.summary progress_summary, e.created_at progress_at,
       d.id delivery_id, d.summary delivery_summary, d.delivered_at
@@ -196,6 +203,7 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
     LEFT JOIN execution_requests r ON r.id = (SELECT id FROM execution_requests er
       WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND deleted_at IS NULL
         AND ${launchRequestSql('er')} ORDER BY created_at DESC, id DESC LIMIT 1)
+    LEFT JOIN orchestrations c ON c.id = r.orchestration_id
     LEFT JOIN agent_sessions s ON s.id = (SELECT id FROM agent_sessions
       WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND ended_at IS NULL AND deleted_at IS NULL ORDER BY started_at DESC, id DESC LIMIT 1)
     LEFT JOIN mission_events e ON e.id = (SELECT id FROM mission_events
@@ -369,7 +377,17 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
             }
           : null,
         executionRequest: row.request_id
-          ? { id: row.request_id, status: row.request_status, executionTargetId: row.target_id }
+          ? {
+              id: row.request_id,
+              status: row.request_status,
+              executionTargetId: row.target_id,
+              coordination: requestCoordination(ctx, {
+                orchestration_id: row.orchestration_id,
+                owner_id: row.orchestration_owner_id,
+                closed_at: row.orchestration_closed_at,
+                revoked_at: row.orchestration_revoked_at
+              })
+            }
           : null,
         worker: row.worker_id
           ? {

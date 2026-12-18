@@ -292,7 +292,16 @@ export async function sendMailboxMessage(
     }
     // ADR 0179: an identical retry above still returns its stored receipt.
     assertCoordinationEnabled();
-    const request = await threadRequest(tx, missionId, who, requestId);
+    const request = await threadRequest(tx, missionId, who, requestId).catch(error => {
+      // Fixed text: it never confirms that the request exists.
+      if (from === coordinator && error instanceof CoordinationError && error.code === 'not_found')
+        throw new CoordinationError(
+          'not_found',
+          404,
+          'This coordinator has no such execution request. If you launched it without this coordinator, re-send launch-objectives for its objective with this coordinator key to adopt it, then send again.'
+        );
+      throw error;
+    });
     if (who.closed) throw new CoordinationError('orchestration_closed');
     const now = nowIso();
     if (

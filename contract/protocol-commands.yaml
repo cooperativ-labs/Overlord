@@ -108,6 +108,7 @@ sessionLifecycle:
       - 'Blockers and pending decisions include reason, responsible actor, authorized actions and a nullable human route. Answer delivery reports the observed lifecycle without exposing the recorded answer. Native approval is a human decision.'
       - "Optional capacity (ADR 0170): { parallelAllowed, activeObjectiveIds, launchableNow, held: [{ objectiveId, reason }], defaultExecutor }. held reason is sibling_active, manual, no_instruction or not_launchable; launchableNow is computed with the launch checks (sibling lock, objective state, assigned agent, instructions), ignores Run Queue membership, and is an advisory snapshot that launch re-checks under the mission lock. defaultExecutor is the caller's web-app target selection ({ kind: target, executionTargetId, label, reachable }) or { kind: any }. capacity is part of the cursor hash."
       - 'A verified coordinator key adds private coordination unreadMessages and latestInboxSequence. Cursors from a different scope give invalid_cursor.'
+      - 'executionRequest.coordination is { coordinated, orchestrationId, state }; orchestrationId and state (open, closed or revoked) are null unless the caller is the coordinator owner (ADR 0186). Never a key.'
   mission-items:
     transport: protocol
     cliSummary: 'Page full open-item detail (--limit 1..200 --offset 0); requires a session'
@@ -192,7 +193,7 @@ sessionLifecycle:
     requiredFlags: []
     requiresSessionKey: true
     notes:
-      - 'A current coordinated mailbox holder gets optional unreadMessages, the outstanding incoming count (ADR 0177). Omitted for every other session.'
+      - 'A current coordinated mailbox holder gets optional unreadMessages, the outstanding incoming count (ADR 0177). Omitted for every other session. A nonzero count adds fixed unreadInstruction text (ADR 0186).'
     optionalFlags:
       - --mission-id
       - --objective-id
@@ -285,7 +286,7 @@ sessionLifecycle:
     requiredFlags: []
     requiresSessionKey: true
     notes:
-      - 'Returns { ok: true } plus optional unreadMessages for a current coordinated mailbox holder (ADR 0177).'
+      - 'Returns { ok: true } plus optional unreadMessages for a current coordinated mailbox holder (ADR 0177). A nonzero count adds fixed unreadInstruction text (ADR 0186).'
     optionalFlags:
       - --mission-id
       - --objective-id
@@ -751,6 +752,11 @@ missionDiscovery:
       - --model
       - --reasoning-effort
       - --execution-target-id
+      - --operation-id
+      - --coordinate
+      - --coordinator-key
+      - --coordinator-key-file
+    cliOnlyFlags: [--orchestration-id]
     responseShape: ExecutionRequestDto
     rules:
       - 'Uses execution_request:create in the objective workspace and preserves existing objective launchability, active-sibling, execution-target, and active-request idempotency checks'
@@ -759,7 +765,8 @@ missionDiscovery:
       - "Records requested_source 'agent' and never unpauses or resumes a Run Queue (ADR 0170). Only the web-app Run button (REST) records 'webapp' and starts the objective's queue"
       - 'When the launch creates a request while an unpaused Run Queue holds a waiting or blocked entry of the same mission, that queue is paused in the same transaction (in-flight entries keep running) and a status_change mission event names the agent launch; a refused launch pauses nothing'
       - "The default target is the caller's web-app selection for the project (null: any eligible runner). The default and an explicit target are both refused with execution_target_unavailable when unreachable, without the objective's resource, without an active grant, or with runners that report other agents; there is no fallback"
-      - 'Response: the ExecutionRequestDto plus pausedQueueIds (string array)'
+      - 'Response: the ExecutionRequestDto plus pausedQueueIds (string array) and the coordination fields of a launch-objectives result and response (ADR 0186)'
+      - 'Optional --operation-id has the launch-objectives meaning, idempotency key included. --coordinate, --coordinator-key and adoption follow the launch-objectives rules (ADR 0186).'
     sideEffects:
       - queues-execution-request
       - may-transition-draft-objective-to-launching
@@ -798,6 +805,7 @@ missionDiscovery:
     cliCacheOptionalSessionKey: true
     responseShape: '{ messageId, threadId, storedAt }'
     notes:
+      - 'A coordinator send to a request it does not coordinate gives 404 not_found with fixed text naming adoption through launch-objectives (ADR 0186).'
       - 'OVERLORD_COORDINATION_DISABLED=true|1 refuses a new message with 503 coordination_disabled; an identical replay still returns its receipt (ADR 0179).'
     sideEffects: [store-private-message]
 
@@ -844,7 +852,7 @@ missionDiscovery:
     cliSummary: 'Launch several objectives of one mission in the supplied order, each with its own executor'
     description: 'Agent batch launch: try 1..20 objectives of one mission in the supplied order, each in its own transaction'
     requiredFlags: [--mission-id, --objectives-json | --objectives-file]
-    optionalFlags: [--operation-id, --coordinator-key, --coordinator-key-file]
+    optionalFlags: [--operation-id, --coordinate, --coordinator-key, --coordinator-key-file]
     cliOnlyFlags: [--orchestration-id]
     responseShape: LaunchObjectivesResultDto
     rules:
@@ -855,7 +863,10 @@ missionDiscovery:
       - 'With --operation-id (8..128 of [A-Za-z0-9._:-]) each request uses idempotency key agent_launch:<operationId>:<objectiveId>; re-sending returns the original request. Without it the active-request check still prevents duplicates.'
       - 'Result per item: { objectiveId, status: launched, request, executionTargetId, executor } | { objectiveId, status: already_active, request, executionTargetId } | { objectiveId, status: rejected, reason, message, targetReason? }. reason is one of sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable, delegation_expired, not_found, wrong_mission; targetReason (target_unavailable only) is one of unreachable, resource_not_connected, agent_unsupported, no_access.'
       - 'Response LaunchObjectivesResultDto: { missionId, results[] in supplied order, pausedQueueIds[] (union over items) }.'
-      - 'With a coordinator key and OVERLORD_COORDINATION_DISABLED=true|1 the batch is refused with 503 coordination_disabled before any item launches (ADR 0179). Batches without a coordinator key are unaffected.'
+      - 'With a coordinator key and OVERLORD_COORDINATION_DISABLED=true|1 the batch is refused with 503 coordination_disabled before any item launches (ADR 0179). Batches without a coordinator key launch uncoordinated.'
+      - 'Without a coordinator key the launch opens its own coordinator (ADR 0186), attaches new requests to it and adds top-level orchestrationId, coordinatorKey and coordinatorNotice. A re-send with the same --operation-id finds the same coordinator; its key rotates while unused and is omitted once used. A coordinator no request joined is removed and not reported. --coordinate false opts out; with a coordinator key it is 400 invalid_input.'
+      - 'A supplied coordinator key adopts an active uncoordinated request with requested_source agent and the same requesting member. coordination.adopted is true. Otherwise the item stays already_active with coordinationError other_coordinator, not_request_owner, human_launch, request_dead or request_expired. A keyless launch never adopts.'
+      - 'launched and already_active results add requestCoordination { coordinated, orchestrationId, state } (id and state open|closed|revoked only for the coordinator owner, otherwise null) and, when this caller cannot reach the worker, coordinationWarning "<code>: <text>" with code uncoordinated, worker_ended or a coordinationError code. No key appears in a result item.'
     sideEffects:
       - queues-execution-request
       - may-transition-draft-objective-to-launching

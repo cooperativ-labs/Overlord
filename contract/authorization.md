@@ -320,7 +320,7 @@ project, objective and execution-request reads. Preview, start and resume additi
 require execution-request creation and project update for queue creation. Only the
 creating operator may start or resume a preview. The run UUID grants no permissions.
 
-## Coordinator authority (ADRs 0173, 0175, 0176 and 0178)
+## Coordinator authority (ADRs 0173, 0175, 0176, 0178 and 0186)
 
 A member login and its native subagents share one trust zone. Require the
 original active member and profile, current mission and project scope and
@@ -336,6 +336,15 @@ the other. Only the original owner's authenticated browser session with current
 launch authority may reissue or revoke. No API token, automation or admin
 override. Hide other owners' records behind 404. Revocation disables both
 coordinator keys and worker availability immediately.
+
+Adoption (ADR 0186) requires the coordinator key and all of the authority
+above, on a request that the same member launched as an agent and that no
+coordinator owns. Holding launch authority or knowing a request ID is not
+enough. Never move a request between coordinators, including closed or revoked
+ones. Launch results and mission status tell any authorized reader whether a
+request is coordinated and tell only the coordinator's owner, through any of
+that member's credentials, which coordinator it is and its state. A default
+coordinator's key goes only to the launching caller.
 
 Private mailbox polling requires current mission-read permission and an
 authenticated endpoint. The coordinator must still have execution-request

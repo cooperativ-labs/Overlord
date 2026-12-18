@@ -35,7 +35,11 @@ async function runProtocol(subcommand, args = {}, stdin) {
     const pending = execFileAsync(OVLD_BIN, ['protocol', subcommand, ...flags], {
       env: {
         ...process.env,
-        AGENT_IDENTIFIER: process.env.AGENT_IDENTIFIER ?? DEFAULT_AGENT
+        AGENT_IDENTIFIER: process.env.AGENT_IDENTIFIER ?? DEFAULT_AGENT,
+        // The CLI hides a launch's coordinator key unless its caller is this
+        // authenticated handoff. An environment value, not a flag, so an older
+        // CLI still launches.
+        OVERLORD_RETURN_COORDINATOR_KEY: '1'
       },
       maxBuffer: 20 * 1024 * 1024
     });

@@ -19,8 +19,8 @@ type Row = {
 };
 
 export class CoordinationError extends ServiceError {
-  constructor(code: string, status = 409) {
-    super(code.replaceAll('_', ' '), code, status);
+  constructor(code: string, status = 409, message = code.replaceAll('_', ' ')) {
+    super(message, code, status);
   }
 }
 
@@ -182,6 +182,204 @@ export async function authorizeCoordinator(
     [now, now, close ? now : null, row.id]
   );
   return { orchestrationId: row.id, closedAt: toIsoOrNull(row.closed_at) ?? (close ? now : null) };
+}
+
+/** Reserved prefix of launch-opened operation ids; `open-orchestration` refuses the colon. */
+const LAUNCH_OPERATION_PREFIX = 'launch:';
+
+export type LaunchCoordinator = {
+  orchestrationId: string;
+  /** Absent when a replay finds the key already in use: the caller holds it. */
+  coordinatorKey?: string;
+};
+
+/**
+ * Coordinator for an agent launch sent without a key (ADR 0186). Always the
+ * launch's own: a stored key is only a digest, and another open coordinator of
+ * this member may belong to another conversation, so neither can be handed out.
+ * The launch operation id makes a retry find the same coordinator; its key
+ * rotates only while nobody has used it. Call inside a transaction.
+ */
+export async function openLaunchCoordinator(
+  ctx: ServiceContext,
+  missionId: string,
+  launchOperationId: string | undefined
+): Promise<LaunchCoordinator> {
+  const open = async (operationId: string) => {
+    const { orchestrationId, coordinatorKey } = await openOrchestration(ctx, missionId, {
+      operationId,
+      notifications: { questions: false, completion: false }
+    });
+    return { orchestrationId, coordinatorKey };
+  };
+  const operationId = LAUNCH_OPERATION_PREFIX + (launchOperationId ?? newId());
+  try {
+    return await open(operationId);
+  } catch (error) {
+    if (!(error instanceof CoordinationError)) throw error;
+    if (error.code === 'owner_reissue_required') {
+      const row = await ctx.db.get<{ id: string }>(
+        `SELECT id FROM orchestrations WHERE workspace_id = ? AND owner_id = ?
+         AND mission_id = ? AND operation_id = ?`,
+        [ctx.workspace.id, ctx.actorWorkspaceUserId, missionId, operationId]
+      );
+      return { orchestrationId: row!.id };
+    }
+    // The earlier coordinator is over. New requests need a live one.
+    if (error.code === 'orchestration_closed' || error.code === 'orchestration_revoked')
+      return open(`${operationId}:${newId()}`);
+    throw error;
+  }
+}
+
+/** Removes a launch-opened coordinator that no request joined and nobody used. */
+export async function discardUnusedLaunchCoordinator(ctx: ServiceContext, orchestrationId: string) {
+  await ctx.db.run(
+    `DELETE FROM orchestrations WHERE id = ? AND workspace_id = ? AND owner_id = ?
+      AND first_used_at IS NULL
+      AND NOT EXISTS (SELECT 1 FROM execution_requests r WHERE r.orchestration_id = orchestrations.id)`,
+    [orchestrationId, ctx.workspace.id, ctx.actorWorkspaceUserId]
+  );
+}
+
+/**
+ * Rechecks and locks a launch-opened coordinator inside one launch transaction.
+ * It does not count as a key use, so a lost launch response stays recoverable.
+ */
+export async function lockLaunchCoordinator(
+  ctx: ServiceContext,
+  missionId: string,
+  orchestrationId: string
+) {
+  const profile = await principal(ctx, missionId);
+  const row = await ctx.db.get<Row>(
+    `SELECT * FROM orchestrations WHERE id = ? AND workspace_id = ? AND owner_id = ?
+    AND mission_id = ? AND profile_id = ?${lock(ctx)}`,
+    [orchestrationId, ctx.workspace.id, ctx.actorWorkspaceUserId, missionId, profile]
+  );
+  if (!row) throw new CoordinationError('not_found', 404);
+  checkState(row);
+}
+
+/**
+ * Who coordinates one execution request, safe for any mission reader (ADR 0186).
+ * The coordinator's id and state are shown only to its owner; keys never are.
+ */
+export type RequestCoordination = {
+  coordinated: boolean;
+  orchestrationId: string | null;
+  state: 'open' | 'closed' | 'revoked' | null;
+};
+
+export function requestCoordination(
+  ctx: ServiceContext,
+  row: {
+    orchestration_id: string | null;
+    owner_id: string | null;
+    closed_at: string | null;
+    revoked_at: string | null;
+  }
+): RequestCoordination {
+  const own = row.orchestration_id !== null && row.owner_id === ctx.actorWorkspaceUserId;
+  return {
+    coordinated: row.orchestration_id !== null,
+    orchestrationId: own ? row.orchestration_id : null,
+    state: !own ? null : row.revoked_at ? 'revoked' : row.closed_at ? 'closed' : 'open'
+  };
+}
+
+export async function readRequestCoordination(ctx: ServiceContext, requestId: string) {
+  const row = await ctx.db.get<Parameters<typeof requestCoordination>[1]>(
+    `SELECT r.orchestration_id, o.owner_id, o.closed_at, o.revoked_at
+     FROM execution_requests r LEFT JOIN orchestrations o ON o.id = r.orchestration_id
+     WHERE r.id = ? AND r.workspace_id = ?`,
+    [requestId, ctx.workspace.id]
+  );
+  return requestCoordination(
+    ctx,
+    row ?? { orchestration_id: null, owner_id: null, closed_at: null, revoked_at: null }
+  );
+}
+
+export type AdoptionRefusal =
+  | 'other_coordinator'
+  | 'not_request_owner'
+  | 'human_launch'
+  | 'request_dead'
+  | 'request_expired';
+
+/**
+ * Links an active, uncoordinated agent launch to a coordinator (ADR 0186). The
+ * caller holds the mission, the objective and the coordinator locks and has
+ * checked the key. Mail requires requester, worker and owner to be one member,
+ * so another member's request is refused. An attached worker becomes the first
+ * mailbox holder at once; otherwise its attach binds it as for any launch.
+ */
+export async function adoptExecutionRequest(
+  ctx: ServiceContext,
+  scope: { missionId: string; objectiveId: string; requestId: string; orchestrationId: string }
+): Promise<{ adopted: true; workerEnded: boolean } | { adopted: false; refusal: AdoptionRefusal }> {
+  const { db } = ctx;
+  const refuse = (refusal: AdoptionRefusal) => ({ adopted: false as const, refusal });
+  const request = await db.get<{
+    orchestration_id: string | null;
+    requested_by_workspace_user_id: string | null;
+    requested_source: string;
+    status: string;
+    delegation_expires_at: string | null;
+    launched_session_id: string | null;
+  }>(
+    `SELECT orchestration_id, requested_by_workspace_user_id, requested_source, status,
+      delegation_expires_at, launched_session_id
+     FROM execution_requests
+     WHERE id = ? AND workspace_id = ? AND mission_id = ? AND objective_id = ?
+       AND deleted_at IS NULL${lock(ctx)}`,
+    [scope.requestId, ctx.workspace.id, scope.missionId, scope.objectiveId]
+  );
+  if (!request) return refuse('request_dead');
+  if (request.orchestration_id) return refuse('other_coordinator');
+  if (request.requested_by_workspace_user_id !== ctx.actorWorkspaceUserId)
+    return refuse('not_request_owner');
+  if (request.requested_source !== 'agent') return refuse('human_launch');
+  if (
+    request.status === 'delegated' &&
+    request.delegation_expires_at &&
+    Date.parse(toIsoOrNull(request.delegation_expires_at)!) <= Date.now()
+  )
+    return refuse('request_expired');
+  // Read after the request lock, so a concurrent attach has committed its link.
+  // A request stays `launched` after delivery; the session and objective tell.
+  const run = await db.get<{
+    objective_state: string;
+    session_id: string | null;
+    ended_at: string | null;
+    delivery_state: string | null;
+    created_by_workspace_user_id: string | null;
+  }>(
+    `SELECT o.state AS objective_state, s.id AS session_id, s.ended_at, s.delivery_state,
+      s.created_by_workspace_user_id
+     FROM objectives o LEFT JOIN agent_sessions s ON s.id = ? AND s.workspace_id = o.workspace_id
+       AND s.mission_id = o.mission_id AND s.objective_id = o.id AND s.deleted_at IS NULL
+     WHERE o.id = ? AND o.workspace_id = ?`,
+    [request.launched_session_id, scope.objectiveId, ctx.workspace.id]
+  );
+  if (!run || run.objective_state === 'complete' || run.delivery_state === 'delivered')
+    return refuse('request_dead');
+  const holder =
+    run.session_id && !run.ended_at && run.created_by_workspace_user_id === ctx.actorWorkspaceUserId
+      ? run.session_id
+      : null;
+  await db.run(
+    `UPDATE execution_requests SET orchestration_id = ?, mailbox_session_id = ?,
+      mailbox_generation = ? WHERE id = ?`,
+    [scope.orchestrationId, holder, holder ? 1 : null, scope.requestId]
+  );
+  if (holder)
+    await db.run('UPDATE agent_sessions SET execution_request_id = ? WHERE id = ?', [
+      scope.requestId,
+      holder
+    ]);
+  return { adopted: true, workerEnded: request.launched_session_id !== null && !holder };
 }
 
 export async function ownerAction(

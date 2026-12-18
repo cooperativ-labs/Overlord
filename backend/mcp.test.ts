@@ -748,9 +748,12 @@ test('PM-management MCP tools preserve the protocol contracts', () => {
   assert.deepEqual(launch.inputSchema.required, ['objectiveId']);
   assert.deepEqual(Object.keys(launch.inputSchema.properties ?? {}).sort(), [
     'agent',
+    'coordinate',
+    'coordinatorKey',
     'executionTargetId',
     'model',
     'objectiveId',
+    'operationId',
     'reasoningEffort'
   ]);
   assert.match(launch.description, /does not attach you/);
@@ -1491,6 +1494,19 @@ test('connector keeps coordinator secrets off argv and passes successor selectio
     assert.equal(result.structuredContent.fileInputs['--coordinator-key-file'], coordinatorKey);
     assert.ok(!result.structuredContent.argv.join(' ').includes(coordinatorKey));
   }
+  const optOut = await callLocalShimTool('overlord_launch_objectives', {
+    missionId,
+    coordinate: false,
+    objectives: [{ objectiveId: 'coo:42.abcd' }]
+  });
+  assert.equal(flagValue(optOut.structuredContent.argv, '--coordinate'), 'false');
+  const single = await callLocalShimTool('overlord_launch_objective', {
+    objectiveId: 'coo:42.abcd',
+    operationId: 'single-0001',
+    coordinatorKey
+  });
+  assert.equal(single.structuredContent.fileInputs['--coordinator-key-file'], coordinatorKey);
+  assert.equal(flagValue(single.structuredContent.argv, '--operation-id'), 'single-0001');
   const mailboxSuccessor = { previousSessionId: 'original', replaceLive: true };
   const attach = await callLocalShimTool('overlord_attach_session', {
     missionId,

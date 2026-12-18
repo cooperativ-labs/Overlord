@@ -6,7 +6,12 @@ import {
   type ExecutionTargetListDto,
   listAgentExecutionTargets
 } from '../../packages/core/service/agent-orchestration.ts';
-import { resolveMissionId, resolveProjectId } from '../../packages/core/service/context.ts';
+import {
+  resolveMissionId,
+  resolveObjectiveRef,
+  resolveProjectId,
+  type ServiceContext
+} from '../../packages/core/service/context.ts';
 import { ServiceError } from '../../packages/core/service/errors.ts';
 import {
   MAX_DELEGATION_LEASE_SECONDS,
@@ -18,13 +23,19 @@ import {
   type TargetUnavailableReason
 } from '../../packages/core/service/launch-objective.ts';
 import {
+  type AdoptionRefusal,
   assertCoordinationEnabled,
   authorizeCoordinator,
+  coordinationDisabled,
   CoordinationError,
-  openOrchestration
+  discardUnusedLaunchCoordinator,
+  type LaunchCoordinator,
+  openLaunchCoordinator,
+  openOrchestration,
+  type RequestCoordination
 } from '../../packages/core/service/orchestrations.ts';
 import { ApiError } from '../errors.ts';
-import { launchObjectiveAsAgent } from '../execution/launch.ts';
+import { type AgentLaunchOutcome, launchObjectiveAsAgent } from '../execution/launch.ts';
 import { requireProjectPermission } from '../rbac.ts';
 
 import { readProtocolAddress } from './addressing.ts';
@@ -61,31 +72,52 @@ type LaunchItem = {
   executor: Executor;
 };
 
-export type LaunchItemResult = {
-  coordination?: { orchestrationId: string; executionRequestId: string; requestStatus: string };
+/** How one returned request is coordinated (ADR 0186). Never holds a key. */
+export type LaunchCoordinationFields = {
+  /** Present when the request belongs to this launch's coordinator. */
+  coordination?: {
+    orchestrationId: string;
+    executionRequestId: string;
+    requestStatus: string;
+    /** This call linked a request that was already running. */
+    adopted?: true;
+  };
+  requestCoordination?: RequestCoordination;
+  /** `<code>: <what it means and what to do>`; present when this caller cannot reach the worker. */
+  coordinationWarning?: string;
   coordinationError?: string;
-} & (
-  | ({
-      objectiveId: string;
-      status: 'launched';
-      request: ExecutionRequestDto;
-      executionTargetId: string | null;
-      executor: Executor['kind'];
-    } & Partial<InlineHandoff>)
-  | ({
-      objectiveId: string;
-      status: 'already_active';
-      request: ExecutionRequestDto;
-      executionTargetId: string | null;
-    } & Partial<InlineHandoff>)
-  | {
-      objectiveId: string;
-      status: 'rejected';
-      reason: LaunchRejectionReason;
-      message: string;
-      targetReason?: TargetUnavailableReason;
-    }
-);
+};
+
+/** The coordinator a keyless launch was given. */
+export type LaunchCoordinatorFields = {
+  orchestrationId?: string;
+  coordinatorKey?: string;
+  coordinatorNotice?: string;
+};
+
+export type LaunchItemResult = LaunchCoordinationFields &
+  (
+    | ({
+        objectiveId: string;
+        status: 'launched';
+        request: ExecutionRequestDto;
+        executionTargetId: string | null;
+        executor: Executor['kind'];
+      } & Partial<InlineHandoff>)
+    | ({
+        objectiveId: string;
+        status: 'already_active';
+        request: ExecutionRequestDto;
+        executionTargetId: string | null;
+      } & Partial<InlineHandoff>)
+    | {
+        objectiveId: string;
+        status: 'rejected';
+        reason: LaunchRejectionReason;
+        message: string;
+        targetReason?: TargetUnavailableReason;
+      }
+  );
 
 /**
  * What an orchestrator hands its subagent for a delegated (inline) request:
@@ -99,7 +131,7 @@ type InlineHandoff = {
   leaseRenewed: boolean;
 };
 
-export type LaunchObjectivesResultDto = {
+export type LaunchObjectivesResultDto = LaunchCoordinatorFields & {
   missionId: string;
   results: LaunchItemResult[];
   pausedQueueIds: string[];
@@ -244,6 +276,125 @@ function coordinatorKey(body: ProtocolRequestBody) {
   return resolveInput(body, '--coordinator-key', '--coordinator-key-file')?.trim();
 }
 
+type LaunchAuthority = {
+  key?: string;
+  /** Opened for this keyless launch. */
+  opened?: LaunchCoordinator;
+};
+
+function launchOperationId(body: ProtocolRequestBody) {
+  const operationId = strFlag(body, '--operation-id');
+  if (operationId !== undefined && !OPERATION_ID.test(operationId))
+    throw invalid('--operation-id must be 8 to 128 letters, digits, ".", "_", ":" or "-"');
+  return operationId;
+}
+
+function coordinateFlag(body: ProtocolRequestBody): boolean {
+  const value = body.flags?.['--coordinate'];
+  if (value === undefined || value === true || value === 'true') return true;
+  if (value === false || value === 'false') return false;
+  throw invalid('--coordinate must be true or false');
+}
+
+/**
+ * Decide the coordinator before anything launches (ADR 0186): the supplied key,
+ * else a coordinator opened for this launch, else none after an opt-out.
+ */
+async function launchAuthority(
+  ctx: ServiceContext,
+  missionId: string,
+  body: ProtocolRequestBody,
+  operationId: string | undefined
+): Promise<LaunchAuthority> {
+  const coordinate = coordinateFlag(body);
+  const key = coordinatorKey(body);
+  if (key !== undefined) {
+    if (!coordinate) throw invalid('Supply a coordinator key or coordinate false, not both');
+    await ctx.db.transaction(async tx => {
+      await authorizeCoordinator({ ...ctx, db: tx }, missionId, key);
+      // ADR 0179: refuse the whole coordinated batch before any item launches.
+      assertCoordinationEnabled();
+    });
+    return { key };
+  }
+  if (!coordinate || coordinationDisabled()) return {};
+  try {
+    return {
+      opened: await ctx.db.transaction(tx =>
+        openLaunchCoordinator({ ...ctx, db: tx }, missionId, operationId)
+      )
+    };
+  } catch (error) {
+    // The caller did not ask for coordination, so it never blocks the launch;
+    // each result then carries the uncoordinated warning.
+    if (error instanceof CoordinationError) return {};
+    throw error;
+  }
+}
+
+/** Hand over the opened coordinator if a request joined it, otherwise remove it. */
+async function settleLaunchAuthority(
+  ctx: ServiceContext,
+  { opened }: LaunchAuthority,
+  outcomes: Pick<AgentLaunchOutcome, 'orchestrationId'>[]
+): Promise<LaunchCoordinatorFields> {
+  if (!opened) return {};
+  if (!outcomes.some(outcome => outcome.orchestrationId === opened.orchestrationId)) {
+    await discardUnusedLaunchCoordinator(ctx, opened.orchestrationId);
+    return {};
+  }
+  return {
+    ...opened,
+    coordinatorNotice: opened.coordinatorKey
+      ? 'A coordinator was opened for this launch. Keep coordinatorKey private, out of worker prompts, and pass it to every later launch and message of this mission.'
+      : 'This launch already has a coordinator and its key is in use, so it is not returned again. Pass the coordinatorKey you received; if it is lost, the owner issues a new one in the web app.'
+  };
+}
+
+const ADOPTION_REFUSALS: Record<AdoptionRefusal, string> = {
+  other_coordinator: 'another coordinator owns this request; only its key can message this worker',
+  not_request_owner: 'another member launched this request, so you cannot coordinate it',
+  human_launch: 'a person launched this request, so a coordinator cannot adopt it',
+  request_dead: 'this run has been delivered or has ended',
+  request_expired: 'this inline reservation has lapsed; launch again with a new operationId'
+};
+
+const ACTIVE_STATUSES = ['queued', 'claimed', 'launching', 'launched', 'delegated'];
+
+function coordinationFields(outcome: AgentLaunchOutcome): LaunchCoordinationFields {
+  const { orchestrationId, request, requestCoordination, adoptionRefusal } = outcome;
+  if (orchestrationId)
+    return {
+      coordination: {
+        orchestrationId,
+        executionRequestId: request.id,
+        requestStatus: request.status,
+        ...(outcome.adopted ? { adopted: true as const } : {})
+      },
+      requestCoordination,
+      ...(outcome.workerEnded
+        ? {
+            coordinationWarning:
+              'worker_ended: the launched session has ended; messages wait until a successor attaches to this execution request'
+          }
+        : {})
+    };
+  let warning: string | undefined;
+  if (adoptionRefusal) warning = `${adoptionRefusal}: ${ADOPTION_REFUSALS[adoptionRefusal]}`;
+  else if (requestCoordination?.coordinated)
+    warning = `other_coordinator: ${ADOPTION_REFUSALS.other_coordinator}`;
+  else if (ACTIVE_STATUSES.includes(request.status))
+    warning =
+      request.requestedSource === 'agent'
+        ? 'uncoordinated: you cannot message this worker. To adopt it, send launch-objectives for this objective with a coordinatorKey'
+        : `uncoordinated: you cannot message this worker; ${ADOPTION_REFUSALS.human_launch}`;
+  return {
+    requestCoordination,
+    ...(warning ? { coordinationWarning: warning } : {}),
+    ...(adoptionRefusal ? { coordinationError: adoptionRefusal } : {})
+  };
+}
+
 export const agentLaunchSubcommands: SubcommandTable = {
   'open-orchestration': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
@@ -298,17 +449,35 @@ export const agentLaunchSubcommands: SubcommandTable = {
   'launch-objective': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
-    handler: async (_ctx, body) => {
+    handler: async (ctx, body) => {
+      const objectiveRef = requireFlagValue(
+        readProtocolAddress(body).objectiveRef,
+        '--objective-id'
+      );
+      const operationId = launchOperationId(body);
+      const objective = await resolveObjectiveRef({ ctx, ref: objectiveRef });
+      const authority = await launchAuthority(ctx, objective.missionId, body, operationId);
+      const outcomes: AgentLaunchOutcome[] = [];
       try {
         const result = await launchObjectiveAsAgent({
-          objectiveRef: requireFlagValue(readProtocolAddress(body).objectiveRef, '--objective-id'),
+          coordinatorKey: authority.key,
+          launchCoordinatorId: authority.opened?.orchestrationId,
+          idempotencyKey: operationId ? `agent_launch:${operationId}:${objective.id}` : null,
+          objectiveRef,
           agent: strFlag(body, '--agent') ?? null,
           model: strFlag(body, '--model') ?? null,
           reasoningEffort: strFlag(body, '--reasoning-effort') ?? null,
           executionTargetId: strFlag(body, '--execution-target-id') ?? null
         });
-        return { ...result.request, pausedQueueIds: result.pausedQueueIds };
+        outcomes.push(result);
+        return {
+          ...result.request,
+          pausedQueueIds: result.pausedQueueIds,
+          ...coordinationFields(result),
+          ...(await settleLaunchAuthority(ctx, authority, outcomes))
+        };
       } catch (error) {
+        if (!outcomes.length) await settleLaunchAuthority(ctx, authority, outcomes);
         throw protocolLaunchError(error);
       }
     }
@@ -319,20 +488,12 @@ export const agentLaunchSubcommands: SubcommandTable = {
     projectAutomation: 'denied',
     handler: async (ctx, body: ProtocolRequestBody): Promise<LaunchObjectivesResultDto> => {
       const mission = await resolveMissionId(ctx, missionRefFlag(body));
-      const operationId = strFlag(body, '--operation-id');
-      if (operationId !== undefined && !OPERATION_ID.test(operationId)) {
-        throw invalid('--operation-id must be 8 to 128 letters, digits, ".", "_", ":" or "-"');
-      }
+      const operationId = launchOperationId(body);
       const items = parseLaunchItems(
         parseJsonInput<unknown>(body, '--objectives-json', '--objectives-file')
       );
-      const key = coordinatorKey(body);
-      if (key !== undefined)
-        await ctx.db.transaction(async tx => {
-          await authorizeCoordinator({ ...ctx, db: tx }, mission.id, key);
-          // ADR 0179: refuse the whole coordinated batch before any item launches.
-          assertCoordinationEnabled();
-        });
+      const authority = await launchAuthority(ctx, mission.id, body, operationId);
+      const outcomes: AgentLaunchOutcome[] = [];
       const results: LaunchItemResult[] = [];
       const pausedQueueIds = new Set<string>();
       // Supplied order, one transaction per item; objectives.position is never read.
@@ -342,7 +503,8 @@ export const agentLaunchSubcommands: SubcommandTable = {
           const executionTargetId =
             item.executor.kind === 'target' ? item.executor.executionTargetId : null;
           const outcome = await launchObjectiveAsAgent({
-            coordinatorKey: key,
+            coordinatorKey: authority.key,
+            launchCoordinatorId: authority.opened?.orchestrationId,
             objectiveRef: item.objectiveId,
             expectedMissionId: mission.id,
             agent: item.agent ?? null,
@@ -364,17 +526,10 @@ export const agentLaunchSubcommands: SubcommandTable = {
                   }
                 : null
           });
+          outcomes.push(outcome);
           const handoff = {
             ...inlineHandoff(missionRef, outcome.request, outcome.leaseRenewed),
-            ...(outcome.orchestrationId
-              ? {
-                  coordination: {
-                    orchestrationId: outcome.orchestrationId,
-                    executionRequestId: outcome.request.id,
-                    requestStatus: outcome.request.status
-                  }
-                }
-              : {})
+            ...coordinationFields(outcome)
           };
           for (const id of outcome.pausedQueueIds) pausedQueueIds.add(id);
           results.push(
@@ -414,7 +569,12 @@ export const agentLaunchSubcommands: SubcommandTable = {
           results.push(rejection);
         }
       }
-      return { missionId: mission.id, results, pausedQueueIds: [...pausedQueueIds] };
+      return {
+        missionId: mission.id,
+        results,
+        pausedQueueIds: [...pausedQueueIds],
+        ...(await settleLaunchAuthority(ctx, authority, outcomes))
+      };
     }
   },
 

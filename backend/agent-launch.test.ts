@@ -115,6 +115,16 @@ function requestsFor(objectiveId: string) {
     .all(objectiveId) as Array<{ id: string; status: string; requested_source: string }>;
 }
 
+function coordinationOf(missionId: string) {
+  return db
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM orchestrations WHERE mission_id = ?) AS coordinators,
+        (SELECT COUNT(*) FROM execution_requests
+          WHERE mission_id = ? AND orchestration_id IS NOT NULL) AS linked`
+    )
+    .get(missionId, missionId) as { coordinators: number; linked: number };
+}
+
 async function deliver(missionId: string, objectiveId: string) {
   const attached = (await runProtocolSubcommand('attach', {
     flags: { '--mission-id': missionId, '--objective-id': objectiveId, '--agent': 'codex' }
@@ -164,6 +174,47 @@ test('the web-app Run button still records webapp and resumes the queue', async 
   const request = await launchObjective(objectiveId, { agent: 'codex' });
   assert.equal(request.requestedSource, 'webapp');
   assert.equal(queueOf(objectiveId)?.paused, 0);
+  // Human and queue launches open no coordinator (ADR 0186).
+  assert.ok(!('requestCoordination' in request) && !('coordinatorKey' in request));
+  assert.deepEqual(coordinationOf(created.mission.id), { coordinators: 0, linked: 0 });
+});
+
+test('a Run Queue dispatch opens no coordinator', async () => {
+  const project = await reachableProject('Queue dispatch');
+  const created = await missionWith(project.id, ['Queued work']);
+  const objectiveId = created.objectives[0]!.id;
+  await postRunQueueEntry(project.id, { objectiveId });
+  await patchRunQueue(queueOf(objectiveId)!.id, { paused: false });
+  await dispatchProjectRunQueues(requireDatabaseClient(), project.id);
+  assert.equal(requestsFor(objectiveId).length, 1);
+  assert.notEqual(requestsFor(objectiveId)[0]!.requested_source, 'agent');
+  assert.deepEqual(coordinationOf(created.mission.id), { coordinators: 0, linked: 0 });
+});
+
+test('launch-objective opens a coordinator for an agent launch and honours the opt-out', async () => {
+  const project = await reachableProject('Single coordination');
+  const created = await missionWith(project.id, ['One', 'Two']);
+  const launch = (index: number, flags: Record<string, string> = {}) =>
+    runProtocolSubcommand('launch-objective', {
+      flags: { '--objective-id': created.objectives[index]!.displayId, ...flags }
+    }) as Promise<
+      RequestDto & {
+        coordinatorKey?: string;
+        orchestrationId?: string;
+        coordination?: { orchestrationId: string };
+        coordinationWarning?: string;
+      }
+    >;
+  const one = await launch(0, { '--operation-id': 'single-0001' });
+  assert.match(one.coordinatorKey!, /^coord_/);
+  assert.equal(one.coordination?.orchestrationId, one.orchestrationId);
+  const replay = await launch(0, { '--operation-id': 'single-0001' });
+  assert.equal(replay.id, one.id);
+  assert.equal(replay.orchestrationId, one.orchestrationId);
+  const two = await launch(1, { '--coordinate': 'false' });
+  assert.equal(two.coordinatorKey, undefined);
+  assert.match(two.coordinationWarning!, /^uncoordinated: /);
+  assert.deepEqual(coordinationOf(created.mission.id), { coordinators: 1, linked: 1 });
 });
 
 test('launch-objective refuses a manual objective with the stable code', async () => {

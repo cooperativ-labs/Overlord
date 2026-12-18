@@ -725,14 +725,20 @@ launch-objective:
     --model <identifier>
     --reasoning-effort <value>
     --execution-target-id <id>  Optional; defaults to your web-app target selection
+    --operation-id <id>         Optional retry identity (8..128 characters)
+    --orchestration-id <id> | --coordinator-key-file <path|-> | --coordinate false
+                                Coordinator options, as in launch-objectives
   Returns:
-    The queued or already-active ExecutionRequestDto plus pausedQueueIds. An
+    The queued or already-active ExecutionRequestDto plus pausedQueueIds and the
+    coordination fields described under launch-objectives. An
     unreachable or unsuitable default or explicit target is refused
     (execution_target_unavailable); there is no fallback.
 
 open-orchestration:
   Purpose:
-    Open a mission coordinator. One member login is one trust zone.
+    Open a mission coordinator. Run it before launching objectives you will
+    coordinate, and pass --orchestration-id to every launch.
+    One member login is one trust zone.
   Flag details:
     --mission-id <id> --operation-id <id>   Use 1..128 letters, digits, _ or -
     --session-key <key>         Optional live session of this member and mission
@@ -762,6 +768,8 @@ send-message:
   Use a cached worker key or --session-key <key>. For a coordinator, select
   --orchestration-id <id> or pass --coordinator-key-file <path|->.
   Retry with the same operation ID and content to recover the stored receipt.
+  not_found means your coordinator does not own that request. Adopt it: re-send
+  launch-objectives for its objective with --orchestration-id, then send again.
 
 inbox:
   Purpose:
@@ -797,8 +805,12 @@ launch-objectives:
     launch-objective.
   Flag details:
     --mission-id <id>
-    --orchestration-id <id>    Use this cached coordinator for new requests only
+    --orchestration-id <id>     Use this cached coordinator for new requests, and
+                                adopt running uncoordinated agent launches of yours
     --coordinator-key-file <path|-> Alternative for a recovered key
+    --coordinate false          Launch without a coordinator; you cannot message
+                                the workers. With no coordinator option, the launch
+                                opens one, caches its key and returns orchestrationId
     --objectives-file <path>    JSON array of { objectiveId, agent?, model?,
                                 reasoningEffort?, executor? }; executor is
                                 { kind: "default" }, { kind: "target",
@@ -818,6 +830,9 @@ launch-objectives:
     returns executionRequestId, delegationExpiresAt and attachCommand: the
     subagent runs attach --execution-request-id <id> before the lease ends.
     Re-sending with the same --operation-id renews a live lease.
+    Each live result has requestCoordination { coordinated, orchestrationId, state };
+    yours also has coordination, with adopted: true after adoption. Read
+    coordinationWarning: it means you cannot message that worker.
 
 list-execution-targets:
   Purpose:

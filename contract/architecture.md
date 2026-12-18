@@ -1754,7 +1754,7 @@ then newest delivery (delivery timestamp/id descending), kind, position and id
 ascending. The 2,000-row scan precedes kind/query filtering. No search index,
 new data vocabulary or migration is introduced.
 
-## Coordinator recovery and inspection (ADRs 0173, 0175 and 0178)
+## Coordinator recovery and inspection (ADRs 0173, 0175, 0178 and 0186)
 
 Web owner actions use POST under
 `/api/missions/{missionId}/orchestrations/{id}` in both editions.
@@ -1775,7 +1775,7 @@ reference, to the same owner session only; everyone else gets 404.
 `GET /api/missions/{missionId}/attention` (ADR 0178 amendment) pages every
 unresolved question of the owner's orchestrations outside that window; everyone
 else gets an empty page.
-The core transaction owns the link between a coordinator and newly inserted
-agent batch requests. Launch provenance and the current eligible session
+The core launch transaction owns the link between a coordinator and an agent
+request, whether newly inserted or adopted while active (ADR 0186). Launch provenance and the current eligible session
 remain separate. No runner, mobile or web client upgrade is required to
 continue existing launches.

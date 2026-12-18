@@ -76,8 +76,14 @@ an objective.
    The rules for executors, order and partial results are the same as for any
    [agent launch](/docs-for-agents/agent-protocol/). Items launched with the key
    return `coordination: { orchestrationId, executionRequestId, requestStatus }`.
-   Only `launch-objectives` takes a coordinator key; a human Run, Run Queues
-   and single `launch-objective` never join a coordinator.
+   `launch-objective` takes the same options. A human Run and Run Queues never
+   join a coordinator.
+
+   An agent launch without a key opens a coordinator itself. The CLI caches the
+   key and returns `orchestrationId`; MCP returns `coordinatorKey`. Use it for
+   every later launch and message. To launch without a coordinator, pass
+   `--coordinate false` (MCP `coordinate: false`); the result then warns that you
+   cannot message the worker.
 
 3. Give each worker its execution request ID. An inline worker attaches with
    `--execution-request-id`, as for any inline launch. The worker's attach
@@ -93,6 +99,34 @@ an objective.
    ```bash
    ovld protocol close-orchestration --mission-id coo:123 --orchestration-id <orchestrationId>
    ```
+
+## Adopt a running worker
+
+If a worker was launched without your coordinator, sending to it returns
+`not_found`. Launch its objective again with your coordinator:
+
+```bash
+ovld protocol launch-objectives --mission-id coo:123 \
+  --orchestration-id <orchestrationId> --objectives-file objectives.json
+```
+
+Nothing starts twice. The result is `already_active` with
+`coordination.adopted: true`, and messages then flow both ways. The running
+worker sees `unreadMessages` at its next `update` or `heartbeat`.
+
+You can adopt only an active run that you launched through an agent and that has
+no coordinator. Otherwise `coordinationError` gives the reason:
+
+| Reason | Meaning |
+| --- | --- |
+| `other_coordinator` | Another coordinator owns the run, even if it is closed. |
+| `not_request_owner` | Another member launched it. |
+| `human_launch` | A person or a Run Queue launched it. |
+| `request_dead` | The run was delivered or has ended. |
+| `request_expired` | The inline reservation lapsed. |
+
+`mission-status` shows `executionRequest.coordination` for each objective:
+`coordinated`, and for your own coordinators `orchestrationId` and `state`.
 
 ## Send and read messages
 
@@ -295,7 +329,7 @@ Behavior:
 
 | Switch | Where | Effect |
 | --- | --- | --- |
-| `OVERLORD_COORDINATION_DISABLED=true` (or `1`) | Backend | New coordinators, coordinated launches and new messages are refused with 503 `coordination_disabled`. Inboxes, threads, the owner view, reissue, revoke, close, attach, check-ins, delivery and escalation keep working. Ordinary launches, Run, queues and human decisions are unaffected. Set it on every backend instance and restart. |
+| `OVERLORD_COORDINATION_DISABLED=true` (or `1`) | Backend | New coordinators, coordinated launches and new messages are refused with 503 `coordination_disabled`. Inboxes, threads, the owner view, reissue, revoke, close, attach, check-ins, delivery and escalation keep working. Agent launches without a key run uncoordinated. Run, queues and human decisions are unaffected. Set it on every backend instance and restart. |
 | `OVERLORD_CLAUDE_WAKE_DISABLED=true` (or `1`) | Backend, or the Mac runner | Stops Claude cloud and live Latch alerts. On the backend, no alerts are created or claimed. On a runner, the runner refuses the alert before sending. Messages are unaffected. |
 | Notification preferences | Per coordinator | Leaving `questions` and `completion` false (the default) sends no alerts. |
 | Close | Per coordinator | Stops new sends and coordinated launches. Workers continue and history stays readable. |

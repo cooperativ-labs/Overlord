@@ -2310,6 +2310,9 @@ at creation and cleared on account deletion along with the origin. Revoke
 before removing membership. Preserve the surviving mission's record.
 
 Unique on (workspace_id, owner_id, mission_id, operation_id). Index mission.
+Operation IDs starting with `launch:` belong to coordinators opened by a keyless
+agent launch (ADR 0186); `open-orchestration` cannot supply the colon. Such a row
+is deleted when its launch linked no request and its key was never used.
 Validate matching tenant and parents transactionally on both engines. Project
 is resolved through the mission. Delete on mission or enclosing project
 deletion. Clear the request foreign key on deletion. No credential or digest
@@ -2406,7 +2409,7 @@ These jobs do not appear in execution-request lists or the change feed.
 | `delegation_expires_at`             | TimestampUTC | cond.    | Lease of a `delegated` request (ADR 0171): required by CHECK while `status = 'delegated'`, null for runner launches. Set to launch time plus the lease (default 15 minutes, 60 to 1800 seconds) and renewed by an operation-id re-send; stale recovery moves a lapsed delegation to `expired`. Never reuses `claim_expires_at`. |
 | `launch_started_at`                 | TimestampUTC | no       |                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `launch_completed_at`               | TimestampUTC | no       |                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `orchestration_id` | Id | no | Indexed FK on newly inserted coordinated agent launches only. |
+| `orchestration_id` | Id | no | Indexed FK on coordinated agent launches, set at insert or once by adoption of an active request (ADR 0186). Never moved to another coordinator. |
 | `mailbox_session_id` | Id | no | Current eligible worker FK, distinct from launch provenance. |
 | `mailbox_generation` | integer | no | Starts at one on first binding and increases on succession. |
 | `mailbox_completed_at` | timestamp | no | First delivery seals active coordination even if status stays launched. |
