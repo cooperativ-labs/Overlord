@@ -29,6 +29,27 @@ behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
 commands to the CLI's key-command help list. No interface, data or behavior
 changes.
 
+## [189.12.0] - 2026-12-18
+
+### Version
+
+- Minor contract version 189.12.0, from 189.11.0.
+
+Contract impact: minor. [ADR 0183](decisions/0183-mission-with-queued-objectives-cannot-change-project.md)
+defines what a cross-project mission move does to Run Queue state (mission coo:1552).
+It used to fail with a 500 on PostgreSQL and leave queue rows in the old project on SQLite.
+
+### REST
+
+- `patchMissionsById` with a new `projectId` answers 409 `mission_has_queued_objectives`
+  while any objective of the mission has a live Run Queue entry (OpenAPI 16.6.1).
+
+### Data
+
+- A permitted move deletes the mission's soft-deleted `run_queue_entries` and retires the
+  mission's live queue in the source project, or clears its `mission_id` when it still holds
+  other missions' entries. No schema change.
+
 ## [189.11.0] - 2026-12-17
 
 ### Version

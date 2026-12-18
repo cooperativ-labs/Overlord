@@ -247,8 +247,7 @@ const CLI_PROTOCOL_WORKFLOW = `
 Changed files:
   Overlord records the files you change; the list is not a Git diff. Before delivering, read it
   once with \`ovld protocol changes --objective-id <id>\` and follow its \`instruction\` if
-  present. Never diff or status-scan the shared worktree, and never send changed-file,
-  observed-dirty-path, or no-file-change inputs.
+  present. Never diff or status-scan a shared worktree.
 
 Delivery evidence:
   Every delivery should also provide a \`deliveryReport.agentReport\` in \`--payload-json\` or
@@ -581,27 +580,16 @@ export function missionSummaryInstructions(style: InstructionStyle): string {
     style === 'mcp'
       ? 'Send them as `missionSummary` on `overlord_deliver_session`:'
       : 'Send them as `missionSummary` in the delivery payload (`--payload-file` or `--mission-summary-file`):';
-  return `At delivery, update the mission summary for the whole mission, not only this objective. The
-current text, its \`contentRevision\` and \`evidenceRevision\`, and the open items with their ids
-are in the top-level \`missionSummary\` field of this response. Only agents write this summary;
-nothing generates it for you.
+  return `At delivery, update the mission summary for the whole mission, not only this objective. The current text, its \`contentRevision\` and \`evidenceRevision\`, and the open items with their ids are in the top-level \`missionSummary\` field of this response. Only agents write this summary.
 
-1. Check every item in \`missionSummary.openItems\` against the work you verified. Close it as
-   \`done\` if the work is complete, or \`dismissed\` if it no longer applies, with a reason of at
-   most 280 characters. Leave it open if you are not sure. Objective instructions state intent;
-   they do not prove completion.
+1. Check every item in \`missionSummary.openItems\` against the work you verified. Close it as \`done\` if the work is complete, or \`dismissed\` if it no longer applies, with a reason of at most 280 characters. Leave it open if you are not sure. Objective instructions state intent; they do not prove completion.
 2. Do not report a risk or suggestion that is already open or that you closed.
-3. Rewrite \`headline\` (one sentence, 140 characters) and \`summary\` (Markdown, 1,200 characters)
-   so they are true now. Organise by what the mission provides, not by objective. Keep earlier
-   outcomes that still hold and remove claims that later work replaced. Say whether each claim is
-   implemented, tested or deployed. State only durable limits; do not repeat open items.
+3. Rewrite \`headline\` (one sentence, 140 characters) and \`summary\` (Markdown, 1,200 characters) so they are true now. Organise by what the mission provides, not by objective. Keep earlier outcomes that still hold and remove claims that later work replaced. Say whether each claim is implemented, tested or deployed. State only durable limits; do not repeat open items.
 4. ${send}
    { "baseContentRevision": <missionSummary.contentRevision>,
      "baseEvidenceRevision": <missionSummary.evidenceRevision>, "headline": "...", "summary": "...",
      "closeItems": [{ "id": "<item id>", "status": "done" | "dismissed", "reason": "..." }] }
-   \`closeItems\` (at most 50) may be sent alone. If other work changed the mission since your
-   baseline, the delivery is still accepted but your headline and summary are withheld; the
-   response then tells you how to publish once for this delivery.
+   \`closeItems\` (at most 50) may be sent alone. If other work changed the mission since your baseline, the delivery is still accepted but your headline and summary are withheld; the response then tells you how to publish once for this delivery.
 
 For full detail or overflow, ${
     style === 'mcp'
@@ -700,8 +688,8 @@ function assembleAgentInstructions({
     `Project: ${projectName}`,
     '',
     '## Temporary Files',
-    'When working in a writable project checkout, use `OVERLORD_TMPDIR` for task scratch files if it points to an available directory under that checkout’s `.overlord/tmp/`. Otherwise, create and use `.overlord/tmp/` at the checkout root. Pass that directory explicitly to tools that default to a system temp folder.',
-    'If the launch provides an `OVERLORD_TMPDIR/disposable/` directory, use it for intermediates that can be removed after delivery. Keep files needed by open processes, follow-up work, or delivery artifacts outside that subdirectory.',
+    'In a writable project checkout, use `OVERLORD_TMPDIR` for task scratch files if it points under that checkout’s `.overlord/tmp/`. Otherwise, create and use `.overlord/tmp/` at the checkout root. Pass that directory explicitly to tools that default to a system temp folder.',
+    'Put intermediates that can be removed after delivery in `OVERLORD_TMPDIR/disposable/` when the launch provides it; keep files needed by open processes, follow-up work or delivery artifacts outside it.',
     '',
     '## Context Location',
     '- The current task body is in the top-level `objective.objective` field.',

@@ -292,6 +292,15 @@ Owns:
   log detail or response projection. `createExecutionRequest` refuses a
   `requested_source = run_queue` request that would give a serial mission a second active
   objective (`objective_sibling_active`, 409).
+- **Mission project move and Run Queues** (ADR 0183): queues belong to their project, so queue
+  state never follows a mission to another project. `patchMissionsById` with a new `projectId`
+  is refused (409, `mission_has_queued_objectives`) while any objective of the mission has a
+  live Run Queue entry, in any state; the client removes those entries first. A permitted move,
+  in its own transaction, deletes the mission's soft-deleted entries (finished queue history
+  that references a source-project queue) and retires each live queue scoped to the mission in
+  the source project, or, when that queue still holds another mission's entries, clears its
+  `mission_id` so it stays in the source project as an ordinary queue. The target project creates
+  the mission's queue lazily on the next enqueue. SQLite and PostgreSQL behave identically.
 - **Project resource-source launch defaults** (`patchProjectsByIdResourcesByResourceIdSourcesBySourceId`)
   are authorized as a project update and preserve the materialization descriptor fields.
 - **Creation provenance**: `createdByKind` falls back to `human` in the mapper so no client
