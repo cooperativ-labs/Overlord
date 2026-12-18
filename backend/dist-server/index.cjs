@@ -113260,6 +113260,18 @@ function isCodexLocalThreadUrl(url2) {
   return typeof url2 === "string" && url2.length === 52 && CODEX_LOCAL_THREAD_URL.test(url2);
 }
 
+// ../packages/contract/dist/deferred-work-guidance.js
+var DEFERRED_WORK_CUE = "Optional: suggest follow-up beyond the current objective.";
+var DEFERRED_WORK_CHANGE_RULE = "In change, state the observed problem, its concrete consequence or why it matters, and the specific change to make.";
+var DEFERRED_WORK_EXAMPLE = {
+  title: "Advance the fake clock before the second retry",
+  change: "The retry test waits on real time and fails intermittently in CI. Advance the fake clock between retry attempts.",
+  location: "backend/sync-worker.test.ts, retries after a 503",
+  doneWhen: "The test passes with the fake clock driving both retries."
+};
+var DEFERRED_WORK_GUIDANCE = `${DEFERRED_WORK_CUE} Omit work needed to finish this objective, work already planned, and human rollout steps (use humanActions). The operator can add a suggestion to this mission or create a new mission. Write it so a new agent can act without the originating transcript. Use an imperative title (80 characters), a precise file, function, component, or command in location (200), and an observable result in doneWhen (200). ${DEFERRED_WORK_CHANGE_RULE} The change field allows 400 characters. Use an empty array on delivery when nothing qualifies.`;
+var DEFERRED_WORK_EXAMPLE_TEXT = `Example: ${JSON.stringify(DEFERRED_WORK_EXAMPLE)}`;
+
 // ../packages/contract/dist/known-risk-guidance.js
 var KNOWN_RISK_INCLUSION_RULE = "Known risks are only credible, consequential failures the delivered change creates or materially increases: a functional regression or data loss; a security or authorization issue, including an intentional change to who can access or modify something, or to which identity or permissions govern an action, that merits review; or a meaningful performance, capacity, or operating-cost regression under realistic workloads. Report one only if knowing it could change whether the PM ships, narrows the rollout, or prioritizes follow-up.";
 var KNOWN_RISK_ENTRY_RULE = "Each entry concisely says what could happen, who or what is affected, what makes it plausible, whether it was observed or inferred, and what decision or follow-up it warrants.";
@@ -145234,7 +145246,7 @@ var reportDraftOperationsProperty = (description) => ({
       content: {
         type: "object",
         additionalProperties: true,
-        description: "upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up."
+        description: `upsert only. human_action, tradeoff and deferred_work use the deliver item shapes (humanActions, tradeoffsMade, deferredWork); known_risk and assumption use { text }. A known_risk follows the deliver knownRisks rules: only a credible, consequential failure that could change whether the PM ships, narrows the rollout, or prioritizes follow-up. For deferred_work content: ${DEFERRED_WORK_GUIDANCE} ${DEFERRED_WORK_EXAMPLE_TEXT}`
       },
       reason: stringProperty("withdraw only. Why the observation no longer applies, at most 280 characters."),
       sourceDraftId: stringProperty("import only. An abandoned draft of this objective (from overlord_report_draft abandoned[])."),
@@ -146940,10 +146952,10 @@ function overlordMcpToolCatalog({ defaultAgent }) {
         },
         deferredWork: {
           type: "array",
-          description: 'Each deferredWork item is one recommended objective outside this mission. Be very concise. title names the work in an imperative phrase. change states only the specific change that is needed. location says where to find it in the code: the file, function, component, or command. doneWhen states the observable result in one sentence. Do not add instructions on how to do the work, background, or rationale. The operator turns the item into an objective or a mission as written, so it must read as a task, not as a note. Omit work already queued as later objectives of this mission, leftover current-objective work, and human follow-up (those belong in humanActions). Vague: { title: "Fix flaky test", change: "The sync worker has a flaky test.", location: "backend", doneWhen: "It passes." }. Good: { title: "Advance the fake clock before the second retry", change: "The test asserts the retry fired but never advances the fake clock between attempts, so it passes or fails on real time.", location: "backend/sync-worker.test.ts \u203A retries after a 503", doneWhen: "The test passes 20 consecutive runs with the fake clock driving both attempts." }.',
+          description: `${DEFERRED_WORK_GUIDANCE} ${DEFERRED_WORK_EXAMPLE_TEXT}`,
           items: objectSchema({
             title: stringProperty("Required. The work as an imperative phrase, at most 80 characters."),
-            change: stringProperty("Required. The specific change that is needed, one or two sentences, at most 400 characters."),
+            change: stringProperty(`Required. ${DEFERRED_WORK_CHANGE_RULE} At most 400 characters.`),
             location: stringProperty("Required. Where to find it: file, function, component, or command, at most 200 characters."),
             doneWhen: stringProperty("Required. The observable result in one sentence, at most 200 characters.")
           }, ["title", "change", "location", "doneWhen"])
@@ -159260,11 +159272,11 @@ async function ownerAction(ctx, missionId, orchestrationId, action) {
   if (action.kind === "revoke") {
     const revokedAt = toIsoOrNull(row.revoked_at) ?? nowIso();
     if (!row.revoked_at)
-      await ctx.db.run(`UPDATE orchestrations SET revoked_at = ?, claude_cloud_conversation = NULL,
-        claude_wake_account = NULL, claude_wake_target_id = NULL WHERE id = ?`, [
-        revokedAt,
-        row.id
-      ]);
+      await ctx.db.run(
+        `UPDATE orchestrations SET revoked_at = ?, claude_cloud_conversation = NULL,
+        claude_wake_account = NULL, claude_wake_target_id = NULL WHERE id = ?`,
+        [revokedAt, row.id]
+      );
     return { orchestrationId, revokedAt };
   }
   checkState(row);
@@ -172267,7 +172279,7 @@ function applyEligibilityToRefs(refs, eligible, warnings) {
   return refs.map((ref) => {
     if (ref.kind !== "deferred_work" || ref.ref === null || kept.has(ref.ref)) return ref;
     warnings.push(
-      `Deferred work ${ref.entryId ? `draft entry ${ref.entryId}` : ref.ref} is kept in the accepted report but not shown as out-of-mission work: it matches this objective, a planned objective or a human action.`
+      `Deferred work ${ref.entryId ? `draft entry ${ref.entryId}` : ref.ref} is kept in the accepted report but excluded from suggestions: it matches this objective, a planned objective or a human action.`
     );
     return { ...ref, excludedReason: "not_out_of_mission_work" };
   });
@@ -172663,14 +172675,7 @@ var DELIVERY_EVIDENCE_RULES = `
   Human actions are only concrete work a human must perform outside completed agent work; never
   include Git actions or routine review/testing.
   Tradeoffs must describe an implementation decision, alternatives considered, and why it was chosen.
-  ${KNOWN_RISK_SHORT_RULE}
-  Deferred work is only a recommended new objective that is not part of this mission (for
-  example an out-of-scope bug). Each item is an object { title, change, location, doneWhen }:
-  an imperative title, only the specific change needed, where to find it in the code, and
-  the observable result in one sentence; no how-to, background, or rationale. Never list
-  work already in this mission's future objectives, leftover slices of the current
-  objective, or human follow-up such as deploy, secrets, or migrations (those belong in
-  humanActions).`;
+  ${KNOWN_RISK_SHORT_RULE}`;
 var CLI_PROTOCOL_WORKFLOW = `
 1. Read the current objective from the top-level \`objective\` field in this JSON response, then immediately begin executing it. This is an execution session: do not wait for more instructions or ask for confirmation.
 2. Post progress with \`ovld protocol update\` or liveness with \`ovld protocol heartbeat\`.
@@ -172690,6 +172695,7 @@ Delivery evidence:
   Every delivery should also provide a \`deliveryReport.agentReport\` in \`--payload-json\` or
   \`--payload-file\`: \`humanActions\`, \`tradeoffsMade\`, \`knownRisks\`, \`deferredWork\`, and
   \`assumptions\`. Use empty arrays when none apply.${DELIVERY_EVIDENCE_RULES}
+  ${DEFERRED_WORK_CUE} See \`ovld protocol update --help\` or \`ovld protocol deliver --help\`.
   Risk rules and examples: \`ovld protocol deliver --help\`.`;
 var MCP_PROTOCOL_WORKFLOW = `
 1. Read the current objective from the top-level \`objective\` field in this response, then immediately begin executing it. This is an execution session: do not wait for more instructions or ask for confirmation.
@@ -172711,6 +172717,7 @@ Delivery evidence:
   Every delivery should also send \`humanActions\`, \`tradeoffsMade\`, \`knownRisks\`,
   \`deferredWork\`, and \`assumptions\` on \`overlord_deliver_session\`. Use empty arrays when
   none apply.${DELIVERY_EVIDENCE_RULES}
+  ${DEFERRED_WORK_CUE} See \`overlord_update_session\` or \`overlord_deliver_session\`.
   Risk rules and examples: the knownRisks description of \`overlord_deliver_session\`.`;
 function coordinationInstructions(style) {
   const inbox = style === "mcp" ? "`overlord_inbox` with your `sessionKey`" : "`ovld protocol inbox` (it uses your cached session key)";
@@ -202228,7 +202235,7 @@ var hostedMcpToolDefinitions = catalog.map(
 
 // ../mcp/dispatch.ts
 var MCP_PROTOCOL_VERSION = "2025-11-25";
-var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.117" } };
+var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.118" } };
 var HOSTED_SERVER_BRANDING = {
   title: "Overlord",
   websiteUrl: "https://www.ovld.ai",
