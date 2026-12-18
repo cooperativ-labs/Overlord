@@ -1,6 +1,8 @@
 import type { HumanAgentRequestDto } from '@overlord/contract';
 import { HelpCircle } from 'lucide-react';
 
+import { EscalatedQuestion } from '../coordination/EscalatedQuestion.tsx';
+
 import {
   AgentSessionCardShell,
   CardBadge,
@@ -33,12 +35,24 @@ export function BlockingQuestionCard({ request }: { request: HumanAgentRequestDt
       tone={request.dismissed ? 'neutral' : 'question'}
       timestamp={request.createdAt}
       badges={
-        answerable && remainingMs !== null && remainingMs > 0 ? (
-          <CardBadge>{formatCountdown(remainingMs)}</CardBadge>
-        ) : null
+        <>
+          {request.escalationReference ? (
+            <CardBadge>{request.escalationReference}</CardBadge>
+          ) : null}
+          {answerable && remainingMs !== null && remainingMs > 0 ? (
+            <CardBadge>{formatCountdown(remainingMs)}</CardBadge>
+          ) : null}
+        </>
       }
     >
       <RequestSummaryText text={request.summary} />
+      {request.escalationReference && request.missionId ? (
+        <EscalatedQuestion
+          missionId={request.missionId}
+          requestId={request.id}
+          reference={request.escalationReference}
+        />
+      ) : null}
 
       {windowClosed ? (
         <p className="text-[11px] text-(--color-ink-dim)">This question has expired.</p>

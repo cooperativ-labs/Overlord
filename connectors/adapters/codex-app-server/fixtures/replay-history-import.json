@@ -686,14 +686,11 @@
             "events": [
               {
                 "eventId": "ev_2ede597a455b0bd70742a4206a4b26a3",
-                "producerSequence": null,
                 "occurredAt": "2026-11-20T21:45:24.061Z",
                 "kind": "prompt.submitted",
                 "severity": "info",
                 "nativeEvent": "item/completed:userMessage",
                 "nativeTurnId": "01a1faeb-d30f-7761-a52a-b80145730805",
-                "nativeCallId": null,
-                "subagentId": null,
                 "correlationId": "01a1faeb-d29d-77a2-91b0-89021afec101",
                 "origin": "user",
                 "summary": "Spawn exactly one subagent (use your spawn_agent tool) and ask it to create a file named child.txt containing the single line \"from child\" using apply_patch, and nothing else. Wait for it to finish. T\u2026[+88 chars]",
@@ -715,7 +712,6 @@
             "events": [
               {
                 "eventId": "ev_226d8efb3d1f9eba963b872be51afeb1",
-                "producerSequence": null,
                 "occurredAt": "2026-11-20T21:45:27.183Z",
                 "kind": "session.started",
                 "severity": "info",
@@ -744,7 +740,6 @@
             "events": [
               {
                 "eventId": "ev_79b07ac85e60baffd379ae3490246f1e",
-                "producerSequence": null,
                 "occurredAt": "2026-11-20T21:45:33.290Z",
                 "kind": "session.ended",
                 "severity": "info",
@@ -773,14 +768,12 @@
             "events": [
               {
                 "eventId": "ev_811398a030b010ee5c97a485f0e6d0e2",
-                "producerSequence": null,
                 "occurredAt": "2026-11-20T21:45:35.385Z",
                 "kind": "file.edited",
                 "severity": "info",
                 "nativeEvent": "item/completed:fileChange",
                 "nativeTurnId": "01a1faeb-d30f-7761-a52a-b80145730805",
                 "nativeCallId": "exec-6bdaaa2a-6f81-4276-acb6-9ce7913c6aeb",
-                "subagentId": null,
                 "correlationId": "01a1faeb-d29d-77a2-91b0-89021afec101",
                 "origin": "agent",
                 "summary": "Write a file: parent.txt",
@@ -809,14 +802,12 @@
             "events": [
               {
                 "eventId": "ev_d201df66e6b27f8c257a9e3208bdde4b",
-                "producerSequence": null,
                 "occurredAt": "2026-11-20T21:45:38.533Z",
                 "kind": "tool.completed",
                 "severity": "info",
                 "nativeEvent": "item/completed:commandExecution",
                 "nativeTurnId": "01a1faeb-d30f-7761-a52a-b80145730805",
                 "nativeCallId": "exec-73308a55-f6c3-47ee-ac96-7008611e4e71",
-                "subagentId": null,
                 "correlationId": "01a1faeb-d29d-77a2-91b0-89021afec101",
                 "origin": "agent",
                 "summary": "Run a shell command: /bin/zsh -lc \"python3 -c 'from pathlib import Path; assert Path(\\\"child.txt\\\").read_bytes() == b\\\"from child\\\\n\\\"; assert Path(\\\"parent.txt\\\").read_bytes() == b\\\"from parent\\\\n\\\"'\"",
@@ -893,7 +884,6 @@
             "events": [
               {
                 "eventId": "ev_b28233da24a2e47e766dbdc5ebea35ea",
-                "producerSequence": null,
                 "occurredAt": "2026-11-20T21:45:31.054Z",
                 "kind": "file.edited",
                 "severity": "info",
@@ -940,13 +930,10 @@
             "events": [
               {
                 "eventId": "ev_a04c1723c1f16eecff6b00b5bc6fec18",
-                "producerSequence": null,
                 "occurredAt": "2026-01-01T00:00:00.000Z",
                 "kind": "session.started",
                 "severity": "info",
                 "nativeEvent": "thread/started",
-                "nativeTurnId": null,
-                "nativeCallId": null,
                 "subagentId": "01a1faec-2574-7e33-b31f-1a6f3abb3cd7",
                 "correlationId": "01a1faeb-d29d-77a2-91b0-89021afec101",
                 "origin": "system",

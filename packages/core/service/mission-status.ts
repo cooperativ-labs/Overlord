@@ -5,10 +5,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { requestDelivery } from './agent-session/request-delivery.js';
 import { type AgentRequestRow, REQUEST_COLUMNS, requestOptions } from './agent-session/requests.js';
 import { readMissionCapacity } from './agent-orchestration.js';
-import type { ServiceContext } from './context.js';
+import { resolveMissionId, type ServiceContext } from './context.js';
 import { launchRequestSql } from './current-objective-attempt.js';
 import { ServiceError } from './errors.js';
 import { LAUNCHABLE_OBJECTIVE_STATES } from './execution-requests.js';
+import {
+  mailboxActivity,
+  mailboxCursor,
+  mailboxParticipant,
+  mailboxTransaction,
+  readMailboxCursor
+} from './mailbox.js';
 import { isManualAgentKey } from './manual-agent.js';
 import { getMissionSummary } from './missions.js';
 
@@ -396,12 +403,37 @@ export async function readMissionStatus(
   missionId: string,
   controls: Controls,
   cursor?: string,
-  waitMs = 0
+  waitMs = 0,
+  coordinatorKey?: string
 ) {
   const deadline = performance.now() + waitMs;
   if (waitMs && !cursor) throw new ServiceError('Waiting requires a cursor', 'invalid_input');
   let missionRef = missionId;
   for (;;) {
+    if (coordinatorKey !== undefined) {
+      const result = await mailboxTransaction(ctx, async tx => {
+        const addressed = await resolveMissionId(tx, missionRef);
+        const who = await mailboxParticipant(tx, addressed.id, { coordinatorKey });
+        const stream = ['mission-status'];
+        const previous = cursor === undefined ? undefined : readMailboxCursor(who, stream, cursor);
+        const view = await snapshot(tx, addressed.id, controls);
+        missionRef = view.mission.id;
+        const coordination = await mailboxActivity(tx, who);
+        const hash = digest({ ...view, coordination });
+        if (previous === hash) return null;
+        return {
+          status: previous ? ('changed' as const) : ('snapshot' as const),
+          cursor: mailboxCursor(who, stream, hash),
+          ...view,
+          coordination
+        };
+      });
+      if (result) return result;
+      const remaining = deadline - performance.now();
+      if (remaining <= 0) return { status: 'timeout' as const, cursor };
+      await delay(Math.min(remaining, 750));
+      continue;
+    }
     const view = await ctx.db.transaction(async db => {
       if (db.dialect === 'postgres')
         await db.exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY');

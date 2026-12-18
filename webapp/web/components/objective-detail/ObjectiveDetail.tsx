@@ -44,6 +44,7 @@ import {
   useUpdateObjective
 } from '../../lib/queries.ts';
 import { cn } from '../../lib/utils.ts';
+import { MissionCoordination } from '../coordination/MissionCoordination.tsx';
 import { InlineEditField } from '../InlineEditField.tsx';
 import {
   ObjectiveAttachmentList,
@@ -722,6 +723,8 @@ function DetailMainColumn(props: LayoutProps) {
           />
         </div>
       ) : null}
+
+      <MissionCoordination missionId={mission.id} objectiveId={objective.id} />
 
       <ObjectiveBlockingQuestions
         requests={requests}

@@ -319,3 +319,61 @@ Bounded coordinator runs deny project automation tokens. All actions authorize m
 project, objective and execution-request reads. Preview, start and resume additionally
 require execution-request creation and project update for queue creation. Only the
 creating operator may start or resume a preview. The run UUID grants no permissions.
+
+## Coordinator authority (ADRs 0173, 0175, 0176 and 0178)
+
+A member login and its native subagents share one trust zone. Require the
+original active member and profile, current mission and project scope and
+`execution_request:create` to coordinate. Deny project automation. The
+optional origin must be a live session created by that member in that mission.
+An origin supplies evidence only. A request ID, native ID or client label
+grants no authority. Worker eligibility additionally requires ordinary attach
+authority and equality of creator, caller, requester and owner.
+
+A coordinator key is 32 random bytes in base64url with the prefix `coord_`.
+Hash as for session keys and redact both kinds. Never substitute one kind for
+the other. Only the original owner's authenticated browser session with current
+launch authority may reissue or revoke. No API token, automation or admin
+override. Hide other owners' records behind 404. Revocation disables both
+coordinator keys and worker availability immediately.
+
+Private mailbox polling requires current mission-read permission and an
+authenticated endpoint. The coordinator must still have execution-request
+create authority. The worker must still have session attach authority and
+hold the exact request's current mailbox binding. No project automation
+credential can access the mailbox. Membership alone never authorizes a
+thread. Closed coordination preserves authenticated reads, revocation
+invalidates both endpoints, and each bounded poll rechecks access.
+
+Check-in unread counts (ADR 0177) are returned only to the session that holds
+the request's mailbox, created by the coordination owner, while coordination
+is not revoked. Escalating a blocking question requires the ask authority plus
+the same worker mailbox checks. The idle-worker notice is addressed only to the
+coordination owner's profile and carries no message content.
+
+Owner inspection (ADR 0178) requires mission-read permission. It returns
+threads only to the orchestration owner's browser session without an API
+token, while that member is active and its profile matches the
+orchestration. Every other caller, including a workspace admin, an API
+token or an agent, receives only whether a coordinated run exists.
+Inspection stamps no mailbox receipt.
+
+The escalation lookup (ADR 0184) requires mission-read permission and
+applies the same owner checks on every call. Every other caller receives
+404, as if no escalation existed. The Needs attention list (ADR 0178
+amendment) applies the same checks; every other caller receives an empty
+page, whatever cursor it sends.
+
+Claude cloud wake-up (ADR 0180) binds the cloud reference from that owner's
+authenticated originating Claude session. Only the pinned target owner's
+registered native Mac runner may claim and report a wake attempt. The dispatch
+and claim paths recheck the coordinator, the active member and launch authority.
+The runner checks the signed-in Claude account against the recorded digest before
+sending. A provider ID alone grants no permission, and a wake result grants
+no access to the inbox.
+
+Live mailbox alerts (ADR 0181) require the active orchestration owner, current
+worker or origin session, original generation, project and active owned local
+Mac target. Only that target's native runner may claim. Recheck owner access
+and the exact route before sending. A manual binding also requires local
+registration and the owner's matching Latch observer evidence.

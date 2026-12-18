@@ -21,7 +21,7 @@ function help(subcommand?: string): string {
 }
 
 // Read the real dispatch tables without booting a backend/database in a CLI help test.
-const backendCommands = new Map<string, ts.ObjectLiteralExpression>();
+const backendCommands = new Map<string, ts.Expression>();
 for (const group of [
   'session',
   'items',
@@ -34,7 +34,8 @@ for (const group of [
   'requests',
   'announcements',
   'agent-launch',
-  'mission-cards'
+  'mission-cards',
+  'mailbox'
 ]) {
   const source = readFileSync(
     new URL(`../../backend/protocol/${group}.ts`, import.meta.url),
@@ -50,7 +51,11 @@ for (const group of [
       for (const property of declaration.initializer.properties) {
         assert.ok(ts.isPropertyAssignment(property));
         assert.ok(ts.isIdentifier(property.name) || ts.isStringLiteral(property.name));
-        assert.ok(ts.isObjectLiteralExpression(property.initializer));
+        // Entries are literals or built by a local helper call (mailbox.ts).
+        assert.ok(
+          ts.isObjectLiteralExpression(property.initializer) ||
+            ts.isCallExpression(property.initializer)
+        );
         backendCommands.set(property.name.text, property.initializer);
       }
     }

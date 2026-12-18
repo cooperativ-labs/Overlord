@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 16.0.1
+  version: 16.6.1
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 189.1.0
+  x-overlord-contract-version: 189.12.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -7724,6 +7724,196 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
         '500': { $ref: '#/components/responses/InternalError' }
+  "/api/missions/{missionId}/orchestrations":
+    parameters:
+      - { name: missionId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getMissionCoordination
+      tags: [missions]
+      x-overlord-permission: mission:read
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Read the caller's view of a mission's agent coordination
+      description: >-
+        Owner inspection (ADR 0178). Every caller who can read the mission learns only whether a
+        coordinated run exists. The orchestration owner, signed in to the web app without a token
+        and still an active member, also receives their own orchestrations with every thread,
+        its agent-written messages and receipts. Other members, workspace admins and token
+        callers receive an empty `orchestrations` list. Reading stamps no fetch, acknowledgement
+        or answer. Responses carry `Cache-Control: private, no-store`.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] } ]
+      responses:
+        '200':
+          description: The caller's coordination view
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/MissionCoordinationDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  "/api/missions/{missionId}/attention":
+    parameters:
+      - { name: missionId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getMissionAttention
+      tags: [missions]
+      x-overlord-permission: mission:read
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: List the owner's unresolved coordination questions
+      description: >-
+        Owner Needs attention list (ADR 0178 amendment). Returns, oldest first, every unresolved
+        question of the caller's own orchestrations of the mission, independent of the owner
+        view's newest-200 message window: escalations linked to their human request (`answerable`
+        while that request is open), idle-worker notices that created no request, and questions
+        still waiting for an agent reply. A question leaves the list once it is answered by an
+        agent or its escalated request is resolved by a person; its message stays in thread
+        history. Only the orchestration owner, signed in to the web app without a token and still
+        an active member, receives items; every other caller, workspace admins and token callers
+        included, receives an empty page. Current ownership is checked on every call. Reading
+        stamps no fetch, acknowledgement or answer. Answers stay in the human request flow.
+        Responses carry `Cache-Control: private, no-store`.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] } ]
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Page size, default 20; integer from 1 through 50. Anything else answers 400 `invalid_input`.
+          schema: { type: string }
+        - name: cursor
+          in: query
+          required: false
+          description: >-
+            The opaque `nextCursor` of the previous page. A cursor that does not name one of the
+            caller's own messages in this mission answers 400 `invalid_cursor`.
+          schema: { type: string }
+      responses:
+        '200':
+          description: One page of unresolved questions
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoordinationAttentionPageDto' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  "/api/missions/{missionId}/escalations/{requestId}":
+    parameters:
+      - { name: missionId, in: path, required: true, schema: { type: string } }
+      - { name: requestId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: getMissionEscalation
+      tags: [missions]
+      x-overlord-permission: mission:read
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Read the private question linked to an escalated human request
+      description: >-
+        Owner lookup (ADR 0184). Returns the worker's blocking question that created the human
+        agent request `requestId`, with its reference, thread and objective, independent of the
+        owner view's newest-200 message window. Only the orchestration owner, signed in to the web
+        app without a token and still an active member, receives it; every other caller, workspace
+        admins and token callers included, receives 404 as if it did not exist. Current ownership
+        is checked on every call. Reading stamps no fetch, acknowledgement or answer. Answers stay
+        in the human request flow. Responses carry `Cache-Control: private, no-store`.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] } ]
+      responses:
+        '200':
+          description: The linked escalation
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CoordinationEscalationDto' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  "/api/missions/{missionId}/orchestrations/{id}/reissue":
+    parameters:
+      - { name: missionId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: reissueOrchestration
+      tags: [missions]
+      x-overlord-permission: execution_request:create
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Reissue an owned coordinator key
+      description: Requires the original owner in a web session with current launch authority.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [generation]
+              properties:
+                generation: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Owner receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [orchestrationId, generation, coordinatorKey, capabilities]
+                properties:
+                  orchestrationId: { type: string }
+                  generation: { type: integer }
+                  coordinatorKey: { type: string }
+                  capabilities: { type: array, items: { type: string } }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
+  "/api/missions/{missionId}/orchestrations/{id}/revoke":
+    parameters:
+      - { name: missionId, in: path, required: true, schema: { type: string } }
+      - { name: id, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: revokeOrchestration
+      tags: [missions]
+      x-overlord-permission: execution_request:create
+      x-overlord-edition: both
+      x-overlord-consumers: [webapp]
+      summary: Revoke an owned coordinator key
+      description: Requires the original owner in a web session with current launch authority.
+      security: [ { sessionCookie: [] }, { sessionBearer: [] } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties: {}
+      responses:
+        '200':
+          description: Owner receipt
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [orchestrationId, revokedAt]
+                properties:
+                  orchestrationId: { type: string }
+                  revokedAt: { type: string, format: date-time }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '500': { $ref: '#/components/responses/InternalError' }
   "/api/missions/{id}/summary/seen":
     parameters:
       - name: id
@@ -13781,6 +13971,173 @@ components:
             A watermark from a summary read (`watermark`, `narrativeWatermark`, `itemsWatermark` or their maximum); any
             `Date.parse`-able text, stored normalized to UTC. It must not be later than the newest
             delivery, question or choice request, retained narrative change, or live cross-mission agent close of the mission.
+    MissionCoordinationDto:
+      type: object
+      additionalProperties: false
+      required: [ coordinated, orchestrations ]
+      properties:
+        coordinated:
+          type: boolean
+          description: True when any execution request of the mission belongs to an orchestration.
+        orchestrations:
+          type: array
+          description: The caller's own orchestrations; always empty for anyone but the owner's web session.
+          items: { $ref: '#/components/schemas/OwnedOrchestrationDto' }
+    OwnedOrchestrationDto:
+      type: object
+      additionalProperties: false
+      required: [ orchestrationId, generation, state, createdAt, lastUsedAt, closedAt, revokedAt, threads ]
+      properties:
+        orchestrationId: { type: string }
+        generation:
+          type: integer
+          description: Current key generation; send it to reissue.
+        state: { type: string, enum: [ open, closed, revoked ] }
+        createdAt: { $ref: '#/components/schemas/DateTime' }
+        lastUsedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        closedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        revokedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        threads:
+          type: array
+          items: { $ref: '#/components/schemas/CoordinationThreadDto' }
+    CoordinationThreadDto:
+      type: object
+      additionalProperties: false
+      required: [ threadId, executionRequestId, objectiveId, objectiveTitle, objectiveDisplayKey, requestStatus, unansweredCount, omittedCount, messages ]
+      properties:
+        threadId: { type: string }
+        executionRequestId: { type: string }
+        objectiveId: { type: string }
+        objectiveTitle: { oneOf: [ { type: string }, { type: 'null' } ] }
+        objectiveDisplayKey: { oneOf: [ { type: string }, { type: 'null' } ] }
+        requestStatus: { type: string }
+        completionHeld: { type: boolean, description: Latch held the completion alert behind an active turn. }
+        completionWakeStatus:
+          type: string
+          enum: [ pending, sent, failed, uncertain, cancelled, runner_unavailable, account_changed ]
+          description: Optional notification receipt for the worker's completion or failure.
+        unansweredCount:
+          type: integer
+          description: Messages in the thread that need a reply and have no answer.
+        omittedCount:
+          type: integer
+          description: Older messages not included; at most the newest 200 are returned.
+        messages:
+          type: array
+          items: { $ref: '#/components/schemas/CoordinationMessageDto' }
+    CoordinationMessageDto:
+      type: object
+      additionalProperties: false
+      description: >-
+        One agent-written message. `body` and `kind` are untrusted agent text; clients render them
+        as escaped plain text and never as an approval, answer or command.
+      required: [ messageId, sequence, author, authorKind, kind, body, needsReply, blocking, inReplyTo, storedAt, fetchedAt, acknowledgedAt, answeredAt, escalatedAt, escalationReference, escalationRequestId, undeliverableAt, unanswered ]
+      properties:
+        messageId: { type: string }
+        sequence: { type: string, description: Decimal orchestration sequence. }
+        author: { type: string, enum: [ coordinator, worker ] }
+        authorKind: { type: string, enum: [ agent ], description: Always agent; humans never write to a thread. }
+        kind: { type: string }
+        body: { type: string }
+        needsReply: { type: boolean }
+        blocking: { type: boolean }
+        inReplyTo: { oneOf: [ { type: string }, { type: 'null' } ] }
+        storedAt: { $ref: '#/components/schemas/DateTime' }
+        fetchedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        acknowledgedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        answeredAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        escalatedAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        escalationReference:
+          description: The escalation's per-mission reference (ADR 0184), such as `Q2`; null when not escalated.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        escalationRequestId:
+          description: The human agent request created by the escalation; null when not escalated or when no request was created.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        undeliverableAt:
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        held: { type: boolean, description: Latch held the accepted alert behind an active turn. }
+        pollingOnly: { type: boolean, description: No supported live alert route. }
+        wakeStatus:
+          type: string
+          enum: [ pending, sent, failed, uncertain, cancelled, runner_unavailable, account_changed ]
+          description: Optional notification receipt. Sent means accepted by the provider, including queued alerts.
+        unanswered: { type: boolean, description: Needs a reply and has no answer yet. }
+    CoordinationEscalationDto:
+      type: object
+      additionalProperties: false
+      description: >-
+        One escalated worker question of the caller's own orchestration (ADR 0184). `message.body`
+        and `message.kind` are untrusted agent text.
+      required: [ reference, agentRequestId, orchestrationId, orchestrationState, threadId, executionRequestId, objectiveId, objectiveTitle, objectiveDisplayKey, message ]
+      properties:
+        reference: { type: string, description: 'Per-mission reference such as `Q2`.' }
+        agentRequestId: { oneOf: [ { type: string }, { type: 'null' } ] }
+        orchestrationId: { type: string }
+        orchestrationState: { type: string, enum: [ open, closed, revoked ] }
+        threadId: { type: string }
+        executionRequestId: { type: string }
+        objectiveId: { type: string }
+        objectiveTitle: { oneOf: [ { type: string }, { type: 'null' } ] }
+        objectiveDisplayKey: { oneOf: [ { type: string }, { type: 'null' } ] }
+        message: { $ref: '#/components/schemas/CoordinationMessageDto' }
+    CoordinationAttentionItemDto:
+      type: object
+      additionalProperties: false
+      description: >-
+        One unresolved question of the caller's own orchestration (ADR 0178 amendment).
+        `message.body` and `message.kind` are untrusted agent text.
+      required: [ attention, answerable, reference, agentRequestId, agentRequestStatus, ownerNotifiedAt, orchestrationId, orchestrationState, threadId, executionRequestId, objectiveId, objectiveTitle, objectiveDisplayKey, message ]
+      properties:
+        attention:
+          type: string
+          enum: [ escalation, idle_notice, awaiting_reply ]
+          description: >-
+            `escalation`: the worker escalated it to a person. `idle_notice`: the worker went idle
+            and the owner received a content-free notice, with no human request. `awaiting_reply`:
+            still waiting for an agent reply.
+        answerable:
+          type: boolean
+          description: An escalation whose human request is open and can be answered in the request flow.
+        reference:
+          description: The escalation's per-mission reference (ADR 0184); null when not escalated.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        agentRequestId:
+          description: The human agent request created by the escalation; null when none.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        agentRequestStatus:
+          description: Status of that human request; null when none.
+          oneOf: [ { $ref: '#/components/schemas/AgentRequestStatus' }, { type: 'null' } ]
+        ownerNotifiedAt:
+          description: When the owner received the idle-worker notice; null when none was sent.
+          oneOf: [ { $ref: '#/components/schemas/DateTime' }, { type: 'null' } ]
+        orchestrationId: { type: string }
+        orchestrationState: { type: string, enum: [ open, closed, revoked ] }
+        threadId: { type: string }
+        executionRequestId: { type: string }
+        objectiveId: { type: string }
+        objectiveTitle: { oneOf: [ { type: string }, { type: 'null' } ] }
+        objectiveDisplayKey: { oneOf: [ { type: string }, { type: 'null' } ] }
+        message: { $ref: '#/components/schemas/CoordinationMessageDto' }
+    CoordinationAttentionPageDto:
+      type: object
+      additionalProperties: false
+      required: [ items, nextCursor, totalCount ]
+      properties:
+        items:
+          type: array
+          maxItems: 50
+          items: { $ref: '#/components/schemas/CoordinationAttentionItemDto' }
+        nextCursor:
+          description: Opaque cursor of the next page; null on the last page.
+          oneOf: [ { type: string }, { type: 'null' } ]
+        totalCount: { type: integer, minimum: 0, description: Unresolved questions across all pages. }
     MissionSummarySeenResponse:
       type: object
       required: [ seenAt ]
@@ -17899,6 +18256,12 @@ components:
             - { $ref: '#/components/schemas/DateTime' }
             - type: 'null'
         createdAt: { $ref: '#/components/schemas/DateTime' }
+        escalationReference:
+          type: string
+          description: >-
+            Present only on a worker escalation of a blocking coordination question (ADR 0184): the
+            stable, server-generated per-mission reference, such as `Q2`, that also marks the private
+            question in the owner's coordination view. Never agent text.
     AgentRequestDeliveryDto:
       type: object
       required: [ mode, reason, state, observedAt, stage ]

@@ -14,6 +14,12 @@ test('redactSecrets masks an out_ token but keeps the non-secret prefix', () => 
   assert.ok(!masked.includes('deadbeef'));
 });
 
+test('redactSecrets fully masks coordinator and worker keys in diagnostics', () => {
+  for (const prefix of ['coord_', 'sess_']) {
+    assert.equal(redactSecrets('error ' + prefix + 'x'.repeat(43)), 'error [redacted]');
+  }
+});
+
 test('redactSecrets leaves non-token text untouched', () => {
   assert.equal(redactSecrets('nothing secret here'), 'nothing secret here');
 });

@@ -1,5 +1,6 @@
 import { PERMISSIONS } from '@overlord/auth';
 import type { CaptureBindingState } from '@overlord/contract';
+import { z } from 'zod';
 
 import { readDeliveryReceipt } from '../../packages/core/service/delivery-finalization.ts';
 import {
@@ -35,12 +36,32 @@ import {
   objectiveRefFlag,
   parseJsonArrayInput,
   parseJsonObjectInput,
+  type ProtocolRequestBody,
   requireFlag,
   resolveInput,
   sessionKeyFlag,
   strFlag,
   type SubcommandTable
 } from './flags.ts';
+
+function successor(body: ProtocolRequestBody) {
+  const flags = body.flags ?? {};
+  if (!('--mailbox-successor-json' in flags || '--mailbox-successor-file' in flags)) return;
+  let value: unknown;
+  try {
+    value = JSON.parse(
+      resolveInput(body, '--mailbox-successor-json', '--mailbox-successor-file') ?? ''
+    );
+  } catch {
+    throw new ApiError(400, 'Invalid mailbox successor', undefined, 'invalid_input');
+  }
+  const parsed = z
+    .strictObject({ previousSessionId: z.string().min(1), replaceLive: z.boolean().optional() })
+    .safeParse(value);
+  if (!parsed.success)
+    throw new ApiError(400, 'Invalid mailbox successor', undefined, 'invalid_input');
+  return parsed.data;
+}
 
 // ---- Session lifecycle protocol subcommands -------------------------------
 //
@@ -149,6 +170,7 @@ export const sessionSubcommands: SubcommandTable = {
     projectAutomation: 'denied',
     handler: (ctx, body) =>
       attachSession({
+        mailboxSuccessor: successor(body),
         ctx,
         missionId: missionRefFlag(body),
         agentIdentifier: strFlag(body, '--agent') ?? 'unknown',
@@ -262,7 +284,8 @@ export const sessionSubcommands: SubcommandTable = {
             label: string;
             kind: string;
           }>(body, '--options-json', '--options-file', 'ask options') ?? [],
-        allowsFreeText: !boolFlag(body, '--no-free-text')
+        allowsFreeText: !boolFlag(body, '--no-free-text'),
+        blockingMessageId: strFlag(body, '--blocking-message-id')
       })
   },
 
@@ -388,6 +411,7 @@ export const sessionSubcommands: SubcommandTable = {
     projectAutomation: 'denied',
     handler: (ctx, body) =>
       resumeFollowUp({
+        historyExecutionRequestId: strFlag(body, '--history-execution-request-id'),
         ctx,
         missionId: missionRefFlag(body),
         objectiveId: objectiveRefFlag(body),

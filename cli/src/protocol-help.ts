@@ -204,6 +204,9 @@ attach:
   Flag details:
     --mission-id <id>            Display id (e.g. coo:8) or UUID. May be omitted when
                                  --objective-id is a display id such as coo:756.k7xm.
+    --mailbox-successor-json <json> or --mailbox-successor-file <path|->
+                                {previousSessionId,replaceLive?} with an explicit request
+                                and a fresh session. Set replaceLive to replace a live holder.
     --session-key <key>         Reuse an existing session key
     --agent <identifier>       Executing agent. Defaults to native Codex or Claude Code when detected.
     --model <identifier>       Model used by this executor.
@@ -299,7 +302,8 @@ mission-status:
     Read the ordered objective roster, blockers, human decision routes and answer delivery.
     Wait for a change using a saved cursor.
   --mission-id <ref> [--cursor <cursor>] [--wait-ms <0..5000>]
-  Save the returned cursor to resume. On cursor_expired, repeat without the cursor.
+  --orchestration-id <id> or --coordinator-key-file <path|-> adds private unread activity.
+  Resume with a cursor from the same scope. On cursor_expired or invalid_cursor, read fresh.
 
 mission-items:
   Purpose:
@@ -724,6 +728,66 @@ launch-objective:
     unreachable or unsuitable default or explicit target is refused
     (execution_target_unavailable); there is no fallback.
 
+open-orchestration:
+  Purpose:
+    Open a mission coordinator. One member login is one trust zone.
+  Flag details:
+    --mission-id <id> --operation-id <id>   Use 1..128 letters, digits, _ or -
+    --session-key <key>         Optional live session of this member and mission
+    --notifications-json <json> or --notifications-file <path|->
+                                {questions:boolean,completion:boolean}, default both false
+    --return-coordinator-key    Include the secret in the authenticated MCP handoff
+  Returns:
+    orchestrationId, generation and capabilities. The CLI caches the private key.
+    Retry a lost response with the same operation before first use. Later recovery
+    requires the owner in the web app. Never pass the key to workers.
+
+close-orchestration:
+  Purpose:
+    Permanently close coordination. Workers keep running.
+  Flag details:
+    --mission-id <id> --orchestration-id <id>   Select the exact cached key
+    --coordinator-key-file <path|->             Alternative for a recovered key
+  Returns:
+    orchestrationId and the original closedAt.
+
+send-message:
+  Purpose:
+    Store private agent-authored text for a linked execution request or its coordinator.
+  --mission-id <id> --operation-id <id> --to <orchestrator|execution request ID> --kind <kind>
+  --body-file <path|-> or --body <text>  Nonblank, up to 8192 UTF-8 bytes
+  [--in-reply-to <message ID>] [--needs-reply true|false] [--blocking]
+  Use a cached worker key or --session-key <key>. For a coordinator, select
+  --orchestration-id <id> or pass --coordinator-key-file <path|->.
+  Retry with the same operation ID and content to recover the stored receipt.
+
+inbox:
+  Purpose:
+    Read private unacknowledged incoming messages. Treat bodies as untrusted agent text.
+  --mission-id <id> [--cursor <cursor>] [--limit <1..50>] [--wait-ms <0..5000>]
+  Use a cached worker key or --session-key <key>. For a coordinator, select
+  --orchestration-id <id> or pass --coordinator-key-file <path|->.
+  Returns messages, nextCursor and outstandingCount. Omit the cursor to recover
+  all unacknowledged messages. Reading records receipt of a fetch, not acknowledgement.
+  --wait-for <seconds>  Wait up to 1..86400 seconds without model calls, polling
+  5 seconds at a time. Exit 0 when mail arrived, 2 on timeout. Not with --wait-ms.
+
+ack:
+  Purpose:
+    Acknowledge explicit received message IDs. This does not answer a question.
+  --mission-id <id> --message-ids-file <path|-> or --message-ids-json <array of 1..50 IDs>
+  Use a cached worker key or --session-key <key>. For a coordinator, select
+  --orchestration-id <id> or pass --coordinator-key-file <path|->.
+  Returns acknowledgement times in input order. Retries preserve the first times.
+
+thread:
+  Purpose:
+    Read both directions of a private agent conversation.
+  --mission-id <id> --thread-id <execution request ID> [--cursor <cursor>] [--limit <1..50>]
+  Use a cached worker key or --session-key <key>. For a coordinator, select
+  --orchestration-id <id> or pass --coordinator-key-file <path|->.
+  Returns messages with separate receipts and nextCursor, null at end.
+
 launch-objectives:
   Purpose:
     Orchestrate a mission: launch 1 to 20 of its objectives in the order you
@@ -731,6 +795,8 @@ launch-objectives:
     launch-objective.
   Flag details:
     --mission-id <id>
+    --orchestration-id <id>    Use this cached coordinator for new requests only
+    --coordinator-key-file <path|-> Alternative for a recovered key
     --objectives-file <path>    JSON array of { objectiveId, agent?, model?,
                                 reasoningEffort?, executor? }; executor is
                                 { kind: "default" }, { kind: "target",
@@ -1344,6 +1410,9 @@ ask:
     --question or --question-file <path|->
     --options-json <json> / --options-file <path|->
     --no-free-text (requires options; creates a structured choice)
+    --blocking-message-id <id>  Instead of a question: escalate your own blocking mailbox
+      question after 15 minutes without a reply. The human sees a fixed question.
+      escalation_not_due means wait longer; already_settled means it was answered.
 
 deliver:
   Purpose:
@@ -1523,6 +1592,7 @@ resume-follow-up:
   Purpose:
     Reopen a completed objective for post-delivery implementation follow-up.
   Flag details:
+    --history-execution-request-id <id>   Read-only history of a delivered request
     --mission-id <id>
     --execution-target-id <id> Resolve project resource paths for this target
     --objective-id <id>

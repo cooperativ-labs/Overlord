@@ -137,9 +137,9 @@ async function respond(
 const INIT = { userAgent: 'overlord/0.170.0 (x) (overlord; test)' };
 
 type PostedEvent = {
-  subagentId: string | null;
-  correlationId: string | null;
-  nativeEvent: string | null;
+  subagentId?: string;
+  correlationId?: string;
+  nativeEvent?: string;
   kind: string;
   payload: { paths?: string[]; detail?: string };
 };
@@ -678,9 +678,9 @@ test('supervisor: a resumed session imports its tree history once, through the l
   assert.deepEqual(
     events.map(event => [event.kind, event.subagentId, event.payload.paths ?? null]),
     [
-      ['prompt.submitted', null, null],
+      ['prompt.submitted', undefined, null],
       ['session.started', CHILD, null],
-      ['file.edited', null, ['parent.txt']],
+      ['file.edited', undefined, ['parent.txt']],
       ['file.edited', CHILD, ['child.txt']]
     ]
   );

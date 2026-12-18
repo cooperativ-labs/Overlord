@@ -1,4 +1,5 @@
 import { normalizeAgentLaunchFlags } from '@overlord/contract';
+import { CLAUDE_WAKE } from '@overlord/core/service/claude-cloud-wake-policy';
 import {
   executeLocalTargetMutation,
   parseMutationFromMetadata
@@ -99,7 +100,8 @@ export async function runRunnerOnce({
   const privateResourceRead =
     mutation?.capability === 'readProjectResource' ||
     mutation?.capability === 'writeProjectResource';
-  if (projectId && executionTargetId && !privateResourceRead) {
+  const privateWake = mutation?.capability === CLAUDE_WAKE;
+  if (projectId && executionTargetId && !privateResourceRead && !privateWake) {
     try {
       await reportRunnerResourceObservations({
         backend: runtime.backend,
@@ -119,12 +121,15 @@ export async function runRunnerOnce({
     // work was never retried and the UI kept rendering "Queued" forever with nothing
     // anywhere saying why. Reporting the failure returns the objective to a launchable
     // state on the first poll instead of stranding it until someone clears the queue.
-    if (!privateResourceRead) {
+    if (!privateResourceRead && !privateWake) {
       await runtime.backend.post({ path: `/api/runner/requests/${requestId}/launching` });
     }
     if (mutation) {
       const mutationResult = await executeLocalTargetMutation({
         mutation,
+        authorizeAlert: async () => {
+          await runtime.backend.post({ path: `/api/runner/requests/${requestId}/launching` });
+        },
         workingDirectory:
           typeof requestRecord.workingDirectory === 'string' ? requestRecord.workingDirectory : null
       });
@@ -144,6 +149,10 @@ export async function runRunnerOnce({
         mutation.capability === 'inspectLatchSession' &&
         !mutationResult.ok &&
         mutationResult.code === 'LATCH_SESSION_ABSENT';
+      if (privateWake) {
+        if (json) printJson({ requestId, processed: true });
+        return { launched: false, longPoll, processed: true };
+      }
       if (privateResourceRead) {
         if (json) printJson({ requestId, processed: true });
         else

@@ -43,6 +43,8 @@ export type LatchSendMessageOutcome = {
    * True when nothing was sent because Latch's receipt for `previousOperationId`
    * showed the earlier attempt had already been delivered.
    */
+  held?: boolean;
+  pollingOnly?: boolean;
   reconciled?: boolean;
 };
 
@@ -79,7 +81,11 @@ function defaultLatchConversationConnect({
 
 type ConversationAvailability = { enabled: boolean; reason: string | null };
 
+type Alert = { connector: 'claude' | 'codex'; authorize: () => Promise<void> };
 type ConversationState = {
+  connector: unknown;
+  pending: boolean;
+  queue: boolean;
   phase: LatchConversationPhase | null;
   sendMessage: ConversationAvailability;
 };
@@ -105,6 +111,11 @@ function parseConversationState(value: unknown): ConversationState | null {
   if (!availability) return null;
   return {
     phase,
+    connector: (cast.connector as { id?: unknown })?.id,
+    pending:
+      (cast.pendingRequest !== null && cast.pendingRequest !== undefined) ||
+      (cast.resolveRequest as { enabled?: unknown })?.enabled === true,
+    queue: cast.hostQueueTiming === 'afterTurn',
     sendMessage: {
       enabled: availability.enabled === true,
       reason: trimmedOrNull(availability.reason)
@@ -158,6 +169,7 @@ export async function sendLatchMessage({
   providerSessionId,
   operationId,
   text,
+  alert,
   waitForIdleMs = DEFAULT_LATCH_SEND_WAIT_MS,
   previousOperationId = null,
   notAfter = null,
@@ -170,6 +182,7 @@ export async function sendLatchMessage({
   providerSessionId: string;
   operationId: string;
   text: string;
+  alert?: Alert;
   waitForIdleMs?: number | null;
   previousOperationId?: string | null;
   notAfter?: string | null;
@@ -226,6 +239,7 @@ export async function sendLatchMessage({
       subprotocol: latchConversationSubprotocol(resolved.gateway)
     }),
     operationId: opId,
+    alert,
     text: body,
     idleBudgetMs,
     previousOperationId: previousOpId && previousOpId !== opId ? previousOpId : null
@@ -237,6 +251,8 @@ export async function sendLatchMessage({
     status: status.status,
     reason: status.reason,
     deliveredAt: now().toISOString(),
+    ...(status.held ? { held: true } : {}),
+    ...(status.pollingOnly ? { pollingOnly: true } : {}),
     ...(status.reconciled ? { reconciled: true } : {})
   };
 }
@@ -251,17 +267,25 @@ export async function sendLatchMessage({
  */
 function runConversationOperation({
   socket,
+  alert,
   operationId,
   text,
   idleBudgetMs,
   previousOperationId = null
 }: {
+  alert?: Alert;
   socket: LatchConversationSocket;
   operationId: string;
   text: string;
   idleBudgetMs: number;
   previousOperationId?: string | null;
-}): Promise<{ status: LatchSendMessageStatus; reason: string | null; reconciled?: boolean }> {
+}): Promise<{
+  status: LatchSendMessageStatus;
+  reason: string | null;
+  held?: boolean;
+  pollingOnly?: boolean;
+  reconciled?: boolean;
+}> {
   return new Promise((resolve, reject) => {
     let settled = false;
     let sent = false;
@@ -287,6 +311,8 @@ function runConversationOperation({
     const finish = (outcome: {
       status: LatchSendMessageStatus;
       reason: string | null;
+      held?: boolean;
+      pollingOnly?: boolean;
       reconciled?: boolean;
     }) => {
       if (settled) return;
@@ -337,9 +363,40 @@ function runConversationOperation({
       );
     };
 
+    let authorizing = false;
     const applyState = (state: ConversationState) => {
       lastState = state;
       if (sent || settled || awaitingReceipt) return;
+      if (alert) {
+        const unsupported =
+          state.connector !== alert.connector ||
+          (alert.connector === 'codex' &&
+            !state.queue &&
+            !state.pending &&
+            state.phase !== 'awaiting_input');
+        if (
+          unsupported ||
+          state.pending ||
+          !state.sendMessage.enabled ||
+          !(state.phase === 'idle' || (state.phase === 'working' && state.queue))
+        ) {
+          finish({ status: 'refused', reason: null, pollingOnly: unsupported });
+          return;
+        }
+        if (authorizing) return;
+        authorizing = true;
+        const authorizedEpoch = epoch;
+        const authTimer = arm(() => finish({ status: 'refused', reason: null }), 10000);
+        void alert.authorize().then(
+          () => {
+            clearTimeout(authTimer);
+            if (epoch === authorizedEpoch) deliver();
+            else finish({ status: 'refused', reason: null });
+          },
+          () => finish({ status: 'refused', reason: null })
+        );
+        return;
+      }
       if (state.sendMessage.enabled) {
         deliver();
         return;
@@ -429,6 +486,7 @@ function runConversationOperation({
             // turn. It is delivered: Latch owns it from here.
             finish({
               status: 'accepted',
+              ...(alert ? { held: true } : {}),
               reason: "Latch queued the answer behind the agent's current turn."
             });
             return;

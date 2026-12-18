@@ -475,7 +475,6 @@
             "events": [
               {
                 "eventId": "ev_226d8efb3d1f9eba963b872be51afeb1",
-                "producerSequence": null,
                 "occurredAt": "2026-01-01T00:00:00.000Z",
                 "kind": "session.started",
                 "severity": "info",
@@ -504,17 +503,14 @@
             "events": [
               {
                 "eventId": "ev_69fcde853d23e86b0f31838ffe28d9ff",
-                "producerSequence": null,
                 "occurredAt": "2026-01-01T00:00:00.000Z",
                 "kind": "notice",
                 "severity": "info",
                 "nativeEvent": "turn/started",
                 "nativeTurnId": "01a1faeb-e98e-7f92-9764-6130255aed13",
-                "nativeCallId": null,
                 "subagentId": "01a1faeb-e92a-7711-8210-2250b334ce2f",
                 "correlationId": "01a1faeb-d29d-77a2-91b0-89021afec101",
                 "origin": "system",
-                "summary": null,
                 "payload": {
                   "detail": "inProgress"
                 }
@@ -533,7 +529,6 @@
             "events": [
               {
                 "eventId": "ev_7442893227e36fcd2cd49aa064ddb500",
-                "producerSequence": null,
                 "occurredAt": "2026-01-01T00:00:00.000Z",
                 "kind": "tool.called",
                 "severity": "info",
@@ -641,7 +636,6 @@
             "events": [
               {
                 "eventId": "ev_b28233da24a2e47e766dbdc5ebea35ea",
-                "producerSequence": null,
                 "occurredAt": "2026-01-01T00:00:00.000Z",
                 "kind": "file.edited",
                 "severity": "info",

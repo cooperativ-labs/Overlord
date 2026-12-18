@@ -46,7 +46,8 @@ export default defineConfig({
             { label: 'Context and artifacts', slug: 'context-and-artifacts' },
             { label: 'From "Run" to delivery', slug: 'docs-for-agents/mission-launch-lifecycle' },
             { label: 'Review deliveries', slug: 'reviewing-work' },
-            { label: 'Retries and blocked work', slug: 'retries-and-blocked-work' }
+            { label: 'Retries and blocked work', slug: 'retries-and-blocked-work' },
+            { label: 'Coordinate agents', slug: 'agent-coordination' }
           ]
         },
         {

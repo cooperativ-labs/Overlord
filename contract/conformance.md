@@ -83,7 +83,7 @@ HTTP(S) bridge must not dispatch the Codex scheme (ADR 0124).
 - `missions.created_by_kind`, `objectives.created_by_kind`: `human`, `agent`, `automation`
 - `objectives.title_source`, `objectives.summary_source`: `generated`, `agent`, `user`; `objectives.title_status`, `objectives.summary_status`: `pending`, `failed`; `objectives.summary_request_kind`: `automatic`, `explicit`; `objectives.instruction_author_kind`: `human`, `agent`, `automation`; `objectives.summary_failure_code`: `provider_unavailable`, `provider_error`, `invalid_output`, `unfaithful_output` (ADR 0057)
 - `project_statuses.type`: `draft`, `next`, `execute`, `review`, `complete`, `blocked`, `cancelled`
-- `execution_requests.status`: `queued`, `claimed`, `launching`, `launched`, `failed`, `cleared`, `cancelled`, `expired`
+- `execution_requests.status`: `queued`, `claimed`, `launching`, `launched`, `failed`, `cleared`, `cancelled`, `expired`, `delegated` (ADR 0171)
 - `run_queue_entries.state`: `waiting`, `blocked`, `dispatched`, `running`
 - `agent_sessions.delivery_state`: `not_delivered`, `delivered`, `pending_redelivery`
 - `mission_events.type`: `update`, `user_follow_up`, `alert`, `discussion_summary`, `decision`, `ask`, `answer`, `permission_request`, `delivery`, `execution_requested`, `awaiting_approval`, `status_change`
@@ -110,6 +110,7 @@ HTTP(S) bridge must not dispatch the Codex scheme (ADR 0124).
 - `outbox_messages.topic`, `worker_jobs.type`
 - RBAC permission names
 - Connector/agent identifiers
+- Decoded `orchestration_messages.kind_base64` (ADR 0176)
 
 Full value lists live in the database schema contract "Controlled Vocabularies" section.
 

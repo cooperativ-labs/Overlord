@@ -15,6 +15,7 @@
 // provider adapts between these payloads and its DTOs.
 import type { LocalTargetErrorCode, TargetObservationState } from '@overlord/contract';
 
+import { CLAUDE_WAKE } from '../claude-cloud-wake-policy.ts';
 import type { LatchHostIdentityInput, LatchHostIdentityResult } from '../latch-host-identity.ts';
 
 import type {
@@ -487,6 +488,7 @@ export interface StopLatchSessionResult {
  * synthesizes keystrokes or resumes a headless copy of the session.
  */
 export interface SendLatchMessageInput extends LatchSessionInput {
+  alert?: { connector: 'claude' | 'codex'; authorize: () => Promise<void> };
   /**
    * Caller-supplied idempotency key for this delivery. It is the Latch
    * `operationId` *and* the queue's idempotency key, so a retried call can
@@ -510,6 +512,8 @@ export interface SendLatchMessageInput extends LatchSessionInput {
 }
 
 export interface SendLatchMessageResult {
+  held?: boolean;
+  pollingOnly?: boolean;
   providerSessionId: string;
   operationId: string;
   /**
@@ -629,13 +633,13 @@ export const LOCAL_TARGET_CAPABILITY_NAMES = [
 ] as const satisfies readonly CapabilityName[];
 
 /** Every capability that may be carried over the runner queue. */
-export type QueueableCapabilityName = Exclude<CapabilityName, 'launchAgent'>;
+export type QueueableCapabilityName = Exclude<CapabilityName, 'launchAgent'> | typeof CLAUDE_WAKE;
 
 /** Type guard: is `value` a capability the runner queue will execute? */
 export function isQueueableCapabilityName(value: unknown): value is QueueableCapabilityName {
   return (
     typeof value === 'string' &&
     value !== 'launchAgent' &&
-    (LOCAL_TARGET_CAPABILITY_NAMES as readonly string[]).includes(value)
+    (value === CLAUDE_WAKE || (LOCAL_TARGET_CAPABILITY_NAMES as readonly string[]).includes(value))
   );
 }

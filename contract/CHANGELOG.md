@@ -21,11 +21,19 @@ requires a fresh healthy or degraded runner registration. Current desktop
 runners register on first claim. Browser-only sessions send no device identity
 headers. Protocol, MCP and native mobile need no client changes.
 
-## [189.1.0] - 2026-12-17
+Contract impact: none. Mission coo:1539 (objective 46d4) documents agent
+coordination for users: the new public guide `docs/.../agent-coordination.mdx`,
+the CLI and MCP reference tables, the CLI README, the agent-protocol page and
+the connector orchestration reference (connectors 0.3.116). It describes only
+behavior already specified by ADRs 0173 to 0180 and adds the four mailbox
+commands to the CLI's key-command help list. No interface, data or behavior
+changes.
+
+## [189.12.0] - 2026-12-18
 
 ### Version
 
-- Minor contract version 189.1.0, from 189.0.1.
+- Minor contract version 189.12.0, from 189.11.0.
 
 Contract impact: minor. [ADR 0183](decisions/0183-mission-with-queued-objectives-cannot-change-project.md)
 defines what a cross-project mission move does to Run Queue state (mission coo:1552).
@@ -34,13 +42,201 @@ It used to fail with a 500 on PostgreSQL and leave queue rows in the old project
 ### REST
 
 - `patchMissionsById` with a new `projectId` answers 409 `mission_has_queued_objectives`
-  while any objective of the mission has a live Run Queue entry (OpenAPI 16.0.1).
+  while any objective of the mission has a live Run Queue entry (OpenAPI 16.6.1).
 
 ### Data
 
 - A permitted move deletes the mission's soft-deleted `run_queue_entries` and retires the
   mission's live queue in the source project, or clears its `mission_id` when it still holds
   other missions' entries. No schema change.
+
+## [189.11.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.11.0, from 189.10.0.
+
+### Needs attention
+
+Contract impact: minor. An amendment to ADR 0178 adds the owner's Needs
+attention list. OpenAPI 16.6.0 adds `GET /api/missions/{missionId}/attention`
+(`getMissionAttention`, `mission:read`, webapp consumer) with
+`CoordinationAttentionPageDto` and `CoordinationAttentionItemDto`: every
+unresolved question of the caller's own orchestrations in the mission, oldest
+first, in opaque keyset pages (default 20, at most 50; bad input answers 400
+`invalid_input` or `invalid_cursor`), independent of the newest-200 thread
+window. Each item is classified as `escalation` (with its `Q<n>` reference,
+human request and its status; `answerable` while the request is open),
+`idle_notice` (owner notified, no human request) or `awaiting_reply`. A
+question leaves the list once answered by an agent or resolved by a person and
+stays in history. Same owner checks as ADR 0178 on every call; everyone else,
+admins, tokens and project grants included, gets an empty page. Reading stamps
+no receipt; responses are `private, no-store`. The web coordination view shows
+the list above the recent history and links answerable escalations to their
+request card. No data, Protocol, MCP, CLI or mobile change.
+
+## [189.10.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.10.0, from 189.9.0.
+
+### Escalation references
+
+Contract impact: minor. ADR 0184 gives each worker escalation a stable,
+server-generated per-mission reference `Q<n>` (nullable
+`orchestration_messages.escalation_number`, unique per workspace and mission,
+additive migration on both engines). The fixed human question of ADR 0177 names
+the reference, so two escalations from one worker no longer read the same.
+`AgentRequestDto` adds optional `escalationReference`; `CoordinationMessageDto`
+adds `escalationReference` and `escalationRequestId`. OpenAPI 16.5.0 adds
+`GET /api/missions/{missionId}/escalations/{requestId}` (`getMissionEscalation`,
+`mission:read`, webapp consumer): the private question behind one escalated
+human request, independent of the owner view's 200-message window, for the
+current owner's web session only under the ADR 0178 checks; everyone else gets
+404. Reading stamps no receipt and responses are `private, no-store`. Answers
+stay in the human request flow. The web request card shows the reference and
+the owner's question; the coordination view marks the message. No Protocol
+command, MCP, CLI or mobile change.
+
+## [189.9.0] - 2026-12-17
+
+### Coordination
+
+- Contract impact: minor. Hosted MCP and the local connector MCP accept
+  optional `externalSessionId` on `overlord_attach_session`, bound to
+  `attach --external-session-id` and the same attach service. A Claude cloud
+  coordinator attached over MCP can now supply the conversation reference for
+  Claude cloud alerts without the CLI. The ADR 0180 binding (owner's own live
+  origin session, pinned native macOS target, first recorded account digest)
+  is unchanged; ADR 0180 gains an amendment note. Connectors 0.3.117. No REST,
+  data, permission or CLI change.
+
+## [189.8.0] - 2026-12-17
+
+### Codex hosting
+
+- Contract impact: minor. ADR 0182 permits a private Latch host behind the
+  existing control-plane client. No DTO, credential, storage or permission changes.
+
+## [189.7.0] - 2026-12-17
+
+### Coordination
+
+- Contract impact: minor. ADR 0181 adds live Latch alerts to private native
+  runner work, verified local registration and optional owner receipt fields
+  in OpenAPI 16.4.0. No migration or human answer change.
+
+- Minor contract version 189.7.0, from 189.6.0.
+
+## [189.6.0] - 2026-12-17
+
+### Coordination
+
+- Contract impact: minor. ADR 0180 adds a private Claude cloud wake outbox and a native
+  Mac runner capability. The owner view reports wake outcomes separately from mailbox
+  receipts. The existing inbox remains authoritative.
+
+## [189.5.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.5.0, from 189.4.0.
+
+### Coordination off switch
+
+Contract impact: minor. ADR 0179 adds the operator setting
+`OVERLORD_COORDINATION_DISABLED` (`true` or `1`). While set, after
+authorization, `open-orchestration`, coordinated `launch-objectives` and new
+`send-message` operations answer 503 `coordination_disabled` through the
+Protocol, the CLI and both MCP transports. A coordinated batch is refused
+before any item launches; an identical send replay still returns its stored
+receipt. Inbox, ack, thread, close, coordinator mission status, owner
+inspection, reissue and revoke, attach, check-ins, delivery, escalation and the
+idle owner notice are unchanged, so existing threads stay readable and workers
+finish normally. Launches without a coordinator key, human Run, queues and the
+announcement board are unaffected. No schema, OpenAPI, MCP tool or vocabulary
+change. Affected: `protocol.md` (new "Coordination off switch" section) and
+`protocol-commands.yaml` notes on `open-orchestration`, `send-message` and
+`launch-objectives`. Other modules: none need a change; clients already surface
+unknown error codes from the existing error envelope.
+
+## [189.4.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.4.0, from 189.3.0.
+
+### Owner inspection of coordination threads
+
+Contract impact: minor. ADR 0178 adds `GET /api/missions/{missionId}/orchestrations`
+(OpenAPI 16.2.0, `getMissionCoordination`, `mission:read`, webapp consumer). Every
+caller who can read the mission learns only `coordinated`. The orchestration owner's
+web session without a token also receives its own orchestrations with state, key
+generation and every thread: agent-written messages labelled `authorKind: agent`,
+author side, times, fetch and acknowledgement receipts, answer and escalation times,
+undeliverable time and an `unanswered` mark. Other members, workspace admins and
+tokens receive an empty list. Reading stamps no receipt and responses are
+`private, no-store`. The web app renders the view on the mission and objective,
+and drives the existing owner revoke and reissue routes. No migration, Protocol,
+MCP or mobile change.
+
+## [189.3.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.3.0, from 189.2.0.
+
+### Mailbox check-ins and escalation
+
+Contract impact: minor. ADR 0177 adds optional `unreadMessages` to attach
+coordination, update and heartbeat for the current mailbox holder, CLI-only
+`inbox --wait-for` with exit 2 on timeout, and `ask --blocking-message-id`
+to escalate a blocking worker question to the human after 15 minutes with a
+fixed question. The first answer wins (`already_settled`,
+`escalation_not_due`). A background `overlord.coordination.question.due.v1`
+job sends the coordination owner one content-free notice for an idle worker.
+Deliver adds a non-blocking `coordinationWarning`. Additive
+`orchestration_messages` columns on SQLite and PostgreSQL.
+
+## [189.2.0] - 2026-12-17
+
+### Version
+
+- Minor contract version 189.2.0, from 189.1.0.
+
+### Private coordination mailbox
+
+Contract impact: minor. ADR 0176 adds ordered private polling, explicit
+acknowledgements and per-request threads on SQLite and PostgreSQL. Protocol,
+CLI and both MCP transports support send, inbox, ack and thread. A valid
+coordinator key enables private unread activity in mission status.
+
+## [189.1.0] - 2026-12-17
+
+### Coordinator delegation
+
+Contract impact: minor. ADRs 0173 and 0175 add mission coordinators, private
+key rotation and web owner recovery. Agent batches can associate newly
+inserted requests. Attach and follow-up can select one eligible worker
+without changing launch provenance. The SQLite and PostgreSQL migrations
+leave old requests and sessions unassociated. OpenAPI adds the owner actions.
+The CLI and both MCP transports expose delegation. Message storage, polling
+and wake-up are outside this change.
+
+### Version
+
+- Minor contract version 189.1.0, from 189.0.2.
+
+## [189.0.2] - 2026-12-17
+
+### Version
+
+- Patch contract version 189.0.2, from 189.0.1.
+
+Contract impact: patch. Restore `delegated` in conformance to match ADR 0171,
+the data contract and both existing databases. No new status or runtime
+change. Proposed ADRs 0173 and 0174 reserve no runtime surface.
 
 ## [189.0.1] - 2026-12-17
 

@@ -71,6 +71,10 @@ export const keys = {
   missionDeliveries: (id: string) => ['mission', id, 'deliveries'] as const,
   /** Operator-only mission summary envelope (`GET /api/missions/:id/summary`). */
   missionSummary: (id: string) => ['mission', id, 'summary'] as const,
+  missionCoordination: (id: string) => ['mission', id, 'coordination'] as const,
+  missionAttention: (id: string) => ['mission', id, 'coordination', 'attention'] as const,
+  missionEscalation: (missionId: string, requestId: string) =>
+    ['mission', missionId, 'coordination', 'escalation', requestId] as const,
   missionArtifacts: (id: string) => ['mission', id, 'artifacts'] as const,
   missionSharedContext: (id: string) => ['mission', id, 'context'] as const,
   missionFileChanges: (id: string) => ['mission', id, 'file-changes'] as const,
