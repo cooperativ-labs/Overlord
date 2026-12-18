@@ -125,8 +125,10 @@ ovld protocol update-objective --objective-id coo:312.k7xm --resource checkout-k
   through a subagent, which attaches with `--execution-request-id` before the
   lease (60–1800 s, default 900) ends. See the orchestration guide in the
   `overlord-mission` skill. With a coordinator key (`--orchestration-id` or
-  `--coordinator-key-file`) the launched runs get private message threads;
-  see below.
+  `--coordinator-key-file`) the launched runs get private message threads, and
+  your running uncoordinated runs are adopted. Without one, the launch opens a
+  coordinator and returns it; `--coordinate false` opts out. `launch-objective`
+  takes the same options; see below.
 - **Agent coordination** (`open-orchestration`, `close-orchestration`,
   `send-message`, `inbox`, `ack`, `thread`) lets one coordinating agent
   exchange private messages with the workers it launched. Workers read

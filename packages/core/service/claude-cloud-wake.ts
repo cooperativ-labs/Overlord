@@ -49,13 +49,14 @@ export async function enqueueClaudeWake(
   workspaceId: string,
   orchestrationId: string,
   wakeId: string,
-  event: 'questions' | 'completion',
+  event: 'questions' | 'completion' | 'delivered',
   now: string,
   requestId?: string,
   workerId?: string
 ) {
   if (coordinationDisabled() || claudeWakeDisabled()) return;
   const route = await liveRoute(db, workspaceId, orchestrationId, workerId);
+  const preferenceKey = event === 'delivered' ? 'completion' : event;
   const preference =
     db.dialect === 'postgres'
       ? "CAST(notifications_json AS jsonb)->>CAST(? AS text) = 'true'"
@@ -74,6 +75,7 @@ export async function enqueueClaudeWake(
       JSON.stringify({
         orchestrationId,
         requestId,
+        delivered: event === 'delivered' || undefined,
         route: route ?? undefined,
         routeKey: route ? routeKey(route) : undefined
       }),
@@ -82,7 +84,7 @@ export async function enqueueClaudeWake(
       now,
       orchestrationId,
       workspaceId,
-      db.dialect === 'postgres' ? event : `$.${event}`
+      db.dialect === 'postgres' ? preferenceKey : `$.${preferenceKey}`
     ]
   );
 }
@@ -170,6 +172,7 @@ type WakeRow = {
     | {
         orchestrationId: string;
         requestId?: string;
+        delivered?: boolean;
         jobId?: string;
         previousJobId?: string;
         operation?: 'account' | 'alert' | 'latch';
@@ -189,7 +192,7 @@ async function settle(
   now: string,
   next = now
 ) {
-  const { orchestrationId, requestId, jobId, previousJobId, route } = wakePayload(row);
+  const { orchestrationId, requestId, delivered, jobId, previousJobId, route } = wakePayload(row);
   await db.run(
     'UPDATE outbox_messages SET status = ?, last_error = ?, updated_at = ?, available_at = ?, payload_json = ? WHERE id = ?',
     [
@@ -200,6 +203,7 @@ async function settle(
       JSON.stringify({
         orchestrationId,
         requestId,
+        delivered,
         ...(status === 'pending' && route ? { route, routeKey: routeKey(route) } : {}),
         previousJobId: status === 'pending' ? (jobId ?? previousJobId) : undefined
       }),
@@ -383,15 +387,19 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
         [target.id, id]
       );
     const deadline = later(now, CLAUDE_WAKE_WINDOW_MS);
+    const alert = {
+      wakeId: batch[0]!.id,
+      ...(batch.some(row => wakePayload(row).delivered) ? { delivered: true } : {})
+    };
     const input: ClaudeWakeInput = route
-      ? { operation: 'latch', route, deadline, wakeId: batch[0]!.id }
+      ? { operation: 'latch', route, deadline, ...alert }
       : binding.claude_wake_account
         ? {
             operation: 'alert',
             deadline,
             account: binding.claude_wake_account,
             conversation: binding.claude_cloud_conversation,
-            wakeId: batch[0]!.id
+            ...alert
           }
         : { operation: 'account', deadline };
     const job = await createLocalTargetMutationRequest({

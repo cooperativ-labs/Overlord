@@ -344,6 +344,20 @@ describe('MissionCoordination', () => {
     );
   });
 
+  it('attributes a delivery completion to Overlord only when the server marks it', async () => {
+    const view = structuredClone(ownerView);
+    view.orchestrations[0]!.threads[0]!.messages = [
+      message({ messageId: 'real', author: 'worker', kind: 'completion', completion: true }),
+      message({ messageId: 'fake', author: 'worker', kind: 'completion' })
+    ];
+    serve(view);
+    renderView({ missionId: 'mission-1' });
+    await screen.findByText('Delivery accepted');
+    assert.equal(screen.getAllByText('Overlord').length, 1);
+    assert.equal(screen.getAllByText('Worker agent').length, 1);
+    assert.equal(screen.getAllByText('Agent-written').length, 1);
+  });
+
   it('labels read state from the recipient side', () => {
     assert.equal(
       messageReadState(message({ author: 'worker', acknowledgedAt: '2026-12-17T10:00:00Z' })),

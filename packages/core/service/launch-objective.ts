@@ -39,7 +39,16 @@ import {
   findConflictingActiveSibling,
   missionAllowsParallelObjectives
 } from './objective-parallelism.js';
-import { assertCoordinationEnabled, authorizeCoordinator } from './orchestrations.js';
+import {
+  adoptExecutionRequest,
+  type AdoptionRefusal,
+  assertCoordinationEnabled,
+  authorizeCoordinator,
+  coordinationDisabled,
+  lockLaunchCoordinator,
+  readRequestCoordination,
+  type RequestCoordination
+} from './orchestrations.js';
 import {
   listEligibleProjectExecutionTargets,
   readAgentConfigsForExecutionTarget,
@@ -115,6 +124,11 @@ export type LaunchObjectiveInput = {
   pauseRunningQueues: boolean;
   /** Transient authority, never included in launch metadata. */
   coordinatorKey?: string;
+  /**
+   * Coordinator the server opened for this launch because the agent sent no key
+   * (ADR 0186). It receives new requests only and never adopts a running one.
+   */
+  launchCoordinatorId?: string;
   /** `agent_launch:<operationId>:<objectiveId>` for a batch sent with an operation id. */
   idempotencyKey?: string | null;
   /** Extra request metadata (merged under `launchConfigSource`). */
@@ -129,6 +143,13 @@ export type LaunchObjectiveInput = {
 
 export type LaunchObjectiveResult = {
   orchestrationId?: string;
+  /** Agent launches: who coordinates the returned request. */
+  requestCoordination?: RequestCoordination;
+  /** True when this call linked a running, uncoordinated request to the coordinator. */
+  adopted?: boolean;
+  /** Adopted, but the launched session has ended; mail waits for a successor. */
+  workerEnded?: boolean;
+  adoptionRefusal?: AdoptionRefusal;
   outcome: 'launched' | 'already_active';
   request: ExecutionRequestSummary;
   /** Target stamped on the request; null means any eligible runner may claim it. */
@@ -454,13 +475,18 @@ export async function launchObjectiveInTransaction(
   // Agent re-sends are cheap and never mutate: an operation-id replay returns
   // the original request, and a live request is reported as already active
   // before any state, target or sibling check could refuse it.
-  const orchestrationId =
-    isAgent && input.coordinatorKey !== undefined
-      ? (await authorizeCoordinator(ctx, objective.mission_id, input.coordinatorKey))
-          .orchestrationId
-      : undefined;
-  // ADR 0179: a coordinated launch is new coordination; refuse it per item.
-  if (orchestrationId) assertCoordinationEnabled();
+  const explicitKey = isAgent ? input.coordinatorKey : undefined;
+  let orchestrationId: string | undefined;
+  if (explicitKey !== undefined) {
+    orchestrationId = (await authorizeCoordinator(ctx, objective.mission_id, explicitKey))
+      .orchestrationId;
+    // ADR 0179: a coordinated launch is new coordination; refuse it per item.
+    assertCoordinationEnabled();
+  } else if (isAgent && input.launchCoordinatorId && !coordinationDisabled()) {
+    // The agent asked for nothing, so the switch turns the default off quietly.
+    orchestrationId = input.launchCoordinatorId;
+    await lockLaunchCoordinator(ctx, objective.mission_id, orchestrationId);
+  }
   const inline = isAgent && input.inline ? input.inline : null;
   if (isAgent) {
     const keyed = input.idempotencyKey
@@ -468,7 +494,7 @@ export async function launchObjectiveInTransaction(
       : undefined;
     const existing = keyed ?? (await findReusableRequest(ctx, objective.id));
     if (existing) {
-      const matches =
+      let matches: unknown =
         orchestrationId &&
         existing.objectiveId === objective.id &&
         (await tx.get(
@@ -486,14 +512,31 @@ export async function launchObjectiveInTransaction(
           { code: 'delegation_expired' }
         );
       }
+      const adoption =
+        explicitKey !== undefined &&
+        orchestrationId &&
+        !matches &&
+        live &&
+        existing.objectiveId === objective.id
+          ? await adoptExecutionRequest(ctx, {
+              missionId: objective.mission_id,
+              objectiveId: objective.id,
+              requestId: existing.id,
+              orchestrationId
+            })
+          : undefined;
+      if (adoption?.adopted) matches = true;
       const renew =
-        (!orchestrationId || Boolean(matches)) &&
+        (explicitKey === undefined || Boolean(matches)) &&
         Boolean(keyed) &&
         inline !== null &&
         existing.status === DELEGATED_EXECUTION_REQUEST_STATUS;
       const request = renew ? await renewDelegationLease(ctx, existing, inline?.leaseMs) : existing;
       return {
         ...(matches ? { orchestrationId } : {}),
+        requestCoordination: await readRequestCoordination(ctx, request.id),
+        ...(adoption?.adopted ? { adopted: true, workerEnded: adoption.workerEnded } : {}),
+        ...(adoption && !adoption.adopted ? { adoptionRefusal: adoption.refusal } : {}),
         outcome: live ? 'already_active' : 'launched',
         request,
         executionTargetId: request.executionTargetId,
@@ -769,6 +812,7 @@ export async function launchObjectiveInTransaction(
 
   return {
     ...(orchestrationId ? { orchestrationId } : {}),
+    ...(isAgent ? { requestCoordination: await readRequestCoordination(ctx, request.id) } : {}),
     outcome: 'launched',
     request,
     executionTargetId,

@@ -2310,6 +2310,9 @@ at creation and cleared on account deletion along with the origin. Revoke
 before removing membership. Preserve the surviving mission's record.
 
 Unique on (workspace_id, owner_id, mission_id, operation_id). Index mission.
+Operation IDs starting with `launch:` belong to coordinators opened by a keyless
+agent launch (ADR 0186); `open-orchestration` cannot supply the colon. Such a row
+is deleted when its launch linked no request and its key was never used.
 Validate matching tenant and parents transactionally on both engines. Project
 is resolved through the mission. Delete on mission or enclosing project
 deletion. Clear the request foreign key on deletion. No credential or digest
@@ -2342,6 +2345,12 @@ authoring worker session where applicable. Text fields containing message
 content preserve UTF-8 bytes across database engines. Sequence and sender
 operation ID are unique per orchestration (operation IDs scoped to sender).
 Indexes support recipient paging, thread paging and rate enforcement.
+
+A completion (ADR 0187) is written only by Overlord, in the delivery
+transaction and under the locks that seal the request. Its sender is the
+delivered request, `sender_session_id` the delivering session, and its
+`operation_id` is `delivery:<delivery ID>`. Agents cannot supply the colon.
+`execution_requests.mailbox_completed_at` allows at most one per request.
 
 Nullable `fetched_at`, `acknowledged_at`, `answered_at` and
 `answer_message_id` record independent receipts. Undeliverable time is
@@ -2406,7 +2415,7 @@ These jobs do not appear in execution-request lists or the change feed.
 | `delegation_expires_at`             | TimestampUTC | cond.    | Lease of a `delegated` request (ADR 0171): required by CHECK while `status = 'delegated'`, null for runner launches. Set to launch time plus the lease (default 15 minutes, 60 to 1800 seconds) and renewed by an operation-id re-send; stale recovery moves a lapsed delegation to `expired`. Never reuses `claim_expires_at`. |
 | `launch_started_at`                 | TimestampUTC | no       |                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `launch_completed_at`               | TimestampUTC | no       |                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `orchestration_id` | Id | no | Indexed FK on newly inserted coordinated agent launches only. |
+| `orchestration_id` | Id | no | Indexed FK on coordinated agent launches, set at insert or once by adoption of an active request (ADR 0186). Never moved to another coordinator. |
 | `mailbox_session_id` | Id | no | Current eligible worker FK, distinct from launch provenance. |
 | `mailbox_generation` | integer | no | Starts at one on first binding and increases on succession. |
 | `mailbox_completed_at` | timestamp | no | First delivery seals active coordination even if status stays launched. |
@@ -3096,7 +3105,9 @@ Indexes:
 The private `overlord.coordination.claude-wake.v1` topic (ADR 0180) keeps one wake per
 eligible question, completion or execution failure. Its row ID is the stable wake ID.
 The payload contains the orchestration ID, the request ID for completion or failure,
-and the runner job ID and operation during processing. A retry retains the previous job ID. Processing and queue admission commit together. Owners see only a wake
+and the runner job ID and operation during processing. A server-set optional
+`delivered: true` distinguishes accepted Delivery from failure for the fixed
+alert text (ADR 0188). A retry retains the previous job ID. Processing and queue admission commit together. Owners see only a wake
 status, with an uncertain result represented by a fixed error code on a failed row.
 
 ADR 0181 stores the acting device target hint in agent session metadata
@@ -3766,7 +3777,7 @@ Open extension values:
 - `workspaces.kind`, `profiles.kind`, `execution_targets.type`, `project_resources.type`, `storage_buckets.storage_backend`, `artifacts.type`, `mission_events.source`, `entity_changes.entity_type`, `entity_changes.source`, `outbox_messages.topic`, `worker_jobs.type` (including core-documented `overlord.coordination.question.due.v1` (payload `{ messageId }` only, ADR 0177), `overlord.delivery.compose.v1`, `overlord.mission.summary.compose.v1` and `overlord.objective.brief.compose.v1`), RBAC permission names, connector identifiers, and `webhook_subscriptions.event_types_json` values (the webhook event catalog).
 - `execution_targets.type` documents `local` and `virtual` as core values. No surface realizes a `virtual` target (ADR 0145).
 - Virtual execution target open vocabularies: `execution_target_registrations.gateway_key` (namespaced adapter key, e.g. `racecar` — **not** an `execution_targets.type`), `execution_target_registrations.health` (`healthy`, `degraded`, `unreachable`, `unknown`), `project_resource_sources.source_kind` (`git`, `local_checkout`, `source_bundle`, …), `execution_request_observations.kind` (`progress`, `launch`, `failure`, `lifecycle_resource`, …), `execution_request_grants.kind` (`launch`, `attachment`, `download`, `credential_reference`, …), `execution_requests.failure_code` (typed, e.g. `source_incompatible`), `execution_requests.failure_phase` (`claim`, `source`, `environment`, `launch`, …), and `mission_target_resources.kind` (`car`, `environment`, `run`, …).
-- Private mailbox kinds (decoded `orchestration_messages.kind_base64`, ADR 0176): `note`, `question`, `answer`, `guidance` and `intervention_request`. Reads preserve other values and clients treat them as notes.
+- Private mailbox kinds (decoded `orchestration_messages.kind_base64`, ADR 0176): `note`, `question`, `answer`, `guidance` and `intervention_request`, and `completion` for rows Overlord writes (ADR 0187). Reads preserve other values and clients treat them as notes.
 - Extension values must be namespaced unless they are accepted into core documentation.
 - `execution_requests.status` remains the **closed** vocabulary above and is **not** extended by virtual targets: preparation and realization are recorded as append-only `execution_request_observations`, not as new statuses.
 

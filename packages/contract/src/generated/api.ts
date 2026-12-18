@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "189.12.1";
+export const contractVersion = "189.14.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "16.6.1";
+export const apiVersion = "16.7.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -2527,7 +2527,7 @@ export interface MarkMissionSummarySeenBody {
 export const markMissionSummarySeenBodySchema: z.ZodType<MarkMissionSummarySeenBody> = z.object({ "watermark": z.string() });
 
 /**
- * One agent-written message. `body` and `kind` are untrusted agent text; clients render them as escaped plain text and never as an approval, answer or command.
+ * One agent-written message, or a delivery completion Overlord stored for the worker's run. `body` and `kind` are untrusted agent text; clients render them as escaped plain text and never as an approval, answer or command.
  */
 export interface CoordinationMessageDto {
   messageId: string;
@@ -2575,8 +2575,12 @@ export interface CoordinationMessageDto {
    * Needs a reply and has no answer yet.
    */
   unanswered: boolean;
+  /**
+   * True when Overlord stored this message for an accepted delivery (ADR 0187). Set only by the server.
+   */
+  completion?: boolean;
 }
-export const coordinationMessageDtoSchema: z.ZodType<CoordinationMessageDto> = z.strictObject({ "messageId": z.string(), "sequence": z.string(), "author": z.enum(["coordinator", "worker"]), "authorKind": z.enum(["agent"]), "kind": z.string(), "body": z.string(), "needsReply": z.boolean(), "blocking": z.boolean(), "inReplyTo": z.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "escalationReference": z.string().nullable(), "escalationRequestId": z.string().nullable(), "undeliverableAt": dateTimeSchema.nullable(), "held": z.exactOptional(z.boolean()), "pollingOnly": z.exactOptional(z.boolean()), "wakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": z.boolean() });
+export const coordinationMessageDtoSchema: z.ZodType<CoordinationMessageDto> = z.strictObject({ "messageId": z.string(), "sequence": z.string(), "author": z.enum(["coordinator", "worker"]), "authorKind": z.enum(["agent"]), "kind": z.string(), "body": z.string(), "needsReply": z.boolean(), "blocking": z.boolean(), "inReplyTo": z.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "escalationReference": z.string().nullable(), "escalationRequestId": z.string().nullable(), "undeliverableAt": dateTimeSchema.nullable(), "held": z.exactOptional(z.boolean()), "pollingOnly": z.exactOptional(z.boolean()), "wakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": z.boolean(), "completion": z.exactOptional(z.boolean()) });
 
 export interface CoordinationThreadDto {
   threadId: string;

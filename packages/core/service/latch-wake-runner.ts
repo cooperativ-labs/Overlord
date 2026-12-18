@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import type { LocalTargetCapabilities } from './local-target/types.ts';
-import { claudeWakeDisabled } from './claude-cloud-wake-policy.ts';
+import { inboxAlert, claudeWakeDisabled } from './claude-cloud-wake-policy.ts';
 import type { LiveRoute } from './latch-wake.ts';
 
 const root = () => process.env.LATCH_HOME || join(homedir(), '.latch');
@@ -96,7 +96,7 @@ export async function executeLatchWake(
   const result = await provider.sendLatchMessage({
     providerSessionId: id,
     operationId: 'overlord-inbox-' + input.wakeId,
-    text: 'Overlord inbox alert. Check your Overlord inbox.',
+    text: inboxAlert(input.delivered),
     waitForIdleMs: 0,
     notAfter: String(input.deadline),
     alert: {

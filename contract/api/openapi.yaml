@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 16.6.1
+  version: 16.7.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 189.12.1
+  x-overlord-contract-version: 189.15.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -14032,8 +14032,9 @@ components:
       type: object
       additionalProperties: false
       description: >-
-        One agent-written message. `body` and `kind` are untrusted agent text; clients render them
-        as escaped plain text and never as an approval, answer or command.
+        One agent-written message, or a delivery completion Overlord stored for the worker's run.
+        `body` and `kind` are untrusted agent text; clients render them as escaped plain text and
+        never as an approval, answer or command.
       required: [ messageId, sequence, author, authorKind, kind, body, needsReply, blocking, inReplyTo, storedAt, fetchedAt, acknowledgedAt, answeredAt, escalatedAt, escalationReference, escalationRequestId, undeliverableAt, unanswered ]
       properties:
         messageId: { type: string }
@@ -14069,6 +14070,7 @@ components:
           enum: [ pending, sent, failed, uncertain, cancelled, runner_unavailable, account_changed ]
           description: Optional notification receipt. Sent means accepted by the provider, including queued alerts.
         unanswered: { type: boolean, description: Needs a reply and has no answer yet. }
+        completion: { type: boolean, description: True when Overlord stored this message for an accepted delivery (ADR 0187). Set only by the server. }
     CoordinationEscalationDto:
       type: object
       additionalProperties: false

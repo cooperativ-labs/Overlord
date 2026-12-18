@@ -27,9 +27,10 @@
 When the user asks you to run or orchestrate a mission, follow
 [orchestration.md](orchestration.md): read `capacity` from
 `overlord_mission_status`, choose executors with
-`overlord_list_execution_targets`, launch with
-`overlord_launch_objectives({ missionId, operationId, objectives })` in your own
-order, and review each delivery before launching more. Agent launches never
+`overlord_list_execution_targets`, open a coordinator with
+`overlord_open_orchestration` before the first launch, launch with
+`overlord_launch_objectives({ missionId, coordinatorKey, operationId, objectives })`
+in your own order, and review each delivery before launching more. Agent launches never
 resume a Run Queue and pause a running queue that still holds waiting objectives
 of the same mission.
 

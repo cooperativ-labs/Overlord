@@ -395,6 +395,7 @@ type Message = {
   answeredAt?: string;
   acknowledgedAt?: string;
   undeliverableAt?: string;
+  completion?: { outcome: string; deliveryId: string; objectiveId: string };
 };
 type Inbox = { messages: Message[]; nextCursor: string; outstandingCount: number };
 type Thread = { messages: Message[]; nextCursor: string | null };
@@ -1401,7 +1402,7 @@ async function exerciseClaudeWake(adapter: ConformanceAdapter) {
   const coordinator = await call<Coordinator>('open-orchestration', {
     '--session-key': source.sessionKey,
     '--operation-id': 'wake',
-    '--notifications-json': '{"questions":true,"completion":true}'
+    '--notifications-json': '{"questions":true}'
   });
   const key = { '--coordinator-key': coordinator.coordinatorKey };
   const launch = await call<{ results: Item[] }>('launch-objectives', {
@@ -1597,6 +1598,8 @@ async function exerciseClaudeWake(adapter: ConformanceAdapter) {
   await assert.rejects(markExecutionLaunching({ ctx, requestId: revoked.id }), {
     code: 'execution_request_conflict'
   });
+  await complete(revoked.id, { outcome: 'refused' });
+  await dispatchClaudeWakes(db, recoveredAt);
   await db.run('UPDATE orchestrations SET revoked_at=NULL WHERE id=?', [
     coordinator.orchestrationId
   ]);
@@ -1618,6 +1621,13 @@ async function exerciseClaudeWake(adapter: ConformanceAdapter) {
   });
   const completion = await readOwnerCoordination(ownerCtx, missionId);
   assert.equal(completion.orchestrations[0]!.threads[0]!.completionWakeStatus, 'pending');
+  await dispatchClaudeWakes(db, new Date(Date.now() + 6000).toISOString());
+  const deliveryAlert = await liveClaim();
+  assert.ok(deliveryAlert);
+  const input = parseLocalTargetMutation(deliveryAlert.metadata)!.input;
+  assert.equal(input.operation, 'latch');
+  assert.equal(input.delivered, true);
+  assert.doesNotMatch(JSON.stringify(input), /Finished the test objective/);
 }
 
 /**
@@ -1665,7 +1675,9 @@ async function exerciseHostedClaudeWake(adapter: ConformanceAdapter) {
     flags: {
       '--project-id': project.id,
       '--objectives-json': JSON.stringify(
-        ['Coordinator', 'Worker', 'Other member'].map(instructions => ({ instructions }))
+        ['Coordinator', 'Worker', 'Other member', 'Early', 'Late', 'Quiet', 'Offline'].map(
+          instructions => ({ instructions })
+        )
       )
     }
   })) as { mission: { id: string; workspaceId?: string }; objectives: { id: string }[] };
@@ -1866,6 +1878,86 @@ async function exerciseHostedClaudeWake(adapter: ConformanceAdapter) {
   await dispatchClaudeWakes(db, settled);
   assert.equal((await wakeRow(again.messageId))?.status, 'failed');
   assert.equal(await claim(), null);
+  // An automatic coordinator gets the same verified origin. A sibling still
+  // running cannot hold up the first completion, even on Delivery replay.
+  const { updateMission } = await import('./repository.ts');
+  await updateMission(missionId, { allowParallelObjectives: true });
+  const launch = async (indices: number[], options: Record<string, unknown>) => {
+    const response = await mcp<Coordinator & { results: Item[] }>('overlord_launch_objectives', {
+      operationId: 'auto-wake-' + indices[0],
+      ...options,
+      objectives: indices.map(index => ({
+        objectiveId: created.objectives[index]!.id,
+        agent: 'codex',
+        executor: { kind: 'inline' }
+      }))
+    });
+    assert.ok(!response.isError, response.content[0]?.text);
+    const batch = response.structuredContent;
+    const workers: Worker[] = [];
+    for (const result of batch.results) {
+      assert.equal(result.status, 'launched');
+      workers.push(
+        (await runProtocolSubcommand('attach', {
+          flags: {
+            '--mission-id': missionId,
+            '--execution-request-id': result.executionRequestId
+          }
+        })) as Worker
+      );
+    }
+    const deliver = (index: number) =>
+      runProtocolSubcommand('deliver', {
+        flags: {
+          '--mission-id': missionId,
+          '--session-key': workers[index]!.sessionKey,
+          '--operation-id': 'worker-delivery-' + indices[index],
+          '--summary': 'private-result'
+        }
+      }) as Promise<{ deliveryId: string; replayed?: boolean }>;
+    const inbox = async () =>
+      (
+        (await runProtocolSubcommand('inbox', {
+          flags: {
+            '--mission-id': missionId,
+            '--coordinator-key': batch.coordinatorKey
+          }
+        })) as Inbox
+      ).messages.map(m => m.completion?.deliveryId);
+    return { deliver, inbox };
+  };
+  const auto = await launch([3, 4], { sessionKey: source.sessionKey });
+  const early = await auto.deliver(0);
+  assert.equal((await auto.deliver(0)).replayed, true);
+  assert.deepEqual(await auto.inbox(), [early.deliveryId]);
+  const dispatch = (seconds: number) =>
+    dispatchClaudeWakes(db, new Date(Date.now() + seconds * 1000).toISOString());
+  await dispatch(6);
+  const check = await claim();
+  assert.equal(parseLocalTargetMutation(check!.metadata)?.input.operation, 'account');
+  await complete(check!.id, { outcome: 'account', account });
+  await dispatch(10);
+  await dispatch(10);
+  const notice = await claim();
+  const wake = parseLocalTargetMutation(notice!.metadata)!.input;
+  assert.equal(wake.operation, 'alert');
+  assert.equal(wake.conversation, conversation);
+  assert.equal(wake.wakeId, early.deliveryId);
+  assert.equal(wake.delivered, true);
+  assert.doesNotMatch(JSON.stringify(wake), /private-result/);
+  await complete(notice!.id, { outcome: 'uncertain' });
+  await dispatch(20);
+  assert.equal(await claim(), null);
+  const late = await auto.deliver(1);
+  assert.deepEqual(await auto.inbox(), [early.deliveryId, late.deliveryId]);
+  for (const quiet of [
+    await launch([5], { sessionKey: source.sessionKey, notifications: { completion: false } }),
+    await launch([6], {})
+  ]) {
+    const receipt = await quiet.deliver(0);
+    assert.equal(await wakeRow(receipt.deliveryId), undefined);
+    assert.deepEqual(await quiet.inbox(), [receipt.deliveryId]);
+  }
 }
 
 /**
@@ -1904,10 +1996,30 @@ async function exerciseSuccessionDelivery() {
     '--agent': 'claude',
     '--external-session-id': 'session_mockSuccessionConversation'
   });
+  // The old default and explicit false share a digest. A retry omitting
+  // completion may rotate the unused key, but must never enable alerts.
+  const legacy = { '--session-key': source.sessionKey, '--operation-id': 'legacy' };
+  const quiet = await call<Coordinator>('open-orchestration', {
+    ...legacy,
+    '--notifications-json': '{"questions":false,"completion":false}'
+  });
+  const replayed = await call<Coordinator>('open-orchestration', legacy);
+  assert.equal(replayed.orchestrationId, quiet.orchestrationId);
+  const stored = await db.get<{ notifications_json: string }>(
+    'SELECT notifications_json FROM orchestrations WHERE id = ?',
+    [quiet.orchestrationId]
+  );
+  assert.equal(JSON.parse(stored!.notifications_json).completion, false);
+  await assert.rejects(
+    call('open-orchestration', {
+      ...legacy,
+      '--notifications-json': '{"completion":true}'
+    }),
+    { code: 'operation_conflict' }
+  );
   const coordinator = await call<Coordinator>('open-orchestration', {
     '--session-key': source.sessionKey,
-    '--operation-id': 'succession',
-    '--notifications-json': '{"questions":false,"completion":true}'
+    '--operation-id': 'succession'
   });
   const key = { '--coordinator-key': coordinator.coordinatorKey };
   const [sequential, raced] = (
@@ -2003,9 +2115,11 @@ async function exerciseSuccessionDelivery() {
   assert.deepEqual(await run(sequential!), sealed);
   assert.deepEqual(await alerts([byA.deliveryId, byB.deliveryId]), [byA.deliveryId]);
   const history = await call<Thread>('thread', { ...key, '--thread-id': sequential! });
+  // The question, then one completion from the delivery that sealed the run.
+  assert.equal(history.messages[0]!.messageId, first.messageId);
   assert.deepEqual(
-    history.messages.map(message => message.messageId),
-    [first.messageId]
+    history.messages.map(message => message.completion?.deliveryId),
+    [undefined, byA.deliveryId]
   );
   await assert.rejects(ask(sequential!, 'after-seal'), { code: 'request_dead' });
   await assert.rejects(call('inbox', one.aKey), { code: 'invalid_key' });
@@ -2043,9 +2157,11 @@ async function exerciseSuccessionDelivery() {
   assert.deepEqual(warned[0]!.coordinationWarning, { code: 'unanswered', count: expected });
   assert.deepEqual(await alerts([racedA.deliveryId, racedB.deliveryId]), [warned[0]!.deliveryId]);
   assert.equal((await run(raced!)).mailbox_session_id, two.b.session.id);
-  assert.equal(
-    (await call<Thread>('thread', { ...key, '--thread-id': raced! })).messages.length,
-    expected
+  const racedThread = await call<Thread>('thread', { ...key, '--thread-id': raced! });
+  assert.equal(racedThread.messages.length, expected + 1);
+  assert.deepEqual(
+    racedThread.messages.flatMap(message => message.completion?.deliveryId ?? []),
+    [warned[0]!.deliveryId]
   );
   const events = await db.all<{ summary: string; payload_json: unknown }>(
     'SELECT summary, payload_json FROM mission_events WHERE mission_id = ?',

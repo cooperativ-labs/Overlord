@@ -372,11 +372,17 @@ function Message({ message }: { message: CoordinationMessageDto }) {
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
         <Bot className="size-3 shrink-0 text-(--color-ink-dim)" aria-hidden />
-        <span className="font-medium">{AUTHOR_LABEL[message.author]}</span>
-        <span className="rounded bg-muted px-1.5 text-[11px] uppercase tracking-wide text-(--color-ink-dim)">
-          Agent-written
+        <span className="font-medium">
+          {message.completion ? 'Overlord' : AUTHOR_LABEL[message.author]}
         </span>
-        <span className="text-(--color-ink-dim)">{messageKindLabel(message.kind)}</span>
+        {message.completion ? null : (
+          <span className="rounded bg-muted px-1.5 text-[11px] uppercase tracking-wide text-(--color-ink-dim)">
+            Agent-written
+          </span>
+        )}
+        <span className="text-(--color-ink-dim)">
+          {message.completion ? 'Delivery accepted' : messageKindLabel(message.kind)}
+        </span>
         {message.blocking ? <span className="text-(--color-ink-dim)">Blocking</span> : null}
         {message.escalationReference ? (
           <span

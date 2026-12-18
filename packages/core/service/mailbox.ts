@@ -32,6 +32,15 @@ const coordinator = 'orchestrator';
 const liveStatuses = "('queued','claimed','launching','launched','delegated')";
 const cursorLifetime = 86_400_000;
 
+/**
+ * Operation ID prefix of the completion Overlord stores for an accepted
+ * delivery (ADR 0187). Agents cannot send a colon, so only the server writes
+ * such a row and a message's `completion` field cannot be forged.
+ */
+const COMPLETION_OPERATION_PREFIX = 'delivery:';
+const COMPLETION_TITLE_LIMIT = 200;
+const COMPLETION_SUMMARY_LIMIT = 1000;
+
 /** A blocking worker question may be escalated to the human this long after storage (ADR 0177). */
 export const ESCALATION_DELAY_MS = 900_000;
 /** The idle-worker owner notice waits this much longer, so a waiting worker escalates first. */
@@ -292,7 +301,16 @@ export async function sendMailboxMessage(
     }
     // ADR 0179: an identical retry above still returns its stored receipt.
     assertCoordinationEnabled();
-    const request = await threadRequest(tx, missionId, who, requestId);
+    const request = await threadRequest(tx, missionId, who, requestId).catch(error => {
+      // Fixed text: it never confirms that the request exists.
+      if (from === coordinator && error instanceof CoordinationError && error.code === 'not_found')
+        throw new CoordinationError(
+          'not_found',
+          404,
+          'This coordinator has no such execution request. If you launched it without this coordinator, re-send launch-objectives for its objective with this coordinator key to adopt it, then send again.'
+        );
+      throw error;
+    });
     if (who.closed) throw new CoordinationError('orchestration_closed');
     const now = nowIso();
     if (
@@ -422,6 +440,8 @@ type MessageRow = {
   escalation_request_id: string | null;
   human_answered_at: string | null;
   undeliverable_at: string | null;
+  operation_id: string;
+  objective_id: string;
 };
 
 // Terminal request state is durable. Project it at read time, including a
@@ -461,6 +481,13 @@ function wire(row: MessageRow) {
     answerMessageId: row.answer_message_id ?? undefined,
     escalatedAt: toIsoOrNull(row.escalated_at) ?? undefined,
     undeliverableAt: toIsoOrNull(row.undeliverable_at) ?? undefined,
+    completion: row.operation_id.startsWith(COMPLETION_OPERATION_PREFIX)
+      ? {
+          outcome: 'delivered' as const,
+          deliveryId: row.operation_id.slice(COMPLETION_OPERATION_PREFIX.length),
+          objectiveId: row.objective_id
+        }
+      : undefined,
     transport: []
   };
 }
@@ -505,7 +532,7 @@ export async function readMailboxInbox(
       const after = position === undefined ? '0' : readMailboxCursor(who, stream, position);
       const now = nowIso();
       const rows = await tx.db.all<MessageRow>(
-        `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, NULL AS undeliverable_at,
+        `SELECT m.*, r.objective_id, CAST(m.sequence AS TEXT) AS wire_sequence, NULL AS undeliverable_at,
          ${humanAnswer} AS human_answered_at
          ${messagesFrom} WHERE ${inboxScope} AND m.acknowledged_at IS NULL AND m.sequence > ?
          AND (${undeliverable}) IS NULL ORDER BY m.sequence LIMIT ?`,
@@ -543,7 +570,7 @@ export async function readMailboxThread(
     const after = cursor === undefined ? '0' : readMailboxCursor(who, stream, cursor);
     const now = nowIso();
     const rows = await tx.db.all<MessageRow>(
-      `SELECT m.*, CAST(m.sequence AS TEXT) AS wire_sequence, ${undeliverable} AS undeliverable_at,
+      `SELECT m.*, r.objective_id, CAST(m.sequence AS TEXT) AS wire_sequence, ${undeliverable} AS undeliverable_at,
        ${humanAnswer} AS human_answered_at
        ${messagesFrom} WHERE m.orchestration_id = ? AND m.request_id = ? AND m.sequence > ?
        ORDER BY m.sequence LIMIT ?`,
@@ -624,7 +651,7 @@ export async function workerUnreadMessages(
 /** The coordinated run a delivery seals, locked for the rest of the delivery transaction. */
 export type DeliveredRun = {
   /** Every unsealed request associated with the delivering session, in lock order. */
-  requestIds: string[];
+  requests: { requestId: string; orchestrationId: string }[];
   /** The newest associated request, which receives the completion alert. */
   alert: { requestId: string; orchestrationId: string };
   /**
@@ -706,10 +733,82 @@ export async function lockDeliveredRun(
     [scope.sessionId, ...requestIds]
   );
   return {
-    requestIds,
+    requests: rows.map(row => ({ requestId: row.id, orchestrationId: row.orchestration_id })),
     alert: { requestId: newest.id, orchestrationId: newest.orchestration_id },
     unanswered: Number(count?.count ?? 0)
   };
+}
+
+/**
+ * Seals the delivered run and tells its coordinator (ADR 0187). Stores one
+ * completion per sealed request, in the delivery's own transaction and under
+ * the locks of `lockDeliveredRun`. A delivery retry replays its receipt and a
+ * later delivery finds the request sealed, so an execution never gets a second
+ * completion. Closed, revoked or switched-off coordination still records it;
+ * reading keeps its own checks. The body quotes worker text, so it stays
+ * untrusted; `completion` on the wire holds only server facts.
+ */
+export async function completeDeliveredRun(
+  ctx: ServiceContext,
+  run: DeliveredRun,
+  delivery: {
+    id: string;
+    missionId: string;
+    sessionId: string;
+    objectiveDisplayId: string;
+    objectiveTitle: string | null;
+    summary: string;
+    now: string;
+  }
+): Promise<void> {
+  const { db } = ctx;
+  const { now } = delivery;
+  const title = delivery.objectiveTitle?.trim();
+  const body = [
+    `Overlord accepted a delivery for ${delivery.objectiveDisplayId}${title ? ` (${excerpt(title, COMPLETION_TITLE_LIMIT)})` : ''}.`,
+    `Review the full report with list-deliveries for objective ${delivery.objectiveDisplayId}, delivery ${delivery.id}.`,
+    `Worker summary (agent text): ${excerpt(delivery.summary, COMPLETION_SUMMARY_LIMIT)}`
+  ].join('\n\n');
+  for (const { requestId, orchestrationId } of run.requests) {
+    const counter = await db.get<{ sequence: string }>(
+      `UPDATE orchestrations SET mailbox_sequence = mailbox_sequence + 1 WHERE id = ?
+       RETURNING CAST(mailbox_sequence AS TEXT) AS sequence`,
+      [orchestrationId]
+    );
+    const operationId = COMPLETION_OPERATION_PREFIX + delivery.id;
+    await db.run(
+      `INSERT INTO orchestration_messages
+       (id,workspace_id,mission_id,orchestration_id,request_id,sequence,sender,sender_session_id,
+        recipient,operation_id,payload_digest,kind_base64,body_base64,needs_reply,blocking,stored_at)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?)`,
+      [
+        newId(),
+        ctx.workspace.id,
+        delivery.missionId,
+        orchestrationId,
+        requestId,
+        counter!.sequence,
+        requestId,
+        delivery.sessionId,
+        coordinator,
+        operationId,
+        hashSessionKey(operationId),
+        Buffer.from('completion').toString('base64'),
+        Buffer.from(body).toString('base64'),
+        now
+      ]
+    );
+    await db.run('UPDATE execution_requests SET mailbox_completed_at = ? WHERE id = ?', [
+      now,
+      requestId
+    ]);
+  }
+}
+
+/** At most `limit` characters, never splitting a code point. */
+function excerpt(text: string, limit: number) {
+  const points = [...text];
+  return points.length > limit ? `${points.slice(0, limit).join('')}…` : text;
 }
 
 /**
@@ -906,7 +1005,8 @@ function ownerMessage(message: OwnerMessageRow) {
       ? { pollingOnly: true }
       : {}),
     wakeStatus: ownerWakeStatus(message.wake_status, message.wake_error),
-    unanswered: Boolean(message.needs_reply) && answeredAt === null
+    unanswered: Boolean(message.needs_reply) && answeredAt === null,
+    ...(message.operation_id.startsWith(COMPLETION_OPERATION_PREFIX) ? { completion: true } : {})
   };
 }
 

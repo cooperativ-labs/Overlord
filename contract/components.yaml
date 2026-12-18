@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '189.12.1'
+contractVersion: '189.15.0'
 
 components:
   protocol:
@@ -449,7 +449,7 @@ components:
       - 'overlord_mission_status delegates snapshots and bounded cursor waits to mission-status (ADR 0112). Verified coordinator keys add private unread activity (ADR 0176).'
       - 'overlord_send_message, overlord_inbox, overlord_ack and overlord_thread forward to the private mailbox Protocol commands in both MCP transports (ADR 0176).'
       - 'overlord_list_deliveries, overlord_launch_objective, and overlord_reorder_objectives forward to Protocol list-deliveries, launch-objective, and reorder-objectives; list-deliveries returns the MissionDeliveriesDto page envelope, launch preserves execution-request queue semantics, and reorder requires the complete draft/submitted set (ADR 0056)'
-      - 'Coordinator delegation (ADRs 0173, 0175). Both MCP transports bind overlord_open_orchestration, overlord_close_orchestration, coordinated batches, worker attach and overlord_resume_follow_up to Protocol. Web owner recovery is excluded from MCP.'
+      - 'Coordinator delegation (ADRs 0173, 0175). Both MCP transports bind overlord_open_orchestration, overlord_close_orchestration, coordinated launches with default coordinators and adoption (ADR 0186), worker attach and overlord_resume_follow_up to Protocol. Web owner recovery is excluded from MCP.'
       - 'overlord_launch_objective, overlord_launch_objectives and overlord_list_execution_targets forward to Protocol launch-objective, launch-objectives and list-execution-targets; agent launches record requested_source agent, never resume a Run Queue and pause a running queue of the same mission (ADR 0170)'
       - 'overlord_search_missions exact-reference mode (contract v155): reference + projectId (+ workspaceId, limit, cursor) forwards Protocol search --reference unchanged and uncompacted; ranked filters are forwarded so Protocol rejects them; hosted MCP and local shim aligned'
       - "read-only overlord_list_project_statuses tool forwarding to Protocol statuses, returning one project's ordered board columns; overlord_search_missions.status remains a status TYPE filter and rejects project-defined status names"

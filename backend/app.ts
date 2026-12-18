@@ -2258,7 +2258,15 @@ app.post(
           req.body?.flags?.['--coordinator-key-file'] !== undefined);
       if (
         privateStatus ||
-        ['open-orchestration', 'send-message', 'inbox', 'ack', 'thread'].includes(command)
+        [
+          'open-orchestration',
+          'launch-objective',
+          'launch-objectives',
+          'send-message',
+          'inbox',
+          'ack',
+          'thread'
+        ].includes(command)
       )
         res.set('Cache-Control', 'private, no-store');
       return runProtocolSubcommand(req.params.subcommand, req.body ?? {});

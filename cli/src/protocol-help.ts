@@ -725,19 +725,28 @@ launch-objective:
     --model <identifier>
     --reasoning-effort <value>
     --execution-target-id <id>  Optional; defaults to your web-app target selection
+    --operation-id <id>         Optional retry identity (8..128 characters)
+    --orchestration-id <id> | --coordinator-key-file <path|-> | --coordinate false
+    --session-key <key> --notifications-json <json> or --notifications-file <path|->
+                                Coordinator options, as in launch-objectives
   Returns:
-    The queued or already-active ExecutionRequestDto plus pausedQueueIds. An
+    The queued or already-active ExecutionRequestDto plus pausedQueueIds and the
+    coordination fields described under launch-objectives. An
     unreachable or unsuitable default or explicit target is refused
     (execution_target_unavailable); there is no fallback.
 
 open-orchestration:
   Purpose:
-    Open a mission coordinator. One member login is one trust zone.
+    Open a mission coordinator. Run it before launching objectives you will
+    coordinate, and pass --orchestration-id to every launch.
+    One member login is one trust zone.
   Flag details:
     --mission-id <id> --operation-id <id>   Use 1..128 letters, digits, _ or -
     --session-key <key>         Optional live session of this member and mission
     --notifications-json <json> or --notifications-file <path|->
-                                {questions:boolean,completion:boolean}, default both false
+                                Optional booleans. Questions default off. Completion
+                                defaults on with a live session. Pass {"completion":false}
+                                for inbox-only delivery.
     --return-coordinator-key    Include the secret in the authenticated MCP handoff
   Returns:
     orchestrationId, generation and capabilities. The CLI caches the private key.
@@ -762,6 +771,8 @@ send-message:
   Use a cached worker key or --session-key <key>. For a coordinator, select
   --orchestration-id <id> or pass --coordinator-key-file <path|->.
   Retry with the same operation ID and content to recover the stored receipt.
+  not_found means your coordinator does not own that request. Adopt it: re-send
+  launch-objectives for its objective with --orchestration-id, then send again.
 
 inbox:
   Purpose:
@@ -771,6 +782,8 @@ inbox:
   --orchestration-id <id> or pass --coordinator-key-file <path|->.
   Returns messages, nextCursor and outstandingCount. Omit the cursor to recover
   all unacknowledged messages. Reading records receipt of a fetch, not acknowledgement.
+  A coordinator gets one message with a completion field per delivered worker run.
+  Only that field proves a delivery. Review the report with list-deliveries.
   --wait-for <seconds>  Wait up to 1..86400 seconds without model calls, polling
   5 seconds at a time. Exit 0 when mail arrived, 2 on timeout. Not with --wait-ms.
 
@@ -797,8 +810,16 @@ launch-objectives:
     launch-objective.
   Flag details:
     --mission-id <id>
-    --orchestration-id <id>    Use this cached coordinator for new requests only
+    --session-key <key>         Bind your live session for default completion alerts
+                                when this launch opens a coordinator
+    --notifications-json <json> or --notifications-file <path|->
+                                New coordinator preferences as in open-orchestration
+    --orchestration-id <id>     Use this cached coordinator for new requests, and
+                                adopt running uncoordinated agent launches of yours
     --coordinator-key-file <path|-> Alternative for a recovered key
+    --coordinate false          Launch without a coordinator; you cannot message
+                                the workers. With no coordinator option, the launch
+                                opens one, caches its key and returns orchestrationId
     --objectives-file <path>    JSON array of { objectiveId, agent?, model?,
                                 reasoningEffort?, executor? }; executor is
                                 { kind: "default" }, { kind: "target",
@@ -818,6 +839,9 @@ launch-objectives:
     returns executionRequestId, delegationExpiresAt and attachCommand: the
     subagent runs attach --execution-request-id <id> before the lease ends.
     Re-sending with the same --operation-id renews a live lease.
+    Each live result has requestCoordination { coordinated, orchestrationId, state };
+    yours also has coordination, with adopted: true after adoption. Read
+    coordinationWarning: it means you cannot message that worker.
 
 list-execution-targets:
   Purpose:

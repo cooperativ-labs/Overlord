@@ -24,7 +24,8 @@ import {
 import {
   AGENT_REQUESTED_SOURCE,
   launchObjectiveInTransaction,
-  LaunchObjectiveRejection
+  LaunchObjectiveRejection,
+  type LaunchObjectiveResult
 } from '../../packages/core/service/launch-objective.ts';
 import {
   LOCAL_TARGET_MUTATION_REQUESTED_SOURCE,
@@ -247,6 +248,8 @@ export async function launchObjective(
 
 export type AgentLaunchInput = {
   coordinatorKey?: string;
+  /** Coordinator opened by default for this launch (ADR 0186). */
+  launchCoordinatorId?: string;
   objectiveRef: string;
   /** Mission the caller addressed; an objective of another mission is `wrong_mission`. */
   expectedMissionId?: string | null;
@@ -261,7 +264,10 @@ export type AgentLaunchInput = {
   inline?: { leaseMs?: number } | null;
 };
 
-export type AgentLaunchOutcome = {
+export type AgentLaunchOutcome = Pick<
+  LaunchObjectiveResult,
+  'requestCoordination' | 'adopted' | 'workerEnded' | 'adoptionRefusal'
+> & {
   orchestrationId?: string;
   outcome: 'launched' | 'already_active';
   request: ExecutionRequestDto;
@@ -296,6 +302,7 @@ export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<A
       reasoningEffort: input.reasoningEffort ?? null,
       executionTargetId: input.executionTargetId ?? null,
       coordinatorKey: input.coordinatorKey,
+      launchCoordinatorId: input.launchCoordinatorId,
       source: AGENT_REQUESTED_SOURCE,
       resumeQueue: false,
       pauseRunningQueues: true,
@@ -312,6 +319,10 @@ export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<A
     });
     return {
       orchestrationId: result.orchestrationId,
+      requestCoordination: result.requestCoordination,
+      adopted: result.adopted,
+      workerEnded: result.workerEnded,
+      adoptionRefusal: result.adoptionRefusal,
       outcome: result.outcome,
       request: executionSummaryToDto(result.request),
       executionTargetId: result.executionTargetId,

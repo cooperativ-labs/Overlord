@@ -4,7 +4,11 @@ import { homedir } from 'node:os';
 import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 
-import { claudeWakeDisabled, isClaudeCloudConversation } from './claude-cloud-wake-policy.ts';
+import {
+  inboxAlert,
+  claudeWakeDisabled,
+  isClaudeCloudConversation
+} from './claude-cloud-wake-policy.ts';
 
 export type ClaudeWakeInput =
   | {
@@ -12,9 +16,17 @@ export type ClaudeWakeInput =
       route: import('./latch-wake.ts').LiveRoute;
       deadline: string;
       wakeId: string;
+      delivered?: boolean;
     }
   | { operation: 'account'; deadline: string }
-  | { operation: 'alert'; deadline: string; conversation: string; account: string; wakeId: string };
+  | {
+      operation: 'alert';
+      deadline: string;
+      conversation: string;
+      account: string;
+      wakeId: string;
+      delivered?: boolean;
+    };
 
 export type ClaudeWakeResult =
   | { outcome: 'account'; account: string }
@@ -76,7 +88,7 @@ export async function executeClaudeCloudWake(
       'claude',
       [
         '-p',
-        `Overlord inbox alert (${input.wakeId}). Check your Overlord inbox.`,
+        inboxAlert(input.delivered, String(input.wakeId)),
         '--cloud',
         String(input.conversation),
         '--output-format',
