@@ -2,8 +2,8 @@ import { PERMISSIONS } from '@overlord/auth';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { workspaceActorHasPermission } from './actor-permissions.js';
-import type { ServiceContext } from './context.js';
 import { isClaudeCloudConversation } from './claude-cloud-wake-policy.js';
+import type { ServiceContext } from './context.js';
 import { ServiceError } from './errors.js';
 import { hashSessionKey, newId, nowIso, toIsoOrNull } from './util.js';
 
@@ -102,7 +102,11 @@ export async function openOrchestration(
   let originId = null;
   let cloudConversation = null;
   if (input.sessionKey !== undefined) {
-    const origin = await ctx.db.get<{ id: string; agent_identifier: string; external_session_id: string | null }>(
+    const origin = await ctx.db.get<{
+      id: string;
+      agent_identifier: string;
+      external_session_id: string | null;
+    }>(
       `SELECT id, agent_identifier, external_session_id FROM agent_sessions
       WHERE session_key_hash = ? AND workspace_id = ? AND mission_id = ?
       AND created_by_workspace_user_id = ? AND ended_at IS NULL AND deleted_at IS NULL${lock(ctx)}`,
@@ -198,11 +202,11 @@ export async function ownerAction(
   if (action.kind === 'revoke') {
     const revokedAt = toIsoOrNull(row.revoked_at) ?? nowIso();
     if (!row.revoked_at)
-      await ctx.db.run(`UPDATE orchestrations SET revoked_at = ?, claude_cloud_conversation = NULL,
-        claude_wake_account = NULL, claude_wake_target_id = NULL WHERE id = ?`, [
-        revokedAt,
-        row.id
-      ]);
+      await ctx.db.run(
+        `UPDATE orchestrations SET revoked_at = ?, claude_cloud_conversation = NULL,
+        claude_wake_account = NULL, claude_wake_target_id = NULL WHERE id = ?`,
+        [revokedAt, row.id]
+      );
     return { orchestrationId, revokedAt };
   }
   checkState(row);

@@ -1,5 +1,3 @@
-import { CLAUDE_WAKE_TOPIC } from '../packages/core/service/claude-cloud-wake-policy.ts';
-import { claudeWakeOrchestrationSql } from '../packages/core/service/claude-cloud-wake.ts';
 import {
   DEFAULT_USER_TOKEN_TTL_DAYS,
   generateUserTokenSecret,
@@ -116,6 +114,8 @@ import {
   previewMissionBranch
 } from '../packages/core/service/branch-planning.ts';
 import { listObjectiveFileChanges } from '../packages/core/service/changes.ts';
+import { claudeWakeOrchestrationSql } from '../packages/core/service/claude-cloud-wake.ts';
+import { CLAUDE_WAKE_TOPIC } from '../packages/core/service/claude-cloud-wake-policy.ts';
 import type { ServiceContext } from '../packages/core/service/context.ts';
 import type { CreationOrigin } from '../packages/core/service/context.ts';
 import { listMissionConversationLinks } from '../packages/core/service/conversation-links.ts';

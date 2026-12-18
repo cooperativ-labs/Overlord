@@ -112,11 +112,7 @@ function useMinuteClock(): string {
  * refresh, without a delivery. It is a polite live region (a labelled group) and the change is
  * announced.
  */
-function LiveStatusLine({
-  status
-}: {
-  status: MissionLiveStatus;
-}) {
+function LiveStatusLine({ status }: { status: MissionLiveStatus }) {
   return (
     <div
       role="group"

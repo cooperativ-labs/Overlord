@@ -1,4 +1,3 @@
-import { CLAUDE_WAKE } from '../../packages/core/service/claude-cloud-wake-policy.ts';
 import { PERMISSIONS } from '@overlord/auth';
 import {
   type AgentLaunchConfigDto,
@@ -11,6 +10,7 @@ import {
 import type { DatabaseClient } from '@overlord/database';
 
 import type { BranchAutomationAction } from '../../packages/core/service/branch-planning.ts';
+import { CLAUDE_WAKE } from '../../packages/core/service/claude-cloud-wake-policy.ts';
 import type { ServiceContext } from '../../packages/core/service/context.ts';
 import { ServiceError } from '../../packages/core/service/errors.ts';
 import {

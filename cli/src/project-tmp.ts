@@ -4,8 +4,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  rmSync,
   rmdirSync,
+  rmSync,
   unlinkSync
 } from 'node:fs';
 import path from 'node:path';

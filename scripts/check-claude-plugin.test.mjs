@@ -71,7 +71,8 @@ process.exit(args[1] === 'validate' ? ${validateExit} : ${evalExit});
     chmodSync(fake, 0o755);
     const callsPath = path.join(dir, 'calls.jsonl');
     // CI sets OVERLORD_REQUIRE_CLAUDE_VALIDATE workflow-wide; each case must opt in explicitly.
-    const { OVERLORD_REQUIRE_CLAUDE_VALIDATE: _inherited, ...inheritedEnv } = process.env;
+    const inheritedEnv = { ...process.env };
+    delete inheritedEnv.OVERLORD_REQUIRE_CLAUDE_VALIDATE;
     const result = spawnSync(
       process.execPath,
       ['--import', 'tsx', 'scripts/check-claude-plugin.mts', ...(evaluate ? ['--eval'] : [])],

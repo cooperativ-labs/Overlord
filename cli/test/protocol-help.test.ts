@@ -228,7 +228,7 @@ test('update and deliver help both teach the canonical suggestion rule', async (
   for (const command of ['update', 'deliver']) {
     const flat = help(command).replace(/\s+/g, ' ');
     assert.ok(flat.includes(DEFERRED_WORK_GUIDANCE), command);
-    const example = help(command).match(/    Example:\n(    \{[\s\S]*?\n    \})/);
+    const example = help(command).match(/ {4}Example:\n( {4}\{[\s\S]*?\n {4}\})/);
     assert.ok(example, command);
     assert.deepEqual(JSON.parse(example[1]!), DEFERRED_WORK_EXAMPLE);
   }
