@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "189.0.0";
+export const contractVersion = "189.11.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "16.0.0";
+export const apiVersion = "16.6.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -2525,6 +2525,187 @@ export interface MarkMissionSummarySeenBody {
   watermark: string;
 }
 export const markMissionSummarySeenBodySchema: z.ZodType<MarkMissionSummarySeenBody> = z.object({ "watermark": z.string() });
+
+/**
+ * One agent-written message. `body` and `kind` are untrusted agent text; clients render them as escaped plain text and never as an approval, answer or command.
+ */
+export interface CoordinationMessageDto {
+  messageId: string;
+  /**
+   * Decimal orchestration sequence.
+   */
+  sequence: string;
+  author: "coordinator" | "worker";
+  /**
+   * Always agent; humans never write to a thread.
+   */
+  authorKind: "agent";
+  kind: string;
+  body: string;
+  needsReply: boolean;
+  blocking: boolean;
+  inReplyTo: string | null;
+  storedAt: DateTime;
+  fetchedAt: DateTime | null;
+  acknowledgedAt: DateTime | null;
+  answeredAt: DateTime | null;
+  escalatedAt: DateTime | null;
+  /**
+   * The escalation's per-mission reference (ADR 0184), such as `Q2`; null when not escalated.
+   */
+  escalationReference: string | null;
+  /**
+   * The human agent request created by the escalation; null when not escalated or when no request was created.
+   */
+  escalationRequestId: string | null;
+  undeliverableAt: DateTime | null;
+  /**
+   * Latch held the accepted alert behind an active turn.
+   */
+  held?: boolean;
+  /**
+   * No supported live alert route.
+   */
+  pollingOnly?: boolean;
+  /**
+   * Optional notification receipt. Sent means accepted by the provider, including queued alerts.
+   */
+  wakeStatus?: "pending" | "sent" | "failed" | "uncertain" | "cancelled" | "runner_unavailable" | "account_changed";
+  /**
+   * Needs a reply and has no answer yet.
+   */
+  unanswered: boolean;
+}
+export const coordinationMessageDtoSchema: z.ZodType<CoordinationMessageDto> = z.strictObject({ "messageId": z.string(), "sequence": z.string(), "author": z.enum(["coordinator", "worker"]), "authorKind": z.enum(["agent"]), "kind": z.string(), "body": z.string(), "needsReply": z.boolean(), "blocking": z.boolean(), "inReplyTo": z.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "escalationReference": z.string().nullable(), "escalationRequestId": z.string().nullable(), "undeliverableAt": dateTimeSchema.nullable(), "held": z.exactOptional(z.boolean()), "pollingOnly": z.exactOptional(z.boolean()), "wakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": z.boolean() });
+
+export interface CoordinationThreadDto {
+  threadId: string;
+  executionRequestId: string;
+  objectiveId: string;
+  objectiveTitle: string | null;
+  objectiveDisplayKey: string | null;
+  requestStatus: string;
+  /**
+   * Latch held the completion alert behind an active turn.
+   */
+  completionHeld?: boolean;
+  /**
+   * Optional notification receipt for the worker's completion or failure.
+   */
+  completionWakeStatus?: "pending" | "sent" | "failed" | "uncertain" | "cancelled" | "runner_unavailable" | "account_changed";
+  /**
+   * Messages in the thread that need a reply and have no answer.
+   */
+  unansweredCount: number;
+  /**
+   * Older messages not included; at most the newest 200 are returned.
+   */
+  omittedCount: number;
+  messages: CoordinationMessageDto[];
+}
+export const coordinationThreadDtoSchema: z.ZodType<CoordinationThreadDto> = z.strictObject({ "threadId": z.string(), "executionRequestId": z.string(), "objectiveId": z.string(), "objectiveTitle": z.string().nullable(), "objectiveDisplayKey": z.string().nullable(), "requestStatus": z.string(), "completionHeld": z.exactOptional(z.boolean()), "completionWakeStatus": z.exactOptional(z.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unansweredCount": z.int(), "omittedCount": z.int(), "messages": z.array(coordinationMessageDtoSchema) });
+
+export interface OwnedOrchestrationDto {
+  orchestrationId: string;
+  /**
+   * Current key generation; send it to reissue.
+   */
+  generation: number;
+  state: "open" | "closed" | "revoked";
+  createdAt: DateTime;
+  lastUsedAt: DateTime | null;
+  closedAt: DateTime | null;
+  revokedAt: DateTime | null;
+  threads: CoordinationThreadDto[];
+}
+export const ownedOrchestrationDtoSchema: z.ZodType<OwnedOrchestrationDto> = z.strictObject({ "orchestrationId": z.string(), "generation": z.int(), "state": z.enum(["open", "closed", "revoked"]), "createdAt": dateTimeSchema, "lastUsedAt": dateTimeSchema.nullable(), "closedAt": dateTimeSchema.nullable(), "revokedAt": dateTimeSchema.nullable(), "threads": z.array(coordinationThreadDtoSchema) });
+
+export interface MissionCoordinationDto {
+  /**
+   * True when any execution request of the mission belongs to an orchestration.
+   */
+  coordinated: boolean;
+  /**
+   * The caller's own orchestrations; always empty for anyone but the owner's web session.
+   */
+  orchestrations: OwnedOrchestrationDto[];
+}
+export const missionCoordinationDtoSchema: z.ZodType<MissionCoordinationDto> = z.strictObject({ "coordinated": z.boolean(), "orchestrations": z.array(ownedOrchestrationDtoSchema) });
+
+/**
+ * One escalated worker question of the caller's own orchestration (ADR 0184). `message.body` and `message.kind` are untrusted agent text.
+ */
+export interface CoordinationEscalationDto {
+  /**
+   * Per-mission reference such as `Q2`.
+   */
+  reference: string;
+  agentRequestId: string | null;
+  orchestrationId: string;
+  orchestrationState: "open" | "closed" | "revoked";
+  threadId: string;
+  executionRequestId: string;
+  objectiveId: string;
+  objectiveTitle: string | null;
+  objectiveDisplayKey: string | null;
+  message: CoordinationMessageDto;
+}
+export const coordinationEscalationDtoSchema: z.ZodType<CoordinationEscalationDto> = z.strictObject({ "reference": z.string(), "agentRequestId": z.string().nullable(), "orchestrationId": z.string(), "orchestrationState": z.enum(["open", "closed", "revoked"]), "threadId": z.string(), "executionRequestId": z.string(), "objectiveId": z.string(), "objectiveTitle": z.string().nullable(), "objectiveDisplayKey": z.string().nullable(), "message": coordinationMessageDtoSchema });
+
+export type AgentRequestStatus = "open" | "resolved" | "released_to_terminal" | "expired" | "cancelled";
+export const agentRequestStatusSchema: z.ZodType<AgentRequestStatus> = z.enum(["open", "resolved", "released_to_terminal", "expired", "cancelled"]);
+
+/**
+ * One unresolved question of the caller's own orchestration (ADR 0178 amendment). `message.body` and `message.kind` are untrusted agent text.
+ */
+export interface CoordinationAttentionItemDto {
+  /**
+   * `escalation`: the worker escalated it to a person. `idle_notice`: the worker went idle and the owner received a content-free notice, with no human request. `awaiting_reply`: still waiting for an agent reply.
+   */
+  attention: "escalation" | "idle_notice" | "awaiting_reply";
+  /**
+   * An escalation whose human request is open and can be answered in the request flow.
+   */
+  answerable: boolean;
+  /**
+   * The escalation's per-mission reference (ADR 0184); null when not escalated.
+   */
+  reference: string | null;
+  /**
+   * The human agent request created by the escalation; null when none.
+   */
+  agentRequestId: string | null;
+  /**
+   * Status of that human request; null when none.
+   */
+  agentRequestStatus: AgentRequestStatus | null;
+  /**
+   * When the owner received the idle-worker notice; null when none was sent.
+   */
+  ownerNotifiedAt: DateTime | null;
+  orchestrationId: string;
+  orchestrationState: "open" | "closed" | "revoked";
+  threadId: string;
+  executionRequestId: string;
+  objectiveId: string;
+  objectiveTitle: string | null;
+  objectiveDisplayKey: string | null;
+  message: CoordinationMessageDto;
+}
+export const coordinationAttentionItemDtoSchema: z.ZodType<CoordinationAttentionItemDto> = z.strictObject({ "attention": z.enum(["escalation", "idle_notice", "awaiting_reply"]), "answerable": z.boolean(), "reference": z.string().nullable(), "agentRequestId": z.string().nullable(), "agentRequestStatus": agentRequestStatusSchema.nullable(), "ownerNotifiedAt": dateTimeSchema.nullable(), "orchestrationId": z.string(), "orchestrationState": z.enum(["open", "closed", "revoked"]), "threadId": z.string(), "executionRequestId": z.string(), "objectiveId": z.string(), "objectiveTitle": z.string().nullable(), "objectiveDisplayKey": z.string().nullable(), "message": coordinationMessageDtoSchema });
+
+export interface CoordinationAttentionPageDto {
+  items: CoordinationAttentionItemDto[];
+  /**
+   * Opaque cursor of the next page; null on the last page.
+   */
+  nextCursor: string | null;
+  /**
+   * Unresolved questions across all pages.
+   */
+  totalCount: number;
+}
+export const coordinationAttentionPageDtoSchema: z.ZodType<CoordinationAttentionPageDto> = z.strictObject({ "items": z.array(coordinationAttentionItemDtoSchema).max(50), "nextCursor": z.string().nullable(), "totalCount": z.int().min(0) });
 
 export interface MissionSummarySeenResponse {
   seenAt: DateTime;
@@ -5621,9 +5802,6 @@ export const agentSessionChannelStateSchema: z.ZodType<AgentSessionChannelState>
 export type AgentRequestKind = "question" | "permission" | "choice" | "retry";
 export const agentRequestKindSchema: z.ZodType<AgentRequestKind> = z.enum(["question", "permission", "choice", "retry"]);
 
-export type AgentRequestStatus = "open" | "resolved" | "released_to_terminal" | "expired" | "cancelled";
-export const agentRequestStatusSchema: z.ZodType<AgentRequestStatus> = z.enum(["open", "resolved", "released_to_terminal", "expired", "cancelled"]);
-
 export interface AgentSessionChannelSelfDto {
   channelId: string;
   state: AgentSessionChannelState;
@@ -5795,8 +5973,12 @@ export interface AgentRequestDto {
   applicationState: string;
   resolvedAt: DateTime | null;
   createdAt: DateTime;
+  /**
+   * Present only on a worker escalation of a blocking coordination question (ADR 0184): the stable, server-generated per-mission reference, such as `Q2`, that also marks the private question in the owner's coordination view. Never agent text.
+   */
+  escalationReference?: string;
 }
-const agentRequestDtoShape = { "id": z.string(), "channelId": z.string(), "missionId": z.string().nullable(), "objectiveId": z.string().nullable(), "kind": agentRequestKindSchema, "summary": z.string(), "options": z.array(agentRequestOptionSchema), "allowsFreeText": z.boolean(), "status": agentRequestStatusSchema, "resolution": jsonValueSchema, "revision": z.int().min(1), "windowExpiresAt": z.string().nullable(), "releasedReason": z.string().nullable(), "applicationState": z.string(), "resolvedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema };
+const agentRequestDtoShape = { "id": z.string(), "channelId": z.string(), "missionId": z.string().nullable(), "objectiveId": z.string().nullable(), "kind": agentRequestKindSchema, "summary": z.string(), "options": z.array(agentRequestOptionSchema), "allowsFreeText": z.boolean(), "status": agentRequestStatusSchema, "resolution": jsonValueSchema, "revision": z.int().min(1), "windowExpiresAt": z.string().nullable(), "releasedReason": z.string().nullable(), "applicationState": z.string(), "resolvedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "escalationReference": z.exactOptional(z.string()) };
 export const agentRequestDtoSchema: z.ZodType<AgentRequestDto> = z.object(agentRequestDtoShape);
 
 export interface AgentRequestDeliveryDto {
@@ -7788,6 +7970,68 @@ export interface GetMissionsByIdSummaryPathParams {
   id: string;
 }
 export const getMissionsByIdSummaryPathParamsSchema: z.ZodType<GetMissionsByIdSummaryPathParams> = z.object({ "id": z.string() });
+
+export interface GetMissionCoordinationPathParams {
+  missionId: string;
+}
+export const getMissionCoordinationPathParamsSchema: z.ZodType<GetMissionCoordinationPathParams> = z.object({ "missionId": z.string() });
+
+export interface GetMissionAttentionPathParams {
+  missionId: string;
+}
+export const getMissionAttentionPathParamsSchema: z.ZodType<GetMissionAttentionPathParams> = z.object({ "missionId": z.string() });
+
+export interface GetMissionAttentionQueryParams {
+  /**
+   * Page size, default 20; integer from 1 through 50. Anything else answers 400 `invalid_input`.
+   */
+  limit?: string;
+  /**
+   * The opaque `nextCursor` of the previous page. A cursor that does not name one of the caller's own messages in this mission answers 400 `invalid_cursor`.
+   */
+  cursor?: string;
+}
+export const getMissionAttentionQueryParamsSchema: z.ZodType<GetMissionAttentionQueryParams> = z.object({ "limit": z.exactOptional(z.string()), "cursor": z.exactOptional(z.string()) });
+
+export interface GetMissionEscalationPathParams {
+  missionId: string;
+  requestId: string;
+}
+export const getMissionEscalationPathParamsSchema: z.ZodType<GetMissionEscalationPathParams> = z.object({ "missionId": z.string(), "requestId": z.string() });
+
+export interface ReissueOrchestrationPathParams {
+  missionId: string;
+  id: string;
+}
+export const reissueOrchestrationPathParamsSchema: z.ZodType<ReissueOrchestrationPathParams> = z.object({ "missionId": z.string(), "id": z.string() });
+
+export interface ReissueOrchestrationRequestBody {
+  generation: number;
+}
+export const reissueOrchestrationRequestBodySchema: z.ZodType<ReissueOrchestrationRequestBody> = z.strictObject({ "generation": z.int().min(1) });
+
+export interface ReissueOrchestrationResponse200 {
+  orchestrationId: string;
+  generation: number;
+  coordinatorKey: string;
+  capabilities: string[];
+}
+export const reissueOrchestrationResponse200Schema: z.ZodType<ReissueOrchestrationResponse200> = z.strictObject({ "orchestrationId": z.string(), "generation": z.int(), "coordinatorKey": z.string(), "capabilities": z.array(z.string()) });
+
+export interface RevokeOrchestrationPathParams {
+  missionId: string;
+  id: string;
+}
+export const revokeOrchestrationPathParamsSchema: z.ZodType<RevokeOrchestrationPathParams> = z.object({ "missionId": z.string(), "id": z.string() });
+
+export interface RevokeOrchestrationRequestBody {}
+export const revokeOrchestrationRequestBodySchema: z.ZodType<RevokeOrchestrationRequestBody> = z.strictObject({  });
+
+export interface RevokeOrchestrationResponse200 {
+  orchestrationId: string;
+  revokedAt: string;
+}
+export const revokeOrchestrationResponse200Schema: z.ZodType<RevokeOrchestrationResponse200> = z.strictObject({ "orchestrationId": z.string(), "revokedAt": z.string() });
 
 export interface PutMissionsByIdSummarySeenPathParams {
   /**
@@ -12043,6 +12287,101 @@ export const apiOperations = {
     parameters: { path: getMissionsByIdSummaryPathParamsSchema, query: null, header: null },
     requestBody: null,
     responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSummaryResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{missionId}/orchestrations: Read the caller's view of a mission's agent coordination
+   */
+  getMissionCoordination: {
+    operationId: "getMissionCoordination",
+    method: "GET",
+    path: "/api/missions/{missionId}/orchestrations",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: getMissionCoordinationPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionCoordinationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{missionId}/attention: List the owner's unresolved coordination questions
+   */
+  getMissionAttention: {
+    operationId: "getMissionAttention",
+    method: "GET",
+    path: "/api/missions/{missionId}/attention",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: getMissionAttentionPathParamsSchema, query: getMissionAttentionQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: coordinationAttentionPageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{missionId}/escalations/{requestId}: Read the private question linked to an escalated human request
+   */
+  getMissionEscalation: {
+    operationId: "getMissionEscalation",
+    method: "GET",
+    path: "/api/missions/{missionId}/escalations/{requestId}",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: getMissionEscalationPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: coordinationEscalationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{missionId}/orchestrations/{id}/reissue: Reissue an owned coordinator key
+   */
+  reissueOrchestration: {
+    operationId: "reissueOrchestration",
+    method: "POST",
+    path: "/api/missions/{missionId}/orchestrations/{id}/reissue",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: reissueOrchestrationPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reissueOrchestrationRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: reissueOrchestrationResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{missionId}/orchestrations/{id}/revoke: Revoke an owned coordinator key
+   */
+  revokeOrchestration: {
+    operationId: "revokeOrchestration",
+    method: "POST",
+    path: "/api/missions/{missionId}/orchestrations/{id}/revoke",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{"sessionCookie":[]},{"sessionBearer":[]}],
+    parameters: { path: revokeOrchestrationPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: revokeOrchestrationRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: revokeOrchestrationResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
   },
   /**
    * PUT /api/missions/{id}/summary/seen: Acknowledge displayed summary evidence

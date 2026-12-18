@@ -59,6 +59,7 @@ import {
   strFlag,
   type SubcommandTable
 } from './flags.ts';
+import { mailboxCoordinatorKey } from './mailbox.ts';
 import {
   objectiveInputs,
   objectiveUpdateFromFlags,
@@ -293,7 +294,8 @@ export const missionSubcommands: SubcommandTable = {
         missionRefFlag(body),
         { answer, retryQueue },
         strFlag(body, '--cursor'),
-        integerFlag(body, '--wait-ms', { min: 0, max: 5000 })
+        integerFlag(body, '--wait-ms', { min: 0, max: 5000 }),
+        mailboxCoordinatorKey(body)
       );
     }
   },

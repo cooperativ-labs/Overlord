@@ -246,6 +246,7 @@ export async function launchObjective(
 }
 
 export type AgentLaunchInput = {
+  coordinatorKey?: string;
   objectiveRef: string;
   /** Mission the caller addressed; an objective of another mission is `wrong_mission`. */
   expectedMissionId?: string | null;
@@ -261,6 +262,7 @@ export type AgentLaunchInput = {
 };
 
 export type AgentLaunchOutcome = {
+  orchestrationId?: string;
   outcome: 'launched' | 'already_active';
   request: ExecutionRequestDto;
   executionTargetId: string | null;
@@ -293,6 +295,7 @@ export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<A
       model: input.model ?? null,
       reasoningEffort: input.reasoningEffort ?? null,
       executionTargetId: input.executionTargetId ?? null,
+      coordinatorKey: input.coordinatorKey,
       source: AGENT_REQUESTED_SOURCE,
       resumeQueue: false,
       pauseRunningQueues: true,
@@ -308,6 +311,7 @@ export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<A
       inline: input.inline ?? null
     });
     return {
+      orchestrationId: result.orchestrationId,
       outcome: result.outcome,
       request: executionSummaryToDto(result.request),
       executionTargetId: result.executionTargetId,

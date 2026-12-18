@@ -46,7 +46,12 @@ import type {
 } from '@overlord/contract';
 import type {
   AgentRequestDismissalBody,
-  AgentRequestDismissalResultDto
+  AgentRequestDismissalResultDto,
+  CoordinationAttentionPageDto,
+  CoordinationEscalationDto,
+  MissionCoordinationDto,
+  ReissueOrchestrationResponse200,
+  RevokeOrchestrationResponse200
 } from '@overlord/contract/api';
 
 import { request } from './request.ts';
@@ -173,6 +178,42 @@ export const missionsApi = {
     request<MissionSummaryResponse>('GET', `/api/missions/${id}/summary`),
   markMissionSummarySeen: (id: string, body: MarkMissionSummarySeenBody) =>
     request<MissionSummarySeenResponse>('PUT', `/api/missions/${id}/summary/seen`, body),
+  /** Owner inspection (ADR 0178): threads for the owner's web session, otherwise only the flag. */
+  getMissionCoordination: (id: string) =>
+    request<MissionCoordinationDto>('GET', `/api/missions/${id}/orchestrations`),
+  /** Owner Needs attention list (ADR 0178): unresolved questions, oldest first; empty for anyone else. */
+  getMissionAttention: (
+    missionId: string,
+    options: { cursor?: string | null; limit?: number } = {}
+  ) => {
+    const params = new URLSearchParams();
+    if (options.limit !== undefined) params.set('limit', String(options.limit));
+    if (options.cursor) params.set('cursor', options.cursor);
+    const query = params.toString();
+    return request<CoordinationAttentionPageDto>(
+      'GET',
+      `/api/missions/${missionId}/attention${query ? `?${query}` : ''}`
+    );
+  },
+  /** Owner lookup (ADR 0184): the private question behind an escalated human request; 404 otherwise. */
+  getMissionEscalation: (missionId: string, requestId: string) =>
+    request<CoordinationEscalationDto>(
+      'GET',
+      `/api/missions/${missionId}/escalations/${encodeURIComponent(requestId)}`
+    ),
+  /** Owner-only key reissue; the new key is in this one response and is never stored. */
+  reissueOrchestration: (missionId: string, orchestrationId: string, generation: number) =>
+    request<ReissueOrchestrationResponse200>(
+      'POST',
+      `/api/missions/${missionId}/orchestrations/${encodeURIComponent(orchestrationId)}/reissue`,
+      { generation }
+    ),
+  revokeOrchestration: (missionId: string, orchestrationId: string) =>
+    request<RevokeOrchestrationResponse200>(
+      'POST',
+      `/api/missions/${missionId}/orchestrations/${encodeURIComponent(orchestrationId)}/revoke`,
+      {}
+    ),
   listMissionArtifacts: (id: string) =>
     request<ArtifactDto[]>('GET', `/api/missions/${id}/artifacts`),
   createMissionArtifact: (missionId: string, body: CreateArtifactBody) =>

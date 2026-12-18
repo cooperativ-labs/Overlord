@@ -14,6 +14,7 @@ import test from 'node:test';
 
 import {
   clearCachedSessionKey,
+  coordinatorCache,
   readCachedSessionKey,
   writeCachedSessionKey
 } from '../src/session-key.ts';
@@ -29,6 +30,29 @@ function withTempHome(run: (home: string) => void): void {
     else process.env.OVLD_HOME = previous;
   }
 }
+
+test('coordinator cache is private and selects only an explicit backend, login, mission and coordinator', () => {
+  withTempHome(home => {
+    const url = 'https://example.test';
+    const cache = coordinatorCache(url, 'm', 'a');
+    cache.write('coord_private');
+    assert.equal(cache.read(), 'coord_private');
+    assert.equal(coordinatorCache(url, 'm', 'b').read(), undefined);
+    assert.equal(coordinatorCache(url, 'other', 'a').read(), undefined);
+    assert.equal(coordinatorCache('https://other.test', 'm', 'a').read(), undefined);
+    const previous = process.env.OVERLORD_USER_TOKEN;
+    try {
+      process.env.OVERLORD_USER_TOKEN = 'another-login';
+      assert.equal(coordinatorCache(url, 'm', 'a').read(), undefined);
+    } finally {
+      if (previous === undefined) delete process.env.OVERLORD_USER_TOKEN;
+      else process.env.OVERLORD_USER_TOKEN = previous;
+    }
+    const dir = path.join(home, 'protocol-coordinator-keys');
+    assert.equal(statSync(dir).mode & 0o777, 0o700);
+    assert.equal(statSync(path.join(dir, readdirSync(dir)[0]!)).mode & 0o777, 0o600);
+  });
+});
 
 test('session key cache round-trips for an exact objective scope', () => {
   withTempHome(() => {

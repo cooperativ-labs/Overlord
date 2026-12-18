@@ -5,6 +5,7 @@ import {
   PROJECT_RESOURCE_SYNC_CAPABILITY,
   PROJECT_RESOURCE_WRITE_CAPABILITY
 } from '@overlord/contract';
+import { CLAUDE_WAKE } from '@overlord/core/service/claude-cloud-wake-policy';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
@@ -106,6 +107,8 @@ export function runnerRegistrationPayload(
     runnerLabel: envValue('OVERLORD_DEVICE_LABEL') ?? hostname(),
     runnerVersion: getCliVersion(),
     capabilities: {
+      wakeLatch: process.platform === 'darwin',
+      [CLAUDE_WAKE]: process.platform === 'darwin',
       [PROJECT_RESOURCE_READ_CAPABILITY]: true,
       [PROJECT_RESOURCE_WRITE_CAPABILITY]: true,
       [PROJECT_RESOURCE_SYNC_CAPABILITY]: true,

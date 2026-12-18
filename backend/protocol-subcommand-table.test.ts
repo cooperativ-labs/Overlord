@@ -52,6 +52,8 @@ const EXPECTED_PERMISSIONS = {
   'list-deliveries': PERMISSIONS.MISSION_READ,
   'objective-changes': PERMISSIONS.MISSION_READ,
   'launch-objective': PERMISSIONS.EXECUTION_REQUEST_CREATE,
+  'open-orchestration': PERMISSIONS.EXECUTION_REQUEST_CREATE,
+  'close-orchestration': PERMISSIONS.EXECUTION_REQUEST_CREATE,
   'launch-objectives': PERMISSIONS.EXECUTION_REQUEST_CREATE,
   'list-execution-targets': PERMISSIONS.PROJECT_READ,
   'reorder-objectives': PERMISSIONS.OBJECTIVE_UPDATE,
@@ -90,7 +92,11 @@ const EXPECTED_PERMISSIONS = {
   'announcement-post': PERMISSIONS.EVENT_CREATE,
   'announcement-update': PERMISSIONS.EVENT_CREATE,
   'announcement-flag-claim': PERMISSIONS.EVENT_CREATE,
-  'announcement-reply': PERMISSIONS.EVENT_CREATE
+  'announcement-reply': PERMISSIONS.EVENT_CREATE,
+  'send-message': PERMISSIONS.MISSION_READ,
+  inbox: PERMISSIONS.MISSION_READ,
+  ack: PERMISSIONS.MISSION_READ,
+  thread: PERMISSIONS.MISSION_READ
 };
 
 // The protocol subcommands named by contract/authorization.md.

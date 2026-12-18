@@ -478,6 +478,7 @@ export class InProcessProvider implements LocalTargetCapabilities {
           providerSessionId: input.providerSessionId,
           operationId: input.operationId,
           text: input.text,
+          alert: input.alert,
           waitForIdleMs: input.waitForIdleMs,
           previousOperationId: input.previousOperationId,
           notAfter: input.notAfter

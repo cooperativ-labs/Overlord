@@ -1,3 +1,4 @@
+import { CLAUDE_WAKE } from '../../packages/core/service/claude-cloud-wake-policy.ts';
 import { PERMISSIONS } from '@overlord/auth';
 import {
   type AgentLaunchConfigDto,
@@ -288,6 +289,9 @@ export async function claimRunnerRequest({
       }
       if (request) {
         const dto = serviceSummaryToDto(request);
+        if (parseLocalTargetMutation(request.metadata)?.capability === CLAUDE_WAKE) {
+          return { ...dto, preLaunchCommands: [], launchEnvVars: {} };
+        }
         // Resolve pre-command/flags against the target that won the claim, filling
         // in any config that a queue-time ambiguous target could not capture, so
         // launch mechanics resolve at the same point as the pre-launch commands and

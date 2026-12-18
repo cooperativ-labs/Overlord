@@ -1500,6 +1500,7 @@ Live or historical attachment between an agent and one objective.
 | `mission_id`                   | Id           | yes      | FK to `missions`.                                   |
 | `objective_id`                 | Id           | yes      | FK to `objectives`.                                 |
 | `session_key_prefix`           | text         | yes      | Non-secret display/lookup prefix.                   |
+| `execution_request_id` | Id | no | Indexed coordination association, retained after replacement (ADR 0175). |
 | `session_key_hash`             | SecretHash   | yes      | Hash raw session key.                               |
 | `agent_identifier`             | text         | yes      | `codex`, `claude`, etc.                             |
 | `model_identifier`             | text         | no       |                                                     |
@@ -2295,6 +2296,71 @@ Project-scoped named execution sequences. At most one live row per project may h
 
 Authoritative Run Queue membership. Each live objective appears at most once across its project's queues. Rows carry queue/project/workspace/mission/objective identity, mutable `position`, closed state (`waiting`, `blocked`, `dispatched`, `running`), bounded retry count, visible blocked reason, enqueue actor/time, revision, and optional execution-request linkage. Dispatch runs through a project-deduped durable worker job, resolves target and configuration at run time, launches only the selected objective (no other objective changes state), and uses `run_queue:<entryId>:attempt:<n>` idempotency (one key per dispatch attempt). `blocked` means a human must act (`blocked_reason` is `no_instruction`, `no_agent`, `dispatch_failed`, or `request_failed`, optionally followed by `: <detail>`), while `waiting` means eligible or held on a condition that clears by itself (`waiting_reason` is `mission_busy`, `resource_disconnected`, or `retry_pending`, and `null` for simply next in line); `waiting_on_objective_id` names the sibling a `mission_busy` entry is queued behind. The dispatcher honours `missions.allow_parallel_objectives` using the same sibling-lock predicate as the direct-Run path. When two queues hold objectives of one serial mission, the lower-positioned queue dispatches and the other waits with `mission_busy`, proceeding on the tick after the first delivers. An entry whose objective is complete or deleted is dropped from any non-in-flight state, and a retry of an objective wedged in `launching` with no active execution request resets it to `draft` so the relaunch can proceed. `blocked` with `dispatch_failed` / `request_failed` is raised only once the attempt count reaches the dispatcher's ceiling (3). Dispatch is also triggered by the events that change a hold's cause: execution-request failure/expiry/clear, an objective leaving the queue, an objective PATCH that changes `assignedAgent`, `instructionText`, `state`, or `resourceKey` while it has a live entry, a mission PATCH that toggles `allowParallelObjectives`, and a runner reconnect. The 60-second sweep is a safety net rather than the primary release mechanism. Queue mutation transactionally writes the resulting queued-first order through to `objectives.position`; the deprecated `auto_advance`, `approval_reason`, and `auto_advanced_at` columns are retained for schema compatibility. Current execution and queue operations neither read nor write them.
 
+### `orchestrations`
+
+One record per coordinator (ADRs 0173 and 0175). Required text primary key
+`id`, foreign keys `workspace_id` and `mission_id`, `operation_id`, normalized
+`input_digest`, `notifications_json`, positive integer `generation` and
+`created_at`. Nullable timestamps are `first_used_at` for the current key,
+`last_used_at`, `reissued_at`, `closed_at` and `revoked_at`.
+Optional `origin_session_id` references the live originating session.
+`owner_id` references the requesting workspace member, `profile_id` the
+immutable principal. These and the unique SHA-256 `key_hash` are populated
+at creation and cleared on account deletion along with the origin. Revoke
+before removing membership. Preserve the surviving mission's record.
+
+Unique on (workspace_id, owner_id, mission_id, operation_id). Index mission.
+Validate matching tenant and parents transactionally on both engines. Project
+is resolved through the mission. Delete on mission or enclosing project
+deletion. Clear the request foreign key on deletion. No credential or digest
+is published in a feed, event, webhook, launch payload or general context.
+
+ADR 0180 adds nullable `claude_cloud_conversation`, `claude_wake_target_id` and
+`claude_wake_account` for the originating conversation, pinned execution target and
+signed-in account digest. These private fields carry no mailbox content and are never
+exposed to clients or change feeds.
+
+### `orchestration_messages`
+
+Private mailbox rows belong to a workspace, mission, orchestration and exact
+execution request. These are foreign keys and service transactions verify
+the matching parent chain. Project is resolved through the mission. Mission
+and enclosing project deletion cascade through the orchestration. Account
+deletion revokes credentials and clears the optional author session reference
+for the deleted member. Surviving mission history is retained.
+
+`orchestrations.mailbox_sequence` is a 64-bit counter starting at zero.
+Hold the orchestration lock through allocation and insert. The nullable
+`mailbox_cursor_secret` is generated on first mailbox use and stored only
+on the private record. Account deletion clears it.
+
+Each message has immutable `id`, `sequence`, `sender`, `recipient`,
+`operation_id`, `payload_digest`, `kind_base64`, `body_base64`, `needs_reply`,
+`blocking`, optional `in_reply_to` and `stored_at`. An endpoint is
+`orchestrator` or the execution request ID. `sender_session_id` records the
+authoring worker session where applicable. Text fields containing message
+content preserve UTF-8 bytes across database engines. Sequence and sender
+operation ID are unique per orchestration (operation IDs scoped to sender).
+Indexes support recipient paging, thread paging and rate enforcement.
+
+Nullable `fetched_at`, `acknowledged_at`, `answered_at` and
+`answer_message_id` record independent receipts. Undeliverable time is
+derived from the durable request lifecycle for outstanding worker mail,
+including an unswept delegation expiry. Message text and thread identity
+stay out of generic events, webhooks, feeds, logs, prompts and search.
+
+Nullable `escalated_at`, `escalation_event_id` and `escalation_request_id`
+record a worker escalation of its blocking question through the ordinary ask
+flow (ADR 0177). The event and request references are plain IDs without
+foreign keys; mission deletion removes both sides. The human answer time is
+read from the resolved `agent_requests` row, never copied from agent text.
+Nullable `owner_notified_at` records the single content-free owner notice for
+an idle worker. Escalation and notice never carry message text.
+Nullable `escalation_number` (ADR 0184) is the per-mission escalation number
+shown as reference `Q<n>`, assigned once with `escalated_at` and unique per
+workspace and mission. An index on `escalation_request_id` serves the owner
+lookup from a human request.
+
 ### `execution_requests`
 
 Durable queue for manual run, Run Queue dispatch, and — under
@@ -2340,6 +2406,10 @@ These jobs do not appear in execution-request lists or the change feed.
 | `delegation_expires_at`             | TimestampUTC | cond.    | Lease of a `delegated` request (ADR 0171): required by CHECK while `status = 'delegated'`, null for runner launches. Set to launch time plus the lease (default 15 minutes, 60 to 1800 seconds) and renewed by an operation-id re-send; stale recovery moves a lapsed delegation to `expired`. Never reuses `claim_expires_at`. |
 | `launch_started_at`                 | TimestampUTC | no       |                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `launch_completed_at`               | TimestampUTC | no       |                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `orchestration_id` | Id | no | Indexed FK on newly inserted coordinated agent launches only. |
+| `mailbox_session_id` | Id | no | Current eligible worker FK, distinct from launch provenance. |
+| `mailbox_generation` | integer | no | Starts at one on first binding and increases on succession. |
+| `mailbox_completed_at` | timestamp | no | First delivery seals active coordination even if status stays launched. |
 | `launched_session_id`               | Id           | no       | FK to `agent_sessions` when known.                                                                                                                                                                                                                                                                                                                                                                     |
 | `resolved_resource_id`              | Id           | no       | FK to `project_resources`.                                                                                                                                                                                                                                                                                                                                                                             |
 | `resolved_working_directory`        | Path         | no       | No repository contents. Never set for a `virtual` target.                                                                                                                                                                                                                                                                                                                                              |
@@ -3023,6 +3093,20 @@ Indexes:
 
 `topic = 'webhook.deliver.v1'` is the first consumer: one row per `(event × matching webhook_subscription)`, `payload_json = { subscriptionId, eventType, envelope }`.
 
+The private `overlord.coordination.claude-wake.v1` topic (ADR 0180) keeps one wake per
+eligible question, completion or execution failure. Its row ID is the stable wake ID.
+The payload contains the orchestration ID, the request ID for completion or failure,
+and the runner job ID and operation during processing. A retry retains the previous job ID. Processing and queue admission commit together. Owners see only a wake
+status, with an uncertain result represented by a fixed error code on a failed row.
+
+ADR 0181 stores the acting device target hint in agent session metadata
+(`wakeTarget`). Pending and processing live intents add a route and grouping
+digest to the private wake payload. The route pins the recipient session,
+generation, optional worker request, owned target, connector and launch address
+or local registration digest. Settlement removes this route. A sent row may
+carry the fixed detail `held`, a failed row `polling`. Neither changes message
+receipts. No message content is copied to the outbox or runner.
+
 ### `live_activity_push_tokens`
 
 Private ActivityKit registration for one account-level Live Activity. This is an
@@ -3679,9 +3763,10 @@ Closed values:
 
 Open extension values:
 
-- `workspaces.kind`, `profiles.kind`, `execution_targets.type`, `project_resources.type`, `storage_buckets.storage_backend`, `artifacts.type`, `mission_events.source`, `entity_changes.entity_type`, `entity_changes.source`, `outbox_messages.topic`, `worker_jobs.type` (including core-documented `overlord.delivery.compose.v1`, `overlord.mission.summary.compose.v1` and `overlord.objective.brief.compose.v1`), RBAC permission names, connector identifiers, and `webhook_subscriptions.event_types_json` values (the webhook event catalog).
+- `workspaces.kind`, `profiles.kind`, `execution_targets.type`, `project_resources.type`, `storage_buckets.storage_backend`, `artifacts.type`, `mission_events.source`, `entity_changes.entity_type`, `entity_changes.source`, `outbox_messages.topic`, `worker_jobs.type` (including core-documented `overlord.coordination.question.due.v1` (payload `{ messageId }` only, ADR 0177), `overlord.delivery.compose.v1`, `overlord.mission.summary.compose.v1` and `overlord.objective.brief.compose.v1`), RBAC permission names, connector identifiers, and `webhook_subscriptions.event_types_json` values (the webhook event catalog).
 - `execution_targets.type` documents `local` and `virtual` as core values. No surface realizes a `virtual` target (ADR 0145).
 - Virtual execution target open vocabularies: `execution_target_registrations.gateway_key` (namespaced adapter key, e.g. `racecar` — **not** an `execution_targets.type`), `execution_target_registrations.health` (`healthy`, `degraded`, `unreachable`, `unknown`), `project_resource_sources.source_kind` (`git`, `local_checkout`, `source_bundle`, …), `execution_request_observations.kind` (`progress`, `launch`, `failure`, `lifecycle_resource`, …), `execution_request_grants.kind` (`launch`, `attachment`, `download`, `credential_reference`, …), `execution_requests.failure_code` (typed, e.g. `source_incompatible`), `execution_requests.failure_phase` (`claim`, `source`, `environment`, `launch`, …), and `mission_target_resources.kind` (`car`, `environment`, `run`, …).
+- Private mailbox kinds (decoded `orchestration_messages.kind_base64`, ADR 0176): `note`, `question`, `answer`, `guidance` and `intervention_request`. Reads preserve other values and clients treat them as notes.
 - Extension values must be namespaced unless they are accepted into core documentation.
 - `execution_requests.status` remains the **closed** vocabulary above and is **not** extended by virtual targets: preparation and realization are recorded as append-only `execution_request_observations`, not as new statuses.
 

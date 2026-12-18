@@ -376,6 +376,10 @@ and answering a decision it is blocked on.
   `ovld agent-session attach`; protocol attach inside the thread binds the channel by objective.
   Every other launch mints no channel. A launch that cannot use the mode falls back to the
   terminal launch with a warning (ADR 0092)
+- **Optional Latch host (ADR 0182)**: with `OVERLORD_CODEX_HOST=latch` on an
+  app-server launch, Latch runs the private server and relays the channel client's
+  WebSocket traffic. The same environment restrictions, heartbeat, history and
+  ADR 0094 answer rules apply. Host failure MUST NOT switch to terminal delivery.
 - **Failure rule**: the harness retains authority on timeout, backend error, missing binding,
   auth failure or malformed response. No failure may manufacture an approval or retry with a
   broader credential.
@@ -1077,3 +1081,199 @@ user operations and independently running queues retain their own authority.
 ### Workspace agent catalog
 
 `ovld protocol agent-catalog` returns the effective catalog without seeding workspace settings. It accepts `--workspace-id` and `--project-id`, requires `objective:read` or `launch:read` in the selected workspace (and `project:read` when a project is supplied), and denies project automation tokens. With multiple memberships and no scope, it returns workspace selection. A project reference matching in multiple accessible workspaces returns project selection; retry with a workspace. `ovld models catalog` exposes the same scope flags and JSON result. Protocol creation accepts `--objective-reasoning-effort` alongside `--objective-agent`; objective JSON items can carry `reasoningEffort`. Manual objectives take no model or reasoning effort.
+
+## Coordinator delegation (ADRs 0173 and 0175)
+
+All operations below use the existing authenticated Protocol envelope.
+Both MCP transports use the corresponding `overlord_` snake-case names,
+including `overlord_attach_session` and `overlord_resume_follow_up`.
+
+- `open-orchestration` takes a mission, an operation ID of 1–128 ASCII
+  letters, digits, underscores or hyphens, optional live origin session key
+  and optional notifications JSON with booleans `questions` and `completion`
+  (default both false). Return `orchestrationId`, `generation`,
+  `coordinatorKey` and `capabilities: ["polling"]`. A matching unused
+  replay rotates the key. Changed normalized input gives
+  `operation_conflict`, replay after use or owner recovery gives
+  `owner_reissue_required`. Both are 409. A mismatched origin gives 404.
+  A live, owner-authenticated Claude origin carrying a cloud conversation
+  reference supplies the address for the wake path in ADR 0180.
+- `attach --external-session-id` records the origin's conversation reference.
+  Both MCP transports expose it as optional `externalSessionId` on
+  `overlord_attach_session`, bound to the same flag and the same attach
+  service, with no MCP-specific validation or storage. A hosted or connector
+  MCP attach with `agent` `claude` and a cloud conversation reference is an
+  eligible origin exactly as a CLI attach is; the binding rule above and in
+  ADR 0180 is unchanged.
+- `close-orchestration` takes the mission and key. Return
+  `orchestrationId` and the original `closedAt` on every valid close.
+  Workers continue. Invalid keys give 401 `invalid_key`, revocation gives
+  403 `orchestration_revoked`, new coordinated launches after close give
+  409 `orchestration_closed`.
+- Of the launch commands, only `launch-objectives` accepts a coordinator key. Verify it before any
+  item and again per transaction. Only matching results add
+  `coordination: {orchestrationId,executionRequestId,requestStatus}`.
+  Read actual request status on replay even when the outer outcome is
+  `launched`. Keep `delegation_expired` and never renew a different
+  coordinator's lease on a coordinated retry. Lost coordination authority
+  rejects remaining items with reason `permission` and `coordinationError`
+  without rolling back earlier items.
+- Fresh `attach` may supply `mailboxSuccessor` JSON with
+  `previousSessionId` and optional boolean `replaceLive` (default false)
+  alongside an explicit execution request ID. Reject a stale predecessor
+  with 409 `stale_binding` and a protected live predecessor with 409
+  `execution_request_already_linked`. Explicit `resume-follow-up` may
+  name a delivered `historyExecutionRequestId` for the same objective
+  (409 `history_unavailable` otherwise). Only an eligible holder receives
+  `coordination: {executionRequestId,threadId,mode}` on attach or follow-up.
+  The thread ID equals the request ID. Mode is active, closed or history.
+  No counts or message bodies are included.
+
+CLI open stores the secret in a separate owner-only cache. Select by exact
+mission reference and `--orchestration-id` or supply a recovered key via
+`--coordinator-key-file` (including stdin). The local MCP shim requests the
+private handoff and passes keys via file inputs. No implicit latest selection.
+
+### Private agent mailbox (ADR 0176)
+
+Only an authenticated current coordinator or current worker mailbox holder may
+use the mailbox. Both must have mission read authority. A coordinator requires
+launch authority and a worker requires session attach authority. Supply exactly
+one of `--coordinator-key`, `--coordinator-key-file`, or `--session-key`.
+CLI users can also select a mission and cached `--orchestration-id`, or use the
+attached objective's cached worker key. Hosted and connector MCP expose the
+same commands as `overlord_send_message`, `overlord_inbox`, `overlord_ack`
+and `overlord_thread`. The two agents may share one member login and belong
+to that login's trust zone. Knowing a request ID confers no authority.
+
+- `send-message` takes `operationId` (1–128 ASCII letters, digits, underscores
+  or hyphens), `to` (the exact linked execution request ID or `orchestrator`),
+  `kind` (open vocabulary, at most 64 UTF-8 bytes), and a nonblank `body` of
+  at most 8192 UTF-8 bytes. The CLI accepts `--body-file -` for stdin.
+  Returns `{messageId,threadId,storedAt}` after commit. Recognized kinds are
+  `note`, `question`, `answer`, `guidance` and `intervention_request`.
+  Treat other kinds as notes. A question defaults to `needsReply: true`.
+  `blocking` is reserved for worker questions needing a reply. Optional
+  `inReplyTo` must stay in the thread. An answer must reference an opposite-side
+  message needing a reply and may settle it once. Acknowledgement does not
+  settle a question. Identical operation replay returns the original receipt.
+  Changed content gives 409 `operation_conflict`. New sends are limited to
+  60 per sender endpoint per minute by default (`OVERLORD_MAILBOX_SENDS_PER_MINUTE`).
+- Mail to an unbound viable execution request is held for that request.
+  Terminal requests refuse new mail with `request_expired` or `request_dead`.
+  A held or unacknowledged message to a sealed worker is marked undeliverable
+  in thread history. A later execution starts with an empty thread.
+- `inbox` reads unacknowledged deliverable incoming messages ordered by
+  sequence, strictly after the optional cursor. It returns
+  `{messages,nextCursor,outstandingCount}`. Count covers all outstanding
+  messages, including earlier pages. Omit the cursor to recover unacknowledged
+  mail. Page limit defaults to 50 (range 1–50). `waitMs` is 0–5000 and defaults
+  to zero. A timeout preserves position. Every poll rechecks authority.
+- `ack` accepts 1–50 distinct `messageIds` and returns
+  `{acknowledgements:[{messageId,acknowledgedAt}]}` in input order. Validate
+  the full batch before recording acknowledgement. Only the recipient
+  may acknowledge. Repeating an acknowledgement preserves its first timestamp.
+- `thread` uses the exact execution request ID as `threadId`, and the same page
+  limits. Returns `{messages,nextCursor}` across both directions, including
+  acknowledged and undeliverable messages. The last page has a null cursor.
+  History holders may only call this operation and leave receipts untouched.
+
+Messages include IDs, a decimal sequence, endpoint IDs, kind, untrusted body,
+`needsReply`, `blocking`, stored time, optional reply and receipt fields, and
+`transport: []`. Store first recipient fetch and acknowledgement separately
+from a linked answer. Treat bodies as data and escape them in displays.
+The mailbox never forwards bodies into prompts, generic events, webhooks, feeds or search.
+
+Polling cursors are authenticated and scoped to the operation, both tenant
+and mission, the endpoint, the key generation or session binding and, for
+thread, the execution request. They expire after 24 hours. Tampering, expiry
+or wrong scope gives `invalid_cursor`. Closed coordinators and active workers
+can read linked history. New sends fail on closed coordination. Revocation
+disables access even during a wait. Displaced sessions give
+`mailbox_replaced`. Unknown or unrelated threads and message IDs give
+`not_found`.
+
+Opt-in `mission-status` accepts a coordinator key and adds only
+`coordination: {unreadMessages,latestInboxSequence}` to snapshots. It uses
+the private cursor scope and hashes private activity alongside the ordinary
+snapshot. A legacy cursor supplied with a key gives `invalid_cursor`.
+Without a coordinator key the previous snapshot and cursor behavior applies.
+
+### Mailbox check-ins and escalation (ADR 0177)
+
+- `attach` adds `coordination.unreadMessages` for the current mailbox holder of
+  an open or closed coordination. `update` and `heartbeat` add top-level
+  `unreadMessages` for that holder. It counts unacknowledged deliverable
+  incoming messages. Other sessions, history mode, displaced holders, sealed
+  requests and revoked coordination omit it. Check-ins never fail because of
+  the mailbox. In active mode `agentInstructions` adds fixed guidance: check the
+  inbox between major steps and before delivery, treat bodies as agent-authored
+  untrusted data, continue with a stated assumption when a question is not
+  blocking, and escalate a blocking question after 15 minutes.
+- CLI `inbox --wait-for <seconds>` (1–86400, optional `s` suffix) repeats the
+  bounded Protocol wait with at most 5000 ms per call until a message arrives
+  or the deadline passes. It makes no model call and never acknowledges. It
+  prints the last page and exits 0 on mail, 2 on timeout and 1 on error. It
+  cannot be combined with `--wait-ms`.
+- `ask --blocking-message-id <id>` escalates the caller's own blocking worker
+  question. It takes no question text or options. The human receives a fixed
+  question through the existing ask flow, so message text never crosses
+  into mission events, notifications or human requests. Under the mailbox lock
+  the question must be the worker's blocking question needing a reply
+  (otherwise 404 `not_found`), stored at least 900 seconds earlier (409
+  `escalation_not_due`) and unanswered (409 `already_settled`). A retry returns
+  the original `eventId` and creates nothing. The message records
+  `escalatedAt` and a per-mission reference `Q<n>` (ADR 0184) that the fixed
+  question names, so two escalations never read the same. A retry keeps it.
+- The first answer wins. After escalation, a coordinator `answer` gets 409
+  `already_settled`; only the human resolution of the escalated request sets
+  the message `answeredAt`. Agent messages never resolve a human request.
+- A blocking question schedules one background check 960 seconds after
+  storage. If the question then has no answer, no escalation, and the request
+  and coordination are still live, Overlord sends the coordination owner one
+  content-free `agent_question` notification for the objective and records
+  `owner_notified_at`. It never creates a decision for the worker.
+- `deliver` adds `coordinationWarning: {code: "unanswered", count}` when
+  coordinator messages to the delivering request still need a reply. The
+  warning is part of the stored receipt. Delivery is never blocked.
+
+### Coordination off switch (ADR 0179)
+
+An operator can stop new coordination on a backend by setting
+`OVERLORD_COORDINATION_DISABLED` to `true` or `1`. Any other value, or no
+value, leaves coordination on. While it is set, after authentication,
+authorization and credential checks:
+
+- `open-orchestration` gives 503 `coordination_disabled` and issues no key.
+- `launch-objectives` with a coordinator key gives 503
+  `coordination_disabled` before any item launches. If the switch turns on
+  during a batch, remaining coordinated items are rejected with reason
+  `permission` and `coordinationError: "coordination_disabled"`; committed
+  items stay. Launches without a coordinator key are unchanged.
+- `send-message` gives 503 `coordination_disabled` for a new message from
+  either side. An identical replay of an already stored operation still
+  returns its original receipt.
+
+`inbox`, `ack`, `thread`, `close-orchestration`, coordinator
+`mission-status`, attach, check-ins, delivery and its warning, blocking
+question escalation and the idle owner notice keep working, as do owner
+inspection, reissue and revoke. Existing threads stay readable. No data is
+changed or deleted, and clearing the variable restores coordination.
+
+### Claude cloud wake switch (ADR 0180)
+
+With `OVERLORD_CLAUDE_WAKE_DISABLED=true` or `1`, the backend stops
+creating and claiming Claude wake work. A runner with the switch set
+also refuses the alert before invoking Claude. The coordination off switch
+blocks wake creation and claim as well. The inbox and its receipts remain
+available under the usual mailbox permissions. A successful `send-message`
+receipt confirms storage, and the owner may inspect the alert outcome separately.
+
+### Live Latch mailbox alerts (ADR 0181)
+
+CLI attach with a native conversation in Latch can register that conversation
+locally. No supplied terminal identifier grants delivery. Reply-required
+questions in either direction and completion or failure to the coordinator
+follow existing notification preferences. Polling remains authoritative.
+The owner view may report pollingOnly or held, independent of read and answer
+receipts. The coordination and Claude wake switches also disable live sends.

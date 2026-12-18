@@ -18,6 +18,7 @@ import type {
   UpdateInboxItemBody,
   UpdateMissionBody
 } from '@overlord/contract';
+import type { CoordinationAttentionPageDto } from '@overlord/contract/api';
 import {
   keepPreviousData,
   type QueryClient,
@@ -876,4 +877,85 @@ export function usePurgeMergedWorktrees() {
 export function useReorderBoardColumn() {
   const qc = useQueryClient();
   return useMutation(createReorderBoardColumnMutation(qc));
+}
+
+/**
+ * The caller's view of a mission's agent coordination (ADR 0178). The server
+ * decides what is visible: the owner's web session gets threads, everyone else
+ * only `coordinated`. Message text never travels on the realtime feed, so the
+ * view polls while it is mounted.
+ */
+export const useMissionCoordination = (missionId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.missionCoordination(missionId),
+    queryFn: () => api.getMissionCoordination(missionId),
+    enabled: enabled && Boolean(missionId),
+    // Uncoordinated missions are checked rarely; live threads every 15 seconds.
+    refetchInterval: query =>
+      query.state.data && !query.state.data.coordinated && !query.state.data.orchestrations.length
+        ? 60_000
+        : 15_000
+  });
+
+/** Page size of the owner's Needs attention list. */
+export const MISSION_ATTENTION_PAGE_LIMIT = 20;
+
+/**
+ * The owner's Needs attention list (ADR 0178): unresolved coordination
+ * questions, oldest first, in keyset pages. Polling refetches every loaded
+ * page from the first, so settled questions drop out. Everyone but the owner
+ * gets an empty page.
+ */
+export const useMissionAttention = (missionId: string, enabled = true) =>
+  useInfiniteQuery({
+    queryKey: keys.missionAttention(missionId),
+    queryFn: ({ pageParam }: { pageParam: string | null }) =>
+      api.getMissionAttention(missionId, {
+        cursor: pageParam,
+        limit: MISSION_ATTENTION_PAGE_LIMIT
+      }),
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage: CoordinationAttentionPageDto) => lastPage.nextCursor,
+    enabled: enabled && Boolean(missionId),
+    retry: false,
+    refetchInterval: query => (query.state.status === 'error' ? false : 15_000)
+  });
+
+/**
+ * The private question behind an escalated human request (ADR 0184). Only the
+ * coordination owner's web session gets it; everyone else gets a 404, which is
+ * not retried.
+ */
+export const useMissionEscalation = (missionId: string, requestId: string, enabled = true) =>
+  useQuery({
+    queryKey: keys.missionEscalation(missionId, requestId),
+    queryFn: () => api.getMissionEscalation(missionId, requestId),
+    enabled: enabled && Boolean(missionId) && Boolean(requestId),
+    retry: false,
+    refetchInterval: query => (query.state.status === 'error' ? false : 15_000)
+  });
+
+/** Owner reissue. The returned key is shown once by the caller and never cached. */
+export function useReissueCoordinator(missionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      orchestrationId,
+      generation
+    }: {
+      orchestrationId: string;
+      generation: number;
+    }) => api.reissueOrchestration(missionId, orchestrationId, generation),
+    // The key lives only in this mutation's result; drop it as soon as nothing shows it.
+    gcTime: 0,
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.missionCoordination(missionId) })
+  });
+}
+
+export function useRevokeCoordinator(missionId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (orchestrationId: string) => api.revokeOrchestration(missionId, orchestrationId),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.missionCoordination(missionId) })
+  });
 }

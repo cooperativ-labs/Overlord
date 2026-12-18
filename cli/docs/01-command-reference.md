@@ -232,6 +232,7 @@ value formats, conditional requirements, and examples.
 <!-- BEGIN GENERATED PROTOCOL FLAGS -->
 | Subcommand | Required flags | Optional flags |
 | --- | --- | --- |
+| `ack` | `--mission-id`, `--message-ids-json` or `--message-ids-file` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `action-items` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id`, `--filter`, `--limit`, `--offset` |
 | `add-artifact` | `--type`, `--label` | `--mission-id`, `--session-key`, `--objective-id`, `--content-text`, `--content-text-file`, `--external-url` |
 | `add-objectives` | `--objectives-json` or `--objectives-file` | `--session-key`, `--agent`, `--mission-id`, `--objective-id`, `--auto-advance`, `--no-auto-advance`, `--objective-agent`, `--objective-model`, `--objective-reasoning-effort` |
@@ -243,14 +244,15 @@ value formats, conditional requirements, and examples.
 | `announcement-show` | `--session-key`, `--announcement-id` | `--mission-id`, `--objective-id`, `--limit`, `--offset`, `--connection-method` |
 | `announcement-update` | `--session-key`, `--announcement-id`, `--expected-revision` | `--mission-id`, `--objective-id`, `--rule`, `--expected-change`, `--expected-change-file`, `--expected-decision`, `--expected-decision-file`, `--clear-expected-decision`, `--version-claim`, `--version-claims-json`, `--version-claims-file`, `--adr-claim`, `--adr-claims-json`, `--adr-claims-file`, `--claim-updates-json`, `--claim-updates-file`, `--close`, `--close-note`, `--connection-method` |
 | `answer-request` | `--request-id`, `--expected-revision`, `--option-id` or `--text` | — |
-| `ask` | `--session-key`, `--question` or `--question-file` | `--options-json`, `--options-file`, `--no-free-text`, `--mission-id`, `--objective-id` |
-| `attach` | — | `--agent`, `--model`, `--external-session-id`, `--mission-id`, `--session-key`, `--execution-request-id`, `--execution-target-id`, `--session-channel-id`, `--objective-id`, `--capture-binding`, `--connection-method` |
+| `ask` | `--session-key`, `--question` or `--question-file` or `--blocking-message-id` | `--options-json`, `--options-file`, `--no-free-text`, `--mission-id`, `--objective-id` |
+| `attach` | — | `--agent`, `--model`, `--external-session-id`, `--mission-id`, `--session-key`, `--execution-request-id`, `--mailbox-successor-json`, `--mailbox-successor-file`, `--execution-target-id`, `--session-channel-id`, `--objective-id`, `--capture-binding`, `--connection-method` |
 | `attachment-download-url` | `--attachment-id` | `--mission-id`, `--objective-id`, `--output` |
 | `attachment-list` | — | `--mission-id`, `--objective-id` |
 | `auth-status` | — | `--workspace-id`, `--mission-id`, `--objective-id`, `--session-key` |
 | `capture-change` | `--agent`, `--objective-id` | `--mission-id` |
 | `changes` | `--objective-id` | `--mission-id`, `--session-key` |
 | `close-items` | `--session-key`, `--close-items-json` or `--close-items-file` | `--mission-id`, `--objective-id` |
+| `close-orchestration` | `--mission-id`, `--coordinator-key` or `--coordinator-key-file` | `--orchestration-id` |
 | `connect` | — | `--mission-id`, `--objective-id`, `--agent`, `--external-session-id` |
 | `create` | — | `--title`, `--resource`, `--objectives-json`, `--objectives-file`, `--workspace-id`, `--project-id`, `--unassigned-to-project`, `--agent`, `--assigned-to`, `--session-key`, `--auto-advance`, `--no-auto-advance`, `--objective-agent`, `--objective-model`, `--objective-reasoning-effort`, `--objective-instructions`, `--objective-instructions-file`, `--objective-summary`, `--objective-summary-file` |
 | `create-project` | `--name` | `--workspace-id`, `--description`, `--slug` |
@@ -266,8 +268,9 @@ value formats, conditional requirements, and examples.
 | `discuss-objective` | — | `--mission-id`, `--objective-id` |
 | `heartbeat` | `--session-key` | `--mission-id`, `--objective-id`, `--phase`, `--percent`, `--note` |
 | `hook-event` | `--hook-type` | `--prompt`, `--prompt-file`, `--mission-id`, `--objective-id`, `--session-key`, `--external-session-id`, `--turn-index`, `--agent`, `--payload-file`, `--hook-output` |
+| `inbox` | `--mission-id` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--cursor`, `--limit`, `--wait-ms`, `--orchestration-id`, `--wait-for` |
 | `launch-objective` | `--objective-id` | `--mission-id`, `--agent`, `--model`, `--reasoning-effort`, `--execution-target-id` |
-| `launch-objectives` | `--mission-id`, `--objectives-json` or `--objectives-file` | `--operation-id` |
+| `launch-objectives` | `--mission-id`, `--objectives-json` or `--objectives-file` | `--operation-id`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `list-deliveries` | — | `--mission-id`, `--objective-id` |
 | `list-execution-targets` | `--project-id` or `--mission-id` | `--objective-id` |
 | `list-items` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id`, `--kind`, `--query`, `--limit`, `--offset` |
@@ -276,9 +279,10 @@ value formats, conditional requirements, and examples.
 | `mission-cards` | `--mission-ids-json` or `--mission-ids-file` or `--query` | `--view`, `--project-id`, `--workspace-id`, `--status`, `--limit` |
 | `mission-items` | `--session-key` | `--mission-id`, `--objective-id`, `--limit`, `--offset` |
 | `mission-run` | `--action` | `--mission-id`, `--objective-id`, `--objectives-json`, `--objectives-file`, `--reviews-json`, `--reviews-file`, `--parallelism`, `--run-id`, `--approve-review` |
-| `mission-status` | — | `--mission-id`, `--objective-id`, `--cursor`, `--wait-ms` |
+| `mission-status` | — | `--mission-id`, `--objective-id`, `--cursor`, `--wait-ms`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `objective-changes` | — | `--mission-id`, `--objective-id`, `--connection-method` |
 | `objective-queue` | — | `--project-id`, `--workspace-id`, `--mission-id`, `--objective-id` |
+| `open-orchestration` | `--mission-id`, `--operation-id` | `--session-key`, `--notifications-json`, `--notifications-file`, `--return-coordinator-key` |
 | `project-items` | `--session-key` | `--mission-id`, `--objective-id`, `--kind`, `--query`, `--path`, `--include-own-mission`, `--limit`, `--offset` |
 | `project-missions` | `--project-id` | `--workspace-id`, `--section`, `--offset`, `--limit` |
 | `prompt` | — | `--title`, `--resource`, `--objectives-json`, `--objectives-file`, `--workspace-id`, `--external-session-id`, `--project-id`, `--agent`, `--assigned-to`, `--session-key`, `--auto-advance`, `--no-auto-advance`, `--objective-agent`, `--objective-model`, `--objective-reasoning-effort`, `--objective-instructions`, `--objective-instructions-file`, `--objective-summary`, `--objective-summary-file` |
@@ -293,12 +297,14 @@ value formats, conditional requirements, and examples.
 | `report-draft` | `--session-key` | `--mission-id`, `--objective-id`, `--draft-id`, `--include-withdrawn` |
 | `resolve-items` | `--close-items-json` or `--close-items-file` | — |
 | `restore-items` | `--item-ids-json` or `--item-ids-file` | — |
-| `resume-follow-up` | — | `--execution-target-id`, `--mission-id`, `--objective-id`, `--agent`, `--model`, `--external-session-id`, `--summary`, `--summary-file`, `--connection-method` |
+| `resume-follow-up` | — | `--history-execution-request-id`, `--execution-target-id`, `--mission-id`, `--objective-id`, `--agent`, `--model`, `--external-session-id`, `--summary`, `--summary-file`, `--connection-method` |
 | `retry-queue-entry` | `--objective-id` or `--entry` | `--project-id`, `--mission-id` |
 | `run-queue` | — | `--project-id`, `--objective-id`, `--mission-id`, `--queue` |
 | `search` | — | `--query`, `--status`, `--project-id`, `--resource-key`, `--date-field`, `--from`, `--to`, `--limit`, `--response-version`, `--entity-types`, `--objective-states`, `--matches-per-result`, `--reference`, `--cursor`, `--workspace-id` |
+| `send-message` | `--mission-id`, `--operation-id`, `--to`, `--kind`, `--body` or `--body-file` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--in-reply-to`, `--needs-reply`, `--blocking`, `--orchestration-id` |
 | `statuses` | `--project-id` | `--workspace-id` |
 | `sync-changes` | `--session-key` | `--mission-id`, `--objective-id`, `--changes-json`, `--changes-file`, `--capture-json`, `--capture-file` |
+| `thread` | `--mission-id`, `--thread-id` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--cursor`, `--limit`, `--orchestration-id` |
 | `update` | `--session-key` | `--mission-id`, `--objective-id`, `--summary`, `--summary-file`, `--phase`, `--event-type`, `--payload-json`, `--payload-file`, `--external-url`, `--external-session-id`, `--declared-paths-json`, `--declared-paths-file`, `--paths`, `--paths-file`, `--begin-follow-up-work`, `--follow-up-intent`, `--report-draft-json`, `--report-draft-file` |
 | `update-artifact` | `--artifact-id`, `--expected-revision` | `--mission-id`, `--objective-id`, `--label`, `--content-text`, `--content-text-file`, `--external-url` |
 | `update-mission-due-date` | `--mission-id` | `--due-datetime`, `--clear-due-date` |
@@ -320,7 +326,7 @@ value formats, conditional requirements, and examples.
 | `announcement-show`          | Read one announcement, every claim and a page of its thread.                                                                                                                                                   |
 | `announcement-update`        | Edit or close your announcement and manage its claims.                                                                                                                                                         |
 | `answer-request`             | Answer an open question or choice as the person, with the revision you read; refuses a stale revision or a request no session can receive                                                                      |
-| `ask`                        | Blocking question that opens an answerable request; stop work after success                                                                                                                                    |
+| `ask`                        | Blocking question that opens an answerable request; stop work after success. `--blocking-message-id` escalates your own blocking coordinator question after 15 minutes |
 | `attach`                     | Start a mission session; returns full working context                                                                                                                                                          |
 | `attachment-download-url`    | Get download URL for one attachment                                                                                                                                                                            |
 | `attachment-list`            | List mission attachments                                                                                                                                                                                       |
@@ -345,6 +351,12 @@ value formats, conditional requirements, and examples.
 | `help`                       | Print protocol reference (this document's protocol section in long form)                                                                                                                                       |
 | `hook-event`                 | Record connector lifecycle hook                                                                                                                                                                                |
 | `launch-objective`           | Launch one objective as an agent (`requested_source: agent`); never starts its Run Queue; does not attach the calling agent                                                                                     |
+| `open-orchestration`         | Open a coordinator and cache its private key. Use the same operation ID to recover an unused key. |
+| `close-orchestration`        | Close the specified coordinator by cached orchestration ID or key file. Workers continue. |
+| `send-message`               | Store a private message between a coordinator and a linked worker run; retry with the same operation ID and content for the stored receipt. |
+| `inbox`                      | Read unacknowledged incoming coordination messages; `--wait-for <seconds>` waits without model calls (exit 0 on mail, 2 on timeout). |
+| `ack`                        | Acknowledge 1–50 received coordination messages. Does not answer a question. |
+| `thread`                     | Read both directions of one coordination thread by execution request ID. |
 | `launch-objectives`          | Launch 1–20 objectives of one mission in the supplied order with per-objective executors and per-item results                                                                                                  |
 | `list-execution-targets`     | List the execution targets you can launch a project's objectives on, and the default executor                                                                                                                  |
 | `list-deliveries`            | Read one mission's newest-first normalized deliveries as `{ items, total, limit }` (summary, verification, follow-up, delivery-report evidence; never raw payload JSON)                                        |

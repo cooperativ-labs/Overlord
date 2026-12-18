@@ -1,5 +1,6 @@
 import { PERMISSIONS } from '@overlord/auth';
 import type { ExecutionRequestDto } from '@overlord/contract';
+import { z } from 'zod';
 
 import {
   type ExecutionTargetListDto,
@@ -16,6 +17,12 @@ import {
   type LaunchRejectionReason,
   type TargetUnavailableReason
 } from '../../packages/core/service/launch-objective.ts';
+import {
+  assertCoordinationEnabled,
+  authorizeCoordinator,
+  CoordinationError,
+  openOrchestration
+} from '../../packages/core/service/orchestrations.ts';
 import { ApiError } from '../errors.ts';
 import { launchObjectiveAsAgent } from '../execution/launch.ts';
 import { requireProjectPermission } from '../rbac.ts';
@@ -26,6 +33,7 @@ import {
   parseJsonInput,
   type ProtocolRequestBody,
   requireFlagValue,
+  resolveInput,
   strFlag,
   type SubcommandTable
 } from './flags.ts';
@@ -53,7 +61,10 @@ type LaunchItem = {
   executor: Executor;
 };
 
-export type LaunchItemResult =
+export type LaunchItemResult = {
+  coordination?: { orchestrationId: string; executionRequestId: string; requestStatus: string };
+  coordinationError?: string;
+} & (
   | ({
       objectiveId: string;
       status: 'launched';
@@ -73,7 +84,8 @@ export type LaunchItemResult =
       reason: LaunchRejectionReason;
       message: string;
       targetReason?: TargetUnavailableReason;
-    };
+    }
+);
 
 /**
  * What an orchestrator hands its subagent for a delegated (inline) request:
@@ -179,6 +191,14 @@ function rejectionFor(
   objectiveId: string,
   error: unknown
 ): Extract<LaunchItemResult, { status: 'rejected' }> | null {
+  if (error instanceof CoordinationError)
+    return {
+      objectiveId,
+      status: 'rejected',
+      reason: 'permission',
+      coordinationError: error.code,
+      message: error.message
+    };
   if (error instanceof LaunchObjectiveRejection) {
     return {
       objectiveId,
@@ -216,7 +236,65 @@ function protocolLaunchError(error: unknown): unknown {
   return new ApiError(error.status, error.message, error.detail, error.code);
 }
 
+function coordinatorKey(body: ProtocolRequestBody) {
+  const value = body.flags?.['--coordinator-key'];
+  if (value !== undefined && typeof value !== 'string') throw invalid('Expected coordinator key');
+  if (value !== undefined && body.flags?.['--coordinator-key-file'] !== undefined)
+    throw invalid('Supply one coordinator key');
+  return resolveInput(body, '--coordinator-key', '--coordinator-key-file')?.trim();
+}
+
 export const agentLaunchSubcommands: SubcommandTable = {
+  'open-orchestration': {
+    permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
+    projectAutomation: 'denied',
+    handler: async (ctx, body) => {
+      const mission = await resolveMissionId(ctx, missionRefFlag(body));
+      const operationId = strFlag(body, '--operation-id');
+      const sessionKey = body.flags?.['--session-key'];
+      if (
+        !operationId ||
+        !/^[A-Za-z0-9_-]{1,128}$/.test(operationId) ||
+        (sessionKey !== undefined && typeof sessionKey !== 'string')
+      )
+        throw invalid('Invalid orchestration input');
+      const flags = body.flags ?? {};
+      if (
+        ('--notifications-json' in flags && typeof flags['--notifications-json'] !== 'string') ||
+        ('--notifications-json' in flags && '--notifications-file' in flags)
+      )
+        throw invalid('Invalid notifications');
+      let raw: unknown;
+      try {
+        const payload = resolveInput(body, '--notifications-json', '--notifications-file');
+        if (payload !== undefined) raw = JSON.parse(payload);
+      } catch {
+        throw invalid('Invalid notifications');
+      }
+      const parsed = z
+        .strictObject({ questions: z.boolean(), completion: z.boolean() })
+        .safeParse(raw === undefined ? { questions: false, completion: false } : raw);
+      if (!parsed.success) throw invalid('Invalid notifications');
+      return ctx.db.transaction(tx =>
+        openOrchestration({ ...ctx, db: tx }, mission.id, {
+          operationId,
+          sessionKey,
+          notifications: parsed.data
+        })
+      );
+    }
+  },
+  'close-orchestration': {
+    permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
+    projectAutomation: 'denied',
+    handler: async (ctx, body) => {
+      const mission = await resolveMissionId(ctx, missionRefFlag(body));
+      const key = requireFlagValue(coordinatorKey(body), '--coordinator-key');
+      return ctx.db.transaction(tx =>
+        authorizeCoordinator({ ...ctx, db: tx }, mission.id, key, true)
+      );
+    }
+  },
   'launch-objective': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
@@ -248,6 +326,13 @@ export const agentLaunchSubcommands: SubcommandTable = {
       const items = parseLaunchItems(
         parseJsonInput<unknown>(body, '--objectives-json', '--objectives-file')
       );
+      const key = coordinatorKey(body);
+      if (key !== undefined)
+        await ctx.db.transaction(async tx => {
+          await authorizeCoordinator({ ...ctx, db: tx }, mission.id, key);
+          // ADR 0179: refuse the whole coordinated batch before any item launches.
+          assertCoordinationEnabled();
+        });
       const results: LaunchItemResult[] = [];
       const pausedQueueIds = new Set<string>();
       // Supplied order, one transaction per item; objectives.position is never read.
@@ -257,6 +342,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
           const executionTargetId =
             item.executor.kind === 'target' ? item.executor.executionTargetId : null;
           const outcome = await launchObjectiveAsAgent({
+            coordinatorKey: key,
             objectiveRef: item.objectiveId,
             expectedMissionId: mission.id,
             agent: item.agent ?? null,
@@ -278,7 +364,18 @@ export const agentLaunchSubcommands: SubcommandTable = {
                   }
                 : null
           });
-          const handoff = inlineHandoff(missionRef, outcome.request, outcome.leaseRenewed);
+          const handoff = {
+            ...inlineHandoff(missionRef, outcome.request, outcome.leaseRenewed),
+            ...(outcome.orchestrationId
+              ? {
+                  coordination: {
+                    orchestrationId: outcome.orchestrationId,
+                    executionRequestId: outcome.request.id,
+                    requestStatus: outcome.request.status
+                  }
+                }
+              : {})
+          };
           for (const id of outcome.pausedQueueIds) pausedQueueIds.add(id);
           results.push(
             outcome.outcome === 'launched'

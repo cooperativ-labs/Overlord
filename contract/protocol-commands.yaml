@@ -98,7 +98,8 @@ sessionLifecycle:
     cliSummary: 'Read all objectives or wait for a change from a saved cursor'
     description: Read mission lifecycle state or resume a bounded wait from a prior snapshot.
     requiredFlags: []
-    optionalFlags: [--mission-id, --objective-id, --cursor, --wait-ms]
+    optionalFlags: [--mission-id, --objective-id, --cursor, --wait-ms, --coordinator-key, --coordinator-key-file]
+    cliOnlyFlags: [--orchestration-id]
     responseShapeVersion: 1
     sideEffects: []
     notes:
@@ -106,6 +107,7 @@ sessionLifecycle:
       - 'Mission reference required. Without a cursor returns snapshot, mission, ordered objectives and cursor. With cursor and optional wait-ms (0..5000), returns changed with the same fields, timeout with cursor, or cursor_expired.'
       - 'Blockers and pending decisions include reason, responsible actor, authorized actions and a nullable human route. Answer delivery reports the observed lifecycle without exposing the recorded answer. Native approval is a human decision.'
       - "Optional capacity (ADR 0170): { parallelAllowed, activeObjectiveIds, launchableNow, held: [{ objectiveId, reason }], defaultExecutor }. held reason is sibling_active, manual, no_instruction or not_launchable; launchableNow is computed with the launch checks (sibling lock, objective state, assigned agent, instructions), ignores Run Queue membership, and is an advisory snapshot that launch re-checks under the mission lock. defaultExecutor is the caller's web-app target selection ({ kind: target, executionTargetId, label, reachable }) or { kind: any }. capacity is part of the cursor hash."
+      - 'A verified coordinator key adds private coordination unreadMessages and latestInboxSequence. Cursors from a different scope give invalid_cursor.'
   mission-items:
     transport: protocol
     cliSummary: 'Page full open-item detail (--limit 1..200 --offset 0); requires a session'
@@ -143,6 +145,8 @@ sessionLifecycle:
       - --mission-id
       - --session-key
       - --execution-request-id
+      - --mailbox-successor-json
+      - --mailbox-successor-file
       - --execution-target-id
       # Binds the session channel prepared before launch to the session attach creates.
       # The channel ID only — never its credential, which reaches the backend solely as an
@@ -166,6 +170,7 @@ sessionLifecycle:
       - 'For a summary-enabled mission the response carries the optional top-level missionSummary editing baseline (ADR 0060) and agentInstructions gains a Mission summary block; load-context and connect never carry either'
       - 'When the session project links a resource, agentInstructions adds the Contract announcement board section in the connection method wording (ADR 0139); load-context never carries it'
       - 'Appends the session project’s current shared attach instructions to agentInstructions when configured'
+      - 'A current coordinated mailbox holder gets optional coordination.unreadMessages (outstanding count) and, in active mode, fixed check-in guidance in agentInstructions (ADR 0177). History mode and revoked coordination omit the count. No message text enters the response.'
       - 'When --objective-id or --execution-request-id is present, attach pins to that objective and must not rediscover via mission state'
       - '--execution-request-id naming a delegated request (ADR 0171) binds the new session, moves the request to launched and the objective to executing in the attach transaction; a lapsed or ended delegation (expired, cleared, cancelled, failed) is refused with 409 delegation_expired and no session is created'
       - 'A fresh attach records the identified executing agent and any reported model on the objective. CLI attach infers a native Codex or Claude Code identity when --agent is omitted. Without an identified caller, only an explicitly bound launching or launched request can supply the executor. Reattaching with an existing session key leaves the assignment unchanged.'
@@ -186,6 +191,8 @@ sessionLifecycle:
     description: 'Post progress event; optionally record a batch of draft report evidence (ADR 0078) and declare shell/script-written paths the native hook could not name'
     requiredFlags: []
     requiresSessionKey: true
+    notes:
+      - 'A current coordinated mailbox holder gets optional unreadMessages, the outstanding incoming count (ADR 0177). Omitted for every other session.'
     optionalFlags:
       - --mission-id
       - --objective-id
@@ -245,6 +252,7 @@ sessionLifecycle:
     description: 'Explicitly reopen a completed objective for post-delivery implementation follow-up'
     requiredFlags: []
     optionalFlags:
+      - --history-execution-request-id
       - --execution-target-id
       - --mission-id
       - --objective-id
@@ -276,6 +284,8 @@ sessionLifecycle:
     description: 'Update session liveness without creating a mission event'
     requiredFlags: []
     requiresSessionKey: true
+    notes:
+      - 'Returns { ok: true } plus optional unreadMessages for a current coordinated mailbox holder (ADR 0177).'
     optionalFlags:
       - --mission-id
       - --objective-id
@@ -350,7 +360,7 @@ sessionLifecycle:
     cliSummary: 'Post a blocking question and move the mission to review'
     cliObjectiveScope: true
     description: 'Post a single blocking question and stop work'
-    requiredFlags: [--question | --question-file]
+    requiredFlags: [--question | --question-file | --blocking-message-id]
     requiresSessionKey: true
     optionalFlags:
       - --options-json
@@ -364,6 +374,7 @@ sessionLifecycle:
     rules:
       - 'Agent MUST stop after calling ask'
       - 'Ask exactly one blocking question per call'
+      - '--blocking-message-id replaces the question, options and free-text setting with a fixed human question; message text never crosses over. Eligible 900 seconds after the blocking question was stored (409 escalation_not_due before). Validated under the mailbox lock: a coordinator answer first gives 409 already_settled, a retry returns the original eventId and creates nothing (ADR 0177)'
     sideEffects:
       - appends-mission-event-type-ask
       - creates-answerable-agent-request-when-session-has-bound-channel
@@ -479,6 +490,7 @@ sessionLifecycle:
       - 'The drain also sends bounded session capture diagnostics (binding recorded at attach, first accepted callback, health codes) through sync-changes capture once per drain when they changed since last accepted.'
     validationRules:
       - 'Objective-ledger changed files and declared paths are review metadata and cannot reject a delivery. No per-file rationale exists.'
+      - 'Coordinator mailbox messages to this session''s request that need a reply and have no answer never block delivery. The accepted result, and its replay, adds coordinationWarning { code: unanswered, count } (ADR 0177, Q4).'
       - '--payload-json / --payload-file may carry an additive deliveryReport object with schemaVersion: 1 and agentReport.{humanActions,tradeoffsMade,knownRisks,deferredWork,assumptions}; omitted or malformed advisory items normalize independently with bounded warnings, except deferredWork: since contract v166, string items, malformed objects, and overlong fields reject the submission with invalid_input'
       - 'Human actions are bounded and filter Git operations plus routine review/testing instructions before they are persisted in deliveryReport.presentation'
       - 'Each human action has a required action, expected reason and category, optional blocking, and optional command, verify, and link fields; link accepts only an HTTP(S) URL or a repository-relative path, and an item with an invalid link is discarded with a bounded warning'
@@ -753,12 +765,87 @@ missionDiscovery:
       - may-transition-draft-objective-to-launching
       - may-pause-run-queue
 
+  open-orchestration:
+    transport: protocol
+    cliSummary: 'Open a mission coordinator and cache its private key'
+    description: 'Create a coordinator or rotate an unused key on identical replay'
+    requiredFlags: [--mission-id, --operation-id]
+    optionalFlags: [--session-key, --notifications-json, --notifications-file]
+    cliOnlyFlags: [--return-coordinator-key]
+    responseShape: '{ orchestrationId, generation, coordinatorKey, capabilities }'
+    notes:
+      - 'OVERLORD_COORDINATION_DISABLED=true|1 refuses this command with 503 coordination_disabled after authorization (ADR 0179).'
+    sideEffects: [issue-coordinator-key]
+
+  close-orchestration:
+    transport: protocol
+    cliSummary: 'Close a coordinator without cancelling its workers'
+    description: 'Permanently stop new coordinated launches'
+    requiredFlags: [--mission-id, --coordinator-key | --coordinator-key-file]
+    cliOnlyFlags: [--orchestration-id]
+    optionalFlags: []
+    responseShape: '{ orchestrationId, closedAt }'
+    sideEffects: [close-orchestration]
+
+  send-message:
+    transport: protocol
+    cliSummary: 'Store a private agent message with an operation ID and --body-file PATH (or -)'
+    description: 'Send to orchestrator or a linked execution request'
+    requiredFlags: [--mission-id, --operation-id, --to, --kind, --body | --body-file]
+    optionalFlags: [--objective-id, --session-key, --coordinator-key, --coordinator-key-file, --in-reply-to, --needs-reply, --blocking]
+    cliOnlyFlags: [--orchestration-id]
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
+    responseShape: '{ messageId, threadId, storedAt }'
+    notes:
+      - 'OVERLORD_COORDINATION_DISABLED=true|1 refuses a new message with 503 coordination_disabled; an identical replay still returns its receipt (ADR 0179).'
+    sideEffects: [store-private-message]
+
+  inbox:
+    transport: protocol
+    cliSummary: 'Read unacknowledged private messages, optionally waiting up to 5000 ms'
+    description: 'Read the authenticated endpoint inbox'
+    requiredFlags: [--mission-id]
+    optionalFlags: [--objective-id, --session-key, --coordinator-key, --coordinator-key-file, --cursor, --limit, --wait-ms]
+    cliOnlyFlags: [--orchestration-id, --wait-for]
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
+    responseShape: '{ messages, nextCursor, outstandingCount }'
+    notes:
+      - 'CLI --wait-for <1..86400 seconds> repeats the bounded server wait (at most 5000 ms per call) with no model call or acknowledgement. Prints the last page; exit 0 on mail, 2 on timeout, 1 on error. Not combined with --wait-ms (ADR 0177).'
+    sideEffects: [record-first-fetch]
+
+  ack:
+    transport: protocol
+    cliSummary: 'Acknowledge 1 to 50 received messages atomically'
+    description: 'Acknowledge explicit message IDs'
+    requiredFlags: [--mission-id, --message-ids-json | --message-ids-file]
+    optionalFlags: [--objective-id, --session-key, --coordinator-key, --coordinator-key-file]
+    cliOnlyFlags: [--orchestration-id]
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
+    responseShape: '{ acknowledgements }'
+    sideEffects: [record-acknowledgement]
+
+  thread:
+    transport: protocol
+    cliSummary: 'Read a private conversation by execution request ID'
+    description: 'Page through both directions of an authorized thread'
+    requiredFlags: [--mission-id, --thread-id]
+    optionalFlags: [--objective-id, --session-key, --coordinator-key, --coordinator-key-file, --cursor, --limit]
+    cliOnlyFlags: [--orchestration-id]
+    cliObjectiveScope: true
+    cliCacheOptionalSessionKey: true
+    responseShape: '{ messages, nextCursor }'
+    sideEffects: [record-first-fetch]
+
   launch-objectives:
     transport: protocol
     cliSummary: 'Launch several objectives of one mission in the supplied order, each with its own executor'
     description: 'Agent batch launch: try 1..20 objectives of one mission in the supplied order, each in its own transaction'
     requiredFlags: [--mission-id, --objectives-json | --objectives-file]
-    optionalFlags: [--operation-id]
+    optionalFlags: [--operation-id, --coordinator-key, --coordinator-key-file]
+    cliOnlyFlags: [--orchestration-id]
     responseShape: LaunchObjectivesResultDto
     rules:
       - 'Protocol-only; no REST route. Requires execution_request:create in each objective workspace; a refusal is reported per item.'
@@ -768,6 +855,7 @@ missionDiscovery:
       - 'With --operation-id (8..128 of [A-Za-z0-9._:-]) each request uses idempotency key agent_launch:<operationId>:<objectiveId>; re-sending returns the original request. Without it the active-request check still prevents duplicates.'
       - 'Result per item: { objectiveId, status: launched, request, executionTargetId, executor } | { objectiveId, status: already_active, request, executionTargetId } | { objectiveId, status: rejected, reason, message, targetReason? }. reason is one of sibling_active, not_launchable, manual, no_instruction, permission, target_unavailable, delegation_expired, not_found, wrong_mission; targetReason (target_unavailable only) is one of unreachable, resource_not_connected, agent_unsupported, no_access.'
       - 'Response LaunchObjectivesResultDto: { missionId, results[] in supplied order, pausedQueueIds[] (union over items) }.'
+      - 'With a coordinator key and OVERLORD_COORDINATION_DISABLED=true|1 the batch is refused with 503 coordination_disabled before any item launches (ADR 0179). Batches without a coordinator key are unaffected.'
     sideEffects:
       - queues-execution-request
       - may-transition-draft-objective-to-launching

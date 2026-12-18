@@ -2,6 +2,18 @@
 import { type ProtocolCommandDefinition } from '../protocol-commands.js';
 
 export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinition>> = {
+  'ack': {
+    transport: "protocol",
+    summary: "Acknowledge 1 to 50 received messages atomically",
+    requiredFlags: [["--mission-id"],["--message-ids-json","--message-ids-file"]],
+    optionalFlags: ["--objective-id","--session-key","--coordinator-key","--coordinator-key-file"],
+    cliOnlyFlags: ["--orchestration-id"],
+    flags: ["--coordinator-key","--coordinator-key-file","--message-ids-file","--message-ids-json","--mission-id","--objective-id","--session-key"],
+    fileFlags: ["--coordinator-key-file","--message-ids-file"],
+    requiresSessionKey: false,
+    cliCacheOptionalSessionKey: true,
+    cliObjectiveScope: true
+  },
   'action-items': {
     transport: "protocol",
     summary: "What needs a person: open human actions, questions and choices (all projects, --project-id or --mission-id)",
@@ -137,10 +149,10 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
   'ask': {
     transport: "protocol",
     summary: "Post a blocking question and move the mission to review",
-    requiredFlags: [["--session-key"],["--question","--question-file"]],
+    requiredFlags: [["--session-key"],["--question","--question-file","--blocking-message-id"]],
     optionalFlags: ["--options-json","--options-file","--no-free-text","--mission-id","--objective-id"],
     cliOnlyFlags: [],
-    flags: ["--mission-id","--no-free-text","--objective-id","--options-file","--options-json","--question","--question-file","--session-key"],
+    flags: ["--blocking-message-id","--mission-id","--no-free-text","--objective-id","--options-file","--options-json","--question","--question-file","--session-key"],
     fileFlags: ["--options-file","--question-file"],
     requiresSessionKey: true,
     cliCacheOptionalSessionKey: false,
@@ -150,10 +162,10 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     transport: "protocol",
     summary: "Start a mission session and return compact execution context",
     requiredFlags: [],
-    optionalFlags: ["--agent","--model","--external-session-id","--mission-id","--session-key","--execution-request-id","--execution-target-id","--session-channel-id","--objective-id","--capture-binding","--connection-method"],
+    optionalFlags: ["--agent","--model","--external-session-id","--mission-id","--session-key","--execution-request-id","--mailbox-successor-json","--mailbox-successor-file","--execution-target-id","--session-channel-id","--objective-id","--capture-binding","--connection-method"],
     cliOnlyFlags: [],
-    flags: ["--agent","--capture-binding","--connection-method","--execution-request-id","--execution-target-id","--external-session-id","--mission-id","--model","--objective-id","--session-channel-id","--session-key"],
-    fileFlags: [],
+    flags: ["--agent","--capture-binding","--connection-method","--execution-request-id","--execution-target-id","--external-session-id","--mailbox-successor-file","--mailbox-successor-json","--mission-id","--model","--objective-id","--session-channel-id","--session-key"],
+    fileFlags: ["--mailbox-successor-file"],
     requiresSessionKey: false,
     cliCacheOptionalSessionKey: false,
     cliObjectiveScope: true
@@ -229,6 +241,18 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     requiresSessionKey: true,
     cliCacheOptionalSessionKey: false,
     cliObjectiveScope: true
+  },
+  'close-orchestration': {
+    transport: "protocol",
+    summary: "Close a coordinator without cancelling its workers",
+    requiredFlags: [["--mission-id"],["--coordinator-key","--coordinator-key-file"]],
+    optionalFlags: [],
+    cliOnlyFlags: ["--orchestration-id"],
+    flags: ["--coordinator-key","--coordinator-key-file","--mission-id"],
+    fileFlags: ["--coordinator-key-file"],
+    requiresSessionKey: false,
+    cliCacheOptionalSessionKey: false,
+    cliObjectiveScope: false
   },
   'connect': {
     transport: "protocol",
@@ -410,6 +434,18 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     cliCacheOptionalSessionKey: true,
     cliObjectiveScope: true
   },
+  'inbox': {
+    transport: "protocol",
+    summary: "Read unacknowledged private messages, optionally waiting up to 5000 ms",
+    requiredFlags: [["--mission-id"]],
+    optionalFlags: ["--objective-id","--session-key","--coordinator-key","--coordinator-key-file","--cursor","--limit","--wait-ms"],
+    cliOnlyFlags: ["--orchestration-id","--wait-for"],
+    flags: ["--coordinator-key","--coordinator-key-file","--cursor","--limit","--mission-id","--objective-id","--session-key","--wait-ms"],
+    fileFlags: ["--coordinator-key-file"],
+    requiresSessionKey: false,
+    cliCacheOptionalSessionKey: true,
+    cliObjectiveScope: true
+  },
   'launch-objective': {
     transport: "protocol",
     summary: "Launch one objective as an agent (agent defaults to the assigned agent)",
@@ -426,10 +462,10 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     transport: "protocol",
     summary: "Launch several objectives of one mission in the supplied order, each with its own executor",
     requiredFlags: [["--mission-id"],["--objectives-json","--objectives-file"]],
-    optionalFlags: ["--operation-id"],
-    cliOnlyFlags: [],
-    flags: ["--mission-id","--objectives-file","--objectives-json","--operation-id"],
-    fileFlags: ["--objectives-file"],
+    optionalFlags: ["--operation-id","--coordinator-key","--coordinator-key-file"],
+    cliOnlyFlags: ["--orchestration-id"],
+    flags: ["--coordinator-key","--coordinator-key-file","--mission-id","--objectives-file","--objectives-json","--operation-id"],
+    fileFlags: ["--coordinator-key-file","--objectives-file"],
     requiresSessionKey: false,
     cliCacheOptionalSessionKey: false,
     cliObjectiveScope: false
@@ -534,10 +570,10 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     transport: "protocol",
     summary: "Read all objectives or wait for a change from a saved cursor",
     requiredFlags: [],
-    optionalFlags: ["--mission-id","--objective-id","--cursor","--wait-ms"],
-    cliOnlyFlags: [],
-    flags: ["--cursor","--mission-id","--objective-id","--wait-ms"],
-    fileFlags: [],
+    optionalFlags: ["--mission-id","--objective-id","--cursor","--wait-ms","--coordinator-key","--coordinator-key-file"],
+    cliOnlyFlags: ["--orchestration-id"],
+    flags: ["--coordinator-key","--coordinator-key-file","--cursor","--mission-id","--objective-id","--wait-ms"],
+    fileFlags: ["--coordinator-key-file"],
     requiresSessionKey: false,
     cliCacheOptionalSessionKey: false,
     cliObjectiveScope: false
@@ -562,6 +598,18 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     cliOnlyFlags: [],
     flags: ["--mission-id","--objective-id","--project-id","--workspace-id"],
     fileFlags: [],
+    requiresSessionKey: false,
+    cliCacheOptionalSessionKey: false,
+    cliObjectiveScope: false
+  },
+  'open-orchestration': {
+    transport: "protocol",
+    summary: "Open a mission coordinator and cache its private key",
+    requiredFlags: [["--mission-id"],["--operation-id"]],
+    optionalFlags: ["--session-key","--notifications-json","--notifications-file"],
+    cliOnlyFlags: ["--return-coordinator-key"],
+    flags: ["--mission-id","--notifications-file","--notifications-json","--operation-id","--session-key"],
+    fileFlags: ["--notifications-file"],
     requiresSessionKey: false,
     cliCacheOptionalSessionKey: false,
     cliObjectiveScope: false
@@ -738,9 +786,9 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     transport: "protocol",
     summary: "Reopen a completed objective for post-delivery follow-up work",
     requiredFlags: [],
-    optionalFlags: ["--execution-target-id","--mission-id","--objective-id","--agent","--model","--external-session-id","--summary","--summary-file","--connection-method"],
+    optionalFlags: ["--history-execution-request-id","--execution-target-id","--mission-id","--objective-id","--agent","--model","--external-session-id","--summary","--summary-file","--connection-method"],
     cliOnlyFlags: [],
-    flags: ["--agent","--connection-method","--execution-target-id","--external-session-id","--mission-id","--model","--objective-id","--summary","--summary-file"],
+    flags: ["--agent","--connection-method","--execution-target-id","--external-session-id","--history-execution-request-id","--mission-id","--model","--objective-id","--summary","--summary-file"],
     fileFlags: ["--summary-file"],
     requiresSessionKey: false,
     cliCacheOptionalSessionKey: false,
@@ -782,6 +830,18 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     cliCacheOptionalSessionKey: false,
     cliObjectiveScope: false
   },
+  'send-message': {
+    transport: "protocol",
+    summary: "Store a private agent message with an operation ID and --body-file PATH (or -)",
+    requiredFlags: [["--mission-id"],["--operation-id"],["--to"],["--kind"],["--body","--body-file"]],
+    optionalFlags: ["--objective-id","--session-key","--coordinator-key","--coordinator-key-file","--in-reply-to","--needs-reply","--blocking"],
+    cliOnlyFlags: ["--orchestration-id"],
+    flags: ["--blocking","--body","--body-file","--coordinator-key","--coordinator-key-file","--in-reply-to","--kind","--mission-id","--needs-reply","--objective-id","--operation-id","--session-key","--to"],
+    fileFlags: ["--body-file","--coordinator-key-file"],
+    requiresSessionKey: false,
+    cliCacheOptionalSessionKey: true,
+    cliObjectiveScope: true
+  },
   'statuses': {
     transport: "protocol",
     summary: "List one project's ordered board columns",
@@ -804,6 +864,18 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
     fileFlags: ["--capture-file","--changes-file"],
     requiresSessionKey: true,
     cliCacheOptionalSessionKey: false,
+    cliObjectiveScope: true
+  },
+  'thread': {
+    transport: "protocol",
+    summary: "Read a private conversation by execution request ID",
+    requiredFlags: [["--mission-id"],["--thread-id"]],
+    optionalFlags: ["--objective-id","--session-key","--coordinator-key","--coordinator-key-file","--cursor","--limit"],
+    cliOnlyFlags: ["--orchestration-id"],
+    flags: ["--coordinator-key","--coordinator-key-file","--cursor","--limit","--mission-id","--objective-id","--session-key","--thread-id"],
+    fileFlags: ["--coordinator-key-file"],
+    requiresSessionKey: false,
+    cliCacheOptionalSessionKey: true,
     cliObjectiveScope: true
   },
   'update': {

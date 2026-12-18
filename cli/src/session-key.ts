@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, opendirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
+import { resolveAuthBearerToken } from './auth-credentials.js';
 import { resolveGlobalDataDir } from './config.js';
 import {
   canonicalDirectory,
@@ -36,6 +37,20 @@ function sessionKeyCachePath({
   const material = launchChannelId ? `${objectiveKey}\0${launchChannelId}` : objectiveKey;
   const key = createHash('sha256').update(material).digest('hex');
   return path.join(resolveGlobalDataDir(), 'protocol-session-keys', key);
+}
+
+// The opaque orchestration UUID names one workspace and owner on this backend.
+// Partition additionally by the exact login credential, including token changes.
+export function coordinatorCache(backendUrl: string, missionId: string, orchestrationId: string) {
+  const credential = resolveAuthBearerToken({ backendUrl }) ?? 'loopback';
+  const name = createHash('sha256')
+    .update(JSON.stringify([backendUrl, credential, missionId, orchestrationId]))
+    .digest('hex');
+  const filePath = path.join(resolveGlobalDataDir(), 'protocol-coordinator-keys', name);
+  return {
+    read: () => readSessionKeyFile(filePath),
+    write: (sessionKey: string) => writeSessionKeyFile({ filePath, sessionKey })
+  };
 }
 
 function readSessionKeyFile(filePath: string): string | undefined {

@@ -58,6 +58,19 @@ export async function cascadeDeleteAccount(profileId: string): Promise<void> {
       [profileId]
     );
     for (const membership of memberships) {
+      await tx.run(
+        `UPDATE orchestrations SET revoked_at = COALESCE(revoked_at, ?), key_hash = NULL,
+          owner_id = NULL, profile_id = NULL, origin_session_id = NULL, mailbox_cursor_secret = NULL,
+          claude_cloud_conversation = NULL, claude_wake_target_id = NULL, claude_wake_account = NULL
+         WHERE owner_id = ? AND workspace_id = ?`,
+        [new Date().toISOString(), membership.id, membership.workspace_id]
+      );
+      await tx.run(
+        `UPDATE orchestration_messages SET sender_session_id = NULL
+         WHERE workspace_id = ? AND sender_session_id IN
+           (SELECT id FROM agent_sessions WHERE workspace_id = ? AND created_by_workspace_user_id = ?)`,
+        [membership.workspace_id, membership.workspace_id, membership.id]
+      );
       await tx.run(`DELETE FROM role_assignments WHERE workspace_user_id = ?`, [membership.id]);
       await tx.run(`DELETE FROM workspace_user_execution_targets WHERE workspace_user_id = ?`, [
         membership.id

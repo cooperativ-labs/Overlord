@@ -9,7 +9,6 @@
 // `waitForLocalTargetMutationResult` is the caller's half: it blocks on the
 // stored result so `RunnerQueueProvider` can present the whole round trip as an
 // ordinary `LocalTargetCapabilities` call.
-
 import { PERMISSIONS } from '@overlord/auth';
 
 import { recordAnswerDeliveryResult } from './agent-session/answer-delivery.ts';
@@ -28,6 +27,7 @@ import {
 } from './local-target/types.ts';
 import { workspaceActorHasPermission } from './actor-permissions.ts';
 import { recordChange } from './change-feed.ts';
+import { CLAUDE_WAKE } from './claude-cloud-wake-policy.ts';
 import type { ServiceContext } from './context.ts';
 import { resolveMissionId, resolveProjectId } from './context.ts';
 import { ServiceError } from './errors.ts';
@@ -527,7 +527,8 @@ export async function completeLocalTargetMutationRequest({
     );
   }
 
-  if (latchIdentity || privateResourceRead || privateResourceWrite) {
+  const privateWake = mutation?.capability === CLAUDE_WAKE;
+  if (latchIdentity || privateResourceRead || privateResourceWrite || privateWake) {
     const registered =
       targetId &&
       row.claimed_by_runner_registration_id &&
@@ -553,14 +554,17 @@ export async function completeLocalTargetMutationRequest({
       ));
     if (
       !ctx.actorWorkspaceUserId ||
-      (latchIdentity && ctx.actorWorkspaceUserId !== row.requested_by_workspace_user_id) ||
+      ((latchIdentity || privateWake) &&
+        ctx.actorWorkspaceUserId !== row.requested_by_workspace_user_id) ||
       !registered ||
       (await findActingDeviceExecutionTargetId({ ctx })) !== targetId
     ) {
       throw new ServiceError(
         latchIdentity
           ? 'Latch host identity must come from the target owner’s native runner.'
-          : 'Project resource reads and writes must come from the target owner’s native runner.',
+          : privateWake
+            ? 'Claude wake must come from the target owner’s native runner.'
+            : 'Project resource reads and writes must come from the target owner’s native runner.',
         latchIdentity ? 'latch_host_unverified' : 'project_resource_runner_unverified',
         403
       );
@@ -599,7 +603,7 @@ export async function completeLocalTargetMutationRequest({
           );
   }
 
-  const storedResult: LocalTargetMutationStoredResult = result.ok
+  let storedResult: LocalTargetMutationStoredResult = result.ok
     ? { ok: true as const, value: result.value }
     : {
         ok: false as const,
@@ -615,9 +619,42 @@ export async function completeLocalTargetMutationRequest({
   };
 
   const now = nowIso();
+  if (privateWake) {
+    const value = storedResult.ok ? (storedResult.value as Record<string, unknown> | null) : null;
+    storedResult =
+      value?.outcome === 'account' &&
+      typeof value.account === 'string' &&
+      /^[a-f0-9]{64}$/.test(value.account) &&
+      mutation.input.operation === 'account'
+        ? { ok: true, value: { outcome: 'account', account: value.account } }
+        : {
+            ok: true,
+            value: {
+              outcome:
+                typeof value?.outcome === 'string' &&
+                [
+                  'sent',
+                  'polling',
+                  'unavailable',
+                  'refused',
+                  'uncertain',
+                  'disabled',
+                  'account_changed'
+                ].includes(value.outcome)
+                  ? value.outcome
+                  : 'uncertain',
+              ...(mutation.input.operation === 'latch' &&
+              value?.outcome === 'sent' &&
+              value.held === true
+                ? { held: true }
+                : {})
+            }
+          };
+    metadata[LOCAL_TARGET_MUTATION_METADATA_KEY] = { ...mutation, result: storedResult };
+  }
   const revision = row.revision + 1;
   const nextStatus = result.ok ? 'launched' : 'failed';
-  const lastError = result.ok ? null : result.message;
+  const lastError = privateWake || result.ok ? null : result.message;
 
   return ctx.db.transaction(async tx => {
     const txCtx = { ...ctx, db: tx };
