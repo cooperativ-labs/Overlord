@@ -187,13 +187,17 @@ type Gateway = Awaited<ReturnType<typeof startFakeGateway>>;
  * Run the runner's half while `action` is in flight: claim queued jobs for the target, dispatch
  * them through the generic runner dispatcher, and store the result. `sendLatchMessage` is the
  * production client pointed at the stand-in gateway. `claimOnly` models a runner that takes a
- * job and dies before reporting.
+ * job and dies before reporting. `pollGapMs` is the pause a Local runner makes after each job.
  */
 async function withRunner<T>(
   f: Awaited<ReturnType<typeof fixture>>,
   gateway: Gateway | null,
   action: () => Promise<T>,
-  { claimOnly = false, env }: { claimOnly?: boolean; env?: NodeJS.ProcessEnv } = {}
+  {
+    claimOnly = false,
+    env,
+    pollGapMs = 0
+  }: { claimOnly?: boolean; env?: NodeJS.ProcessEnv; pollGapMs?: number } = {}
 ): Promise<T> {
   let done = false;
   const provider: InstanceType<typeof FakeLocalTargetProvider> = new FakeLocalTargetProvider({
@@ -250,6 +254,7 @@ async function withRunner<T>(
     if (claimed.changes === 0 || claimOnly) continue;
     const result = await executeLocalTargetMutation({ mutation, provider });
     await completeLocalTargetMutationRequest({ ctx: f.ctx, requestId: row.id, result });
+    if (pollGapMs > 0) await new Promise(resolve => setTimeout(resolve, pollGapMs));
   }
   assert.ok(done, 'HTTP request completed within the runner test deadline');
   return await pending;
@@ -613,6 +618,76 @@ test('an answer no runner picks up is withdrawn, reported failed, and never sent
     );
     assert.equal(retried.json.request!.delivery.stage, 'confirmed');
     assert.equal(gateway.received.length, 1);
+  } finally {
+    answerDeliveryTiming.waitMs = previousWait;
+    await gateway.close();
+  }
+});
+
+test('a busy session does not expire an answer queued for an idle session', async () => {
+  const busySession = 'ses_busy';
+  const idleSession = 'ses_idle';
+  const busy = await fixture({ providerSessionId: busySession });
+  const idle = await fixture({ providerSessionId: idleSession });
+  const busyBefore = await read(busy);
+  const idleBefore = await read(idle);
+  assert.equal(busy.target.executionTargetId, idle.target.executionTargetId);
+
+  let busyOpened = () => {};
+  const runnerHoldsBusyAnswer = new Promise<void>(resolve => {
+    busyOpened = resolve;
+  });
+  const gateway = await startFakeGateway({
+    sessionIds: [busySession, idleSession],
+    onOpen: session => {
+      if (session.sessionId === busySession) {
+        session.send(snapshot({ phase: 'working', enabled: false, reason: 'Agent is busy.' }));
+        busyOpened();
+        return;
+      }
+      session.send(snapshot({ phase: 'idle', enabled: true }));
+    },
+    onMessage: (message, session) =>
+      session.send({
+        type: 'operation_result',
+        operationId: message.operationId,
+        status: 'accepted',
+        itemId: 'item-1',
+        reason: null
+      })
+  });
+  // One tenth of production: a 25 s route wait and the longest Local poll gap, 5.5 s.
+  const previousWait = answerDeliveryTiming.waitMs;
+  answerDeliveryTiming.waitMs = 2_500;
+  try {
+    const resolve = (f: typeof busy, revision: number, text: string) =>
+      post(`${f.requestId}/resolve`, { expectedRevision: revision, resolution: { text } });
+    const [busyResult, idleResult] = await withRunner(
+      busy,
+      gateway,
+      async () => {
+        const first = resolve(busy, busyBefore.revision, 'For the busy agent');
+        // The second answer is queued only once the one runner is waiting on the busy session.
+        await runnerHoldsBusyAnswer;
+        return await Promise.all([first, resolve(idle, idleBefore.revision, 'For the idle agent')]);
+      },
+      { pollGapMs: 550 }
+    );
+
+    assert.equal(idleResult.status, 200, JSON.stringify(idleResult.json));
+    assert.equal(idleResult.json.request!.delivery.stage, 'confirmed');
+    assert.equal(idleResult.json.request!.delivery.failureCode, null);
+    assert.deepEqual(
+      gateway.received.map(message => message.text),
+      ['For the idle agent']
+    );
+
+    // The busy session's answer fails for its own reason and can be sent again.
+    const busyDelivery = busyResult.json.request!.delivery;
+    assert.equal(busyDelivery.stage, 'failed');
+    assert.equal(busyDelivery.failureCode, 'latch_refused');
+    assert.equal(busyDelivery.failureMessage, 'Agent is busy.');
+    assert.equal(busyDelivery.canRedeliver, true);
   } finally {
     answerDeliveryTiming.waitMs = previousWait;
     await gateway.close();

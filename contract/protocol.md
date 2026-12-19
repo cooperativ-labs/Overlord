@@ -421,6 +421,9 @@ and answering a decision it is blocked on.
   most about 25 seconds: a job no runner has claimed is then withdrawn and is `failed`
   (`not_dispatched`), a job a runner holds stays `dispatched` and its outcome arrives as an
   `agent_request` entity change (`changedFields: ['application_state']`, `revision` unchanged).
+  Answer delivery passes a `waitForIdleMs` of about 10 seconds, inside that wait, so one busy
+  session cannot hold the runner until other queued answers are withdrawn; a session still busy
+  after it is `failed` (`latch_refused`).
   A claimed job that expires without a report is `unconfirmed`, never `failed`. Every delivery
   carries a five-minute deadline. `POST /api/agent-requests/:id/redeliver` (`session:attach`)
   starts another attempt for the recorded answer under an `expectedAttempt` compare-and-set: after

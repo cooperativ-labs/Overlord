@@ -33,6 +33,20 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.16.1] - 2026-12-19
+
+### Changed
+
+- Answer delivery states its idle wait: `sendLatchMessage` gets a `waitForIdleMs` of about 10
+  seconds, inside the unchanged 25-second route wait. One busy session no longer holds the runner
+  until other queued answers are withdrawn; a session still busy after the wait is `failed`
+  (`latch_refused`) and can be redelivered. No route, schema or runner change. The capability's
+  own 30-second default is unchanged.
+
+### Version
+
+- Patch contract version 189.16.1, from 189.16.0.
+
 ## [189.16.0] - 2026-12-19
 
 ### Added

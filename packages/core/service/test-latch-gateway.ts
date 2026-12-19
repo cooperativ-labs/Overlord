@@ -78,6 +78,8 @@ function drainTextFrames(buffer: Buffer): { texts: string[]; rest: Buffer } {
 }
 
 export type GatewaySession = {
+  /** The Latch session this conversation was opened for. */
+  sessionId: string;
   send(message: unknown): void;
   close(): void;
   /**
@@ -105,6 +107,7 @@ export async function startFakeGateway({
   conversation = true,
   protocolVersion = 2,
   stateOnlySnapshot = false,
+  sessionIds = [SESSION_ID],
   onOpen,
   onMessage
 }: {
@@ -112,6 +115,8 @@ export async function startFakeGateway({
   protocolVersion?: number;
   /** Advertise `features.conversationStateOnlySnapshot`. */
   stateOnlySnapshot?: boolean;
+  /** Sessions this gateway has a conversation for; any other id answers 404. */
+  sessionIds?: string[];
   onOpen?: (session: GatewaySession) => void;
   onMessage?: (message: Record<string, unknown>, session: GatewaySession) => void;
 } = {}): Promise<FakeGateway> {
@@ -162,7 +167,8 @@ export async function startFakeGateway({
       return;
     }
     const target = new URL(request.url ?? '/', 'http://127.0.0.1');
-    if (target.pathname !== `/v2/sessions/${SESSION_ID}/conversation`) {
+    const sessionId = sessionIds.find(id => target.pathname === `/v2/sessions/${id}/conversation`);
+    if (sessionId === undefined) {
       socket.end('HTTP/1.1 404 Not Found\r\n\r\n');
       return;
     }
@@ -184,6 +190,7 @@ export async function startFakeGateway({
       ].join('\r\n')
     );
     const session: GatewaySession = {
+      sessionId,
       send: (message: unknown) => {
         if (!socket.destroyed) socket.write(encodeTextFrame(JSON.stringify(message)));
       },

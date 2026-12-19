@@ -74,7 +74,9 @@ Recording your answer and delivering it to the agent are reported separately. Do
 | `failed`      | The answer did not reach the agent (refused, unreachable gateway, absent session, or a job no runner claimed). |
 
 Resolve waits about 25 seconds. A job that no runner claimed in that time is withdrawn and reported
-`failed` / `not_dispatched`, so nothing is sent later when the runner comes back online. Every
+`failed` / `not_dispatched`, so nothing is sent later when the runner comes back online. A
+session that stays busy for about 10 seconds refuses the answer (`failed` / `latch_refused`), so it
+does not hold up answers for other sessions on the same machine; use **Send again**. Every
 delivery also has a five-minute deadline the runner enforces before it contacts Latch. An offline
 target refuses the answer before anything is recorded. A session whose terminal has confirmed exit
 never receives an answer (409 `request_not_deliverable`); a `lost` session is still attempted.

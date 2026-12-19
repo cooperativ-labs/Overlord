@@ -58,7 +58,8 @@ Diagnose a missing answer from `delivery`, not from `resolved`:
 - `stage` is `recorded`, `queued`, `dispatched`, `confirmed`, `unconfirmed` or `failed`;
   `failureCode`, `failureMessage`, `attempt`, `canRedeliver`, `confirmationRequired` and
   `sessionState` explain it. Resolve waits about 25 seconds; a job no runner claimed by then is
-  withdrawn as `failed` / `not_dispatched`.
+  withdrawn as `failed` / `not_dispatched`. A session still busy after about 10 seconds refuses the
+  answer as `failed` / `latch_refused`.
 - `failed` with an unreachable gateway: the runner tries the standalone `latch serve` gateway and
   the Remote Link supervisor's gateway
   (`$LATCH_HOME/remote-access/runtime/remote-link-gateway-ready.json`), loopback only. An explicit

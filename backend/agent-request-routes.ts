@@ -92,6 +92,17 @@ function escalationReferenceOf(request: AgentRequestRow): { escalationReference?
  */
 export const answerDeliveryTiming = { waitMs: 25_000 };
 
+/**
+ * How long the runner may hold an answer for a busy session, as a part of the route's wait.
+ *
+ * A runner does one job at a time, so this wait also delays every other answer queued on the same
+ * target. It must leave those answers time to be claimed before their own route wait withdraws
+ * them, including the roughly five-second gap between polls of a Local runner.
+ */
+function answerIdleWaitMs(waitMs: number): number {
+  return Math.trunc(waitMs * 0.4);
+}
+
 type RequestDismissals = Awaited<ReturnType<typeof readRequestDismissals>>;
 
 /**
@@ -275,6 +286,7 @@ async function deliverQuestionAnswer({
     });
     return;
   }
+  const waitForIdleMs = answerIdleWaitMs(answerDeliveryTiming.waitMs);
   const provider = resolveDefaultLocalTargetProvider({
     target: {
       executionTargetId: route.target.executionTargetId,
@@ -288,7 +300,8 @@ async function deliverQuestionAnswer({
         ctx,
         projectId: request.project_id,
         missionId: request.mission_id,
-        writeTimeoutMs: answerDeliveryTiming.waitMs
+        // The provider adds `waitForIdleMs` to this, so the whole wait stays `waitMs`.
+        writeTimeoutMs: answerDeliveryTiming.waitMs - waitForIdleMs
       }
     }
   });
@@ -296,6 +309,7 @@ async function deliverQuestionAnswer({
     providerSessionId: route.latch.providerSessionId,
     operationId: answerOperationId(request.id, attempt),
     text: answerTextFromResolution(request),
+    waitForIdleMs,
     notAfter: new Date(Date.now() + ANSWER_DELIVERY_DEADLINE_MS).toISOString(),
     ...(previousAttempt === null
       ? {}
