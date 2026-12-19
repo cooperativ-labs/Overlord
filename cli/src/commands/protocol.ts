@@ -26,6 +26,7 @@ import { protocolHandlers } from './protocol-handlers.js';
 import { resolveProtocolFileInputs } from './protocol-inputs.js';
 import {
   applyCaptureBinding,
+  codexLatchRootThread,
   prepareProtocolScope,
   prepareProtocolScratch,
   recordCodexReceipt,
@@ -175,6 +176,7 @@ export async function runProtocolCommand({
     externalSessionId:
       exactCodexAttach?.rootThreadId ??
       flagValue(parsed.flags, '--external-session-id') ??
+      (subcommand === 'attach' ? codexLatchRootThread() : undefined) ??
       (codexControlPlane && subcommand === 'attach'
         ? undefined
         : resolveNativeSessionId({

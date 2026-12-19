@@ -290,6 +290,11 @@ export function recordCodexReceipt(
   }
 }
 
+export function codexLatchRootThread(env = process.env): string | undefined {
+  const root = env.CODEX_SESSION_ID?.trim();
+  return env.LATCH_SESSION_ID && root && root === env.CODEX_THREAD_ID?.trim() ? root : undefined;
+}
+
 export function recordProtocolSession(
   { subcommand, missionId, objectiveRef, workingDirectory, flags, parsed }: ProtocolContext,
   resultRecord: JsonRecord,
@@ -344,8 +349,14 @@ export function recordProtocolSession(
         attachedObjectiveId &&
         (subcommand === 'attach' || subcommand === 'connect' || subcommand === 'resume-follow-up')
       ) {
-        if (!process.env[CONTROL_PLANE_SURFACE_ENV])
-          registerLatchWake(resultRecord.sessionKey, nativeSession.nativeSessionId);
+        if (!process.env[CONTROL_PLANE_SURFACE_ENV]) {
+          const wakeId =
+            nativeSession.agent === 'codex'
+              ? codexLatchRootThread()
+              : nativeSession.nativeSessionId;
+          if (wakeId === nativeSession.nativeSessionId)
+            registerLatchWake(resultRecord.sessionKey, wakeId);
+        }
         writeNativeSessionIndex({
           ...nativeSession,
           workingDirectory,

@@ -48,6 +48,7 @@ record and the index disagree.
 - [0180 — Best-effort Claude cloud mailbox alerts](0180-claude-cloud-mailbox-wake.md)
 - [0182 — Latch Codex channel host](0182-latch-codex-channel-host.md)
 - [0183 — A mission with queued objectives cannot change project](0183-mission-with-queued-objectives-cannot-change-project.md)
+- [0189 — Delivery wakes for verified Codex coordinators](0189-codex-coordinator-delivery-wake.md)
 - [0188 — Default completion alerts for reachable coordinators](0188-default-completion-alerts.md)
 - [0187 — Coordinator delivery completions](0187-coordinator-delivery-completions.md)
 - [0186 — Coordinator by default and adoption of running requests](0186-coordinator-by-default-and-adoption.md)

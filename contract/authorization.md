@@ -390,3 +390,7 @@ worker or origin session, original generation, project and active owned local
 Mac target. Only that target's native runner may claim. Recheck owner access
 and the exact route before sending. A manual binding also requires local
 registration and the owner's matching Latch observer evidence.
+Codex Delivery alerts require this local evidence even for a mapped launch.
+The registration must match the original session key and Codex root thread,
+and must still match the running Latch observer at final authorization.
+Mission and orchestration references in the reminder confer no inbox access.

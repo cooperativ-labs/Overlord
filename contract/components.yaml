@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '189.15.0'
+contractVersion: '189.16.0'
 
 components:
   protocol:
@@ -201,6 +201,7 @@ components:
       - 'Latch launch path: when claim-time launchSession selects latch and the launch environment contains LATCH_SESSION_ID, run the same terminal command string S inline in that existing PTY via $SHELL -ilc, record the opaque id as providerSession, and never call latch create or open; the marker is correlation only and grants no authority. Otherwise, when discovery is found, replace only the final spawn with latch create --manifest-file - --json. For Claude/Codex when Latch advertises the agent-launch extension and no opaque pre-command wrapper is configured, send agent argv in launch.argv, launch.agent, and launch.login_shell with project pre-launch commands; otherwise use the legacy S via $SHELL -ilc. Record providerSession on execution_requests.metadata_json, then best-effort latch open; viewer failure must not fail the request; direct launch unchanged when provider is direct or Latch unavailable'
       - 'Latch terminal-session lifecycle capabilities on the execution target: inspectLatchSession, openLatchSession, and stopLatchSession invoke the public Latch CLI with argv on the mapped device; inspect state is running/exited/stopping/lost when the session exists; Latch no-session absence is LATCH_SESSION_ABSENT and is not a reachability failure; other lifecycle failures remain a separate capability-result/client reachability condition; stop is explicit and never coupled to objective delivery or completion'
       - 'Only Codex app-server launch mints an Agent Session Exchange channel. Protocol attach is the binding declaration and can also run without a Latch session or channel'
+      - 'Codex Delivery wake (ADR 0189): the owning native Mac runner verifies the coordinator origin thread with the matching local Latch registration and current observer, then sends a content-free inbox reminder through the qualified after-turn Hub queue'
       - 'Web project Git and Files: advertise projectResourceReads on native runner heartbeats and execute readProjectResource against the exact claim-resolved source; return worktree-root status, one bounded diff, directory pages or bounded UTF-8 previews (ADR 0111)'
       - 'Project Git writes: advertise projectResourceWrites on native runner heartbeats and execute writeProjectResource against the exact claim-resolved source; whole-file stage, unstage, discard (untracked deletion only when confirmed) and commit of the staged set, refusing with precondition_failed unless HEAD and each reviewed path status still match; literal pathspecs after --, commit hooks and credentials stay on the runner (ADR 0117)'
       - 'Project Git sync: advertise projectResourceSync and execute fetch, pull and push writes plus the sync_status read; pull integrates only the reviewed remote-tracking commit, keeps uncommitted changes and refuses paths active agent sessions are editing; push sends only the reviewed commit to the exact upstream ref as a leased fast-forward, never forced; credentials stay on the runner (ADR 0118)'

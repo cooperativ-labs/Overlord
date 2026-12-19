@@ -3,6 +3,14 @@ import { createHash } from 'node:crypto';
 
 import { providerSessionFromMetadata } from './latch-launch.ts';
 
+export function latchWakeRegistration(sessionKeyHash: string, codexThreadId?: string) {
+  return createHash('sha256')
+    .update(codexThreadId ? 'latch-codex-wake:' : 'latch-wake:')
+    .update(sessionKeyHash)
+    .update(codexThreadId ?? '')
+    .digest('hex');
+}
+
 export type LiveRoute = {
   sessionId: string;
   generation: number;
@@ -11,6 +19,8 @@ export type LiveRoute = {
   connector: 'claude' | 'codex';
   providerSessionId?: string;
   registration?: string;
+  codexThreadId?: string;
+  missionId?: string;
 };
 
 // Pin the destination at enqueue. Reconstruct it at dispatch, claim and send.
@@ -19,19 +29,22 @@ export async function liveRoute(
   db: DatabaseClient,
   workspace: string,
   id: string,
-  workerId?: string
+  workerId?: string,
+  delivered = false
 ): Promise<LiveRoute | null> {
   const row = await db.get<{
     id: string;
     generation: number;
     agent_identifier: string;
+    external_session_id: string | null;
+    mission_id: string;
     session_key_hash: string;
     claimed: string | null;
     target: string | null;
     launch: string | null;
     metadata_json: string;
   }>(
-    `SELECT s.id,s.agent_identifier,s.session_key_hash,s.metadata_json,
+    `SELECT s.id,s.agent_identifier,s.external_session_id,s.mission_id,s.session_key_hash,s.metadata_json,
     ${workerId ? 'r.mailbox_generation' : 'o.generation'} AS generation,
     l.claimed_by_execution_target_id AS claimed,l.metadata_json AS launch, COALESCE(l.claimed_by_execution_target_id,l.execution_target_id,c.execution_target_id) AS target
     FROM orchestrations o
@@ -70,11 +83,21 @@ export async function liveRoute(
     targetId,
     connector
   } as LiveRoute;
-  if (provider && row.claimed === targetId && provider.agentSessionId === row.id)
+  // A launch mapping identifies a terminal, which can host a different thread
+  // later. A Codex delivery alert requires the originating attach's native ID
+  // and the runner's registration of that exact thread.
+  if (connector === 'codex' && delivered && !workerId) {
+    if (!row.external_session_id) return null;
+    route.codexThreadId = row.external_session_id;
+    route.missionId = row.mission_id;
+  }
+  if (
+    !route.codexThreadId &&
+    provider &&
+    row.claimed === targetId &&
+    provider.agentSessionId === row.id
+  )
     route.providerSessionId = provider.providerSessionId;
-  else
-    route.registration = createHash('sha256')
-      .update('latch-wake:' + row.session_key_hash)
-      .digest('hex');
+  else route.registration = latchWakeRegistration(row.session_key_hash, route.codexThreadId);
   return route;
 }

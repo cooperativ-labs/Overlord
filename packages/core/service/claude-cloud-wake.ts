@@ -55,7 +55,7 @@ export async function enqueueClaudeWake(
   workerId?: string
 ) {
   if (coordinationDisabled() || claudeWakeDisabled()) return;
-  const route = await liveRoute(db, workspaceId, orchestrationId, workerId);
+  const route = await liveRoute(db, workspaceId, orchestrationId, workerId, event === 'delivered');
   const preferenceKey = event === 'delivered' ? 'completion' : event;
   const preference =
     db.dialect === 'postgres'
@@ -144,7 +144,13 @@ export async function allowsClaudeWakeClaim(
       route.targetId === candidate.execution_target_id &&
       isDeepStrictEqual(
         route,
-        await liveRoute(ctx.db, ctx.workspace.id, binding.id, route.workerId)
+        await liveRoute(
+          ctx.db,
+          ctx.workspace.id,
+          binding.id,
+          route.workerId,
+          input.delivered === true
+        )
       ) &&
       (await pickTarget(ctx.db, { ...binding, claude_wake_target_id: route.targetId })) &&
       (await workspaceActorHasPermission(ctx, ctx, PERMISSIONS.EXECUTION_REQUEST_CREATE))
@@ -254,7 +260,16 @@ export async function dispatchClaudeWakes(db: DatabaseClient, now = nowIso()) {
     const current = async () => {
       if (
         route &&
-        !isDeepStrictEqual(route, await liveRoute(tx, first.workspace_id, id, route.workerId))
+        !isDeepStrictEqual(
+          route,
+          await liveRoute(
+            tx,
+            first.workspace_id,
+            id,
+            route.workerId,
+            wakePayload(first).delivered === true
+          )
+        )
       )
         return null;
       return readBinding(tx, first.workspace_id, id, false, route);

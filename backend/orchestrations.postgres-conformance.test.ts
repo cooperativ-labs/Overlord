@@ -1615,10 +1615,25 @@ async function exerciseClaudeWake(adapter: ConformanceAdapter) {
     if (prior === undefined) delete process.env.OVERLORD_CLAUDE_WAKE_DISABLED;
     else process.env.OVERLORD_CLAUDE_WAKE_DISABLED = prior;
   }
-  await call('deliver', {
+  const codexThread = randomUUID();
+  await db.run(
+    "UPDATE agent_sessions SET agent_identifier='codex',external_session_id=? WHERE id=?",
+    [codexThread, source.session.id]
+  );
+  const deliverFlags = {
     '--session-key': worker.sessionKey,
+    '--operation-id': 'codex-delivery',
     '--summary': 'Finished the test objective'
-  });
+  };
+  const delivery = await call<{ deliveryId: string }>('deliver', deliverFlags);
+  const replay = await call<{ deliveryId: string; replayed?: boolean }>('deliver', deliverFlags);
+  assert.equal(replay.deliveryId, delivery.deliveryId);
+  assert.equal(replay.replayed, true);
+  const completionInbox = await call<Inbox>('inbox', key);
+  assert.deepEqual(
+    completionInbox.messages.flatMap(message => message.completion?.deliveryId ?? []),
+    [delivery.deliveryId]
+  );
   const completion = await readOwnerCoordination(ownerCtx, missionId);
   assert.equal(completion.orchestrations[0]!.threads[0]!.completionWakeStatus, 'pending');
   await dispatchClaudeWakes(db, new Date(Date.now() + 6000).toISOString());
@@ -1627,7 +1642,25 @@ async function exerciseClaudeWake(adapter: ConformanceAdapter) {
   const input = parseLocalTargetMutation(deliveryAlert.metadata)!.input;
   assert.equal(input.operation, 'latch');
   assert.equal(input.delivered, true);
+  assert.equal(input.wakeId, delivery.deliveryId);
+  assert.deepEqual(input.route, {
+    sessionId: source.session.id,
+    generation: coordinator.generation,
+    targetId: target.executionTargetId,
+    connector: 'codex',
+    codexThreadId: codexThread,
+    missionId,
+    registration: (input.route as { registration: string }).registration
+  });
+  assert.match((input.route as { registration: string }).registration, /^[a-f0-9]{64}$/);
   assert.doesNotMatch(JSON.stringify(input), /Finished the test objective/);
+  await db.run('UPDATE agent_sessions SET external_session_id=? WHERE id=?', [
+    randomUUID(),
+    source.session.id
+  ]);
+  await assert.rejects(markExecutionLaunching({ ctx, requestId: deliveryAlert.id }), {
+    code: 'execution_request_conflict'
+  });
 }
 
 /**

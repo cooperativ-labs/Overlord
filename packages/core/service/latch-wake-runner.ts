@@ -5,7 +5,7 @@ import { join } from 'node:path';
 
 import type { LocalTargetCapabilities } from './local-target/types.ts';
 import { inboxAlert, claudeWakeDisabled } from './claude-cloud-wake-policy.ts';
-import type { LiveRoute } from './latch-wake.ts';
+import { latchWakeRegistration, type LiveRoute } from './latch-wake.ts';
 
 const root = () => process.env.LATCH_HOME || join(homedir(), '.latch');
 const registrations = () => join(root(), 'overlord-wakes');
@@ -37,17 +37,30 @@ export function registerLatchWake(key: string, nativeId: string) {
   const id = process.env.LATCH_SESSION_ID;
   if (!id || !nativeId) return;
   try {
-    if (observer(id)?.agentSessionId !== nativeId) return;
+    const binding = observer(id);
+    if (binding?.agentSessionId !== nativeId) return;
     mkdirSync(registrations(), { recursive: true, mode: 0o700 });
     if (!owned(registrations(), true)) return;
     const hash = createHash('sha256').update(key).digest('hex');
-    const proof = createHash('sha256')
-      .update('latch-wake:' + hash)
-      .digest('hex');
-    writeFileSync(join(registrations(), proof), JSON.stringify({ id, nativeId }), {
-      mode: 0o600,
-      flag: 'wx'
-    });
+    const registration = join(registrations(), latchWakeRegistration(hash));
+    const payload = JSON.stringify({ id, nativeId });
+    try {
+      writeFileSync(registration, payload, { mode: 0o600, flag: 'wx' });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+    // The original registration fixes the thread for this session key even
+    // if a subsequent attach changes the stored external reference.
+    if (
+      binding.connector === 'codex' &&
+      owned(registration) &&
+      readFileSync(registration, 'utf8') === payload
+    ) {
+      writeFileSync(join(registrations(), latchWakeRegistration(hash, nativeId)), payload, {
+        mode: 0o600,
+        flag: 'wx'
+      });
+    }
   } catch {
     /* Missing or unverifiable observation leaves polling intact. */
   }
@@ -60,7 +73,10 @@ export function registeredSession(route: LiveRoute): string | null {
     if (!owned(registrations(), true) || !owned(file)) return null;
     const { id, nativeId } = JSON.parse(readFileSync(file, 'utf8'));
     const binding = observer(id);
-    return nativeId && binding?.connector === route.connector && binding.agentSessionId === nativeId
+    return nativeId &&
+      (!route.codexThreadId || nativeId === route.codexThreadId) &&
+      binding?.connector === route.connector &&
+      binding.agentSessionId === nativeId
       ? id
       : null;
   } catch {
@@ -96,7 +112,9 @@ export async function executeLatchWake(
   const result = await provider.sendLatchMessage({
     providerSessionId: id,
     operationId: 'overlord-inbox-' + input.wakeId,
-    text: inboxAlert(input.delivered),
+    text: route.codexThreadId
+      ? `Overlord inbox alert. A worker delivered. Read the inbox for orchestration ${input.orchestrationId} in mission ${route.missionId} using your existing coordinator credentials, then decide whether to act or wait.`
+      : inboxAlert(input.delivered),
     waitForIdleMs: 0,
     notAfter: String(input.deadline),
     alert: {

@@ -33,6 +33,18 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.16.0] - 2026-12-19
+
+### Added
+
+- Delivery reminders for verified Latch-hosted Codex coordinator threads.
+  The owner runner uses the Latch after-turn queue and the coordinator reads
+  completion details from the existing authorized inbox (ADR 0189).
+
+### Version
+
+- Minor contract version 189.16.0, from 189.15.0.
+
 ## [189.15.0] - 2026-12-18
 
 ### Version

@@ -1362,3 +1362,12 @@ questions in either direction and completion or failure to the coordinator
 follow existing notification preferences. Polling remains authoritative.
 The owner view may report pollingOnly or held, independent of read and answer
 receipts. The coordination and Claude wake switches also disable live sends.
+
+A Delivery from a worker that attached to a coordinated execution, including
+an inline execution, can wake its origin coordinator in an existing
+Latch-hosted Codex root thread (ADR 0189). The normal coordinator CLI attach
+captures a matching root thread from its Codex shell and registers its Latch
+observation locally. A Delivery reminder carries only mission and orchestration
+references and directs the coordinator to its authorized inbox. Each accepted
+Delivery can enqueue at most one wake intent. The same completion remains
+available to the coordinator through the inbox when the alert cannot run.
