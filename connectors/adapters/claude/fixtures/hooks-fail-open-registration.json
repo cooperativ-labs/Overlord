@@ -1,7 +1,7 @@
 {
   "fixtureVersion": 1,
   "kind": "source-guard",
-  "description": "The plugin's static hooks are mcp_tool calls to the bundled hooks server and all fail open: no onFailure, no command hook, no shell script, and no PermissionRequest or PreToolUse. This also bounds what Cursor can import from the Claude plugin (taxonomy-7.1). Nothing that crosses the privacy boundary is templated (no transcript or agent transcript path, tool response, permission suggestions or last assistant message). SubagentStop stays unregistered: a subagent's stop is not the end of the objective's work (fixtures/subagent-stop-background.json).",
+  "description": "The plugin's static hooks are mcp_tool calls to the bundled hooks server and all fail open: each of the three carries onFailure: \"continue\" (Claude Code 2.1.353 can block an mcp_tool hook whose server connection or session is lost when onFailure is unset; fixtures/probe-fail-open-disconnect.json), none carries onFailure: \"block\", and there is no command hook, no shell script, and no PermissionRequest or PreToolUse. This also bounds what Cursor can import from the Claude plugin (taxonomy-7.1). Nothing that crosses the privacy boundary is templated (no transcript or agent transcript path, tool response, permission suggestions or last assistant message). SubagentStop stays unregistered: a subagent's stop is not the end of the objective's work (fixtures/subagent-stop-background.json).",
   "path": "connectors/adapters/claude/hooks/hooks.json",
   "assert": {
     "mustContain": [
@@ -12,10 +12,13 @@
       "\"Stop\"",
       "overlord_hook_user_prompt_submit",
       "overlord_hook_post_tool_use",
-      "overlord_hook_stop"
+      "overlord_hook_stop",
+      "\"tool\": \"overlord_hook_user_prompt_submit\",\n            \"onFailure\": \"continue\",",
+      "\"tool\": \"overlord_hook_post_tool_use\",\n            \"onFailure\": \"continue\",",
+      "\"tool\": \"overlord_hook_stop\",\n            \"onFailure\": \"continue\","
     ],
     "mustNotContain": [
-      "\"onFailure\"",
+      "\"onFailure\": \"block\"",
       "\"type\": \"command\"",
       "\"command\":",
       ".sh",

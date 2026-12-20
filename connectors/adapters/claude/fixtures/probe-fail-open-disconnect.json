@@ -1,0 +1,184 @@
+{
+  "fixtureVersion": 1,
+  "kind": "native-payload",
+  "description": "Recorded Claude Code 2.1.353 behavior (2026-12-20, coo:1566.fps6) with scripts/probes/claude-hook-disconnect/run-probe.sh: claude -p with isolated settings and HOME, a scripted Messages API, and UserPromptSubmit, PostToolUse (Bash) and Stop mcp_tool hooks on a probe MCP server that answers turn 1's UserPromptSubmit and then loses the session (dead: exits and refuses every restart; hang: stays connected and never answers). With onFailure: \"continue\" the Bash command ran, turn 1 ended DONE1 and turn 2's prompt ran and ended DONE2 after the server was lost, in both loss modes. The onFailure: \"block\" control proves the probe detects a blocked prompt. In this probe an unset onFailure also failed open; the changelog says 2.1.353 blocks 'in some cases' when the connection or session is lost, so Overlord sets continue explicitly instead of relying on the unset default. onFailure: \"continue\" on mcp_tool hooks was also accepted and failed open on 2.1.328, 2.1.340 and 2.1.352 (dead loss), so harness.versionRange stays >=2.1.328.",
+  "payload": {
+    "claudeCodeVersion": "2.1.353",
+    "continue": {
+      "dead": {
+        "claudeCodeVersion": "2.1.353",
+        "onFailure": "continue",
+        "serverLoss": "dead",
+        "bashRan": true,
+        "turns": [
+          {
+            "result": "DONE1",
+            "blocked": false
+          },
+          {
+            "result": "DONE2",
+            "blocked": false
+          }
+        ],
+        "notifications": ["stop-hook-error", "stop-hook-error"],
+        "serverCallsAnswered": ["hook_user_prompt_submit"],
+        "serverCallsAfterLoss": ["restart refused", "restart refused"]
+      },
+      "hang": {
+        "claudeCodeVersion": "2.1.353",
+        "onFailure": "continue",
+        "serverLoss": "hang",
+        "bashRan": true,
+        "turns": [
+          {
+            "result": "DONE1",
+            "blocked": false
+          },
+          {
+            "result": "DONE2",
+            "blocked": false
+          }
+        ],
+        "notifications": [],
+        "serverCallsAnswered": ["hook_user_prompt_submit"],
+        "serverCallsAfterLoss": [
+          "hook_post_tool_use",
+          "hook_stop",
+          "hook_user_prompt_submit",
+          "hook_stop"
+        ]
+      }
+    },
+    "controls": {
+      "unset": {
+        "dead": {
+          "claudeCodeVersion": "2.1.353",
+          "onFailure": "unset",
+          "serverLoss": "dead",
+          "bashRan": true,
+          "turns": [
+            {
+              "result": "DONE1",
+              "blocked": false
+            },
+            {
+              "result": "DONE2",
+              "blocked": false
+            }
+          ],
+          "notifications": ["stop-hook-error", "stop-hook-error"],
+          "serverCallsAnswered": ["hook_user_prompt_submit"],
+          "serverCallsAfterLoss": ["restart refused", "restart refused"]
+        },
+        "hang": {
+          "claudeCodeVersion": "2.1.353",
+          "onFailure": "unset",
+          "serverLoss": "hang",
+          "bashRan": true,
+          "turns": [
+            {
+              "result": "DONE1",
+              "blocked": false
+            },
+            {
+              "result": "DONE2",
+              "blocked": false
+            }
+          ],
+          "notifications": [],
+          "serverCallsAnswered": ["hook_user_prompt_submit"],
+          "serverCallsAfterLoss": [
+            "hook_post_tool_use",
+            "hook_stop",
+            "hook_user_prompt_submit",
+            "hook_stop"
+          ]
+        }
+      },
+      "block": {
+        "dead": {
+          "claudeCodeVersion": "2.1.353",
+          "onFailure": "block",
+          "serverLoss": "dead",
+          "bashRan": true,
+          "turns": [
+            {
+              "result": "DONE1",
+              "blocked": false
+            },
+            {
+              "result": "UserPromptSubmit operation blocked by hook:",
+              "blocked": true
+            }
+          ],
+          "notifications": ["stop-hook-error"],
+          "serverCallsAnswered": ["hook_user_prompt_submit"],
+          "serverCallsAfterLoss": ["restart refused", "restart refused"]
+        },
+        "hang": {
+          "claudeCodeVersion": "2.1.353",
+          "onFailure": "block",
+          "serverLoss": "hang",
+          "bashRan": true,
+          "turns": [
+            {
+              "result": "DONE1",
+              "blocked": false
+            },
+            {
+              "result": "UserPromptSubmit operation blocked by hook:",
+              "blocked": true
+            }
+          ],
+          "notifications": [],
+          "serverCallsAnswered": ["hook_user_prompt_submit"],
+          "serverCallsAfterLoss": ["hook_post_tool_use", "hook_stop", "hook_user_prompt_submit"]
+        }
+      }
+    },
+    "olderVersionsContinueDead": {
+      "v2_1_328": {
+        "bashRan": true,
+        "turns": ["DONE1", "DONE2"],
+        "claudeCodeVersion": "2.1.328"
+      },
+      "v2_1_340": {
+        "bashRan": true,
+        "turns": ["DONE1", "DONE2"],
+        "claudeCodeVersion": "2.1.340"
+      },
+      "v2_1_352": {
+        "bashRan": true,
+        "turns": ["DONE1", "DONE2"],
+        "claudeCodeVersion": "2.1.352"
+      }
+    }
+  },
+  "assert": {
+    "requiredPaths": [
+      "continue.dead.serverCallsAfterLoss.0",
+      "continue.hang.serverCallsAfterLoss.0"
+    ],
+    "equals": {
+      "continue.dead.claudeCodeVersion": "2.1.353",
+      "continue.dead.bashRan": true,
+      "continue.dead.turns.0.result": "DONE1",
+      "continue.dead.turns.1.result": "DONE2",
+      "continue.dead.turns.1.blocked": false,
+      "continue.hang.bashRan": true,
+      "continue.hang.turns.0.result": "DONE1",
+      "continue.hang.turns.1.result": "DONE2",
+      "continue.hang.serverCallsAfterLoss.0": "hook_post_tool_use",
+      "continue.hang.serverCallsAfterLoss.1": "hook_stop",
+      "continue.hang.serverCallsAfterLoss.2": "hook_user_prompt_submit",
+      "controls.block.dead.turns.1.blocked": true,
+      "controls.block.hang.turns.1.blocked": true,
+      "olderVersionsContinueDead.v2_1_328.bashRan": true,
+      "olderVersionsContinueDead.v2_1_328.turns.1": "DONE2",
+      "olderVersionsContinueDead.v2_1_340.bashRan": true,
+      "olderVersionsContinueDead.v2_1_340.turns.1": "DONE2",
+      "olderVersionsContinueDead.v2_1_352.bashRan": true,
+      "olderVersionsContinueDead.v2_1_352.turns.1": "DONE2"
+    }
+  }
+}

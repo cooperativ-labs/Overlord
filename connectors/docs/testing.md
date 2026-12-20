@@ -61,15 +61,27 @@ authentication errors and budget exhaustion. There is no skip-to-green path.
 
 ### Hook failure policy
 
-Keep `onFailure` unset for current Claude hooks. `UserPromptSubmit` records
-activity, `PostToolUse` observes an action that already ran, and `Stop` offers
-guidance. Blocking on capture outages would impede prompts without enforcing
-attach-before-edit. The hooks report mission activity and capture files. Claude handles its native approvals.
+Every current Claude plugin hook sets `onFailure: "continue"`. `UserPromptSubmit`
+records activity, `PostToolUse` observes an action that already ran, and `Stop`
+offers guidance. Blocking on capture outages would impede prompts without
+enforcing attach-before-edit. The hooks report mission activity and capture
+files. Claude handles its native approvals.
 
-Claude Code 2.1.295 added `onFailure: "block"` for command/HTTP hooks; it has no
-effect on `Stop` or background command hooks. A future attach-before-edit gate
-needs a separate opt-in pre-action policy, explicit unbound-session behavior,
-failure fixtures and contract review before adoption. See Anthropic's
+Claude Code 2.1.353 changed `mcp_tool` hooks to block the action they guard in
+some cases when their server's connection or session is lost, unless the hook
+sets `onFailure: "continue"`. Leaving the field unset is therefore no longer a
+fail-open guarantee. `fixtures/hooks-fail-open-registration.json` and the Cursor
+import guard require `continue` and forbid `block`.
+`fixtures/probe-fail-open-disconnect.json` records the mid-session loss probe;
+re-run `scripts/probes/claude-hook-disconnect/run-probe.sh` on every Claude
+`verifiedVersion` bump (it needs no Anthropic credentials: it drives
+`claude -p` against a scripted Messages API).
+
+Claude Code 2.1.295 added `onFailure: "block"` for command/HTTP hooks and 2.1.328
+for `mcp_tool` hooks; it has no effect on `Stop` or background command hooks. A
+future attach-before-edit gate needs a separate opt-in pre-action policy,
+explicit unbound-session behavior, failure fixtures and contract review before
+adoption. See Anthropic's
 [hook failure reference](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails),
 [plugin command reference](https://code.claude.com/docs/en/plugins/cli-reference#plugin-test)
 and [eval documentation](https://code.claude.com/docs/en/plugin-evals).
