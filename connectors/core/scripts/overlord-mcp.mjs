@@ -3368,14 +3368,36 @@ var HOOK_TOOLS = {
   overlord_hook_interrupt: {
     event: 'Interrupt',
     fields: ['hook_event_name', 'session_id', 'cwd', 'prompt_id', 'source', 'reason', 'via']
+  },
+  // Inline subagent delivery reminder (ADR 0193): bind a subagent's own inline attach, then
+  // remind it once at its SubagentStop while the request is undelivered.
+  overlord_hook_subagent_attach: {
+    event: 'PostToolUse',
+    fields: [
+      'hook_event_name',
+      'session_id',
+      'cwd',
+      'agent_id',
+      'tool_name',
+      'tool_input',
+      'tool_response'
+    ]
+  },
+  overlord_hook_subagent_stop: {
+    event: 'SubagentStop',
+    fields: ['hook_event_name', 'session_id', 'cwd', 'agent_id', 'stop_hook_active']
   }
 };
-var HOOK_JSON_FIELDS = /* @__PURE__ */ new Set(['tool_input', 'background_tasks']);
+var HOOK_JSON_FIELDS = /* @__PURE__ */ new Set(['tool_input', 'tool_response', 'background_tasks']);
 var HOOK_PROMPT_BUDGET_MS = 3e3;
 var HOOK_CAPTURE_BUDGET_MS = 1e4;
 var HOOK_STOP_STEP_BUDGET_MS = 1e4;
 var HOOK_INTERRUPT_BUDGET_MS = 5e3;
+var HOOK_SUBAGENT_BIND_BUDGET_MS = 5e3;
+var HOOK_SUBAGENT_STOP_BUDGET_MS = 1e4;
 var HOOK_MAX_STDOUT_CHARS = 1e6;
+var BASH_INLINE_ATTACH = /\bprotocol\s+attach\b[^\n;&|]*?--execution-request-id(?:\s+|=)/;
+var MCP_ATTACH_TOOL = /^mcp__.+__overlord_attach_session$/;
 function hookAnswer(output) {
   return { content: [{ type: 'text', text: JSON.stringify(output) }] };
 }
@@ -3434,6 +3456,26 @@ function hasIndexedSession(sessionId) {
   if (typeof sessionId !== 'string' || !sessionId) return false;
   const key = createHash('sha256').update(`${DEFAULT_AGENT}\0${sessionId}`).digest('hex');
   return existsSync2(path2.join(hookDataDir(), 'native-session-index', key));
+}
+function hasSubagentBinding(sessionId, agentId) {
+  const key = createHash('sha256')
+    .update(`${DEFAULT_AGENT}\0${sessionId}\0${agentId}`)
+    .digest('hex');
+  return existsSync2(path2.join(hookDataDir(), 'hook-subagent-bindings', key));
+}
+function isSubagentInlineAttach(payload) {
+  if (typeof payload.session_id !== 'string' || typeof payload.agent_id !== 'string') return false;
+  const input = payload.tool_input;
+  if (!input || typeof input !== 'object') return false;
+  if (payload.tool_name === 'Bash') {
+    return typeof input.command === 'string' && BASH_INLINE_ATTACH.test(input.command);
+  }
+  return (
+    typeof payload.tool_name === 'string' &&
+    MCP_ATTACH_TOOL.test(payload.tool_name) &&
+    typeof input.executionRequestId === 'string' &&
+    input.executionRequestId !== ''
+  );
 }
 function hookCwd(payload) {
   const cwd = typeof payload.cwd === 'string' ? payload.cwd : '';
@@ -3499,7 +3541,7 @@ async function callHookTool(name, args) {
   const payload = rebuildHookPayload(name, args);
   if (payload.hook_event_name !== spec.event) return hookAnswer({});
   const cwd = hookCwd(payload);
-  if (spec.event === 'PostToolUse') {
+  if (name === 'overlord_hook_post_tool_use') {
     if (!envValue('OVERLORD_OBJECTIVE_ID')) return hookAnswer({});
     await runOvldHook(['protocol', 'capture-change', '--agent', DEFAULT_AGENT], payload, {
       cwd,
@@ -3561,6 +3603,46 @@ async function callHookTool(name, args) {
       { cwd, timeoutMs: HOOK_INTERRUPT_BUDGET_MS }
     );
     return hookAnswer({});
+  }
+  if (name === 'overlord_hook_subagent_attach') {
+    if (!isSubagentInlineAttach(payload)) return hookAnswer({});
+    await runOvldHook(
+      [
+        'protocol',
+        'hook-event',
+        '--agent',
+        DEFAULT_AGENT,
+        '--hook-type',
+        'PostToolUse',
+        '--payload-file',
+        '-'
+      ],
+      payload,
+      { cwd, timeoutMs: HOOK_SUBAGENT_BIND_BUDGET_MS }
+    );
+    return hookAnswer({});
+  }
+  if (spec.event === 'SubagentStop') {
+    if (payload.stop_hook_active === true) return hookAnswer({});
+    if (typeof payload.session_id !== 'string' || typeof payload.agent_id !== 'string') {
+      return hookAnswer({});
+    }
+    if (!hasSubagentBinding(payload.session_id, payload.agent_id)) return hookAnswer({});
+    const result = await runOvldHook(
+      [
+        'protocol',
+        'hook-event',
+        '--agent',
+        DEFAULT_AGENT,
+        '--hook-type',
+        'SubagentStop',
+        '--payload-file',
+        '-'
+      ],
+      payload,
+      { cwd, timeoutMs: HOOK_SUBAGENT_STOP_BUDGET_MS }
+    );
+    return hookAnswer(hookEventOutput(result));
   }
 }
 
@@ -3789,7 +3871,7 @@ async function handleMessage(message) {
           : { tools: { listChanged: false } },
         serverInfo: {
           name: 'overlord-__OVERLORD_ADAPTER_KEY__',
-          version: '0.3.128'
+          version: '0.3.129'
         }
       }
     });

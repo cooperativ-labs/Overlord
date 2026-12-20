@@ -1,0 +1,83 @@
+{
+  "description": "Live runs of scripts/probes/claude-subagent-delivery-gate/shipped/run-shipped.sh on 2026-12-20 (coo:1574.v5sp): the shipped hooks.json entries, hooks server and CLI. stopReads are Stop delivery-status reads made by SubagentStop; a bound subagent blocked once has one reminder marker.",
+  "runs": [
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W1:R1:forget,W4:R4:none",
+      "mode": null,
+      "stopReads": [
+        {
+          "sessionKey": "sess_R1",
+          "needed": true
+        }
+      ],
+      "cliAttaches": [],
+      "reminderMarkers": 1,
+      "remainingBindings": 1,
+      "delivered": ["sess_R1"],
+      "reports": {
+        "W4": ["unrelated work done"],
+        "W1": ["work done", "delivered R1"]
+      },
+      "mainResult": "MAIN DONE"
+    },
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W2:R2:ignore,W3:R3:delivers",
+      "mode": null,
+      "stopReads": [
+        {
+          "sessionKey": "sess_R3",
+          "needed": false
+        },
+        {
+          "sessionKey": "sess_R2",
+          "needed": true
+        }
+      ],
+      "cliAttaches": [],
+      "reminderMarkers": 1,
+      "remainingBindings": 1,
+      "delivered": ["sess_R3"],
+      "reports": {
+        "W2": ["work done", "work done, still not delivering"],
+        "W3": ["delivered R3"]
+      },
+      "mainResult": "MAIN DONE"
+    },
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W5:R5:bash",
+      "mode": null,
+      "stopReads": [
+        {
+          "sessionKey": "sess_R5",
+          "needed": true
+        }
+      ],
+      "cliAttaches": ["R5"],
+      "reminderMarkers": 1,
+      "remainingBindings": 1,
+      "delivered": ["sess_R5"],
+      "reports": {
+        "W5": ["work done", "delivered R5"]
+      },
+      "mainResult": "MAIN DONE"
+    },
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W1:R1:forget,W4:R4:none",
+      "mode": "broken",
+      "stopReads": [],
+      "cliAttaches": [],
+      "reminderMarkers": 0,
+      "remainingBindings": 0,
+      "delivered": [],
+      "reports": {
+        "W4": ["unrelated work done"],
+        "W1": ["work done"]
+      },
+      "mainResult": "MAIN DONE"
+    }
+  ]
+}

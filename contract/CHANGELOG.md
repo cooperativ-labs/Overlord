@@ -33,6 +33,21 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.19.0] - 2026-12-20
+
+### Added
+
+- Inline subagent delivery reminder (ADR 0193, coo:1574.v5sp, amends ADR 0088 decision 1).
+  `hook-event` native mode accepts two Claude-only hook types that never reach the backend as
+  new types. `PostToolUse` binds (parent `session_id`, `agent_id`) to the inline execution request
+  a subagent attached to, confirmed by the MCP attach response naming the same request or by the
+  receipt `attach --execution-request-id` now writes. `SubagentStop` blocks a bound subagent once
+  per session, agent and request while the existing read-only Stop delivery status says
+  undelivered, and answers `{}` otherwise and on every error. The Claude plugin registers
+  `overlord_hook_subagent_attach` (PostToolUse `Bash` and `mcp__.*__overlord_attach_session`) and
+  `overlord_hook_subagent_stop` (SubagentStop) as fail-open `mcp_tool` hooks. Verified live on
+  Claude Code 2.1.353. No backend, API or MCP tool schema change.
+
 ## [189.18.0] - 2026-12-20
 
 ### Added

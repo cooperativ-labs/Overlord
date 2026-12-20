@@ -1,6 +1,6 @@
 {
   "name": "overlord",
-  "version": "0.3.128",
+  "version": "0.3.129",
   "description": "Chat-driven access to Overlord mission protocol workflows with hook-driven activity capture.",
   "author": {
     "name": "Cooperativ",

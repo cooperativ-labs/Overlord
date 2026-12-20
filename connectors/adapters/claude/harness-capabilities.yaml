@@ -235,8 +235,8 @@ hazards:
       SessionStart keep the `session_id` (main-thread compaction carries no `agent_id`). Binding
       by `session_id` therefore routes subagent and fork work to the parent's binding, which is
       correct because they work on the parent's objective, and a binding survives compaction.
-      No Overlord hook needs `agent_id` today; it stays available if a decision card ever has to
-      name the subagent.
+      Only the inline subagent delivery reminder keys on `agent_id` (ADR 0193,
+      `subagent-stop-inline-reminder`).
     verification: verified
     mitigation: implemented
     fixture: fixtures/subagent-identity.json
@@ -251,10 +251,31 @@ hazards:
       `background_tasks` empty. So the main Stop does run after subagent work completes. A
       subagent's stop is not the end of the objective, so the reminder waits for the main session. The Stop hook templates `background_tasks`; while one is running, the
       delivery reminder is deferred to the later Stop, and
-      `hook-event` never records a `<task-notification>` prompt as a user follow-up.
+      `hook-event` never records a `<task-notification>` prompt as a user follow-up. Since
+      ADR 0193 `SubagentStop` is registered for one narrow case only, the inline subagent
+      delivery reminder (`subagent-stop-inline-reminder`); every other subagent stop answers
+      `{}`.
     verification: verified
     mitigation: implemented
     fixture: fixtures/subagent-stop-background.json
+  - id: subagent-stop-inline-reminder
+    severity: medium
+    summary: >-
+      Inline workers (ADR 0171) are usually Claude subagents that attach to their own execution
+      request in the parent's session; one that stops without delivering left the request
+      `launched` unnoticed. Recorded on 2.1.353: an `mcp_tool` SubagentStop hook fires with the
+      parent `session_id`, the subagent `agent_id` and `stop_hook_active` ("false", then "true"
+      after a block), and a block makes the subagent continue; a subagent's Bash environment has
+      no agent identifier. So a PostToolUse after a subagent's successful inline attach (MCP
+      attach response naming the same request, or the receipt `ovld protocol attach
+      --execution-request-id` writes) binds (session, agent_id) to the request, and its
+      SubagentStop is blocked once per (session, agent, request) while the Stop delivery status
+      says undelivered (ADR 0193). Missing identity, unbound or unrelated subagents, delivered
+      requests, `stop_hook_active` and every error answer `{}`. Not verified: background
+      subagents, SubagentHandback, interactive and Latch-hosted parents.
+    verification: verified
+    mitigation: implemented
+    fixture: fixtures/subagent-stop-mcp-tool.json
   - id: nested-session-inherits-launch-env
     severity: medium
     summary: >-

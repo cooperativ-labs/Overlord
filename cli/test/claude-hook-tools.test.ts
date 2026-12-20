@@ -16,6 +16,7 @@ import {
   chmodSync,
   existsSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   writeFileSync
@@ -897,4 +898,190 @@ test('Stop templates the background tasks used by the delivery reminder', () => 
   const stopHook = hooks.hooks.Stop?.[0]?.hooks[0];
   assert.ok(stopHook);
   assert.equal(stopHook.input.background_tasks, '${background_tasks}');
+});
+
+// ---------------------------------------------------------------- ADR 0193: inline subagents
+
+const SUBAGENT_ATTACH_FIELDS = [
+  'hook_event_name',
+  'session_id',
+  'cwd',
+  'agent_id',
+  'tool_name',
+  'tool_input',
+  'tool_response'
+];
+const SUBAGENT_STOP_FIELDS = [
+  'hook_event_name',
+  'session_id',
+  'cwd',
+  'agent_id',
+  'stop_hook_active'
+];
+
+function subagentBindingFiles(scope: Scope): string[] {
+  const dir = path.join(scope.home, 'hook-subagent-bindings');
+  return existsSync(dir) ? readdirSync(dir) : [];
+}
+
+test('inline subagent reminder: MCP tools and CLI bind and remind identically (ADR 0193)', async () => {
+  const live = fixturePayload('subagent-stop-mcp-tool.json') as Record<string, Payload>;
+  const attach = live.mcpAttachPostToolUse as Payload;
+  const stop = live.subagentStopFirst as Payload;
+  const reason = 'Objective coo:1.abcd is still executing and has not been delivered.';
+
+  // Unbound and unrelated subagents spawn nothing; neither does a main-agent attach.
+  resetBackend();
+  const idle = makeScope();
+  assert.deepEqual(
+    await callHookTool(
+      baseEnv(idle, launchEnv),
+      'overlord_hook_subagent_stop',
+      templated(live.unrelatedSubagentStop as Payload, SUBAGENT_STOP_FIELDS)
+    ),
+    {}
+  );
+  assert.deepEqual(
+    await callHookTool(
+      baseEnv(idle),
+      'overlord_hook_subagent_attach',
+      templated({ ...attach, agent_id: '' }, SUBAGENT_ATTACH_FIELDS)
+    ),
+    {}
+  );
+  assert.deepEqual(
+    await callHookTool(
+      baseEnv(idle),
+      'overlord_hook_subagent_attach',
+      templated(
+        { ...attach, tool_name: 'Bash', tool_input: JSON.stringify({ command: 'ls' }) },
+        SUBAGENT_ATTACH_FIELDS
+      )
+    ),
+    {}
+  );
+  assert.equal(existsSync(idle.spawnMarker), false, 'nothing spawned');
+  assert.equal(backend.requests.length, 0);
+
+  // MCP path.
+  backend.stopStatus = { needed: true, reason };
+  const mcpScope = makeScope();
+  const mcpEnv = baseEnv(mcpScope);
+  assert.deepEqual(
+    await callHookTool(
+      mcpEnv,
+      'overlord_hook_subagent_attach',
+      templated(attach, SUBAGENT_ATTACH_FIELDS)
+    ),
+    {}
+  );
+  assert.equal(subagentBindingFiles(mcpScope).length, 1);
+  assert.equal(backend.requests.length, 0, 'binding is local only');
+  const mcpAnswer = (await callHookTool(
+    mcpEnv,
+    'overlord_hook_subagent_stop',
+    templated(stop, SUBAGENT_STOP_FIELDS)
+  )) as Record<string, unknown>;
+  assert.equal(mcpAnswer.decision, 'block');
+  assert.match(String(mcpAnswer.reason), /inline request R1 for objective coo:1\.abcd/);
+  const mcpBodies = protocolBodies();
+  assert.deepEqual((mcpBodies[0] as { flags: Record<string, string> }).flags, {
+    '--hook-type': 'Stop',
+    '--mission-id': 'coo:1',
+    '--session-key': 'sess_probe_R1'
+  });
+  // Once; and stop_hook_active never reaches the CLI.
+  resetBackend();
+  backend.stopStatus = { needed: true, reason };
+  assert.deepEqual(
+    await callHookTool(
+      mcpEnv,
+      'overlord_hook_subagent_stop',
+      templated(stop, SUBAGENT_STOP_FIELDS)
+    ),
+    {}
+  );
+  assert.deepEqual(
+    await callHookTool(
+      mcpEnv,
+      'overlord_hook_subagent_stop',
+      templated(live.subagentStopAfterBlock as Payload, SUBAGENT_STOP_FIELDS)
+    ),
+    {}
+  );
+  assert.equal(backend.requests.length, 0);
+
+  // CLI path, same payloads, fresh scope.
+  resetBackend();
+  backend.stopStatus = { needed: true, reason };
+  const cliScope = makeScope();
+  const cliEnv = baseEnv(cliScope);
+  const hookEvent = (hookType: string, payload: Payload) =>
+    runCli(
+      [
+        'protocol',
+        'hook-event',
+        '--agent',
+        'claude',
+        '--hook-type',
+        hookType,
+        '--payload-file',
+        '-'
+      ],
+      {
+        stdin: JSON.stringify(payload),
+        env: cliEnv,
+        cwd: cliScope.workspace
+      }
+    );
+  const bound = await hookEvent('PostToolUse', attach);
+  assert.equal(bound.code, 0, bound.stderr);
+  assert.deepEqual(JSON.parse(bound.stdout).hookOutput, {});
+  assert.deepEqual(
+    subagentBindingFiles(cliScope),
+    subagentBindingFiles(mcpScope),
+    'same binding key'
+  );
+  const reminded = await hookEvent('SubagentStop', stop);
+  assert.equal(reminded.code, 0, reminded.stderr);
+  assert.deepEqual(JSON.parse(reminded.stdout).hookOutput, mcpAnswer);
+  assert.deepEqual(protocolBodies(), mcpBodies, 'identical backend request');
+
+  // Delivered: no block, binding removed, on both paths.
+  resetBackend();
+  const deliveredScope = makeScope();
+  const deliveredEnv = baseEnv(deliveredScope);
+  await callHookTool(
+    deliveredEnv,
+    'overlord_hook_subagent_attach',
+    templated(attach, SUBAGENT_ATTACH_FIELDS)
+  );
+  assert.deepEqual(
+    await callHookTool(
+      deliveredEnv,
+      'overlord_hook_subagent_stop',
+      templated(stop, SUBAGENT_STOP_FIELDS)
+    ),
+    {}
+  );
+  assert.equal(subagentBindingFiles(deliveredScope).length, 0);
+});
+
+test('inline subagent reminder: a broken ovld fails open with {}', async () => {
+  const live = fixturePayload('subagent-stop-mcp-tool.json') as Record<string, Payload>;
+  const scope = makeScope();
+  await callHookTool(
+    baseEnv(scope),
+    'overlord_hook_subagent_attach',
+    templated(live.mcpAttachPostToolUse as Payload, SUBAGENT_ATTACH_FIELDS)
+  );
+  writeFileSync(scope.ovldBin, '#!/bin/sh\nexit 3\n');
+  assert.deepEqual(
+    await callHookTool(
+      baseEnv(scope),
+      'overlord_hook_subagent_stop',
+      templated(live.subagentStopFirst as Payload, SUBAGENT_STOP_FIELDS)
+    ),
+    {}
+  );
 });

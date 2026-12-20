@@ -40,6 +40,47 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:overlord:overlord-hooks",
+            "tool": "overlord_hook_subagent_attach",
+            "onFailure": "continue",
+            "input": {
+              "hook_event_name": "${hook_event_name}",
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "agent_id": "${agent_id}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}"
+            },
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__overlord_attach_session",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:overlord:overlord-hooks",
+            "tool": "overlord_hook_subagent_attach",
+            "onFailure": "continue",
+            "input": {
+              "hook_event_name": "${hook_event_name}",
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "agent_id": "${agent_id}",
+              "tool_name": "${tool_name}",
+              "tool_input": "${tool_input}",
+              "tool_response": "${tool_response}"
+            },
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
@@ -82,6 +123,27 @@
               "via": "${via}"
             },
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:overlord:overlord-hooks",
+            "tool": "overlord_hook_subagent_stop",
+            "onFailure": "continue",
+            "input": {
+              "hook_event_name": "${hook_event_name}",
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "agent_id": "${agent_id}",
+              "stop_hook_active": "${stop_hook_active}"
+            },
+            "timeout": 20
           }
         ]
       }

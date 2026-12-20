@@ -1,7 +1,13 @@
 # One-time delivery reminder for inline Claude workers (SubagentStop gate)
 
-Objective coo:1566.ey4s, 20 December 2026. **Prototype only.** Shipped hooks, the plugin, the CLI
-and the contract are unchanged.
+Objective coo:1566.ey4s, 20 December 2026. Prototype below.
+
+**Shipped in coo:1574.v5sp (ADR 0193, contract 189.19.0, connectors 0.3.129).** As an `mcp_tool`
+SubagentStop hook, which a live 2.1.353 probe showed fires with `agent_id` and honours a block.
+Open question 1 is answered: a subagent's Bash environment has no agent identifier, so binding
+happens at PostToolUse in CLI hook state, from the MCP attach response or from a receipt that
+`attach --execution-request-id` writes. Open question 2: the reminder names the request and the
+objective. Live runs of the shipped hooks: `scripts/probes/claude-subagent-delivery-gate/shipped/`.
 
 **Contract impact (this objective): none.** The prototype lives in
 `scripts/probes/claude-subagent-delivery-gate/`. Adopting it would be **minor**, with an amendment to

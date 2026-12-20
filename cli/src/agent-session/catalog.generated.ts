@@ -282,7 +282,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "codec": "claude",
     "integrationShape": "callback",
     "capabilityTier": 0,
-    "descriptorDigest": "20993cd8be522e53433a3fa1f1b4a79962da085c8cfbd0d0719c8ef79e4ff867",
+    "descriptorDigest": "f07f8bf6c51a56f37ffe8cb926fcc76182300551dcde904713f2e78bf001fd4d",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Claude Code",
@@ -449,7 +449,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "fork-and-subagent-identity-unknown",
         "severity": "medium",
-        "summary": "Resolved (coo:1323.n938). Recorded on 2.1.329: every hook fired inside a subagent, including a `fork` subagent, carries the parent's `session_id` and adds `agent_id` and `agent_type`; `${agent_id}`/`${agent_type}` template the same values into an `mcp_tool` input and `\"\"` in the main agent. PreCompact, PostCompact and the post-compaction SessionStart keep the `session_id` (main-thread compaction carries no `agent_id`). Binding by `session_id` therefore routes subagent and fork work to the parent's binding, which is correct because they work on the parent's objective, and a binding survives compaction. No Overlord hook needs `agent_id` today; it stays available if a decision card ever has to name the subagent.",
+        "summary": "Resolved (coo:1323.n938). Recorded on 2.1.329: every hook fired inside a subagent, including a `fork` subagent, carries the parent's `session_id` and adds `agent_id` and `agent_type`; `${agent_id}`/`${agent_type}` template the same values into an `mcp_tool` input and `\"\"` in the main agent. PreCompact, PostCompact and the post-compaction SessionStart keep the `session_id` (main-thread compaction carries no `agent_id`). Binding by `session_id` therefore routes subagent and fork work to the parent's binding, which is correct because they work on the parent's objective, and a binding survives compaction. Only the inline subagent delivery reminder keys on `agent_id` (ADR 0193, `subagent-stop-inline-reminder`).",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -457,7 +457,15 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "subagent-stop-unregistered",
         "severity": "medium",
-        "summary": "Resolved (coo:1323.n938); `SubagentStop` stays unregistered on purpose. Recorded on 2.1.329: the main `Stop` fires while background subagents still run and lists them in `background_tasks`; each subagent's end fires `SubagentStop` (parent `session_id` plus `agent_id`); Claude then wakes the main agent with a harness-written `<task-notification>` prompt through UserPromptSubmit, and that turn ends in another main `Stop` with `background_tasks` empty. So the main Stop does run after subagent work completes. A subagent's stop is not the end of the objective, so the reminder waits for the main session. The Stop hook templates `background_tasks`; while one is running, the delivery reminder is deferred to the later Stop, and `hook-event` never records a `<task-notification>` prompt as a user follow-up.",
+        "summary": "Resolved (coo:1323.n938); `SubagentStop` stays unregistered on purpose. Recorded on 2.1.329: the main `Stop` fires while background subagents still run and lists them in `background_tasks`; each subagent's end fires `SubagentStop` (parent `session_id` plus `agent_id`); Claude then wakes the main agent with a harness-written `<task-notification>` prompt through UserPromptSubmit, and that turn ends in another main `Stop` with `background_tasks` empty. So the main Stop does run after subagent work completes. A subagent's stop is not the end of the objective, so the reminder waits for the main session. The Stop hook templates `background_tasks`; while one is running, the delivery reminder is deferred to the later Stop, and `hook-event` never records a `<task-notification>` prompt as a user follow-up. Since ADR 0193 `SubagentStop` is registered for one narrow case only, the inline subagent delivery reminder (`subagent-stop-inline-reminder`); every other subagent stop answers `{}`.",
+        "verification": "verified",
+        "mitigation": "implemented",
+        "trackedAs": null
+      },
+      {
+        "id": "subagent-stop-inline-reminder",
+        "severity": "medium",
+        "summary": "Inline workers (ADR 0171) are usually Claude subagents that attach to their own execution request in the parent's session; one that stops without delivering left the request `launched` unnoticed. Recorded on 2.1.353: an `mcp_tool` SubagentStop hook fires with the parent `session_id`, the subagent `agent_id` and `stop_hook_active` (\"false\", then \"true\" after a block), and a block makes the subagent continue; a subagent's Bash environment has no agent identifier. So a PostToolUse after a subagent's successful inline attach (MCP attach response naming the same request, or the receipt `ovld protocol attach --execution-request-id` writes) binds (session, agent_id) to the request, and its SubagentStop is blocked once per (session, agent, request) while the Stop delivery status says undelivered (ADR 0193). Missing identity, unbound or unrelated subagents, delivered requests, `stop_hook_active` and every error answer `{}`. Not verified: background subagents, SubagentHandback, interactive and Latch-hosted parents.",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -1313,7 +1321,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
   }
 ];
 
-export const HARNESS_CATALOG_DIGEST = 'e68c8a5c0192a68f2cc5f2a4d244631301f9248a129f4bd245973daa6dbffd7e';
+export const HARNESS_CATALOG_DIGEST = '923bad5ec5d23f0cdd88427bde298f8656efa9a7e0fd8bcf23c66710a1d15069';
 
 export function findHarnessDescriptor(adapter: string): HarnessDescriptor | undefined {
   return HARNESS_DESCRIPTORS.find(entry => entry.adapter === adapter);

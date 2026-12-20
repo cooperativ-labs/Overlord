@@ -35,6 +35,8 @@ background work finished.
 1. **Subagents bind to the parent.** Binding by `session_id` stays. Subagent and fork work
    belongs to the parent's objective. `SubagentStop` stays unregistered: a subagent's stop is not
    the end of the objective.
+   *Amended by ADR 0193:* `SubagentStop` is registered only to remind an inline worker bound to
+   its own execution request. Every other subagent is still never acted on.
 2. **Harness-written prompts are not follow-ups.** Native `hook-event` skips a Claude
    `<task-notification>` prompt.
 3. **Background work defers the reminder.** The Stop hook templates `background_tasks`. While one

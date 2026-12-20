@@ -54,7 +54,22 @@ test('Claude Channel 1 protocol registrations survive as fail-open mcp_tool hook
     (hooks.hooks[event] ?? []).flatMap(entry => entry.hooks);
   const toolsFor = (event: string) => hooksFor(event).map(hook => hook.tool);
 
-  assert.deepEqual(toolsFor('PostToolUse'), ['overlord_hook_post_tool_use']);
+  assert.deepEqual(toolsFor('PostToolUse'), [
+    'overlord_hook_post_tool_use',
+    'overlord_hook_subagent_attach',
+    'overlord_hook_subagent_attach'
+  ]);
+  // Inline subagent delivery reminder (ADR 0193). Only Overlord's own MCP attach result is
+  // templated as a tool response; the Bash entry reads the attach receipt instead.
+  assert.deepEqual(toolsFor('SubagentStop'), ['overlord_hook_subagent_stop']);
+  const withResponse = (hooks.hooks.PostToolUse ?? []).filter(entry =>
+    JSON.stringify(entry).includes('${tool_response}')
+  );
+  assert.deepEqual(
+    withResponse.map(entry => entry.matcher),
+    ['mcp__.*__overlord_attach_session']
+  );
+  assert.equal(JSON.stringify(hooks.hooks.SubagentStop).includes('last_assistant_message'), false);
   assert.deepEqual(toolsFor('UserPromptSubmit'), ['overlord_hook_user_prompt_submit']);
   assert.deepEqual(toolsFor('Stop'), ['overlord_hook_stop']);
   // Claude Code 2.1.335+ (ADR 0192); older versions ignore the entry and keep the others.
