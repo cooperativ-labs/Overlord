@@ -57,6 +57,11 @@ import { publicationInstruction } from './delivery-summary-publication.js';
 import { ServiceError } from './errors.js';
 import { findActingDeviceExecutionTargetId } from './execution-targets.js';
 import { findActingDeviceExecutionTargetId as wakeTargetForDevice } from './execution-targets.ts';
+import {
+  INBOX_WAIT_HOST_FIT,
+  INBOX_WAIT_OUTCOMES,
+  WORKER_WAIT_SECONDS
+} from './inbox-wait-guidance.js';
 import { bindProviderSessionAgentSession } from './latch-provider-session.js';
 import {
   enqueueLiveActivityRefreshForMission,
@@ -278,7 +283,7 @@ Delivery evidence:
  * Check-in guidance appended for a worker that holds a coordinated mailbox
  * (ADR 0177). Fixed text only: message content never enters instructions.
  */
-function coordinationInstructions(style: InstructionStyle): string {
+export function coordinationInstructions(style: InstructionStyle): string {
   const inbox =
     style === 'mcp'
       ? '`overlord_inbox` with your `sessionKey`'
@@ -288,7 +293,7 @@ function coordinationInstructions(style: InstructionStyle): string {
   const wait =
     style === 'mcp'
       ? 'call `overlord_inbox` with `waitMs` 5000 repeatedly for up to 15 minutes'
-      : 'run `ovld protocol inbox --wait-for 900` (it waits without model calls; exit 0 means mail, exit 2 means no reply yet)';
+      : `run \`ovld protocol inbox --wait-for ${WORKER_WAIT_SECONDS}\` (it waits without model calls; ${INBOX_WAIT_OUTCOMES}). ${INBOX_WAIT_HOST_FIT}`;
   const escalate =
     style === 'mcp'
       ? 'ask the user in this conversation, saying that a coordinator question is unanswered (do not copy the coordinator thread text)'

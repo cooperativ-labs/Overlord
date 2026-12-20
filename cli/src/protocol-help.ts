@@ -785,7 +785,17 @@ inbox:
   A coordinator gets one message with a completion field per delivered worker run.
   Only that field proves a delivery. Review the report with list-deliveries.
   --wait-for <seconds>  Wait up to 1..86400 seconds without model calls, polling
-  5 seconds at a time. Exit 0 when mail arrived, 2 on timeout. Not with --wait-ms.
+  5 seconds at a time. Exit 0 when mail arrived, 2 on timeout, 1 on error. Not with --wait-ms.
+  Fit the wait to the host that runs it:
+    claude -p: run it as a background Bash command with a timeout at least as long as
+      the wait (960000 ms for --wait-for 900); without one it is stopped after 10 minutes.
+      The process that started claude -p must keep reading its output.
+    Claude cloud: keep --wait-for at 1800 or less; background commands stop after 30
+      minutes by default.
+    Interactive Claude Code, Latch-hosted sessions and terminals: no host limit.
+  Any other end (a signal, or the host saying the command was stopped or timed out)
+  means the host stopped the wait, not that no reply came. Nothing was acknowledged:
+  run inbox once without --wait-for to check, then wait again.
 
 ack:
   Purpose:

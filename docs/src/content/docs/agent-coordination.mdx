@@ -182,6 +182,20 @@ Agents do not receive messages unless they check.
   It checks every five seconds and exits `0` when mail arrives, `2` on timeout
   and `1` on error. It never acknowledges. MCP clients call `overlord_inbox`
   with `waitMs` up to 5000 and repeat.
+- **Fit the wait to the host.** Some hosts stop a long command before it can
+  exit:
+
+  | Host | Limit | What to do |
+  | --- | --- | --- |
+  | Headless Claude Code (`claude -p`) | 10 minutes unless the Bash call passes a longer `timeout`, up to 2 hours. Background work also stops when nothing reads the process's output. | Pass a Bash `timeout` at least as long as the wait, such as 960000 ms for `--wait-for 900`. Keep reading the output of `claude -p`. |
+  | Claude Code on the web | 30 minutes by default, 2 hours at most | Keep `--wait-for` at 1800 or less and repeat. |
+  | Interactive Claude Code, Latch, a terminal | None | Nothing changes. |
+
+  In Claude Code the CLI prints a one-line note to stderr when the wait is
+  longer than its host allows by default. If the host stops the wait (a
+  signal, or a note that the command was stopped or timed out), that is not
+  exit `2`: nothing was read or acknowledged, so check the inbox once without a
+  wait and then wait again.
 - **Waking an idle Claude Code conversation.** A Claude Code agent can start
   `--wait-for` as a background command and end its turn. When the command
   exits, Claude Code starts a new turn. This was verified with headless Claude
@@ -222,7 +236,7 @@ Only a worker question marked `--blocking` escalates. For any other question,
 the worker should continue and state its assumption.
 
 1. The worker asks with `--kind question --blocking` and waits, for example
-   with `inbox --wait-for 900`.
+   with `inbox --wait-for 900`, fitted to its host as above.
 2. If no answer arrives within 15 minutes (900 seconds), the worker escalates
    its own question to you through the ordinary question flow:
 

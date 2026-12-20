@@ -153,13 +153,27 @@ message.
   returns as soon as it arrives. In Claude Code, run the CLI wait as a background
   command and end your turn; its exit starts a new turn. An unacknowledged
   message ends the next wait at once, so acknowledge before you wait again.
+- **Fit the wait to your host.** Exit `0` means mail and exit `2` means the
+  wait timed out; both are safe to act on.
+
+  | Host                                                      | Limit on the wait                                                                                                                          | What to do                                                                                                                                 |
+  | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+  | `claude -p` (headless)                                    | 10 minutes unless the Bash call passes a longer `timeout` (2 hours at most); background work stops when nothing reads the process's output | Pass a Bash `timeout` at least as long as the wait (960000 ms for `--wait-for 900`). Whatever started `claude -p` keeps reading its output |
+  | Claude Code on the web (cloud)                            | 30 minutes by default, 2 hours at most                                                                                                     | Keep `--wait-for` at 1800 or less, and repeat                                                                                              |
+  | Interactive Claude Code, Latch-hosted sessions, terminals | None                                                                                                                                       | Unchanged                                                                                                                                  |
+
+  Any other end, such as a signal or your host reporting that the command was
+  stopped or timed out, means the host stopped the wait. It is not a timeout
+  and it acknowledged nothing: run the inbox once without a wait, then check
+  `overlord_mission_status` and wait again.
+
 - **Idle in Latch or Claude cloud:** pass your live `sessionKey` when opening
   a coordinator or launching without a coordinator key. Completion alerts then
   default on. Set `notifications: { completion: false }` for inbox only.
   Check the inbox on an alert. If other workers are running you may wait.
 - **Offline:** read `overlord_inbox` without a cursor when you return.
 - **Failed, cancelled or expired runs** send no completion. Check
-  `overlord_mission_status` when a wait times out.
+  `overlord_mission_status` when a wait times out or your host stops it.
 
 ### Alerts for a Claude cloud coordinator
 

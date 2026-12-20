@@ -1,3 +1,8 @@
+import {
+  CLOUD_WAIT_MAX_SECONDS,
+  HEADLESS_DEFAULT_LIMIT_SECONDS
+} from '@overlord/core/service/inbox-wait-guidance';
+
 import { CliError } from '../errors.js';
 
 /** Largest server wait per poll (Protocol inbox `--wait-ms`). */
@@ -13,6 +18,33 @@ export function parseWaitFor(value: unknown): number {
     throw new CliError({ message: '--wait-for takes whole seconds from 1 to 86400, such as 900.' });
   }
   return seconds;
+}
+
+/** Which host runs this wait, as far as its environment says (see inbox-wait-guidance). */
+export type WaitHost = 'claude-cloud' | 'claude-headless' | 'claude-interactive' | 'other';
+
+export function detectWaitHost(env: NodeJS.ProcessEnv): WaitHost {
+  if (env.CLAUDECODE !== '1') return 'other';
+  if (env.CLAUDE_CODE_REMOTE === 'true') return 'claude-cloud';
+  // `claude -p` and the Agent SDK report an sdk-* entrypoint (sdk-cli verified on 2.1.353).
+  if (env.CLAUDE_CODE_ENTRYPOINT?.startsWith('sdk-') === true) return 'claude-headless';
+  return 'claude-interactive';
+}
+
+/**
+ * One stderr line when the host is likely to stop this wait before it can exit 0 or 2, so the
+ * agent reads a stopped wait as host termination and not as "no reply". Interactive, Latch-hosted
+ * and plain terminal waits get none: they have no host limit.
+ */
+export function waitHostAdvice(seconds: number, env: NodeJS.ProcessEnv): string | undefined {
+  const host = detectWaitHost(env);
+  if (host === 'claude-cloud' && seconds > CLOUD_WAIT_MAX_SECONDS) {
+    return `Note: Claude cloud stops background commands after ${CLOUD_WAIT_MAX_SECONDS} seconds by default. Use --wait-for ${CLOUD_WAIT_MAX_SECONDS} or less, or a Bash timeout of at least ${(seconds + 60) * 1000} ms. If this wait is stopped, it acknowledged nothing: run inbox once without a wait.`;
+  }
+  if (host === 'claude-headless' && seconds > HEADLESS_DEFAULT_LIMIT_SECONDS) {
+    return `Note: claude -p stops a command after ${HEADLESS_DEFAULT_LIMIT_SECONDS} seconds unless the Bash call passes a timeout of at least ${(seconds + 60) * 1000} ms, and stops background work when nothing reads its output. If this wait is stopped, it acknowledged nothing: run inbox once without a wait.`;
+  }
+  return undefined;
 }
 
 type InboxPage = { messages?: unknown[]; nextCursor?: unknown };

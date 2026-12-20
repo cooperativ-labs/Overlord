@@ -1,4 +1,4 @@
-contractVersion: "189.17.0"
+contractVersion: "189.17.1"
 componentType: connector
 componentKey: codex-app-server
 label: "Codex app-server Connector"

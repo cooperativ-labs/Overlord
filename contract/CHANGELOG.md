@@ -33,6 +33,22 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.17.1] - 2026-12-20
+
+### Changed
+
+- `protocol.md` private agent mailbox: guidance for CLI `inbox --wait-for` fits the host that
+  runs it (ADR 0190, coo:1566.gy9d). Under `claude -p` the Bash call passes a timeout at least as
+  long as the wait; a Claude cloud wait stays within 1800 seconds; interactive, Latch-hosted and
+  terminal waits are unchanged. Any end other than exit 0, 2 or 1 is host termination, which
+  acknowledged nothing and is recovered by one inbox read without a wait. In Claude Code the CLI
+  writes one advisory stderr line when the wait exceeds its host's default limit. Exit codes, the
+  wait loop and the server wait are unchanged. Connectors 0.3.124.
+
+### Version
+
+- Patch contract version 189.17.1, from 189.17.0.
+
 ## [189.17.0] - 2026-12-20
 
 ### Added

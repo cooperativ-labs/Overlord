@@ -1301,7 +1301,13 @@ Read the report with `list-deliveries`.
   bounded Protocol wait with at most 5000 ms per call until a message arrives
   or the deadline passes. It makes no model call and never acknowledges. It
   prints the last page and exits 0 on mail, 2 on timeout and 1 on error. It
-  cannot be combined with `--wait-ms`.
+  cannot be combined with `--wait-ms`. Any other end means the host stopped the
+  wait; it acknowledged nothing, and recovery is one inbox read without a wait.
+  Guidance fits the wait to the host: under `claude -p` the Bash call passes a
+  timeout at least as long as the wait, a Claude cloud wait stays within 1800
+  seconds, and interactive, Latch-hosted and terminal waits are unchanged. In
+  Claude Code the CLI writes one advisory stderr line when the wait exceeds its
+  host's default limit; the exit codes do not change.
 - `ask --blocking-message-id <id>` escalates the caller's own blocking worker
   question. It takes no question text or options. The human receives a fixed
   question through the existing ask flow, so message text never crosses
