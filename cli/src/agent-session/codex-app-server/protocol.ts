@@ -5,8 +5,8 @@ import { semverAtLeast } from '@overlord/core/service/semver';
  *
  * `codex app-server` is labelled experimental, and 0.168–0.171 each changed its behavior. The
  * adapter therefore speaks only the methods and fields listed here, which were taken from the
- * bindings `codex app-server generate-ts --experimental` emits at the verified version
- * (0.170.0) and from recorded frames (`connectors/adapters/codex-app-server/fixtures/`). A test
+ * bindings `codex app-server generate-ts --experimental` emits and from recorded frames
+ * (`connectors/adapters/codex-app-server/fixtures/`). A test
  * pins these lists, so widening the surface is a reviewed change, not a drive-by.
  *
  * Wire facts this module encodes (plan `planning/feature-plans/codex-app-server-control-plane.md`):
@@ -54,6 +54,8 @@ export const PINNED_CLIENT_METHODS = [
   'thread/read',
   'thread/list',
   'thread/turns/list',
+  'thread/metadata/list',
+  'thread/items/read',
   'turn/start',
   'turn/interrupt'
 ] as const;
@@ -99,7 +101,11 @@ export const PINNED_NOTIFICATIONS = [
  * Experimental members the adapter may use. `experimentalApi: true` is sent so these are
  * delivered, but nothing outside this list may be depended on.
  */
-export const EXPERIMENTAL_WHITELIST = ['item/tool/requestUserInput'] as const;
+export const EXPERIMENTAL_WHITELIST = [
+  'item/tool/requestUserInput',
+  'thread/metadata/list',
+  'thread/items/read'
+] as const;
 
 /**
  * High-volume notifications stopped at the source (`initialize.capabilities`). Streaming deltas
@@ -189,7 +195,7 @@ export function buildInitializeParams(clientVersion: string): {
   return {
     clientInfo: { name: 'overlord', title: 'Overlord', version: clientVersion },
     capabilities: {
-      // `requestUserInput` is experimental; nothing else experimental is used.
+      // Only the members in EXPERIMENTAL_WHITELIST may be used.
       experimentalApi: true,
       requestAttestation: false,
       optOutNotificationMethods: [...OPT_OUT_NOTIFICATION_METHODS]
@@ -206,6 +212,11 @@ export function parseServerVersion(userAgent: unknown): string | null {
 
 export function isSupportedVersion(version: string | null): boolean {
   return version !== null && semverAtLeast(version, codexAppServerMinVersion());
+}
+
+/** Qualify the paired metadata and item lookup on their recorded 0.179 wire shapes. */
+export function supportsTurnFileMetadata(version: string | null): boolean {
+  return version !== null && semverAtLeast(version, '0.179.0');
 }
 
 /**

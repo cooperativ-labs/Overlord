@@ -1,6 +1,7 @@
 import type { CodecSpec } from '@overlord/core/service/agent-session/pure/codec';
 import { setTimeout as defaultSleep } from 'node:timers/promises';
 
+import { asRecordOrNull } from '../../records.js';
 import type { ChannelClient } from '../client.js';
 
 import { type ApprovalPolicy, DecisionRouter } from './decisions.js';
@@ -11,12 +12,14 @@ import {
   projectNotification,
   trackNotification
 } from './events.js';
+import { recoverTurnFileChanges } from './file-metadata.js';
 import { importSessionHistory } from './history.js';
 import {
   buildInitializeParams,
   buildThreadStartParams,
   isSupportedVersion,
   parseServerVersion,
+  supportsTurnFileMetadata,
   textInput
 } from './protocol.js';
 import { JsonRpcPeer, NoResponse, type RpcId } from './rpc.js';
@@ -323,6 +326,14 @@ export async function runCodexAppServerSupervisor(
       return (await tree.resolve(threadId, readThread)) !== null;
     };
 
+    const captureFrame = (frame: ProjectedFrame): void => {
+      try {
+        options.capture?.(frame);
+      } catch {
+        // Capture is best effort and never stops the session.
+      }
+    };
+
     /**
      * Project, normalize, post and capture one notification. Runs inside `pushChain`, so frames
      * post in arrival order; history replay calls it directly from within the chain.
@@ -368,13 +379,37 @@ export async function runCodexAppServerSupervisor(
             finish({ kind: 'channel-ended' });
           }
         }
-        if (options.capture && frame.event.startsWith('item/completed:')) {
-          try {
-            options.capture(frame);
-          } catch {
-            // Capture is best effort and never stops the session.
+        if (frame.event.startsWith('item/completed:')) captureFrame(frame);
+      }
+
+      const turnId = asRecordOrNull(asRecordOrNull(params)?.turn)?.id;
+      if (
+        method === 'turn/completed' &&
+        options.capture &&
+        supportsTurnFileMetadata(result.serverVersion) &&
+        threadId &&
+        tree.has(threadId) &&
+        typeof turnId === 'string' &&
+        endedAs === null
+      ) {
+        // The metadata index can be unavailable or lag the live stream. Keep this recovery
+        // off the notification chain. Reconnect still imports the original, full history.
+        void recoverTurnFileChanges({
+          rpc,
+          threadId,
+          turnId,
+          shouldStop: () => endedAs !== null,
+          recover: item => {
+            for (const frame of projectNotification({
+              method: 'item/completed',
+              params: { threadId, turnId, item },
+              cwd: threadCwd,
+              thread: tree.frameContext(threadId)
+            })) {
+              captureFrame(frame);
+            }
           }
-        }
+        }).catch(() => undefined);
       }
     };
 

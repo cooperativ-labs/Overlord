@@ -1,0 +1,451 @@
+{
+  "fixtureVersion": 1,
+  "kind": "script-io",
+  "description": "Recorded Codex 0.179.0 full history after the same thread was resumed. The accepted patch keeps its native turn and item IDs. The shell preserves its command-only result and the declined fileChange preserves its declined status.",
+  "script": "scripts/codex-app-server-replay.mjs",
+  "timeoutMs": 60000,
+  "stdinMessages": [
+    {
+      "setup": {
+        "codec": "connectors/adapters/codex-app-server/codec/codex-app-server.codec.yaml",
+        "cwd": "/repo",
+        "reportCapture": true,
+        "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+        "importHistory": true
+      }
+    },
+    {
+      "await": {
+        "method": "initialize"
+      }
+    },
+    {
+      "server": {
+        "id": 1,
+        "result": {
+          "userAgent": "probe/0.179.0 (Mac OS 27.3.0; arm64) unknown (probe; 1)"
+        }
+      }
+    },
+    {
+      "await": {
+        "method": "thread/resume"
+      }
+    },
+    {
+      "server": {
+        "id": 2,
+        "result": {
+          "thread": {
+            "id": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "cwd": "/repo",
+            "historyMode": "paginated",
+            "status": {
+              "type": "idle"
+            },
+            "turns": [
+              {
+                "id": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+                "clientTurnId": null,
+                "rootTurnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "01a29337-6626-75f1-8b77-d8af18d9a262",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Apply one patch",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 1797766211111,
+                    "completedAtMs": 1797766211111
+                  },
+                  {
+                    "type": "fileChange",
+                    "id": "call_0",
+                    "changes": [
+                      {
+                        "path": "/repo/accepted.txt",
+                        "kind": {
+                          "type": "add"
+                        },
+                        "diff": "fixture\n"
+                      }
+                    ],
+                    "status": "completed",
+                    "startedAtMs": 1797766211141,
+                    "completedAtMs": 1797766211167
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 1797766211,
+                "completedAt": 1797766211,
+                "durationMs": 113
+              },
+              {
+                "id": "01a29337-6673-70d0-81df-55cfe243ed99",
+                "clientTurnId": null,
+                "rootTurnId": "01a29337-6673-70d0-81df-55cfe243ed99",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "01a29337-6698-79d0-8dc0-c6bc0e9f124a",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Write with a shell command",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 1797766211226,
+                    "completedAtMs": 1797766211226
+                  },
+                  {
+                    "type": "commandExecution",
+                    "id": "call_2",
+                    "pluginId": null,
+                    "scriptPath": null,
+                    "command": "/bin/zsh -lc \"printf 'fixture\\\\n' > shell.txt\"",
+                    "cwd": "/repo",
+                    "processId": "4975",
+                    "source": "unifiedExecStartup",
+                    "status": "completed",
+                    "commandActions": [
+                      {
+                        "type": "unknown",
+                        "command": "printf 'fixture\\n' > shell.txt"
+                      }
+                    ],
+                    "aggregatedOutput": null,
+                    "exitCode": 0,
+                    "durationMs": 0,
+                    "startedAtMs": 1797766211283,
+                    "completedAtMs": 1797766211283
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 1797766211,
+                "completedAt": 1797766211,
+                "durationMs": 106
+              },
+              {
+                "id": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+                "clientTurnId": null,
+                "rootTurnId": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+                "items": [
+                  {
+                    "type": "userMessage",
+                    "id": "01a29337-66ee-7671-a87b-cc5139e3eec3",
+                    "clientId": null,
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Decline a patch",
+                        "text_elements": []
+                      }
+                    ],
+                    "startedAtMs": 1797766211312,
+                    "completedAtMs": 1797766211312
+                  },
+                  {
+                    "type": "fileChange",
+                    "id": "call_4",
+                    "changes": [
+                      {
+                        "path": "/repo/declined.txt",
+                        "kind": {
+                          "type": "add"
+                        },
+                        "diff": "fixture\n"
+                      }
+                    ],
+                    "status": "declined",
+                    "startedAtMs": 1797766211340,
+                    "completedAtMs": 1797766211341
+                  }
+                ],
+                "itemsView": "full",
+                "status": "completed",
+                "error": null,
+                "startedAt": 1797766211,
+                "completedAt": 1797766211,
+                "durationMs": 50
+              }
+            ]
+          },
+          "cwd": "/repo",
+          "itemsRevision": "99C43ED430D388C578462AADC4EE0EF2"
+        }
+      }
+    },
+    {
+      "await": {
+        "method": "thread/turns/list"
+      }
+    },
+    {
+      "server": {
+        "id": 3,
+        "result": {
+          "data": [
+            {
+              "id": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+              "clientTurnId": null,
+              "rootTurnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+              "items": [
+                {
+                  "type": "fileChange",
+                  "id": "call_0",
+                  "changes": [
+                    {
+                      "path": "/repo/accepted.txt",
+                      "kind": {
+                        "type": "add"
+                      },
+                      "diff": "fixture\n"
+                    }
+                  ],
+                  "status": "completed",
+                  "startedAtMs": 1797766211141,
+                  "completedAtMs": 1797766211167
+                }
+              ],
+              "itemsView": "full",
+              "status": "completed",
+              "error": null,
+              "startedAt": 1797766211,
+              "completedAt": 1797766211,
+              "durationMs": 113,
+              "metadata": null
+            },
+            {
+              "id": "01a29337-6673-70d0-81df-55cfe243ed99",
+              "clientTurnId": null,
+              "rootTurnId": "01a29337-6673-70d0-81df-55cfe243ed99",
+              "items": [
+                {
+                  "type": "commandExecution",
+                  "id": "call_2",
+                  "pluginId": null,
+                  "scriptPath": null,
+                  "command": "/bin/zsh -lc \"printf 'fixture\\\\n' > shell.txt\"",
+                  "cwd": "/repo",
+                  "processId": "4975",
+                  "source": "unifiedExecStartup",
+                  "status": "completed",
+                  "commandActions": [
+                    {
+                      "type": "unknown",
+                      "command": "printf 'fixture\\n' > shell.txt"
+                    }
+                  ],
+                  "aggregatedOutput": null,
+                  "exitCode": 0,
+                  "durationMs": 0,
+                  "startedAtMs": 1797766211283,
+                  "completedAtMs": 1797766211283
+                }
+              ],
+              "itemsView": "full",
+              "status": "completed",
+              "error": null,
+              "startedAt": 1797766211,
+              "completedAt": 1797766211,
+              "durationMs": 106,
+              "metadata": null
+            },
+            {
+              "id": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+              "clientTurnId": null,
+              "rootTurnId": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+              "items": [
+                {
+                  "type": "fileChange",
+                  "id": "call_4",
+                  "changes": [
+                    {
+                      "path": "/repo/declined.txt",
+                      "kind": {
+                        "type": "add"
+                      },
+                      "diff": "fixture\n"
+                    }
+                  ],
+                  "status": "declined",
+                  "startedAtMs": 1797766211340,
+                  "completedAtMs": 1797766211341
+                }
+              ],
+              "itemsView": "full",
+              "status": "completed",
+              "error": null,
+              "startedAt": 1797766211,
+              "completedAt": 1797766211,
+              "durationMs": 50,
+              "metadata": null
+            }
+          ],
+          "itemsRevision": null,
+          "nextCursor": null,
+          "backwardsCursor": "{\"requestedThreadId\":\"01a29337-65cd-7b10-8822-9ec8cd15a290\",\"rolloutOrdinal\":30,\"includeAnchor\":true,\"scope\":{\"kind\":\"turns\"}}"
+        }
+      }
+    },
+    {
+      "await": {
+        "method": "thread/list"
+      }
+    },
+    {
+      "server": {
+        "id": 4,
+        "result": {
+          "data": [],
+          "nextCursor": null
+        }
+      }
+    }
+  ],
+  "expect": {
+    "exitCode": 0,
+    "stderr": "",
+    "stdoutMessages": [
+      {
+        "id": "out-1",
+        "rpc": {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "overlord",
+              "title": "Overlord",
+              "version": "replay"
+            },
+            "capabilities": {
+              "experimentalApi": true,
+              "requestAttestation": false,
+              "optOutNotificationMethods": [
+                "item/agentMessage/delta",
+                "item/reasoning/summaryTextDelta",
+                "item/reasoning/summaryPartAdded",
+                "item/reasoning/textDelta",
+                "item/commandExecution/outputDelta",
+                "item/fileChange/outputDelta",
+                "thread/tokenUsage/updated",
+                "account/rateLimits/updated",
+                "turn/moderationMetadata"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "out-2",
+        "rpc": {
+          "method": "initialized"
+        }
+      },
+      {
+        "id": "out-3",
+        "rpc": {
+          "id": 2,
+          "method": "thread/resume",
+          "params": {
+            "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "approvalsReviewer": "user"
+          }
+        }
+      },
+      {
+        "id": "out-4",
+        "rpc": {
+          "id": 3,
+          "method": "thread/turns/list",
+          "params": {
+            "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "cursor": null,
+            "limit": 20,
+            "sortDirection": "asc",
+            "itemsView": "full"
+          }
+        }
+      },
+      {
+        "id": "out-5",
+        "capture": {
+          "kind": "file.edited",
+          "turnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+          "payload": {
+            "tool": "edit",
+            "action": "Write a file",
+            "subject": "accepted.txt",
+            "paths": [
+              "accepted.txt"
+            ],
+            "outcome": "ok",
+            "formatterVersion": 1
+          }
+        }
+      },
+      {
+        "id": "out-6",
+        "capture": {
+          "kind": "tool.completed",
+          "turnId": "01a29337-6673-70d0-81df-55cfe243ed99",
+          "payload": {
+            "tool": "shell",
+            "action": "Run a shell command",
+            "subject": "zsh",
+            "detail": "/bin/zsh -lc \"printf 'fixture\\\\n' > shell.txt\"",
+            "outcome": "ok",
+            "formatterVersion": 1
+          }
+        }
+      },
+      {
+        "id": "out-7",
+        "capture": {
+          "kind": "file.edited",
+          "turnId": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+          "payload": {
+            "tool": "edit",
+            "action": "Write a file",
+            "subject": "declined.txt",
+            "paths": [
+              "declined.txt"
+            ],
+            "outcome": "blocked",
+            "formatterVersion": 1
+          }
+        }
+      },
+      {
+        "id": "out-8",
+        "rpc": {
+          "id": 4,
+          "method": "thread/list",
+          "params": {
+            "parentThreadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "limit": 50
+          }
+        }
+      },
+      {
+        "id": "result",
+        "reason": "reconnect-exhausted",
+        "serverVersion": "0.179.0",
+        "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+        "interrupted": false,
+        "historyItems": 3
+      }
+    ]
+  }
+}

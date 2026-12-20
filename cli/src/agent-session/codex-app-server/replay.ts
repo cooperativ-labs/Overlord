@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 
 import { createFakeChannel } from './fake-channel.js';
+import { normalizeProjectedFrame, type ProjectedFrame } from './events.js';
 import { runCodexAppServerSupervisor, type SupervisorResult } from './supervisor.js';
 import type { MessageTransport } from './transport.js';
 
@@ -39,6 +40,8 @@ export type ReplaySetup = {
   channel?: Record<string, unknown[]>;
   /** Channel paths to report (exact, or a prefix ending in `/` or `-`). RPC is always reported. */
   report?: string[];
+  /** Report normalized frames forwarded to local change capture. */
+  reportCapture?: boolean;
 };
 
 export type ReplayStep =
@@ -52,11 +55,13 @@ export async function runReplay({
   setup,
   steps,
   repoRoot,
+  capture,
   awaitTimeoutMs = 3000
 }: {
   setup: ReplaySetup;
   steps: ReplayStep[];
   repoRoot: string;
+  capture?: (frame: ProjectedFrame) => void;
   awaitTimeoutMs?: number;
 }): Promise<Output[]> {
   const codec = parseYaml(readFileSync(`${repoRoot}/${setup.codec}`, 'utf8')) as CodecSpec;
@@ -116,6 +121,21 @@ export async function runReplay({
     firstPrompt: setup.firstPrompt ?? null,
     ...(setup.threadSettings ? { threadSettings: setup.threadSettings as never } : {}),
     ...(setup.importHistory ? { importHistory: true } : {}),
+    ...(setup.reportCapture || capture
+      ? {
+          capture: (frame: ProjectedFrame) => {
+            capture?.(frame);
+            if (!setup.reportCapture) return;
+            const event = normalizeProjectedFrame({ codec, frame });
+            if (!event || !['file.edited', 'tool.completed'].includes(event.kind)) return;
+            counter += 1;
+            outputs.push({
+              id: `out-${counter}`,
+              capture: { kind: event.kind, turnId: frame.turnId, payload: event.payload }
+            });
+          }
+        }
+      : {}),
     maxReconnects: 0,
     heartbeatIntervalMs: 0,
     conversationCaptureIntervalMs: 0,

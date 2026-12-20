@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 
 import { captureChangeFromPayload } from '../../capture-change.js';
 import { removeNativeSessionIndex, writeNativeSessionIndex } from '../../hook-binding.js';
+import { asRecordOrNull } from '../../records.js';
 import { getCliVersion } from '../../version.js';
 import { removeChannelCredential, resolveChannelBootstrap } from '../channel.js';
 import { createChannelClient } from '../client.js';
@@ -88,6 +89,31 @@ const MAX_SERVER_RESTARTS = 3;
 export const RESTART_CONTINUATION_PROMPT =
   'The Codex app server running this Overlord session restarted and interrupted your last turn. ' +
   'Continue the current objective from where you left off.';
+
+/** Use the same reduced, bound capture path for live, recovered and imported items. */
+export function captureCodexFileChange(frame: ProjectedFrame, objectiveId: string, cwd: string) {
+  if (
+    frame.event !== 'item/completed:fileChange' &&
+    frame.event !== 'item/completed:commandExecution'
+  ) {
+    return;
+  }
+  const item = asRecordOrNull(frame.item);
+  const change = asRecordOrNull(frame.change);
+  return captureChangeFromPayload({
+    agent: CODEX_APP_SERVER_ADAPTER_KEY,
+    rawPayload: JSON.stringify({
+      event: frame.event,
+      context: frame.context,
+      threadId: frame.threadId,
+      turnId: frame.turnId,
+      item: { id: item?.id, type: item?.type, status: item?.status, cwd: item?.cwd },
+      change: change && { path: change.path, kind: change.kind }
+    }),
+    objectiveOverride: objectiveId,
+    fallbackCwd: cwd
+  });
+}
 
 export type CodexSidecarResult =
   | { reason: 'no-scope' | 'flag-off' | 'no-backend' | 'no-codec' }
@@ -192,20 +218,7 @@ export async function runCodexAppServerSidecar({
     server && !threadId && state.executionRequestId ? localCodexConversationHost(env) : null;
   const objectiveId = state.objectiveId;
   const capture = objectiveId
-    ? (frame: ProjectedFrame) => {
-        if (
-          frame.event !== 'item/completed:fileChange' &&
-          frame.event !== 'item/completed:commandExecution'
-        ) {
-          return;
-        }
-        captureChangeFromPayload({
-          agent: CODEX_APP_SERVER_ADAPTER_KEY,
-          rawPayload: JSON.stringify(frame),
-          objectiveOverride: objectiveId,
-          fallbackCwd: cwd
-        });
-      }
+    ? (frame: ProjectedFrame) => captureCodexFileChange(frame, objectiveId, cwd)
     : undefined;
 
   let pendingContinuation = false;

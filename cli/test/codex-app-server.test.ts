@@ -80,6 +80,8 @@ test('protocol: the pinned surface is the reviewed list', () => {
       'thread/read',
       'thread/list',
       'thread/turns/list',
+      'thread/metadata/list',
+      'thread/items/read',
       'turn/start',
       'turn/interrupt'
     ]

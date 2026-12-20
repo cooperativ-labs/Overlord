@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
 import { writeActiveSession } from '../src/active-objective-sessions.ts';
+import { captureCodexFileChange } from '../src/agent-session/codex-app-server/index.ts';
+import {
+  type ReplaySetup,
+  type ReplayStep,
+  runReplay
+} from '../src/agent-session/codex-app-server/replay.ts';
 import { MAX_AGENT_SESSION_PAYLOAD_BYTES } from '../src/agent-session/event.ts';
 import { captureChangeFromPayload } from '../src/capture-change.ts';
 import { readChangeLedgerHealth, readUnsyncedChangeEvidence } from '../src/change-ledger.ts';
@@ -26,6 +32,59 @@ function makeWorkspace(): string {
   });
   return workspace;
 }
+
+test('Codex metadata, live hooks and resumed history share one exact file ledger', async () => {
+  const workspace = makeWorkspace();
+  const identity = {
+    workingDirectory: workspace,
+    objectiveId: OBJECTIVE_ID,
+    sessionKey: SESSION_KEY
+  };
+  const repoRoot = path.resolve(import.meta.dirname, '..', '..');
+  const replay = async (fixture: string) => {
+    const raw = readFileSync(
+      path.join(repoRoot, 'connectors/adapters/codex-app-server/fixtures', fixture + '.json'),
+      'utf8'
+    );
+    const { stdinMessages } = JSON.parse(raw.replaceAll('/repo', workspace)) as {
+      stdinMessages: [{ setup: ReplaySetup }, ...ReplayStep[]];
+    };
+    const [{ setup }, ...steps] = stdinMessages;
+    const outputs = await runReplay({
+      setup: { ...setup, reportCapture: false },
+      steps,
+      repoRoot,
+      capture: frame => captureCodexFileChange(frame, OBJECTIVE_DISPLAY_ID, workspace)
+    });
+    assert.equal(outputs.at(-1)?.failure, undefined);
+  };
+  const paths = () =>
+    readUnsyncedChangeEvidence(identity).map(({ filePath, source }) => ({ filePath, source }));
+  const expected = [{ filePath: 'accepted.txt', source: 'declared_edit' }];
+
+  await replay('replay-file-metadata-0179');
+  assert.deepEqual(paths(), expected, 'metadata recovered the missing live patch completion');
+  assert.ok(readChangeLedgerHealth(identity).some(entry => entry.code === 'shell_activity_unverified'));
+
+  const hook = captureChangeFromPayload({
+    agent: 'codex',
+    rawPayload: JSON.stringify({
+      hook_event_name: 'PostToolUse',
+      tool_name: 'apply_patch',
+      tool_input: { command: '*** Begin Patch\n*** Add File: accepted.txt\n+fixture\n*** End Patch' },
+      tool_response: 'Exit code: 0\n',
+      cwd: workspace
+    }),
+    objectiveOverride: OBJECTIVE_DISPLAY_ID,
+    fallbackCwd: workspace
+  });
+  assert.deepEqual(hook, {
+    recorded: false,
+    reason: 'no new exact path evidence was appended'
+  });
+  await replay('replay-file-metadata-resume-0179');
+  assert.deepEqual(paths(), expected, 'history replay retains one native row and no attempted paths');
+});
 
 test('captures a direct native path under the canonical objective ledger', () => {
   const workspace = makeWorkspace();

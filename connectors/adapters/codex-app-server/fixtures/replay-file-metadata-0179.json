@@ -1,0 +1,451 @@
+{
+  "fixtureVersion": 1,
+  "kind": "script-io",
+  "description": "Recorded Codex 0.179.0 turn-scoped responses for an accepted apply_patch, a successful shell file write, and a declined patch. Suppress the accepted live completion to exercise recovery through metadata and its original item. The shell produced only command metadata. The declined turn had no fileEdits record.",
+  "script": "scripts/codex-app-server-replay.mjs",
+  "timeoutMs": 60000,
+  "stdinMessages": [
+    {
+      "setup": {
+        "codec": "connectors/adapters/codex-app-server/codec/codex-app-server.codec.yaml",
+        "cwd": "/repo",
+        "reportCapture": true
+      }
+    },
+    {
+      "await": {
+        "method": "initialize"
+      }
+    },
+    {
+      "server": {
+        "id": 1,
+        "result": {
+          "userAgent": "probe/0.179.0 (Mac OS 27.3.0; arm64) unknown (probe; 1)"
+        }
+      }
+    },
+    {
+      "await": {
+        "method": "thread/start"
+      }
+    },
+    {
+      "server": {
+        "id": 2,
+        "result": {
+          "thread": {
+            "id": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "cwd": "/repo",
+            "historyMode": "paginated",
+            "status": {
+              "type": "idle"
+            },
+            "turns": []
+          },
+          "cwd": "/repo"
+        }
+      }
+    },
+    {
+      "server": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+          "turn": {
+            "id": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+            "clientTurnId": null,
+            "rootTurnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "completed",
+            "error": null,
+            "startedAt": 1797766211,
+            "completedAt": 1797766211,
+            "durationMs": 113
+          }
+        },
+        "emittedAtMs": 1797766211181
+      }
+    },
+    {
+      "await": {
+        "method": "thread/metadata/list"
+      }
+    },
+    {
+      "server": {
+        "id": 3,
+        "result": {
+          "data": [
+            {
+              "turnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+              "sourceItemId": "call_0",
+              "firstSeenOrdinal": 10,
+              "record": {
+                "type": "fileEdits",
+                "cwd": null,
+                "files": [
+                  {
+                    "path": "/repo/accepted.txt",
+                    "renamedTo": null,
+                    "added": 1,
+                    "removed": 0
+                  }
+                ]
+              }
+            }
+          ],
+          "nextCursor": null,
+          "unavailableTurnIds": []
+        }
+      }
+    },
+    {
+      "await": {
+        "method": "thread/items/read"
+      }
+    },
+    {
+      "server": {
+        "id": 4,
+        "result": {
+          "data": [
+            {
+              "turnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+              "item": {
+                "type": "fileChange",
+                "id": "call_0",
+                "changes": [
+                  {
+                    "path": "/repo/accepted.txt",
+                    "kind": {
+                      "type": "add"
+                    },
+                    "diff": "fixture\n"
+                  }
+                ],
+                "status": "completed",
+                "startedAtMs": 1797766211141,
+                "completedAtMs": 1797766211167
+              },
+              "startedAtMs": 1797766211141,
+              "completedAtMs": 1797766211167
+            }
+          ]
+        }
+      }
+    },
+    {
+      "server": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "commandExecution",
+            "id": "call_2",
+            "pluginId": null,
+            "scriptPath": null,
+            "command": "/bin/zsh -lc \"printf 'fixture\\\\n' > shell.txt\"",
+            "cwd": "/repo",
+            "processId": "4975",
+            "source": "unifiedExecStartup",
+            "status": "completed",
+            "commandActions": [
+              {
+                "type": "unknown",
+                "command": "printf 'fixture\\n' > shell.txt"
+              }
+            ],
+            "aggregatedOutput": null,
+            "exitCode": 0,
+            "durationMs": 0,
+            "startedAtMs": 1797766211283,
+            "completedAtMs": 1797766211283
+          },
+          "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+          "turnId": "01a29337-6673-70d0-81df-55cfe243ed99",
+          "contentTokenCount": null,
+          "completedAtMs": 1797766211283
+        },
+        "emittedAtMs": 1797766211285
+      }
+    },
+    {
+      "server": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+          "turn": {
+            "id": "01a29337-6673-70d0-81df-55cfe243ed99",
+            "clientTurnId": null,
+            "rootTurnId": "01a29337-6673-70d0-81df-55cfe243ed99",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "completed",
+            "error": null,
+            "startedAt": 1797766211,
+            "completedAt": 1797766211,
+            "durationMs": 106
+          }
+        },
+        "emittedAtMs": 1797766211299
+      }
+    },
+    {
+      "await": {
+        "method": "thread/metadata/list",
+        "id": 5
+      }
+    },
+    {
+      "server": {
+        "id": 5,
+        "result": {
+          "data": [
+            {
+              "turnId": "01a29337-6673-70d0-81df-55cfe243ed99",
+              "sourceItemId": "call_2",
+              "firstSeenOrdinal": 24,
+              "record": {
+                "type": "command"
+              }
+            }
+          ],
+          "nextCursor": null,
+          "unavailableTurnIds": []
+        }
+      }
+    },
+    {
+      "server": {
+        "method": "item/completed",
+        "params": {
+          "item": {
+            "type": "fileChange",
+            "id": "call_4",
+            "changes": [
+              {
+                "path": "/repo/declined.txt",
+                "kind": {
+                  "type": "add"
+                },
+                "diff": "fixture\n"
+              }
+            ],
+            "status": "declined",
+            "startedAtMs": 1797766211340,
+            "completedAtMs": 1797766211341
+          },
+          "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+          "turnId": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+          "contentTokenCount": null,
+          "completedAtMs": 1797766211341
+        },
+        "emittedAtMs": 1797766211342
+      }
+    },
+    {
+      "server": {
+        "method": "turn/completed",
+        "params": {
+          "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+          "turn": {
+            "id": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+            "clientTurnId": null,
+            "rootTurnId": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+            "items": [],
+            "itemsView": "notLoaded",
+            "status": "completed",
+            "error": null,
+            "startedAt": 1797766211,
+            "completedAt": 1797766211,
+            "durationMs": 50
+          }
+        },
+        "emittedAtMs": 1797766211355
+      }
+    },
+    {
+      "await": {
+        "method": "thread/metadata/list",
+        "id": 6
+      }
+    },
+    {
+      "server": {
+        "id": 6,
+        "result": {
+          "data": [],
+          "nextCursor": null,
+          "unavailableTurnIds": [
+            "01a29337-66e5-70b0-91ec-b85ea1d450d2"
+          ]
+        }
+      }
+    }
+  ],
+  "expect": {
+    "exitCode": 0,
+    "stderr": "",
+    "stdoutMessages": [
+      {
+        "id": "out-1",
+        "rpc": {
+          "id": 1,
+          "method": "initialize",
+          "params": {
+            "clientInfo": {
+              "name": "overlord",
+              "title": "Overlord",
+              "version": "replay"
+            },
+            "capabilities": {
+              "experimentalApi": true,
+              "requestAttestation": false,
+              "optOutNotificationMethods": [
+                "item/agentMessage/delta",
+                "item/reasoning/summaryTextDelta",
+                "item/reasoning/summaryPartAdded",
+                "item/reasoning/textDelta",
+                "item/commandExecution/outputDelta",
+                "item/fileChange/outputDelta",
+                "thread/tokenUsage/updated",
+                "account/rateLimits/updated",
+                "turn/moderationMetadata"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": "out-2",
+        "rpc": {
+          "method": "initialized"
+        }
+      },
+      {
+        "id": "out-3",
+        "rpc": {
+          "id": 2,
+          "method": "thread/start",
+          "params": {
+            "cwd": "/repo",
+            "approvalsReviewer": "user",
+            "approvalPolicy": "on-request",
+            "sandbox": "workspace-write",
+            "ephemeral": false
+          }
+        }
+      },
+      {
+        "id": "out-4",
+        "rpc": {
+          "id": 3,
+          "method": "thread/metadata/list",
+          "params": {
+            "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "turnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+            "cursor": null,
+            "limit": 16
+          }
+        }
+      },
+      {
+        "id": "out-5",
+        "rpc": {
+          "id": 4,
+          "method": "thread/items/read",
+          "params": {
+            "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "turnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+            "itemIds": [
+              "call_0"
+            ]
+          }
+        }
+      },
+      {
+        "id": "out-6",
+        "capture": {
+          "kind": "file.edited",
+          "turnId": "01a29337-65f8-7b30-bfbc-13104374e1a6",
+          "payload": {
+            "tool": "edit",
+            "action": "Write a file",
+            "subject": "accepted.txt",
+            "paths": [
+              "accepted.txt"
+            ],
+            "outcome": "ok",
+            "formatterVersion": 1
+          }
+        }
+      },
+      {
+        "id": "out-7",
+        "capture": {
+          "kind": "tool.completed",
+          "turnId": "01a29337-6673-70d0-81df-55cfe243ed99",
+          "payload": {
+            "tool": "shell",
+            "action": "Run a shell command",
+            "subject": "zsh",
+            "detail": "/bin/zsh -lc \"printf 'fixture\\\\n' > shell.txt\"",
+            "outcome": "ok",
+            "formatterVersion": 1
+          }
+        }
+      },
+      {
+        "id": "out-8",
+        "rpc": {
+          "id": 5,
+          "method": "thread/metadata/list",
+          "params": {
+            "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "turnId": "01a29337-6673-70d0-81df-55cfe243ed99",
+            "cursor": null,
+            "limit": 16
+          }
+        }
+      },
+      {
+        "id": "out-9",
+        "capture": {
+          "kind": "file.edited",
+          "turnId": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+          "payload": {
+            "tool": "edit",
+            "action": "Write a file",
+            "subject": "declined.txt",
+            "paths": [
+              "declined.txt"
+            ],
+            "outcome": "blocked",
+            "formatterVersion": 1
+          }
+        }
+      },
+      {
+        "id": "out-10",
+        "rpc": {
+          "id": 6,
+          "method": "thread/metadata/list",
+          "params": {
+            "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+            "turnId": "01a29337-66e5-70b0-91ec-b85ea1d450d2",
+            "cursor": null,
+            "limit": 16
+          }
+        }
+      },
+      {
+        "id": "result",
+        "reason": "reconnect-exhausted",
+        "serverVersion": "0.179.0",
+        "threadId": "01a29337-65cd-7b10-8822-9ec8cd15a290",
+        "interrupted": false
+      }
+    ]
+  }
+}
