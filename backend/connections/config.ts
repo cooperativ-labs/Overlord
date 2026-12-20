@@ -1,7 +1,7 @@
 import { type KeyRing, keyRingFromEnv, type RingKey } from './keyring.ts';
 
 /** The standard Knowledgebase MCP resource every deployment connects to by default (v156). */
-export const DEFAULT_KNOWLEDGEBASE_MCP_URL = 'https://knowledge.chaselubitz.com/mcp';
+export const DEFAULT_KNOWLEDGEBASE_MCP_URL = 'https://knowledge.ovld.ai/mcp';
 /** `KNOWLEDGEBASE_MCP_URL` values that turn the provider off on this deployment. */
 const DISABLED_VALUES = new Set(['off', 'none', 'disabled', 'false']);
 
