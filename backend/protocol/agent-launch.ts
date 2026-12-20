@@ -40,11 +40,13 @@ import { requireProjectPermission } from '../rbac.ts';
 
 import { readProtocolAddress } from './addressing.ts';
 import {
+  coordinatorKeyInput,
+  exclusiveTextInput,
   missionRefFlag,
+  optionalBooleanFlag,
   parseJsonInput,
   type ProtocolRequestBody,
   requireFlagValue,
-  resolveInput,
   strFlag,
   type SubcommandTable
 } from './flags.ts';
@@ -269,11 +271,9 @@ function protocolLaunchError(error: unknown): unknown {
 }
 
 function coordinatorKey(body: ProtocolRequestBody) {
-  const value = body.flags?.['--coordinator-key'];
-  if (value !== undefined && typeof value !== 'string') throw invalid('Expected coordinator key');
-  if (value !== undefined && body.flags?.['--coordinator-key-file'] !== undefined)
-    throw invalid('Supply one coordinator key');
-  return resolveInput(body, '--coordinator-key', '--coordinator-key-file')?.trim();
+  return coordinatorKeyInput(body, reason =>
+    invalid(reason === 'type' ? 'Expected coordinator key' : 'Supply one coordinator key')
+  );
 }
 
 type LaunchAuthority = {
@@ -293,15 +293,11 @@ function coordinatorOptions(body: ProtocolRequestBody) {
   const sessionKey = body.flags?.['--session-key'];
   if (sessionKey !== undefined && typeof sessionKey !== 'string')
     throw invalid('Invalid session key');
-  const flags = body.flags ?? {};
-  if (
-    ('--notifications-json' in flags && typeof flags['--notifications-json'] !== 'string') ||
-    ('--notifications-json' in flags && '--notifications-file' in flags)
-  )
-    throw invalid('Invalid notifications');
   let raw: unknown;
   try {
-    const payload = resolveInput(body, '--notifications-json', '--notifications-file');
+    const payload = exclusiveTextInput(body, '--notifications-json', '--notifications-file', () =>
+      invalid('Invalid notifications')
+    );
     if (payload !== undefined) raw = JSON.parse(payload);
   } catch {
     throw invalid('Invalid notifications');
@@ -314,10 +310,11 @@ function coordinatorOptions(body: ProtocolRequestBody) {
 }
 
 function coordinateFlag(body: ProtocolRequestBody): boolean {
-  const value = body.flags?.['--coordinate'];
-  if (value === undefined || value === true || value === 'true') return true;
-  if (value === false || value === 'false') return false;
-  throw invalid('--coordinate must be true or false');
+  return (
+    optionalBooleanFlag(body, '--coordinate', () =>
+      invalid('--coordinate must be true or false')
+    ) ?? true
+  );
 }
 
 /**

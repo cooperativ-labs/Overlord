@@ -11,10 +11,12 @@ import {
 import { ApiError } from '../errors.ts';
 
 import {
+  coordinatorKeyInput,
+  exclusiveTextInput,
   integerFlag,
   missionRefFlag,
+  optionalBooleanFlag,
   type ProtocolRequestBody,
-  resolveInput,
   type SubcommandTable
 } from './flags.ts';
 
@@ -29,14 +31,8 @@ function value(body: ProtocolRequestBody, name: string) {
   return flag;
 }
 
-function textInput(body: ProtocolRequestBody, inline: string, file: string) {
-  if (body.flags?.[inline] !== undefined && body.flags?.[file] !== undefined) throw invalid();
-  if (body.flags?.[inline] !== undefined && typeof body.flags[inline] !== 'string') throw invalid();
-  return resolveInput(body, inline, file);
-}
-
-export function mailboxCoordinatorKey(body: ProtocolRequestBody) {
-  const key = textInput(body, '--coordinator-key', '--coordinator-key-file')?.trim();
+function mailboxCoordinatorKey(body: ProtocolRequestBody) {
+  const key = coordinatorKeyInput(body, invalid);
   if (key === '') throw invalid();
   return key;
 }
@@ -46,14 +42,6 @@ function actor(body: ProtocolRequestBody): MailboxActor {
   const coordinatorKey = mailboxCoordinatorKey(body);
   if (Boolean(sessionKey) === Boolean(coordinatorKey)) throw invalid();
   return sessionKey ? { sessionKey } : { coordinatorKey: coordinatorKey! };
-}
-
-function boolean(body: ProtocolRequestBody, name: string) {
-  const flag = body.flags?.[name];
-  if (flag === undefined) return undefined;
-  if (flag === true || flag === 'true') return true;
-  if (flag === false || flag === 'false') return false;
-  throw invalid();
 }
 
 function page(body: ProtocolRequestBody) {
@@ -79,12 +67,12 @@ export const mailboxSubcommands: SubcommandTable = {
     const operationId = value(body, '--operation-id');
     const to = value(body, '--to');
     const kind = body.flags?.['--kind'];
-    const content = textInput(body, '--body', '--body-file');
+    const content = exclusiveTextInput(body, '--body', '--body-file', invalid);
     if (!operationId || !to || typeof kind !== 'string' || !kind || content === undefined)
       throw invalid();
     const inReplyTo = value(body, '--in-reply-to');
-    const needsReply = boolean(body, '--needs-reply');
-    const blocking = boolean(body, '--blocking');
+    const needsReply = optionalBooleanFlag(body, '--needs-reply', invalid);
+    const blocking = optionalBooleanFlag(body, '--blocking', invalid);
     const mission = await resolveMissionId(ctx, missionRefFlag(body));
     return sendMailboxMessage(ctx, mission.id, who, {
       operationId,
@@ -108,7 +96,9 @@ export const mailboxSubcommands: SubcommandTable = {
     const who = actor(body);
     let ids: unknown;
     try {
-      ids = JSON.parse(textInput(body, '--message-ids-json', '--message-ids-file') ?? '');
+      ids = JSON.parse(
+        exclusiveTextInput(body, '--message-ids-json', '--message-ids-file', invalid) ?? ''
+      );
     } catch {
       throw invalid();
     }
