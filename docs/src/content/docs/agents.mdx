@@ -41,6 +41,16 @@ when you have none; if you already use one, it keeps yours and shows how to add
 receives the same input. Sessions that are not working on a mission show no
 Overlord line. Remove the `statusLine` key to turn it off.
 
+### Claude Code permission defaults
+
+`ovld agent-setup claude` adds `ask` rules for `overlord_delete_missions` and
+`overlord_delete_objectives` to `~/.claude/settings.json`, so Claude Code asks
+before deleting missions or objectives, whatever name you gave the Overlord MCP
+server. Setup never adds `allow` or `deny` rules, never changes or duplicates a
+rule you wrote, and does not re-add a rule you removed. It records its own rules
+in `~/.ovld/claude/permission-rules.json` and only ever removes those. Claude
+Code older than 2.1.328 is skipped with a message.
+
 ### Codex status line
 
 Codex 0.171 and later can show the same information in its footer, through

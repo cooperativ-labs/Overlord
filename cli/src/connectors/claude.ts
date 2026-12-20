@@ -7,6 +7,9 @@ import {
   inspectClaudeHookHealth
 } from '../claude-hook-health.js';
 
+import { harnessVersionFromResult } from '../harness-version.js';
+
+import { applyClaudePermissionDefaults } from './claude-permissions.js';
 import { writeJsonFile } from './shared.js';
 import { createHarnessWriter, type HarnessConfigureContext } from './writer.js';
 
@@ -49,13 +52,16 @@ function configureClaudeHarness({
   home,
   installPath,
   dryRun,
-  claudeRunner
+  claudeRunner,
+  binaryFound
 }: HarnessConfigureContext): string[] {
   const warnings: string[] = [];
   const marketplaceRoot = path.dirname(path.dirname(installPath));
   const marketplacePath = path.join(marketplaceRoot, '.claude-plugin', 'marketplace.json');
   const relativeSource = `./${path.relative(marketplaceRoot, installPath).split(path.sep).join('/')}`;
   const configDir = path.join(home, '.claude');
+
+  const overlordClaudeRoot = path.dirname(marketplaceRoot);
 
   const marketplace = buildClaudeMarketplaceManifest(relativeSource);
 
@@ -64,6 +70,19 @@ function configureClaudeHarness({
     warnings.push(
       `Would run \`claude plugin marketplace add\` and \`claude plugin install ${CLAUDE_PLUGIN_KEY}\` ` +
         `when the Claude CLI is available.`
+    );
+    // `claude --version` is read-only, so a dry run can still say which rules it would add.
+    if (!binaryFound && !claudeRunner) return warnings;
+    const version = harnessVersionFromResult(
+      (claudeRunner ?? defaultClaudeRunner({ configDir }))(['--version'])
+    );
+    warnings.push(
+      ...applyClaudePermissionDefaults({
+        configDir,
+        overlordClaudeRoot,
+        claudeVersion: version,
+        dryRun: true
+      }).messages
     );
     return warnings;
   }
@@ -115,6 +134,17 @@ function configureClaudeHarness({
   // reported here rather than discovered as silently missing activity.
   const health = inspectClaudeHookHealth({ configDir, run: runClaude });
   warnings.push(...health.problems, ...health.warnings);
+
+  // Ask before destructive Overlord MCP tools (claude-permissions.ts). Only rules Overlord
+  // added are ever removed, and a user's own rules are left as they are.
+  warnings.push(
+    ...applyClaudePermissionDefaults({
+      configDir,
+      overlordClaudeRoot,
+      claudeVersion: health.version,
+      dryRun: false
+    }).messages
+  );
 
   return warnings;
 }
