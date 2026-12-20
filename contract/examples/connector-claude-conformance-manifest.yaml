@@ -20,7 +20,7 @@ connector:
   harnessCapabilities:
     path: connectors/adapters/claude/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "c855211739f35f7c4d03467412904b8c3186e681b01acdb168e571366c6dc755"
+    digest: "a749bde1588fd1dea25e177c81305a1c1e34a22de7241d8724b85891c9a094cb"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.claude"
   managedFiles:

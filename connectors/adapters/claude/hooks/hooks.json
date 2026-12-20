@@ -8,6 +8,7 @@
             "type": "mcp_tool",
             "server": "plugin:overlord:overlord-hooks",
             "tool": "overlord_hook_user_prompt_submit",
+            "onFailure": "continue",
             "input": {
               "hook_event_name": "${hook_event_name}",
               "session_id": "${session_id}",
@@ -27,6 +28,7 @@
             "type": "mcp_tool",
             "server": "plugin:overlord:overlord-hooks",
             "tool": "overlord_hook_post_tool_use",
+            "onFailure": "continue",
             "input": {
               "hook_event_name": "${hook_event_name}",
               "session_id": "${session_id}",
@@ -48,6 +50,7 @@
             "type": "mcp_tool",
             "server": "plugin:overlord:overlord-hooks",
             "tool": "overlord_hook_stop",
+            "onFailure": "continue",
             "input": {
               "hook_event_name": "${hook_event_name}",
               "session_id": "${session_id}",

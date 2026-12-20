@@ -4,9 +4,9 @@
 
 **Adapter** `claude` · **Codec** `claude` · **Integration shape** `callback` · **Capability tier** 0 (Unsupported)
 
-**Harness version verified** `2.1.329` · **range** `>=2.1.328` · **scheme** `semver`
+**Harness version verified** `2.1.353` · **range** `>=2.1.328` · **scheme** `semver`
 
-**Descriptor digest** `c855211739f35f7c4d03467412904b8c3186e681b01acdb168e571366c6dc755`
+**Descriptor digest** `a749bde1588fd1dea25e177c81305a1c1e34a22de7241d8724b85891c9a094cb`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -100,7 +100,7 @@ fixtures: `fixtures/saved-chat-resume.json`
 | --- | --- | --- | --- | --- |
 | `shipped-stop-hook-inert` | medium | verified | implemented | fixture `fixtures/hook-stop-fail-open.json` |
 | `hook-tool-unlisted-call` | medium | verified | required | `coo:1323.2ewy` |
-| `hook-server-no-fallback` | medium | verified | implemented | fixture `fixtures/probe-fail-open.json` |
+| `hook-server-no-fallback` | medium | verified | implemented | fixture `fixtures/probe-fail-open-disconnect.json` |
 | `fork-and-subagent-identity-unknown` | medium | verified | implemented | fixture `fixtures/subagent-identity.json` |
 | `subagent-stop-unregistered` | medium | verified | implemented | fixture `fixtures/subagent-stop-background.json` |
 | `nested-session-inherits-launch-env` | medium | verified | implemented | fixture `fixtures/hook-nested-session-gate.json` |
@@ -109,7 +109,7 @@ fixtures: `fixtures/saved-chat-resume.json`
 
 **`hook-tool-unlisted-call`** — The hooks server omits its hook tools from `tools/list` so the model never sees them, and Claude Code still calls them from `mcp_tool` hooks (verified on 2.1.329). That behavior is undocumented. A release that validated hook tools against `tools/list` would break every Overlord hook, and in channel-bound launches would deny every permission request. Doctor warns when Claude Code is newer than `verifiedVersion`; the probe must be re-run on each `verifiedVersion` bump.
 
-**`hook-server-no-fallback`** — Claude Code has no fallback from a failed `mcp_tool` hook to another hook, so when the hooks server is not connected (no `node` on PATH, server disabled in `/mcp`, plugin not installed) follow-up capture, file capture and the Stop reminder silently stop while the session keeps working. Mitigated: these hooks fail open (fixtures/probe-fail-open.json), `ovld agent-setup claude` and `ovld doctor` report a missing or disconnected server with the fix, and the overlord-mission skill tells the agent to use the `ovld protocol` CLI.
+**`hook-server-no-fallback`** — Claude Code has no fallback from a failed `mcp_tool` hook to another hook, so when the hooks server is not connected (no `node` on PATH, server disabled in `/mcp`, plugin not installed) follow-up capture, file capture and the Stop reminder silently stop while the session keeps working. Mitigated: these hooks fail open (fixtures/probe-fail-open.json for a server that never connected, fixtures/probe-fail-open-disconnect.json for a connection or session lost mid-session, which 2.1.353 can block unless the hook sets `onFailure: "continue"`; every plugin hook sets it), `ovld agent-setup claude` and `ovld doctor` report a missing or disconnected server with the fix, and the overlord-mission skill tells the agent to use the `ovld protocol` CLI.
 
 **`fork-and-subagent-identity-unknown`** — Resolved (coo:1323.n938). Recorded on 2.1.329: every hook fired inside a subagent, including a `fork` subagent, carries the parent's `session_id` and adds `agent_id` and `agent_type`; `${agent_id}`/`${agent_type}` template the same values into an `mcp_tool` input and `""` in the main agent. PreCompact, PostCompact and the post-compaction SessionStart keep the `session_id` (main-thread compaction carries no `agent_id`). Binding by `session_id` therefore routes subagent and fork work to the parent's binding, which is correct because they work on the parent's objective, and a binding survives compaction. No Overlord hook needs `agent_id` today; it stays available if a decision card ever has to name the subagent.
 

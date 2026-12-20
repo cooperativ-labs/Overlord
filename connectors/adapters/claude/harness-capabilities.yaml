@@ -10,7 +10,8 @@
 # Hook transport (coo:1323): every Overlord Claude hook is an `mcp_tool` hook that calls the
 # plugin-bundled local server `plugin:overlord:overlord-hooks` (the rendered connector shim in
 # `--hooks` mode). Each hook tool spawns the same `ovld` command the CLI fallback uses. The
-# plugin's `hooks/hooks.json` holds UserPromptSubmit, PostToolUse and Stop, all fail-open; the
+# plugin's `hooks/hooks.json` holds UserPromptSubmit, PostToolUse and Stop, all fail-open with an
+# explicit `onFailure: "continue"` (coo:1566.fps6); the
 # fail-closed PermissionRequest hook is registered per launch by `ovld launch`
 schemaVersion: 1
 adapter: claude
@@ -21,8 +22,13 @@ harness:
   name: Claude Code
   # Re-verified on 2.1.329 (coo:1323.2ewy): every fixture passes and the recorded hook inputs
   # (fixtures/native-payload-shapes.json) carry every field the codecs and hook templates read.
-  verifiedVersion: '2.1.329'
+  # Re-verified on 2.1.353 (coo:1566.fps6): 2.1.353 can block an `mcp_tool` hook whose server
+  # connection or session is lost unless `onFailure: "continue"` is set, so the plugin hooks set
+  # it and fixtures/probe-fail-open-disconnect.json proves fail-open after a mid-session loss.
+  verifiedVersion: '2.1.353'
   # 2.1.328 added `onFailure: "block"` for `mcp_tool` hooks, which the decision path needs.
+  # `onFailure: "continue"` on `mcp_tool` hooks is accepted from the same release (probed on
+  # 2.1.328, 2.1.340 and 2.1.352), so the range does not move.
   versionRange: '>=2.1.328'
   versionScheme: semver
 
@@ -210,12 +216,15 @@ hazards:
       Claude Code has no fallback from a failed `mcp_tool` hook to another hook, so when the
       hooks server is not connected (no `node` on PATH, server disabled in `/mcp`, plugin not
       installed) follow-up capture, file capture and the Stop reminder silently stop while the
-      session keeps working. Mitigated: these hooks fail open (fixtures/probe-fail-open.json),
+      session keeps working. Mitigated: these hooks fail open (fixtures/probe-fail-open.json for a
+      server that never connected, fixtures/probe-fail-open-disconnect.json for a connection or
+      session lost mid-session, which 2.1.353 can block unless the hook sets
+      `onFailure: "continue"`; every plugin hook sets it),
       `ovld agent-setup claude` and `ovld doctor` report a missing or disconnected server with
       the fix, and the overlord-mission skill tells the agent to use the `ovld protocol` CLI.
     verification: verified
     mitigation: implemented
-    fixture: fixtures/probe-fail-open.json
+    fixture: fixtures/probe-fail-open-disconnect.json
   - id: fork-and-subagent-identity-unknown
     severity: medium
     summary: >-

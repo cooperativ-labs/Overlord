@@ -15,7 +15,7 @@ Legend: ✅ supported (fixture-proven) · ⛔ unsupported (harness cannot) · �
 | Adapter | Harness | Verified version | Shape | Tier | Mutation evidence | Binding | Decision hold |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`antigravity`](adapters/antigravity/CAPABILITIES.md) | Antigravity CLI | `docs + agy changelog 1.5.13` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |
-| [`claude`](adapters/claude/CAPABILITIES.md) | Claude Code | `2.1.329` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |
+| [`claude`](adapters/claude/CAPABILITIES.md) | Claude Code | `2.1.353` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |
 | [`codex`](adapters/codex/CAPABILITIES.md) | Codex CLI | `0.171.0` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |
 | [`codex-app-server`](adapters/codex-app-server/CAPABILITIES.md) | Codex app server | `0.171.0` | `controlPlane` | 2 (Answerable) | `paired` | ✅ supported | ✅ supported |
 | [`cursor`](adapters/cursor/CAPABILITIES.md) | Cursor Agent CLI | `2026.08.04-aaa8809` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |

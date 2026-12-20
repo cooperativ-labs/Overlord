@@ -282,11 +282,11 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "codec": "claude",
     "integrationShape": "callback",
     "capabilityTier": 0,
-    "descriptorDigest": "c855211739f35f7c4d03467412904b8c3186e681b01acdb168e571366c6dc755",
+    "descriptorDigest": "a749bde1588fd1dea25e177c81305a1c1e34a22de7241d8724b85891c9a094cb",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Claude Code",
-      "verifiedVersion": "2.1.329",
+      "verifiedVersion": "2.1.353",
       "versionRange": ">=2.1.328",
       "versionScheme": "semver"
     },
@@ -441,7 +441,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "hook-server-no-fallback",
         "severity": "medium",
-        "summary": "Claude Code has no fallback from a failed `mcp_tool` hook to another hook, so when the hooks server is not connected (no `node` on PATH, server disabled in `/mcp`, plugin not installed) follow-up capture, file capture and the Stop reminder silently stop while the session keeps working. Mitigated: these hooks fail open (fixtures/probe-fail-open.json), `ovld agent-setup claude` and `ovld doctor` report a missing or disconnected server with the fix, and the overlord-mission skill tells the agent to use the `ovld protocol` CLI.",
+        "summary": "Claude Code has no fallback from a failed `mcp_tool` hook to another hook, so when the hooks server is not connected (no `node` on PATH, server disabled in `/mcp`, plugin not installed) follow-up capture, file capture and the Stop reminder silently stop while the session keeps working. Mitigated: these hooks fail open (fixtures/probe-fail-open.json for a server that never connected, fixtures/probe-fail-open-disconnect.json for a connection or session lost mid-session, which 2.1.353 can block unless the hook sets `onFailure: \"continue\"`; every plugin hook sets it), `ovld agent-setup claude` and `ovld doctor` report a missing or disconnected server with the fix, and the overlord-mission skill tells the agent to use the `ovld protocol` CLI.",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -1297,7 +1297,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
   }
 ];
 
-export const HARNESS_CATALOG_DIGEST = 'cf61cba7f68a423a6113cbb58dff032b3c9a6b96d73a4e0fd054ccd50c2aa4cf';
+export const HARNESS_CATALOG_DIGEST = '3cbf815883c72fa7d4a4fc1c33d1f76bcb8e77e43255b6ff9731379d0b0f4564';
 
 export function findHarnessDescriptor(adapter: string): HarnessDescriptor | undefined {
   return HARNESS_DESCRIPTORS.find(entry => entry.adapter === adapter);

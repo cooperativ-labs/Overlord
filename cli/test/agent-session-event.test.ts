@@ -62,7 +62,9 @@ test('Claude Channel 1 protocol registrations survive as fail-open mcp_tool hook
     assert.equal(hook.server, 'plugin:overlord:overlord-hooks');
     assert.equal(hook.command, undefined);
     // Capture, follow-up and Stop fail open.
-    assert.equal(hook.onFailure, undefined);
+    // Claude Code 2.1.353 can block an mcp_tool hook whose server connection is lost unless
+    // onFailure is continue (fixtures/probe-fail-open-disconnect.json).
+    assert.equal(hook.onFailure, 'continue');
     assert.ok(typeof hook.timeout === 'number' && hook.timeout > 0, 'explicit timeout');
   }
   assert.equal(hooksFor('PermissionRequest').length, 0);
