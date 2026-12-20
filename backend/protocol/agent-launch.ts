@@ -1,5 +1,13 @@
 import { PERMISSIONS } from '@overlord/auth';
-import type { ExecutionRequestDto } from '@overlord/contract';
+import type {
+  ExecutionRequestDto,
+  InlineHandoff,
+  LaunchCoordinationFields,
+  LaunchCoordinatorFields,
+  LaunchExecutor,
+  LaunchItemResult,
+  LaunchObjectivesResultDto
+} from '@overlord/contract';
 import { z } from 'zod';
 
 import {
@@ -17,11 +25,7 @@ import {
   MAX_DELEGATION_LEASE_SECONDS,
   MIN_DELEGATION_LEASE_SECONDS
 } from '../../packages/core/service/execution-requests.ts';
-import {
-  LaunchObjectiveRejection,
-  type LaunchRejectionReason,
-  type TargetUnavailableReason
-} from '../../packages/core/service/launch-objective.ts';
+import { LaunchObjectiveRejection } from '../../packages/core/service/launch-objective.ts';
 import {
   type AdoptionRefusal,
   assertCoordinationEnabled,
@@ -31,8 +35,7 @@ import {
   discardUnusedLaunchCoordinator,
   type LaunchCoordinator,
   openLaunchCoordinator,
-  openOrchestration,
-  type RequestCoordination
+  openOrchestration
 } from '../../packages/core/service/orchestrations.ts';
 import { ApiError } from '../errors.ts';
 import {
@@ -65,82 +68,12 @@ import {
 export const MAX_LAUNCH_ITEMS = 20;
 const OPERATION_ID = /^[A-Za-z0-9._:-]{8,128}$/;
 
-type Executor =
-  | { kind: 'default' }
-  | { kind: 'target'; executionTargetId: string }
-  | { kind: 'inline'; leaseSeconds?: number };
-
 type LaunchItem = {
   objectiveId: string;
   agent?: string;
   model?: string;
   reasoningEffort?: string;
-  executor: Executor;
-};
-
-/** How one returned request is coordinated (ADR 0186). Never holds a key. */
-export type LaunchCoordinationFields = {
-  /** Present when the request belongs to this launch's coordinator. */
-  coordination?: {
-    orchestrationId: string;
-    executionRequestId: string;
-    requestStatus: string;
-    /** This call linked a request that was already running. */
-    adopted?: true;
-  };
-  requestCoordination?: RequestCoordination;
-  /** `<code>: <what it means and what to do>`; present when this caller cannot reach the worker. */
-  coordinationWarning?: string;
-  coordinationError?: string;
-};
-
-/** The coordinator a keyless launch was given. */
-export type LaunchCoordinatorFields = {
-  orchestrationId?: string;
-  coordinatorKey?: string;
-  coordinatorNotice?: string;
-};
-
-export type LaunchItemResult = LaunchCoordinationFields &
-  (
-    | ({
-        objectiveId: string;
-        status: 'launched';
-        request: ExecutionRequestDto;
-        executionTargetId: string | null;
-        executor: Executor['kind'];
-      } & Partial<InlineHandoff>)
-    | ({
-        objectiveId: string;
-        status: 'already_active';
-        request: ExecutionRequestDto;
-        executionTargetId: string | null;
-      } & Partial<InlineHandoff>)
-    | {
-        objectiveId: string;
-        status: 'rejected';
-        reason: LaunchRejectionReason;
-        message: string;
-        targetReason?: TargetUnavailableReason;
-      }
-  );
-
-/**
- * What an orchestrator hands its subagent for a delegated (inline) request:
- * the request id to attach with, the lease end, and the exact attach command.
- */
-type InlineHandoff = {
-  executionRequestId: string;
-  delegationExpiresAt: string;
-  attachCommand: string;
-  /** Present when a re-send with the same operation id renewed the lease. */
-  leaseRenewed: boolean;
-};
-
-export type LaunchObjectivesResultDto = LaunchCoordinatorFields & {
-  missionId: string;
-  results: LaunchItemResult[];
-  pausedQueueIds: string[];
+  executor: LaunchExecutor;
 };
 
 function invalid(message: string): ApiError {
@@ -154,7 +87,7 @@ function optionalString(value: unknown, field: string, index: number): string | 
   return trimmed ? trimmed : undefined;
 }
 
-function parseExecutor(value: unknown, index: number): Executor {
+function parseExecutor(value: unknown, index: number): LaunchExecutor {
   if (value === undefined || value === null) return { kind: 'default' };
   if (typeof value !== 'object' || Array.isArray(value)) {
     throw invalid(`objectives[${index}].executor must be an object`);

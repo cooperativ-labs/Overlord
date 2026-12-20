@@ -6,6 +6,11 @@
  * through changes that land in between.
  */
 import { PARALLEL_BLOCKING_OBJECTIVE_STATES } from '@overlord/automations';
+import type {
+  AgentExecutionTargetDto,
+  DefaultExecutorDto,
+  ExecutionTargetListDto
+} from '@overlord/contract';
 
 import type { ServiceContext } from './context.js';
 import { ServiceError } from './errors.js';
@@ -22,26 +27,7 @@ import {
 } from './project-execution-target.js';
 import { assertLaunchResourceConnected } from './projects.js';
 
-export type DefaultExecutorDto =
-  | { kind: 'target'; executionTargetId: string; label: string; reachable: boolean }
-  | { kind: 'any' };
-
-export type AgentExecutionTargetDto = {
-  executionTargetId: string;
-  type: string;
-  label: string;
-  deviceLabel: string | null;
-  reachable: boolean;
-  resources: Array<{ resourceKey: string; connected: boolean }>;
-  /** Lowercased union reported by the target's runners; empty means unknown. */
-  supportedAgents: string[];
-};
-
-export type ExecutionTargetListDto = {
-  projectId: string;
-  targets: AgentExecutionTargetDto[];
-  defaultExecutor: DefaultExecutorDto;
-};
+export type { AgentExecutionTargetDto, DefaultExecutorDto, ExecutionTargetListDto };
 
 export type CapacityHoldReason = 'sibling_active' | 'manual' | 'no_instruction' | 'not_launchable';
 
