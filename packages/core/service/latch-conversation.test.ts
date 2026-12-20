@@ -962,7 +962,6 @@ for (const connector of ['claude', 'codex'] as const) {
     'question'
   ]) {
     test(`inbox alert: ${connector} ${phase}`, async () => {
-      const sent: unknown[] = [];
       const accepted = phase === 'idle' || phase === 'working';
       await withGateway(
         {
@@ -982,7 +981,6 @@ for (const connector of ['claude', 'codex'] as const) {
             });
           },
           onMessage: (message, session) => {
-            sent.push(message.type);
             session.send({
               type: 'operation_result',
               operationId: message.operationId,
@@ -1003,7 +1001,20 @@ for (const connector of ['claude', 'codex'] as const) {
               }
             }
           });
-          assert.deepEqual(sent, accepted ? ['send_message'] : []);
+          assert.deepEqual(
+            gateway.received,
+            accepted
+              ? [
+                  {
+                    type: 'send_message',
+                    operationEpoch: 'epoch-1',
+                    operationId: 'inbox',
+                    text: 'alert',
+                    origin: 'wake_alert'
+                  }
+                ]
+              : []
+          );
           assert.equal(outcome.status, accepted ? 'accepted' : 'refused');
           assert.equal(outcome.held, phase === 'working' ? true : undefined);
           if (phase === 'unqualified' && connector === 'codex')

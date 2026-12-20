@@ -348,7 +348,13 @@ function runConversationOperation({
       idleTimer = null;
       try {
         socket.send(
-          JSON.stringify({ type: 'send_message', operationEpoch: epoch, operationId, text })
+          JSON.stringify({
+            type: 'send_message',
+            operationEpoch: epoch,
+            operationId,
+            text,
+            ...(alert ? { origin: 'wake_alert' } : {})
+          })
         );
       } catch {
         abort('The answer could not be written to the Latch conversation socket.');
