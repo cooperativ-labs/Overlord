@@ -14,7 +14,7 @@ connector:
   harnessCapabilities:
     path: connectors/adapters/antigravity/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "1b6f608358e2b440342d5364b24a43ebfde8e28cbc72a3caad0906be667b876b"
+    digest: "be84d6036485656a292e339c578455d840b0948709dc7faa29be0aacdbddcaee"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.gemini/config/plugins/overlord"
   managedFiles:

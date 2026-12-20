@@ -22,7 +22,7 @@ import {
  */
 
 function readPath(record: Record<string, unknown>): unknown {
-  // `TargetFile` is Antigravity's `write_to_file` / `replace_file_content` path argument.
+  // Antigravity: `Path` for `write_file` / `edit_file`, `TargetFile` for the legacy file tools.
   for (const key of [
     'file_path',
     'filePath',
@@ -30,7 +30,8 @@ function readPath(record: Record<string, unknown>): unknown {
     'notebook_path',
     'notebookPath',
     'target',
-    'TargetFile'
+    'TargetFile',
+    'Path'
   ]) {
     if (typeof record[key] === 'string') return record[key];
   }
@@ -45,7 +46,9 @@ function readContent(record: Record<string, unknown>): unknown {
     'newText',
     'new_source',
     'text',
-    // Antigravity `write_to_file` and `replace_file_content`.
+    // Antigravity `write_file` and `edit_file`, then the legacy file tools.
+    'Content',
+    'Replacement',
     'CodeContent',
     'ReplacementContent'
   ]) {
@@ -61,13 +64,15 @@ function isOverwrite(record: Record<string, unknown>): boolean {
     'old_source',
     'replace_all',
     'edits',
-    // Antigravity `replace_file_content` and `multi_replace_file_content`.
+    // Antigravity `edit_file` (single and multi-edit), then the legacy replace tools.
+    'Target',
+    'Edits',
     'TargetContent',
     'ReplacementChunks'
   ]) {
     if (record[key] !== undefined && record[key] !== null) return true;
   }
-  // Antigravity `write_to_file` states replacement explicitly as a boolean.
+  // Antigravity `write_file` and `write_to_file` state replacement explicitly as a boolean.
   return record.Overwrite === true;
 }
 

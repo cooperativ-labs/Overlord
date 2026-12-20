@@ -884,6 +884,7 @@ test('supervisor: reconnect resumes the thread, reuses replayed cards, closes th
   first.deliver(approval(1, 'exec-b'));
   await tick(30);
   assert.equal(channel.calls.filter(call => call.path === '/requests').length, 2);
+  const callsBeforeReconnect = channel.calls.length;
   first.close();
   await tick(10);
   const second = connections[1]!;
@@ -908,8 +909,16 @@ test('supervisor: reconnect resumes the thread, reuses replayed cards, closes th
   );
   assert.ok(channel.calls.some(call => call.path === '/requests/req-2/resolved-elsewhere'));
   assert.ok(!channel.calls.some(call => call.path === '/requests/req-1/resolved-elsewhere'));
+  const replayedLease = channel.calls
+    .slice(callsBeforeReconnect)
+    .find(call => call.path === '/requests/req-1/lease');
   second.close();
   assert.equal((await running).reason, 'reconnect-exhausted');
+  assert.deepEqual(
+    replayedLease?.body,
+    { leaseId: 'lease-1' },
+    'the replay renews its existing lease'
+  );
 });
 
 // ── entry gate ────────────────────────────────────────────────────────────────

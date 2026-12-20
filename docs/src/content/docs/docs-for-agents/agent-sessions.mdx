@@ -241,8 +241,8 @@ change capture.
   differs from the last one recorded for the conversation (only a hash is kept); the launch
   prompt is skipped. The payload's `conversationId` is the native session id, a correlation alias
   only.
-- `PostToolUse` (matcher `write_to_file|replace_file_content|multi_replace_file_content|run_command`)
-  runs the core capture callback, which forwards to local `capture-change --agent antigravity`
+- `PostToolUse` (matcher `write_to_file|write_file|replace_file_content|multi_replace_file_content|edit_file|run_command`)
+  runs the core capture callback (`write_file` and `edit_file` name their destination in `Path`), which forwards to local `capture-change --agent antigravity`
   only when `OVERLORD_OBJECTIVE_ID` is in the launch environment. The payload never carries tool
   output; error text is not retained.
 - The live `Stop` path is the once-per-objective delivery reminder from `hook-event`, skipped while

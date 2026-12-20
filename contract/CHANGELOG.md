@@ -43,7 +43,7 @@ Runners distinguish delivery alerts from other reminders (ADR 0188).
   text and matches only a whole prompt equal to one of them; `hook-event` skips a match as
   `harness_notification`. A person's prompt that only starts like an alert is still recorded. The
   alert texts are unchanged and are now a cross-repository marker shared with Latch. Connectors
-  0.3.125.
+  0.3.126.
 
 ### Version
 

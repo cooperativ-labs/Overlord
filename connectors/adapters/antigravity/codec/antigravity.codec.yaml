@@ -52,8 +52,9 @@ events:
   # Fires after the call ran, success or failure. `error` is documented as "empty if successful"
   # (hooks doc, PostToolUse input), and agy 1.4.3 made a failing PostToolUse hook leave the tool
   # result unchanged, so this rule is observational by construction. Only the decoded outcome is
-  # kept; the error text is never retained. `write_to_file`, `replace_file_content`, and
-  # `multi_replace_file_content` name their destination in `TargetFile`.
+  # kept; the error text is never retained. `write_file` and `edit_file` name their destination
+  # in `Path` (a multi-edit is one `edit_file` call on one file, with `Edits`). The legacy
+  # `write_to_file`, `replace_file_content` and `multi_replace_file_content` use `TargetFile`.
   - native: PostToolUse
     kind: tool.completed
     origin: agent
@@ -64,3 +65,4 @@ events:
     fileEditKind: file.edited
     filePathPaths:
       - TargetFile
+      - Path

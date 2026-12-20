@@ -11,10 +11,10 @@
     "cwd": "/workspace/project",
     "toolCall": {
       "id": "toolu_write_1",
-      "name": "write_to_file",
+      "name": "write_file",
       "args": {
-        "TargetFile": "/workspace/project/src/config.ts",
-        "CodeContent": "export {};\n"
+        "Path": "/workspace/project/src/config.ts",
+        "Content": "export {};\n"
       }
     },
     "stepIdx": 7

@@ -113,7 +113,7 @@ a tool call.
 | Antigravity event | Matcher / input | Script | Overlord path | Capability |
 | --- | --- | --- | --- | --- |
 | `PreInvocation` | `lastUserInput`, `conversationId` | `hooks/overlord-pre-invocation.sh` | `ovld protocol hook-event --hook-type UserPromptSubmit` records a follow-up | `observe.prompt` ✅ |
-| `PostToolUse` | `write_to_file\|replace_file_content\|multi_replace_file_content\|run_command` | `hooks/overlord-post-tool-use.sh` (core) | `ovld protocol capture-change --agent antigravity` | `observe.fileEdit` ✅ |
+| `PostToolUse` | `write_to_file\|write_file\|replace_file_content\|multi_replace_file_content\|edit_file\|run_command` | `hooks/overlord-post-tool-use.sh` (core) | `ovld protocol capture-change --agent antigravity` | `observe.fileEdit` ✅ |
 | `Stop` | `continuation_active`, `fullyIdle` | `hooks/overlord-stop.sh` | `hook-event --hook-type Stop` answers the delivery reminder `{"decision":"continue","reason":…}` | Delivery reminder |
 
 Details:
@@ -130,7 +130,9 @@ Details:
   for the conversation (a hash is kept under the global data dir), and the first prompt of a
   launched session (turn 0, the launch prompt) is skipped as for every adapter. The cost is one
   `ovld` spawn per model call in a launched session.
-- **File capture.** The codec reads `toolCall.name`, `toolCall.args.TargetFile` and `error`.
+- **File capture.** The codec reads `toolCall.name`, the destination (`toolCall.args.Path` for `write_file` and
+  `edit_file`, `TargetFile` for the legacy file tools) and `error`. The `write_file` and
+  `edit_file` shapes (single and multi-edit) were recorded live on agy 1.6.0.
   `error` is "empty if successful", so an empty or absent `error` is `ok` (codec field
   `outcomeErrorPath`). Only an `ok` edit records `declared_edit` evidence; a failed edit records
   `outcome_partial`; `run_command` records `shell_activity_unverified`.
@@ -141,3 +143,8 @@ Details:
 - **Older agy.** Before 1.5.4 payloads carry no `hookEventName`. The hooks still run: Stop and
   PreInvocation pass the hook type explicitly, while file capture matches no codec rule and
   records only callback health.
+- **Portable hooks (not adopted).** agy 1.6.1 loads the Agent Plugins 1.1.0 portable `hooks.json`,
+  which adds `UserPromptSubmit` in local sessions (App 2.39+ likewise). It could replace the
+  per-invocation `PreInvocation` prompt capture, and capture follow-ups in the App. Recommendation
+  only: record its payloads live first, keep the native `hooks.json` for older versions, and make
+  sure the two files cannot both fire. Its entries are not listed in `/hooks`.

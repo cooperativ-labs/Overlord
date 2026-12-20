@@ -51,7 +51,8 @@ export const AGENT_SESSION_CODECS: Record<string, CodecSpec> = {
         "outcomeErrorPath": "error",
         "fileEditKind": "file.edited",
         "filePathPaths": [
-          "TargetFile"
+          "TargetFile",
+          "Path"
         ]
       }
     ]

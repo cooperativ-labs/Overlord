@@ -118,11 +118,11 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "codec": "antigravity",
     "integrationShape": "callback",
     "capabilityTier": 0,
-    "descriptorDigest": "1b6f608358e2b440342d5364b24a43ebfde8e28cbc72a3caad0906be667b876b",
+    "descriptorDigest": "be84d6036485656a292e339c578455d840b0948709dc7faa29be0aacdbddcaee",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Antigravity CLI",
-      "verifiedVersion": "docs + agy changelog 1.5.13",
+      "verifiedVersion": "1.6.0",
       "versionRange": ">=1.5.4",
       "versionScheme": "semver"
     },
@@ -155,7 +155,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       "fixture": "fixtures/mutation-window-evidence.json",
       "reason": null,
       "evidenceRef": null,
-      "notes": "Only PostToolUse is registered, so evidence is post-only. A `write_to_file`, `replace_file_content` or `multi_replace_file_content` completion names its destination in `TargetFile`; the codec normalizes it to `file.edited` and decodes the outcome from `error` (empty or absent is success per the hook contract). Only an `ok` edit records objective-bound, non-exclusive `declared_edit`/`direct` evidence; a failed edit records `outcome_partial`, and `run_command` records `shell_activity_unverified`."
+      "notes": "Only PostToolUse is registered, so evidence is post-only. A `write_file` or `edit_file` completion names its destination in `Path` (multi-edit is one `edit_file` call on one file); the legacy `write_to_file`, `replace_file_content` and `multi_replace_file_content` use `TargetFile`; the codec normalizes it to `file.edited` and decodes the outcome from `error` (empty or absent is success per the hook contract). Only an `ok` edit records objective-bound, non-exclusive `declared_edit`/`direct` evidence; a failed edit records `outcome_partial`, and `run_command` records `shell_activity_unverified`."
     },
     "capabilities": {
       "observe.prompt": {
@@ -261,7 +261,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
       {
         "id": "outside-verification-survey",
         "severity": "medium",
-        "summary": "Antigravity was not part of the original harness verification survey. Its hook names, payload fields, response shapes and failure behavior are now established by the first-party hook contract, the build guide (\"any non-zero exit code is logged ... and ignored (failing open)\") and the agy release notes, and every graded capability is fixture-proven against that contract. The connector registers only fail-open observational and reminder hooks; it registers no decision hook, so no hook failure can block or approve a tool call. No live agy session at the 1.5.4 floor has been recorded (the local agy was 1.0.4).",
+        "summary": "Antigravity was not part of the original harness verification survey. Its hook names, payload fields, response shapes and failure behavior are now established by the first-party hook contract, the build guide (\"any non-zero exit code is logged ... and ignored (failing open)\") and the agy release notes, and every graded capability is fixture-proven against that contract. The connector registers only fail-open observational and reminder hooks; it registers no decision hook, so no hook failure can block or approve a tool call. A live agy 1.6.0 session recorded the `write_file` and single- and multi-edit `edit_file` PostToolUse shapes. No session at the 1.5.4 floor, or in the desktop App, has been recorded.",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -1305,7 +1305,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
   }
 ];
 
-export const HARNESS_CATALOG_DIGEST = '2d4bf89e1cf4e8911572015a1ed475c479e8517e50c99a3cf471700193ff0a71';
+export const HARNESS_CATALOG_DIGEST = '9ceb8a695eae398c193109b759c0a8caf25d0e288575225d083054db8e95bc62';
 
 export function findHarnessDescriptor(adapter: string): HarnessDescriptor | undefined {
   return HARNESS_DESCRIPTORS.find(entry => entry.adapter === adapter);
