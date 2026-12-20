@@ -39,7 +39,10 @@ import { asRecord, asRecordOrNull } from './records.js';
  * an exception.
  */
 
-export const NATIVE_HOOK_TYPES = ['UserPromptSubmit', 'Stop'] as const;
+export const NATIVE_HOOK_TYPES = ['UserPromptSubmit', 'Stop', 'Interrupt'] as const;
+
+/** Harnesses whose native `Interrupt` event Overlord records (Claude Code 2.1.335+, ADR 0192). */
+const INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude']);
 export type NativeHookType = (typeof NATIVE_HOOK_TYPES)[number];
 
 export type NativeHookEventResult = {
@@ -64,6 +67,8 @@ export type NativeHookEventResult = {
   objectiveId?: string | null;
   sessionId?: string | null;
   deliveryStatus?: { needed: boolean; reason: string | null };
+  interruption?: { by: string; source: string | null; reason: string | null; via: string | null };
+  coordinatorNotified?: boolean;
   hookOutput: Record<string, unknown>;
 };
 
@@ -251,6 +256,9 @@ export async function runNativeHookEvent({
   }
   const hookType = hookTypeFlag ?? nativeHookType ?? nativeEvent;
   if (!isNativeHookType(hookType)) return skip('unsupported_event', hookType);
+  if (hookType === 'Interrupt' && !INTERRUPT_AGENTS.has(normalizedAgent)) {
+    return skip('unsupported_event', hookType);
+  }
 
   const nativeSessionId =
     resolveNativeSessionId(codec, payload) ??
@@ -362,6 +370,45 @@ export async function runNativeHookEvent({
       eventId: stringOrNull(result.eventId),
       objectiveId: stringOrNull(result.objectiveId),
       sessionId: stringOrNull(result.sessionId),
+      hookOutput: {}
+    };
+  }
+
+  if (hookType === 'Interrupt') {
+    // Who stopped the turn, kept as the harness reported it (ADR 0192). Only an attached session
+    // with a key is recorded; the native prompt id makes a duplicated hook delivery a no-op.
+    if (!binding.sessionKey) return skip('no_session_key', hookType);
+    const flags: Record<string, string> = {};
+    const promptId = stringOrNull(readPath(payload, 'prompt_id'))?.trim();
+    if (promptId) flags['--turn-index'] = promptId;
+    for (const [field, flag] of [
+      ['source', '--interrupt-source'],
+      ['reason', '--interrupt-reason'],
+      ['via', '--interrupt-via']
+    ] as const) {
+      const value = stringOrNull(readPath(payload, field))?.trim();
+      if (value) flags[flag] = value;
+    }
+    const result = await post(flags);
+    if (!result) return skip('backend_error', hookType);
+    const interruption = asRecordOrNull(result.interruption);
+    return {
+      hookType,
+      recorded: Boolean(stringOrNull(result.eventId)),
+      eventId: stringOrNull(result.eventId),
+      objectiveId: stringOrNull(result.objectiveId),
+      sessionId: stringOrNull(result.sessionId),
+      ...(interruption
+        ? {
+            interruption: {
+              by: stringOrNull(interruption.by) ?? 'unknown',
+              source: stringOrNull(interruption.source),
+              reason: stringOrNull(interruption.reason),
+              via: stringOrNull(interruption.via)
+            }
+          }
+        : {}),
+      coordinatorNotified: result.coordinatorNotified === true,
       hookOutput: {}
     };
   }

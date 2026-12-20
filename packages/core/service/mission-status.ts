@@ -19,6 +19,7 @@ import {
 import { isManualAgentKey } from './manual-agent.js';
 import { getMissionSummary } from './missions.js';
 import { requestCoordination } from './orchestrations.js';
+import { readInterruption } from './session-interruption.js';
 
 const cursorLifetime = 86_400_000;
 
@@ -144,6 +145,27 @@ function recordedAnswer(
   };
 }
 
+/**
+ * The worker's open interruption (ADR 0192): set while an Interrupt alert is the session's latest
+ * event, cleared by any later activity such as a follow-up, an update or a delivery.
+ */
+function workerInterruption(row: {
+  worker_event_type: string | null;
+  worker_event_payload: string | null;
+  worker_event_at: string | null;
+}) {
+  if (row.worker_event_type !== 'alert') return null;
+  const interruption = readInterruption(row.worker_event_payload);
+  if (!interruption) return null;
+  return {
+    by: interruption.by,
+    source: interruption.source,
+    reason: interruption.reason,
+    via: interruption.via,
+    at: row.worker_event_at
+  };
+}
+
 async function snapshot(ctx: ServiceContext, missionId: string, controls: Controls) {
   const mission = await getMissionSummary({ ctx, missionId });
   // Select the latest lifecycle row independently for every objective. A busy worker
@@ -177,6 +199,9 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
     agent: string;
     phase: string;
     started_at: string;
+    worker_event_type: string | null;
+    worker_event_payload: string | null;
+    worker_event_at: string | null;
     progress_id: string | null;
     progress_type: string;
     progress_summary: string;
@@ -194,6 +219,7 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
       r.orchestration_id, c.owner_id orchestration_owner_id, c.closed_at orchestration_closed_at,
       c.revoked_at orchestration_revoked_at,
       s.id worker_id, s.agent_identifier agent, s.phase, s.started_at,
+      we.type worker_event_type, we.payload_json worker_event_payload, we.created_at worker_event_at,
       e.id progress_id, e.type progress_type, e.summary progress_summary, e.created_at progress_at,
       d.id delivery_id, d.summary delivery_summary, d.delivered_at
     FROM objectives o
@@ -206,6 +232,8 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
     LEFT JOIN orchestrations c ON c.id = r.orchestration_id
     LEFT JOIN agent_sessions s ON s.id = (SELECT id FROM agent_sessions
       WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND ended_at IS NULL AND deleted_at IS NULL ORDER BY started_at DESC, id DESC LIMIT 1)
+    LEFT JOIN mission_events we ON we.id = (SELECT id FROM mission_events
+      WHERE session_id=s.id AND workspace_id=o.workspace_id ORDER BY created_at DESC, id DESC LIMIT 1)
     LEFT JOIN mission_events e ON e.id = (SELECT id FROM mission_events
       WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND type IN (${UPDATE_EVENT_TYPES.map(() => '?').join(',')})
       ORDER BY created_at DESC, id DESC LIMIT 1)
@@ -394,7 +422,8 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
               sessionId: row.worker_id,
               agent: row.agent,
               phase: row.phase,
-              startedAt: row.started_at
+              startedAt: row.started_at,
+              interruption: workerInterruption(row)
             }
           : null,
         lastProgress: row.progress_id

@@ -267,7 +267,7 @@ value formats, conditional requirements, and examples.
 | `discover-project` | — | `--directory`, `--project-id`, `--workspace-id` |
 | `discuss-objective` | — | `--mission-id`, `--objective-id` |
 | `heartbeat` | `--session-key` | `--mission-id`, `--objective-id`, `--phase`, `--percent`, `--note` |
-| `hook-event` | `--hook-type` | `--prompt`, `--prompt-file`, `--mission-id`, `--objective-id`, `--session-key`, `--external-session-id`, `--turn-index`, `--agent`, `--payload-file`, `--hook-output` |
+| `hook-event` | `--hook-type` | `--prompt`, `--prompt-file`, `--mission-id`, `--objective-id`, `--session-key`, `--external-session-id`, `--turn-index`, `--interrupt-source`, `--interrupt-reason`, `--interrupt-via`, `--agent`, `--payload-file`, `--hook-output` |
 | `inbox` | `--mission-id` | `--objective-id`, `--session-key`, `--coordinator-key`, `--coordinator-key-file`, `--cursor`, `--limit`, `--wait-ms`, `--orchestration-id`, `--wait-for` |
 | `launch-objective` | `--objective-id` | `--mission-id`, `--agent`, `--model`, `--reasoning-effort`, `--execution-target-id`, `--operation-id`, `--session-key`, `--notifications-json`, `--notifications-file`, `--coordinate`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |
 | `launch-objectives` | `--mission-id`, `--objectives-json` or `--objectives-file` | `--operation-id`, `--session-key`, `--notifications-json`, `--notifications-file`, `--coordinate`, `--coordinator-key`, `--coordinator-key-file`, `--orchestration-id` |

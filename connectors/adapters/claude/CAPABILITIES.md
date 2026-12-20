@@ -6,7 +6,7 @@
 
 **Harness version verified** `2.1.353` · **range** `>=2.1.328` · **scheme** `semver`
 
-**Descriptor digest** `97082bba9c0160fb201b5022e59b28ce0c111c06003c3272dc44aa70744d21a8`
+**Descriptor digest** `20993cd8be522e53433a3fa1f1b4a79962da085c8cfbd0d0719c8ef79e4ff867`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -105,6 +105,7 @@ fixtures: `fixtures/saved-chat-resume.json`
 | `subagent-stop-unregistered` | medium | verified | implemented | fixture `fixtures/subagent-stop-background.json` |
 | `nested-session-inherits-launch-env` | medium | verified | implemented | fixture `fixtures/hook-nested-session-gate.json` |
 | `overlord-inbox-alert-recorded-as-follow-up` | medium | verified | implemented | fixture `fixtures/inbox-alert-prompt.json` |
+| `interrupted-turn-invisible` | medium | verified | implemented | fixture `fixtures/interrupt-esc.json` |
 
 **`shipped-stop-hook-inert`** — Fixed in coo:1323. The old Stop script called `ovld protocol hook-event --hook-type Stop`, which the CLI rejected, and gated on a `MISSION_ID` the pod did not set. The Stop hook is now an `mcp_tool` call: it binds through the launch environment or the native-session index that `attach` writes, `hook-event` accepts Stop and returns delivery status, and the reminder blocks at most once per session and objective. Failures fail open.
 
@@ -119,6 +120,8 @@ fixtures: `fixtures/saved-chat-resume.json`
 **`nested-session-inherits-launch-env`** — A `claude -p` started from a Bash tool of a launched session gets its own session id (2.1.317+, and on 2.1.329 even with `CLAUDE_CODE_DISABLE_NESTED_SESSION_ID=1`), so it never matches the native-session index. But it inherits the launch environment (mission, objective, session channel), which bound it to the parent's mission: its prompt would be recorded as the user's follow-up, its Stop could be told to deliver the parent's objective. Mitigated: Claude Code exports `CLAUDE_PID` to tool processes but not to MCP servers, so a hooks server that sees a `CLAUDE_PID` other than its own parent belongs to a nested session. Its follow-up and Stop hooks then ignore the launch binding (it may still bind through the index under its own id if its agent attaches); file capture keeps the launch objective because the nested process edits the same checkout for the same objective. Limit: a session launched by an `ovld` process that itself runs inside a Claude Code tool inherits that outer `CLAUDE_PID` and is treated as nested.
 
 **`overlord-inbox-alert-recorded-as-follow-up`** — Overlord wakes an idle Claude coordinator with a fixed inbox alert (Claude cloud through `claude -p --cloud`, Latch through its queue). Live on 2.1.353, UserPromptSubmit reports the alert verbatim in `prompt` with no field naming a sender, so it was recorded as a `user_follow_up` and could push real user directions out of attach's newest-ten `directives`. Mitigated (coo:1566.eefn, ADR 0191): one shared definition builds every alert and matches only a whole alert text; `hook-event` skips a match as `harness_notification` for Claude and Codex. A person's prompt that only starts like an alert is still recorded.
+
+**`interrupted-turn-invisible`** — Esc (or a plugin, another session or Latch) stops a Claude turn without a Stop event, so an interrupted worker looked busy: its coordinator was not told and mission-status showed nothing. Mitigated (coo:1566.zqmz, ADR 0192): the plugin registers the 2.1.335+ Interrupt hook as a fail-open `mcp_tool` hook (`overlord_hook_interrupt`); `hook-event --hook-type Interrupt` records one `alert` mission event per session and prompt with `by` person, session, system or unknown and the raw source, reason and via, writes one coordinator `interruption` notice, and mission-status shows `worker.interruption`. A Latch-hosted stop reads `system` in the raw hook; Latch's own requester is not read yet. Versions before 2.1.335 ignore the registration (validate warns, other hooks kept).
 
 ## Native decision shape
 

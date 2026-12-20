@@ -40,6 +40,12 @@ const cursorLifetime = 86_400_000;
 const COMPLETION_OPERATION_PREFIX = 'delivery:';
 const COMPLETION_TITLE_LIMIT = 200;
 const COMPLETION_SUMMARY_LIMIT = 1000;
+/**
+ * Operation ID prefix of the interruption notice Overlord stores when a
+ * coordinated worker's turn is interrupted (ADR 0192). Server-written only,
+ * like the completion, so a message's `interruption` field cannot be forged.
+ */
+const INTERRUPTION_OPERATION_PREFIX = 'interrupt:';
 
 /** A blocking worker question may be escalated to the human this long after storage (ADR 0177). */
 export const ESCALATION_DELAY_MS = 900_000;
@@ -488,6 +494,12 @@ function wire(row: MessageRow) {
           objectiveId: row.objective_id
         }
       : undefined,
+    interruption: row.operation_id.startsWith(INTERRUPTION_OPERATION_PREFIX)
+      ? {
+          eventId: row.operation_id.slice(INTERRUPTION_OPERATION_PREFIX.length),
+          objectiveId: row.objective_id
+        }
+      : undefined,
     transport: []
   };
 }
@@ -805,6 +817,87 @@ export async function completeDeliveredRun(
   }
 }
 
+/**
+ * Tells the coordinator that a worker's turn was interrupted (ADR 0192). Stores
+ * one server-written `interruption` message from the session's newest unsealed
+ * coordinated request, keyed by the interrupt event so a retried hook never
+ * writes a second one. A sealed (delivered) run or an uncoordinated session
+ * gets none. The body holds only server facts: an interrupt never means the
+ * worker delivered, failed or stopped for good. Call inside mailboxTransaction.
+ */
+export async function noticeInterruption(
+  ctx: ServiceContext,
+  input: {
+    eventId: string;
+    missionId: string;
+    objectiveId: string;
+    sessionId: string;
+    objectiveDisplayId: string;
+    byLabel: string;
+    now: string;
+  }
+): Promise<{ messageId: string; requestId: string } | undefined> {
+  const { db } = ctx;
+  const request = await db.get<{ id: string; orchestration_id: string }>(
+    `SELECT r.id, r.orchestration_id FROM execution_requests r
+     WHERE r.workspace_id = ? AND r.mission_id = ? AND r.objective_id = ?
+       AND r.orchestration_id IS NOT NULL AND r.mailbox_completed_at IS NULL
+       AND (r.launched_session_id = ? OR r.id = (SELECT execution_request_id FROM agent_sessions
+         WHERE id = ? AND workspace_id = ?))
+     ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
+    [
+      ctx.workspace.id,
+      input.missionId,
+      input.objectiveId,
+      input.sessionId,
+      input.sessionId,
+      ctx.workspace.id
+    ]
+  );
+  if (!request) return undefined;
+  const operationId = INTERRUPTION_OPERATION_PREFIX + input.eventId;
+  const existing = await db.get<{ id: string }>(
+    `SELECT id FROM orchestration_messages
+     WHERE orchestration_id = ? AND sender = ? AND operation_id = ?`,
+    [request.orchestration_id, request.id, operationId]
+  );
+  if (existing) return { messageId: existing.id, requestId: request.id };
+  const body = [
+    `The worker's turn on ${input.objectiveDisplayId} was interrupted by ${input.byLabel}.`,
+    'It has not delivered. It may still continue on its own or after a follow-up, so do not treat it as finished or failed.',
+    'Check mission-status for its current state before relaunching it.'
+  ].join('\n\n');
+  const counter = await db.get<{ sequence: string }>(
+    `UPDATE orchestrations SET mailbox_sequence = mailbox_sequence + 1 WHERE id = ?
+     RETURNING CAST(mailbox_sequence AS TEXT) AS sequence`,
+    [request.orchestration_id]
+  );
+  const messageId = newId();
+  await db.run(
+    `INSERT INTO orchestration_messages
+     (id,workspace_id,mission_id,orchestration_id,request_id,sequence,sender,sender_session_id,
+      recipient,operation_id,payload_digest,kind_base64,body_base64,needs_reply,blocking,stored_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?)`,
+    [
+      messageId,
+      ctx.workspace.id,
+      input.missionId,
+      request.orchestration_id,
+      request.id,
+      counter!.sequence,
+      request.id,
+      input.sessionId,
+      coordinator,
+      operationId,
+      hashSessionKey(operationId),
+      Buffer.from('interruption').toString('base64'),
+      Buffer.from(body).toString('base64'),
+      input.now
+    ]
+  );
+  return { messageId, requestId: request.id };
+}
+
 /** At most `limit` characters, never splitting a code point. */
 function excerpt(text: string, limit: number) {
   const points = [...text];
@@ -1006,7 +1099,10 @@ function ownerMessage(message: OwnerMessageRow) {
       : {}),
     wakeStatus: ownerWakeStatus(message.wake_status, message.wake_error),
     unanswered: Boolean(message.needs_reply) && answeredAt === null,
-    ...(message.operation_id.startsWith(COMPLETION_OPERATION_PREFIX) ? { completion: true } : {})
+    ...(message.operation_id.startsWith(COMPLETION_OPERATION_PREFIX) ? { completion: true } : {}),
+    ...(message.operation_id.startsWith(INTERRUPTION_OPERATION_PREFIX)
+      ? { interruption: true }
+      : {})
   };
 }
 

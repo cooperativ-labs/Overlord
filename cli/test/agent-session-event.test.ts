@@ -57,6 +57,8 @@ test('Claude Channel 1 protocol registrations survive as fail-open mcp_tool hook
   assert.deepEqual(toolsFor('PostToolUse'), ['overlord_hook_post_tool_use']);
   assert.deepEqual(toolsFor('UserPromptSubmit'), ['overlord_hook_user_prompt_submit']);
   assert.deepEqual(toolsFor('Stop'), ['overlord_hook_stop']);
+  // Claude Code 2.1.335+ (ADR 0192); older versions ignore the entry and keep the others.
+  assert.deepEqual(toolsFor('Interrupt'), ['overlord_hook_interrupt']);
   for (const hook of Object.keys(hooks.hooks).flatMap(hooksFor)) {
     assert.equal(hook.type, 'mcp_tool');
     assert.equal(hook.server, 'plugin:overlord:overlord-hooks');

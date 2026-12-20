@@ -158,6 +158,11 @@ import {
 } from './report-draft.js';
 import { enqueueRunQueueDispatch, retireEmptyRunQueues } from './run-queue.js';
 import {
+  type Interruption,
+  readInterruption,
+  recordInterruptHook
+} from './session-interruption.js';
+import {
   findSessionByKey,
   followUpRecoveryInstruction,
   type InstructionStyle,
@@ -1607,11 +1612,11 @@ async function stopHookDeliveryStatus({
     candidate => candidate.id === session.objective_id
   );
   const latest = (await ctx.db.get(
-    `SELECT type FROM mission_events
+    `SELECT type, payload_json FROM mission_events
        WHERE workspace_id = ? AND session_id = ?
        ORDER BY created_at DESC LIMIT 1`,
     [ctx.workspace.id, session.id]
-  )) as { type: string } | undefined;
+  )) as { type: string; payload_json: string | null } | undefined;
   const identity = {
     eventId: null,
     objectiveId: objective?.id ?? session.objective_id,
@@ -1621,7 +1626,9 @@ async function stopHookDeliveryStatus({
     !objective ||
     objective.state !== 'executing' ||
     session.delivery_state === 'delivered' ||
-    latest?.type === 'ask'
+    latest?.type === 'ask' ||
+    // A Stop right after an interrupt ends the interrupted turn, not finished work (ADR 0192).
+    (latest?.type === 'alert' && readInterruption(latest.payload_json) !== null)
   ) {
     return { ...identity, deliveryStatus: NO_DELIVERY_NEEDED };
   }
@@ -1644,7 +1651,8 @@ export async function recordHookEvent({
   prompt,
   sessionKey,
   externalSessionId,
-  turnIndex
+  turnIndex,
+  interrupt
 }: {
   ctx: ServiceContext;
   missionId: string;
@@ -1653,14 +1661,28 @@ export async function recordHookEvent({
   sessionKey?: string | null;
   externalSessionId?: string | null;
   turnIndex?: string | null;
+  interrupt?: { source?: string | null; reason?: string | null; via?: string | null };
 }): Promise<{
   eventId: string | null;
   objectiveId: string | null;
   sessionId: string | null;
   deliveryStatus?: HookDeliveryStatus;
+  interruption?: Interruption;
+  coordinatorNotified?: boolean;
 }> {
   if (hookType === 'Stop') {
     return stopHookDeliveryStatus({ ctx, missionId, sessionKey: sessionKey ?? null });
+  }
+  if (hookType === 'Interrupt') {
+    return recordInterruptHook({
+      ctx,
+      missionId,
+      sessionKey: sessionKey ?? null,
+      source: interrupt?.source,
+      reason: interrupt?.reason,
+      via: interrupt?.via,
+      promptId: turnIndex
+    });
   }
   if (hookType !== 'UserPromptSubmit') {
     throw new ServiceError(`Unsupported hook type: ${hookType}`, 'validation_error');

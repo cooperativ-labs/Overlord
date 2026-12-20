@@ -103,7 +103,7 @@ sessionLifecycle:
     responseShapeVersion: 1
     sideEffects: []
     notes:
-      - 'Snapshot fields: mission (MissionSummary), objectives in position order with id, displayId, title, state, position, assignedAgent, queue, executionRequest, worker, lastProgress, blockers, pendingDecisions, answerDeliveries and delivery. The cursor is scoped to the workspace and mission and lasts 24 hours.'
+      - 'Snapshot fields: mission (MissionSummary), objectives in position order with id, displayId, title, state, position, assignedAgent, queue, executionRequest, worker, lastProgress, blockers, pendingDecisions, answerDeliveries and delivery. worker carries interruption { by, source, reason, via, at } while an Interrupt alert is the latest event of the worker session, else null (ADR 0192). The cursor is scoped to the workspace and mission and lasts 24 hours.'
       - 'Mission reference required. Without a cursor returns snapshot, mission, ordered objectives and cursor. With cursor and optional wait-ms (0..5000), returns changed with the same fields, timeout with cursor, or cursor_expired.'
       - 'Blockers and pending decisions include reason, responsible actor, authorized actions and a nullable human route. Answer delivery reports the observed lifecycle without exposing the recorded answer. Native approval is a human decision.'
       - "Optional capacity (ADR 0170): { parallelAllowed, activeObjectiveIds, launchableNow, held: [{ objectiveId, reason }], defaultExecutor }. held reason is sibling_active, manual, no_instruction or not_launchable; launchableNow is computed with the launch checks (sibling lock, objective state, assigned agent, instructions), ignores Run Queue membership, and is an advisory snapshot that launch re-checks under the mission lock. defaultExecutor is the caller's web-app target selection ({ kind: target, executionTargetId, label, reachable }) or { kind: any }. capacity is part of the cursor hash."
@@ -382,10 +382,10 @@ sessionLifecycle:
 
   hook-event:
     transport: protocol
-    cliSummary: 'Record a connector lifecycle hook (UserPromptSubmit, Stop)'
+    cliSummary: 'Record a connector lifecycle hook (UserPromptSubmit, Stop, Interrupt)'
     cliObjectiveScope: true
     cliCacheOptionalSessionKey: true
-    description: 'Record a connector lifecycle hook: a UserPromptSubmit follow-up, or the Stop delivery status (ADR 0087)'
+    description: 'Record a connector lifecycle hook: a UserPromptSubmit follow-up, the Stop delivery status (ADR 0087), or an Interrupt of the turn (ADR 0192)'
     requiredFlags: [--hook-type]
     requiresSessionKey: false
     optionalFlags:
@@ -396,13 +396,16 @@ sessionLifecycle:
       - --session-key
       - --external-session-id
       - --turn-index
+      - --interrupt-source
+      - --interrupt-reason
+      - --interrupt-via
       - --agent
       - --payload-file
       - --hook-output
     promptInput:
       flag: --prompt
       fileAlternative: --prompt-file
-    hookTypes: [UserPromptSubmit, Stop]
+    hookTypes: [UserPromptSubmit, Stop, Interrupt]
     rules:
       - 'UserPromptSubmit records one user_follow_up mission event, idempotent on hook type, mission, native session or session, turn index and prompt hash; it never reopens execution'
       - 'Stop is read-only and returns deliveryStatus { needed, reason }: needed only for an open session located by --session-key whose objective is executing, undelivered, and whose latest activity is not an ask. It records no event'
@@ -414,8 +417,11 @@ sessionLifecycle:
       - "Native mode maps the payload event to a canonical hook type through the connector codec: a rule of kind prompt.submitted is UserPromptSubmit (Antigravity PreInvocation lastUserInput). A prompt from such a per-invocation event is recorded only when it differs from the last one recorded for the native session (only a hash is kept). --hook-type may name the native event or its canonical type (ADR 0090)"
       - "Native mode locates the session-key cache in the payload's codec-declared project root when it names an existing directory, else the process working directory; this never selects the binding (ADR 0090)"
       - 'The Stop reminder hookOutput is {decision: continue, reason} for Antigravity and {decision: block, reason} for Claude and Codex; it is also skipped when the payload sets continuation_active or fullyIdle false (ADR 0090)'
+      - "Interrupt (Claude Code 2.1.335+, ADR 0192) records one alert mission event for an open session located by --session-key, idempotent on mission, session and --turn-index (the native prompt_id); payload { hookType: Interrupt, interruption: { by, source, reason, via, promptId } } where by is person (source user), session, system or unknown and source, reason and via are the native tokens or null. It writes one server-authored interruption mailbox message (operation id interrupt:<eventId>) to the coordinator of the session's newest unsealed coordinated request, and none for an uncoordinated, delivered or unknown session. It changes no objective, session or delivery state and never means delivery or failure. Returns { eventId, objectiveId, sessionId, interruption, coordinatorNotified }; hookOutput is always {}"
+      - 'Stop returns needed false while an Interrupt alert is the session latest event (ADR 0192)'
     sideEffects:
       - appends-mission-event-type-user_follow_up-for-UserPromptSubmit
+      - appends-mission-event-type-alert-and-one-interruption-mailbox-message-for-Interrupt
       - persists-external-session-id-on-the-resolved-session
 
   deliver:
@@ -826,6 +832,7 @@ missionDiscovery:
     notes:
       - 'CLI --wait-for <1..86400 seconds> repeats the bounded server wait (at most 5000 ms per call) with no model call or acknowledgement. Prints the last page; exit 0 on mail, 2 on timeout, 1 on error. Not combined with --wait-ms (ADR 0177).'
       - 'A message Overlord stored for an accepted delivery carries completion { outcome: delivered, deliveryId, objectiveId }. Only the server sets it (ADR 0187).'
+      - 'A message Overlord stored for a worker interruption carries interruption { eventId, objectiveId }. Only the server sets it (ADR 0192).'
     sideEffects: [record-first-fetch]
 
   ack:

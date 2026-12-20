@@ -1,0 +1,103 @@
+{
+  "probe": "scripts/probes/claude-subagent-delivery-gate/run-probe.sh",
+  "recordedAt": "2026-12-20",
+  "claudeCodeVersion": "2.1.353",
+  "note": "Live claude -p against a scripted Messages API, isolated HOME and settings, command hooks only. Agent ids are random per run and omitted.",
+  "runs": [
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W2:R2:ignore,W3:R3:delivers",
+      "gateFail": null,
+      "subagentStops": [
+        {
+          "agent": "a896534e4535bbd96",
+          "requestId": "R2",
+          "blocked": true
+        },
+        {
+          "agent": "a896534e4535bbd96",
+          "requestId": "R2",
+          "skipped": "stop_hook_active"
+        },
+        {
+          "agent": "a8bab430b9eea62b0",
+          "requestId": "R3",
+          "skipped": "delivered"
+        }
+      ],
+      "gateErrors": [],
+      "reports": {
+        "W2": ["work done", "work done, still not delivering"],
+        "W3": ["delivered R3"]
+      },
+      "delivered": ["R3"],
+      "mainResult": "MAIN DONE",
+      "agentTool": "Agent"
+    },
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W1:R1:forget,W4:R4:none",
+      "gateFail": "throw",
+      "subagentStops": [],
+      "gateErrors": ["simulated hook failure", "simulated hook failure", "simulated hook failure"],
+      "reports": {
+        "W4": ["unrelated work done"],
+        "W1": ["work done"]
+      },
+      "delivered": [],
+      "mainResult": "MAIN DONE",
+      "agentTool": "Agent"
+    },
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W1:R1:forget",
+      "gateFail": "exit",
+      "subagentStops": [],
+      "gateErrors": [],
+      "reports": {
+        "W1": ["work done"]
+      },
+      "delivered": [],
+      "mainResult": "MAIN DONE",
+      "agentTool": "Agent"
+    },
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W1:R1:forget",
+      "gateFail": "hang",
+      "subagentStops": [],
+      "gateErrors": [],
+      "reports": {
+        "W1": ["work done"]
+      },
+      "delivered": [],
+      "mainResult": "MAIN DONE",
+      "agentTool": "Agent"
+    },
+    {
+      "claudeCodeVersion": "2.1.353",
+      "workers": "W1:R1:forget,W4:R4:none",
+      "gateFail": null,
+      "subagentStops": [
+        {
+          "skipped": "unbound",
+          "worker": "W4"
+        },
+        {
+          "requestId": "R1",
+          "blocked": true
+        },
+        {
+          "requestId": "R1",
+          "skipped": "delivered"
+        }
+      ],
+      "reports": {
+        "W4": ["unrelated work done"],
+        "W1": ["work done", "delivered R1"]
+      },
+      "delivered": ["R1"],
+      "mainResult": "MAIN DONE"
+    }
+  ]
+}

@@ -217,6 +217,13 @@ Only Overlord can set the `completion` field. An agent that ends its turn, posts
 an update or writes "done" has not delivered. A repeated delivery call, or a
 later follow-up delivery on the same run, adds no second message.
 
+When someone stops a Claude worker's turn (Esc in its terminal, another
+session, a plugin or Latch), Overlord puts one message of kind `interruption`
+in the coordinator's inbox, with an `interruption` field naming the objective.
+It says who stopped the turn and that the worker has not delivered and may
+continue. `mission-status` shows `worker.interruption` until the worker does
+something else. Interruption messages do not alert an idle coordinator.
+
 | Coordinator | How it learns of the delivery |
 | --- | --- |
 | Waiting with `inbox --wait-for`, `overlord_inbox` with `waitMs`, or `mission-status` with its key | The wait returns, usually in well under a second. |

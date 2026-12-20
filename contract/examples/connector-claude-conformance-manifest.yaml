@@ -4,7 +4,7 @@
 #
 # Validate with: ovld contract check conformance-manifest.yaml
 
-contractVersion: "189.17.2"
+contractVersion: "189.18.0"
 componentType: connector
 componentKey: claude
 label: "Claude Code Connector"
@@ -20,7 +20,7 @@ connector:
   harnessCapabilities:
     path: connectors/adapters/claude/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "97082bba9c0160fb201b5022e59b28ce0c111c06003c3272dc44aa70744d21a8"
+    digest: "20993cd8be522e53433a3fa1f1b4a79962da085c8cfbd0d0719c8ef79e4ff867"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.claude"
   managedFiles:

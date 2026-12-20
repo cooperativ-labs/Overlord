@@ -33,6 +33,26 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.18.0] - 2026-12-20
+
+### Added
+
+- `hook-event --hook-type Interrupt` (ADR 0192, coo:1566.zqmz): Claude Code 2.1.335+ reports who
+  stopped a turn. The Claude plugin registers it as a fail-open `mcp_tool` hook
+  (`overlord_hook_interrupt`). The backend records one `alert` mission event per session and native
+  `prompt_id` with `{hookType: Interrupt, interruption: {by, source, reason, via, promptId}}`
+  (`by` is person, session, system or unknown), and stores one server-written `interruption`
+  mailbox message to the coordinator of the session's unsealed coordinated request, carrying
+  `interruption {eventId, objectiveId}`. New optional flags `--interrupt-source`,
+  `--interrupt-reason`, `--interrupt-via`. `mission-status` adds `worker.interruption`. A Stop
+  while the interrupt is the session's latest event is not reminded. No objective, session or
+  delivery state changes. Additive: older clients ignore the new field, kind and event payload.
+  Connectors 0.3.127.
+
+### Version
+
+- Minor contract version 189.18.0, from 189.17.2.
+
 ## [189.17.2] - 2026-12-20
 
 ### Changed
