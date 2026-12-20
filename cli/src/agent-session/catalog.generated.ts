@@ -282,7 +282,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "codec": "claude",
     "integrationShape": "callback",
     "capabilityTier": 0,
-    "descriptorDigest": "a749bde1588fd1dea25e177c81305a1c1e34a22de7241d8724b85891c9a094cb",
+    "descriptorDigest": "97082bba9c0160fb201b5022e59b28ce0c111c06003c3272dc44aa70744d21a8",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Claude Code",
@@ -466,6 +466,14 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "id": "nested-session-inherits-launch-env",
         "severity": "medium",
         "summary": "A `claude -p` started from a Bash tool of a launched session gets its own session id (2.1.317+, and on 2.1.329 even with `CLAUDE_CODE_DISABLE_NESTED_SESSION_ID=1`), so it never matches the native-session index. But it inherits the launch environment (mission, objective, session channel), which bound it to the parent's mission: its prompt would be recorded as the user's follow-up, its Stop could be told to deliver the parent's objective. Mitigated: Claude Code exports `CLAUDE_PID` to tool processes but not to MCP servers, so a hooks server that sees a `CLAUDE_PID` other than its own parent belongs to a nested session. Its follow-up and Stop hooks then ignore the launch binding (it may still bind through the index under its own id if its agent attaches); file capture keeps the launch objective because the nested process edits the same checkout for the same objective. Limit: a session launched by an `ovld` process that itself runs inside a Claude Code tool inherits that outer `CLAUDE_PID` and is treated as nested.",
+        "verification": "verified",
+        "mitigation": "implemented",
+        "trackedAs": null
+      },
+      {
+        "id": "overlord-inbox-alert-recorded-as-follow-up",
+        "severity": "medium",
+        "summary": "Overlord wakes an idle Claude coordinator with a fixed inbox alert (Claude cloud through `claude -p --cloud`, Latch through its queue). Live on 2.1.353, UserPromptSubmit reports the alert verbatim in `prompt` with no field naming a sender, so it was recorded as a `user_follow_up` and could push real user directions out of attach's newest-ten `directives`. Mitigated (coo:1566.eefn, ADR 0191): one shared definition builds every alert and matches only a whole alert text; `hook-event` skips a match as `harness_notification` for Claude and Codex. A person's prompt that only starts like an alert is still recorded.",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -1297,7 +1305,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
   }
 ];
 
-export const HARNESS_CATALOG_DIGEST = '3cbf815883c72fa7d4a4fc1c33d1f76bcb8e77e43255b6ff9731379d0b0f4564';
+export const HARNESS_CATALOG_DIGEST = '2d4bf89e1cf4e8911572015a1ed475c479e8517e50c99a3cf471700193ff0a71';
 
 export function findHarnessDescriptor(adapter: string): HarnessDescriptor | undefined {
   return HARNESS_DESCRIPTORS.find(entry => entry.adapter === adapter);

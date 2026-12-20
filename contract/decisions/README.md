@@ -50,6 +50,7 @@ record and the index disagree.
 - [0183 — A mission with queued objectives cannot change project](0183-mission-with-queued-objectives-cannot-change-project.md)
 - [0189 — Delivery wakes for verified Codex coordinators](0189-codex-coordinator-delivery-wake.md)
 - [0190 — Fit inbox waits to the host that runs them](0190-host-fit-inbox-waits.md)
+- [0191 — One inbox alert marker for Overlord and Latch](0191-inbox-alert-marker.md)
 - [0188 — Default completion alerts for reachable coordinators](0188-default-completion-alerts.md)
 - [0187 — Coordinator delivery completions](0187-coordinator-delivery-completions.md)
 - [0186 — Coordinator by default and adoption of running requests](0186-coordinator-by-default-and-adoption.md)

@@ -33,6 +33,22 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.17.2] - 2026-12-20
+
+### Changed
+
+- `protocol.md` native hook mode: an Overlord inbox alert submitted to a Claude or Codex
+  coordinator (Claude cloud, Latch) is not a user follow-up and records nothing (ADR 0191,
+  coo:1566.eefn). One definition in `packages/core/service/inbox-alert.ts` builds every alert
+  text and matches only a whole prompt equal to one of them; `hook-event` skips a match as
+  `harness_notification`. A person's prompt that only starts like an alert is still recorded. The
+  alert texts are unchanged and are now a cross-repository marker shared with Latch. Connectors
+  0.3.125.
+
+### Version
+
+- Patch contract version 189.17.2, from 189.17.1.
+
 ## [189.17.1] - 2026-12-20
 
 ### Changed

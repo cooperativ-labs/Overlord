@@ -4,7 +4,8 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 import type { LocalTargetCapabilities } from './local-target/types.ts';
-import { inboxAlert, claudeWakeDisabled } from './claude-cloud-wake-policy.ts';
+import { claudeWakeDisabled, inboxAlert } from './claude-cloud-wake-policy.ts';
+import { codexInboxAlert } from './inbox-alert.ts';
 import { latchWakeRegistration, type LiveRoute } from './latch-wake.ts';
 
 const root = () => process.env.LATCH_HOME || join(homedir(), '.latch');
@@ -113,7 +114,10 @@ export async function executeLatchWake(
     providerSessionId: id,
     operationId: 'overlord-inbox-' + input.wakeId,
     text: route.codexThreadId
-      ? `Overlord inbox alert. A worker delivered. Read the inbox for orchestration ${input.orchestrationId} in mission ${route.missionId} using your existing coordinator credentials, then decide whether to act or wait.`
+      ? codexInboxAlert({
+          orchestrationId: String(input.orchestrationId),
+          missionId: String(route.missionId)
+        })
       : inboxAlert(input.delivered),
     waitForIdleMs: 0,
     notAfter: String(input.deadline),

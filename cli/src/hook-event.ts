@@ -6,6 +6,7 @@ import {
   resolveNativeEventName,
   resolveNativeSessionId
 } from '@overlord/core/service/agent-session/pure/codec';
+import { isOverlordInboxAlert } from '@overlord/core/service/inbox-alert';
 import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
@@ -106,10 +107,19 @@ const HARNESS_NOTIFICATION_PROMPT_PREFIXES: Record<string, readonly string[]> = 
   claude: ['<task-notification>']
 };
 
+/**
+ * Harnesses that Overlord wakes with an inbox alert: Claude (cloud and Latch) and Codex (Latch).
+ * An alert reaches UserPromptSubmit as a bare prompt with no field naming its sender, so it is
+ * recognized by its whole text, built and matched by one definition (ADR 0191).
+ */
+const INBOX_ALERT_AGENTS: ReadonlySet<string> = new Set(['claude', 'codex']);
+
 export function isHarnessNotificationPrompt(agent: string, prompt: string): boolean {
-  const prefixes = HARNESS_NOTIFICATION_PROMPT_PREFIXES[agent.trim().toLowerCase()] ?? [];
+  const key = agent.trim().toLowerCase();
+  const prefixes = HARNESS_NOTIFICATION_PROMPT_PREFIXES[key] ?? [];
   const text = prompt.trimStart();
-  return prefixes.some(prefix => text.startsWith(prefix));
+  if (prefixes.some(prefix => text.startsWith(prefix))) return true;
+  return INBOX_ALERT_AGENTS.has(key) && isOverlordInboxAlert(prompt);
 }
 
 /** Claude sends a boolean. A templated `mcp_tool` input arrives as the string "true". */

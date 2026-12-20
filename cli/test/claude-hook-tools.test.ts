@@ -669,6 +669,47 @@ test('UserPromptSubmit: a harness <task-notification> is never recorded as a fol
   assert.equal(protocolBodies().length, 0);
 });
 
+test('UserPromptSubmit: a live Overlord inbox alert is never recorded as a follow-up (MCP = CLI)', async () => {
+  const recorded = fixturePayload('inbox-alert-prompt.json').cloudAlertPrompt as Payload;
+
+  resetBackend();
+  const mcpScope = makeScope();
+  seedAttach(mcpScope);
+  const answer = await callHookTool(
+    baseEnv(mcpScope, launchEnv),
+    'overlord_hook_user_prompt_submit',
+    templated(withCwd(recorded, mcpScope.workspace), PROMPT_FIELDS)
+  );
+  assert.deepEqual(answer, {});
+  assert.equal(protocolBodies().length, 0);
+
+  resetBackend();
+  const cliScope = makeScope();
+  seedAttach(cliScope);
+  const cli = await runCli(
+    [
+      'protocol',
+      'hook-event',
+      '--agent',
+      'claude',
+      '--hook-type',
+      'UserPromptSubmit',
+      '--payload-file',
+      '-'
+    ],
+    {
+      stdin: JSON.stringify(withCwd(recorded, cliScope.workspace)),
+      env: baseEnv(cliScope, launchEnv),
+      cwd: cliScope.workspace
+    }
+  );
+  assert.equal(cli.code, 0, cli.stderr);
+  const result = JSON.parse(cli.stdout) as Record<string, unknown>;
+  assert.equal(result.skipped, 'harness_notification');
+  assert.deepEqual(result.hookOutput, {});
+  assert.equal(protocolBodies().length, 0);
+});
+
 test('Stop: the delivery reminder waits until background subagents finish (MCP = CLI)', async () => {
   const reason = 'Objective coo:900.abcd is still executing and has not been delivered.';
   const recorded = fixturePayload('subagent-stop-background.json');

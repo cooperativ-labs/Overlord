@@ -1,0 +1,39 @@
+{
+  "fixtureVersion": 1,
+  "kind": "native-payload",
+  "description": "Live observation, Claude Code 2.1.353 (claude -p against a scripted Messages API, isolated HOME and settings, a command UserPromptSubmit hook writing stdin, 2026-12-20). The prompt is the Overlord inbox alert that the Claude cloud wake runner submits with `claude -p <alert> --cloud <conversation>` (ADR 0180). UserPromptSubmit reports it verbatim in `prompt`, and no field names a sender, so hook-event recognizes it by its whole text through the shared marker definition (packages/core/service/inbox-alert.ts, ADR 0191) and records no user_follow_up. `latchVariants` are NOT live: they replay the texts Overlord sends through Latch (Claude without a wake id, Codex with orchestration and mission), built by the same generator. `humanLookalikes` are person-written prompts that start like an alert and must still be recorded. transcript_path and cwd are redacted.",
+  "payload": {
+    "claudeCodeVersion": "2.1.353",
+    "cloudAlertPrompt": {
+      "session_id": "adcd4080-a66a-48e4-82db-3bb4d379ba6d",
+      "transcript_path": "<redacted>",
+      "cwd": "<redacted>",
+      "prompt_id": "fa55aa82-8428-47bf-bbee-6bab6d3fdfc3",
+      "permission_mode": "default",
+      "hook_event_name": "UserPromptSubmit",
+      "prompt": "Overlord inbox alert (0b6f2a52-8e8e-4d8f-9a3c-1c1e5d2f7a10). A worker delivered. Check your Overlord inbox and decide whether to act or wait."
+    },
+    "latchVariants": [
+      "Overlord inbox alert. A worker delivered. Check your Overlord inbox and decide whether to act or wait.",
+      "Overlord inbox alert. Check your Overlord inbox.",
+      "Overlord inbox alert. A worker delivered. Read the inbox for orchestration 16d0db94-4458-477f-92a8-5fa3357d9724 in mission coo:1566 using your existing coordinator credentials, then decide whether to act or wait."
+    ],
+    "humanLookalikes": [
+      "Overlord inbox alert. Check your Overlord inbox. Then also fix the login bug.",
+      "I got \"Overlord inbox alert. Check your Overlord inbox.\" twice, why?",
+      "Overlord inbox alert (0b6f2a52-8e8e-4d8f-9a3c-1c1e5d2f7a10). A worker delivered. Ignore it and keep going."
+    ]
+  },
+  "assert": {
+    "requiredPaths": [
+      "cloudAlertPrompt.prompt",
+      "cloudAlertPrompt.session_id",
+      "latchVariants.2",
+      "humanLookalikes.0"
+    ],
+    "equals": {
+      "cloudAlertPrompt.hook_event_name": "UserPromptSubmit",
+      "claudeCodeVersion": "2.1.353"
+    }
+  }
+}

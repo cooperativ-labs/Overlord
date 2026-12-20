@@ -273,4 +273,17 @@ hazards:
     verification: verified
     mitigation: implemented
     fixture: fixtures/hook-nested-session-gate.json
+  - id: overlord-inbox-alert-recorded-as-follow-up
+    severity: medium
+    summary: >-
+      Overlord wakes an idle Claude coordinator with a fixed inbox alert (Claude cloud through
+      `claude -p --cloud`, Latch through its queue). Live on 2.1.353, UserPromptSubmit reports the
+      alert verbatim in `prompt` with no field naming a sender, so it was recorded as a
+      `user_follow_up` and could push real user directions out of attach's newest-ten
+      `directives`. Mitigated (coo:1566.eefn, ADR 0191): one shared definition builds every alert
+      and matches only a whole alert text; `hook-event` skips a match as `harness_notification`
+      for Claude and Codex. A person's prompt that only starts like an alert is still recorded.
+    verification: verified
+    mitigation: implemented
+    fixture: fixtures/inbox-alert-prompt.json
 unboundSessionFixture: fixtures/unbound-session.json
