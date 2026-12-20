@@ -21,7 +21,12 @@ import { hasProtocolSubcommandHelp, printProtocolHelp } from '../protocol-help.j
 import { type CliRuntime } from '../runtime.js';
 import { coordinatorCache } from '../session-key.js';
 
-import { INBOX_TIMEOUT_EXIT_CODE, parseWaitFor, waitForInbox } from './inbox-wait.js';
+import {
+  INBOX_TIMEOUT_EXIT_CODE,
+  parseWaitFor,
+  waitForInbox,
+  waitHostAdvice
+} from './inbox-wait.js';
 import { protocolHandlers } from './protocol-handlers.js';
 import { resolveProtocolFileInputs } from './protocol-inputs.js';
 import {
@@ -190,6 +195,8 @@ export async function runProtocolCommand({
 
   const protocolPath = `/api/protocol/${encodeURIComponent(subcommand)}`;
   if (waitSeconds !== undefined) {
+    const advice = waitHostAdvice(waitSeconds, process.env);
+    if (advice !== undefined) process.stderr.write(`${advice}\n`);
     const { result, received } = await waitForInbox({
       seconds: waitSeconds,
       flags,

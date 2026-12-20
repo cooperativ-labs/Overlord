@@ -570,7 +570,9 @@ exports[`claude: first setup and doctor 1`] = `
   "binaryFound": true,
   "binaryName": "claude",
   "dryRun": false,
-  "warnings": []
+  "warnings": [
+    "Added Claude permission rules that ask before destructive Overlord tools: mcp__*__overlord_delete_missions, mcp__*__overlord_delete_objectives."
+  ]
 }
 written harness-capabilities.yaml
 written CAPABILITIES.md
@@ -621,7 +623,18 @@ written prompt-wrapper.md
 ]
 ## home
 .claude/settings.json
-  | {"enabledPlugins":{"overlord@overlord-local":true},"theme":"dark"}
+  | {
+  |   "enabledPlugins": {
+  |     "overlord@overlord-local": true
+  |   },
+  |   "theme": "dark",
+  |   "permissions": {
+  |     "ask": [
+  |       "mcp__*__overlord_delete_missions",
+  |       "mcp__*__overlord_delete_objectives"
+  |     ]
+  |   }
+  | }
   | 
 .ovld/claude/marketplace/.claude-plugin/marketplace.json
   | {
@@ -664,6 +677,16 @@ written prompt-wrapper.md
 .ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
 .ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
 .ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.ovld/claude/permission-rules.json
+  | {
+  |   "schemaVersion": 1,
+  |   "added": [
+  |     "ask:mcp__*__overlord_delete_missions",
+  |     "ask:mcp__*__overlord_delete_objectives"
+  |   ],
+  |   "declinedByUser": []
+  | }
+  | 
 .ovld/connectors/claude.json
   | {
   |   "agentKey": "claude",
@@ -732,7 +755,9 @@ unchanged skills/overlord-mission/reference/mcp.md
 unchanged skills/overlord-mission/reference/shell-escaping.md
 unchanged prompt-wrapper.md
 ## dry run harness CLI calls
-[]
+[
+  "claude --version"
+]
 ## result
 {
   "agentKey": "claude",
@@ -781,7 +806,18 @@ unchanged prompt-wrapper.md
 ]
 ## home
 .claude/settings.json
-  | {"enabledPlugins":{"overlord@overlord-local":true},"theme":"dark"}
+  | {
+  |   "enabledPlugins": {
+  |     "overlord@overlord-local": true
+  |   },
+  |   "theme": "dark",
+  |   "permissions": {
+  |     "ask": [
+  |       "mcp__*__overlord_delete_missions",
+  |       "mcp__*__overlord_delete_objectives"
+  |     ]
+  |   }
+  | }
   | 
 .ovld/claude/marketplace/.claude-plugin/marketplace.json
   | {
@@ -831,6 +867,16 @@ unchanged prompt-wrapper.md
 .ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/mcp.md (managed source)
 .ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/record-work.md (managed source)
 .ovld/claude/marketplace/plugins/overlord/skills/overlord-mission/reference/shell-escaping.md (managed source)
+.ovld/claude/permission-rules.json
+  | {
+  |   "schemaVersion": 1,
+  |   "added": [
+  |     "ask:mcp__*__overlord_delete_missions",
+  |     "ask:mcp__*__overlord_delete_objectives"
+  |   ],
+  |   "declinedByUser": []
+  | }
+  | 
 .ovld/connectors/claude.json
   | {
   |   "agentKey": "claude",

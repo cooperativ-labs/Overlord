@@ -33,6 +33,40 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.17.1] - 2026-12-20
+
+### Changed
+
+- `protocol.md` private agent mailbox: guidance for CLI `inbox --wait-for` fits the host that
+  runs it (ADR 0190, coo:1566.gy9d). Under `claude -p` the Bash call passes a timeout at least as
+  long as the wait; a Claude cloud wait stays within 1800 seconds; interactive, Latch-hosted and
+  terminal waits are unchanged. Any end other than exit 0, 2 or 1 is host termination, which
+  acknowledged nothing and is recovered by one inbox read without a wait. In Claude Code the CLI
+  writes one advisory stderr line when the wait exceeds its host's default limit. Exit codes, the
+  wait loop and the server wait are unchanged. Connectors 0.3.124.
+
+### Version
+
+- Patch contract version 189.17.1, from 189.17.0.
+
+## [189.17.0] - 2026-12-20
+
+### Added
+
+- `ovld agent-setup claude` merges default `ask` permission rules for destructive Overlord MCP
+  tools (`mcp__*__overlord_delete_missions`, `mcp__*__overlord_delete_objectives`) into
+  `~/.claude/settings.json` (coo:1566.e1yh). It never writes `allow` or `deny` rules, never
+  changes or duplicates a user rule, records the rules it added in
+  `~/.ovld/claude/permission-rules.json`, removes only recorded rules, and does not re-add a
+  recorded rule the user deleted. Claude Code below a rule's minimum version (2.1.328 for the
+  defaults, 2.1.352 for one-parameter MCP rules) or of unknown version is skipped with a message.
+  `contract/architecture.md` CLI Layer names the merge beside the Codex profile merge.
+  Connectors 0.3.123.
+
+### Version
+
+- Minor contract version 189.17.0, from 189.16.1.
+
 ## [189.16.1] - 2026-12-19
 
 ### Changed

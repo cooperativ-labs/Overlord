@@ -11,6 +11,7 @@ Claude Code plugin that exposes the Overlord local mission workflow to any Claud
   - [Install (published marketplace)](#install-published-marketplace)
   - [Namespaced components](#namespaced-components)
   - [Hooks and the CLI fallback](#hooks-and-the-cli-fallback)
+  - [Permission defaults](#permission-defaults)
   - [Status line (optional)](#status-line-optional)
 - [For Developers](#for-developers)
   - [Overlord layer map](#overlord-layer-map)
@@ -106,6 +107,28 @@ session keeps working. The **`ovld protocol` CLI is the supported fallback** and
 `ovld protocol attach`, `update`, `ask`, `deliver` and `changes` all work without the hooks.
 Declare the files you changed with `--paths` on `update` or `deliver`. To fix the hooks, run
 `ovld doctor`, which names the problem, then `ovld agent-setup claude`.
+
+### Permission defaults
+
+`ovld agent-setup claude` adds two `ask` rules to `~/.claude/settings.json` so Claude Code
+asks before it deletes Overlord missions or objectives:
+
+```json
+{ "permissions": { "ask": ["mcp__*__overlord_delete_missions", "mcp__*__overlord_delete_objectives"] } }
+```
+
+The plugin bundles only the hidden hooks server, so these tools come from the hosted Overlord MCP
+server, under whatever name you added it (or `claude_ai_<name>` for a claude.ai connector). The
+`*` in the server position covers every name. The rules only add a prompt: setup never writes
+`allow` or `deny` rules, and an `ask` rule wins over an allow rule such as `--allowedTools`.
+
+Setup records the rules it added in `~/.ovld/claude/permission-rules.json`. A rule you already
+had is left alone and never recorded, re-running setup adds nothing twice, and a rule you delete
+is not added back. Rules Overlord stops shipping are removed on the next setup, and only rules in
+that record are ever removed. `--dry-run` lists the rules it would add. Claude Code older than
+2.1.328 (or an unknown version) is skipped with a message. One-parameter rules on MCP tools, such
+as `mcp__overlord__overlord_delete_missions(projectId:…)`, only take effect in settings files from
+Claude Code 2.1.352, so Overlord ships none by default.
 
 ### Status line (optional)
 

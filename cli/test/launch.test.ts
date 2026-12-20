@@ -242,11 +242,14 @@ test('buildLaunchPlan pins the Claude subagent caps and lets a project override 
     options: { agent: 'claude', missionId: 'coo:11', workingDirectory }
   });
 
-  // Pinned to the harness's own documented values, so the number this run used is a property of
-  // the launch rather than of whichever Claude Code build happens to be installed.
+  // Pinned so the number this run used is a property of the launch rather than of whichever Claude
+  // Code build happens to be installed. 20 is Overlord's own choice: Claude 2.1.349+ defaults to 64
+  // (32 on low-memory hosts), so without the pin the effective cap would vary per machine.
   assert.equal(plan.env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '20');
-  assert.equal(plan.env.CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION, '200');
   assert.equal(plan.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH, '3');
+  // The per-session spawn cap was removed in Claude 2.1.224, below the supported range, so the
+  // launch no longer sets a variable that does nothing.
+  assert.equal('CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION' in plan.env, false);
 
   // Harness defaults are the floor, not the ceiling: a project that sets its own wins.
   const overridden = await buildLaunchPlan({
@@ -259,6 +262,20 @@ test('buildLaunchPlan pins the Claude subagent caps and lets a project override 
     }
   });
   assert.equal(overridden.env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '4');
+  assert.equal(overridden.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH, '3');
+
+  // A project that wants more resource use than Overlord's default can raise the cap, and the
+  // launch passes the raised value through unchanged.
+  const raised = await buildLaunchPlan({
+    runtime: runtime(),
+    options: {
+      agent: 'claude',
+      missionId: 'coo:11',
+      workingDirectory,
+      launchEnvVars: { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: '64' }
+    }
+  });
+  assert.equal(raised.env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '64');
 
   // They are Claude-specific, not a global default leaking into every harness.
   const codex = await buildLaunchPlan({
@@ -432,4 +449,73 @@ test('terminal-open spawn timeout kills the wait instead of blocking', () => {
   assert.equal(isSpawnSyncTimedOut(result), true);
   assert.equal(result.signal, 'SIGKILL');
   assert.ok(elapsedMs < 2_000, `timeout wait took ${elapsedMs}ms`);
+});
+
+const CLAUDE_LAUNCH_MESSAGE =
+  'Attach to ovld mission coo:11 objective coo:11.k7xm, then immediately execute Ship it. Do not wait for more instructions.';
+
+for (const flag of [
+  { name: '--allowedTools', value: 'Read,Edit' },
+  { name: '--tools', value: 'Read,Edit' },
+  { name: '--add-dir', value: '/tmp' },
+  { name: '--disallowedTools', value: 'WebFetch' }
+]) {
+  test(`Claude launch message stays a prompt when ${flag.name} is the last flag`, async () => {
+    const workingDirectory = mkdtempSync(path.join('/tmp', 'ovld-launch-claude-list-'));
+    const plan = await buildLaunchPlan({
+      runtime: runtime(),
+      options: {
+        agent: 'claude',
+        missionId: 'coo:11',
+        workingDirectory,
+        model: 'opus',
+        thinking: 'high',
+        flags: [{ name: '--permission-mode', value: 'auto' }, flag]
+      }
+    });
+    assert.equal(plan.command, 'claude');
+    assert.deepEqual(plan.args, [
+      '--append-system-prompt-file',
+      plan.contextFile,
+      '--model',
+      'opus',
+      '--effort',
+      'high',
+      '--permission-mode',
+      'auto',
+      flag.name,
+      flag.value,
+      '--',
+      CLAUDE_LAUNCH_MESSAGE
+    ]);
+  });
+}
+
+test('a default Claude launch also ends options with -- before the message', async () => {
+  const workingDirectory = mkdtempSync(path.join('/tmp', 'ovld-launch-claude-default-'));
+  const plan = await buildLaunchPlan({
+    runtime: runtime(),
+    options: { agent: 'claude', missionId: 'coo:11', workingDirectory }
+  });
+  assert.deepEqual(plan.args, [
+    '--append-system-prompt-file',
+    plan.contextFile,
+    '--',
+    CLAUDE_LAUNCH_MESSAGE
+  ]);
+  assert.equal(plan.args.filter(arg => arg === '--').length, 1);
+});
+
+test('other agents keep their launch argv without --', async () => {
+  const workingDirectory = mkdtempSync(path.join('/tmp', 'ovld-launch-other-'));
+  const plan = await buildLaunchPlan({
+    runtime: runtime(),
+    options: {
+      agent: 'pi',
+      missionId: 'coo:11',
+      workingDirectory,
+      flags: [{ name: '--approve' }]
+    }
+  });
+  assert.equal(plan.args.includes('--'), false);
 });

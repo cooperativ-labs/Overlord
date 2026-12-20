@@ -327,12 +327,22 @@ function overlordLaunchEnv({
  *
  * They are layered *under* the project's own `launchEnvVars`, so a project that wants a
  * different ceiling sets one and wins.
+ *
+ * Claude (supported range >=2.1.328, see connectors/adapters/claude/harness-capabilities.yaml):
+ * - `CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS=20` is a deliberate resource decision, not a mirror of
+ *   upstream. 2.1.349 raised Claude's own default from 20 to 64 (32 on hosts with 4 GB of memory
+ *   or less). Overlord keeps 20 because inline coordinators and workers often share one Mac with
+ *   other Overlord sessions, every subagent costs tokens on the user's account, and 20 is the cap
+ *   every Overlord mission has been run and reviewed with. Raise it only by an explicit decision
+ *   (and update the launch test); a project can already raise it through `launchEnvVars`.
+ * - `CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH=3` matches Claude's default since 2.1.219.
+ * - `CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION` is intentionally not set: 2.1.224 removed the
+ *   200-spawn-per-session cap, so the variable does nothing on any supported version.
  */
 function agentLaunchEnv(agent: string): Record<string, string> {
   if (agent === 'claude') {
     return {
       CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: '20',
-      CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION: '200',
       CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH: '3'
     };
   }
@@ -538,7 +548,10 @@ function buildAgentCommand({
     const args = ['--append-system-prompt-file', contextFile];
     if (model) args.push('--model', model);
     if (thinking) args.push('--effort', thinking);
-    args.push(...flagArgs, launchMessage);
+    // `--` ends option parsing, so a list flag such as `--allowedTools Read,Edit` placed last
+    // cannot consume the launch message (Claude Code exits 1 or swallows the prompt otherwise;
+    // planning/research/claude-code-2.1.353-orchestration-impact.md, item 10).
+    args.push(...flagArgs, '--', launchMessage);
     return { command: 'claude', args };
   }
 

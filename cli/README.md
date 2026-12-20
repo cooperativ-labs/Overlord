@@ -332,7 +332,11 @@ ovld protocol ask --mission-id coo:123 --session-key <key> --blocking-message-id
 ```
 
 `inbox --wait-for` makes no model calls and exits `0` on mail, `2` on timeout
-and `1` on error. A lost coordinator key is reissued by the owner in the web
+and `1` on error. Fit it to the host: under `claude -p` pass a Bash `timeout` at
+least as long as the wait (960000 ms for 900 seconds), and in Claude cloud keep
+it at 1800 seconds or less. Interactive Claude Code, Latch and terminals have no
+limit. A wait the host stopped is not a timeout: it acknowledged nothing, so run
+`inbox` once without a wait and wait again. A lost coordinator key is reissued by the owner in the web
 app; the new key is passed with `--coordinator-key-file -`. Operators can turn
 off new coordination with `OVERLORD_COORDINATION_DISABLED=true` on the backend
 and Claude cloud alerts with `OVERLORD_CLAUDE_WAKE_DISABLED=true` on the backend
