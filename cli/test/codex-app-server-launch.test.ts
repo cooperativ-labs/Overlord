@@ -1,3 +1,7 @@
+import {
+  resolveLaunchSession,
+  toLaunchSessionSnapshot
+} from '@overlord/core/service/terminal-profile-types';
 import assert from 'node:assert/strict';
 import {
   existsSync,
@@ -28,6 +32,7 @@ import {
   supervisorArgs,
   supervisorEnv
 } from '../src/agent-session/codex-app-server/launch.ts';
+import { buildThreadStartParams } from '../src/agent-session/codex-app-server/protocol.ts';
 import { buildServerEnv } from '../src/agent-session/codex-app-server/server.ts';
 import {
   type CodexSessionState,
@@ -46,7 +51,7 @@ import {
   snapshotTrustEntries
 } from '../src/agent-session/codex-app-server/trust.ts';
 import { shouldRefuseInlineRunnerLaunch } from '../src/commands/runner.ts';
-import { buildLaunchPlan } from '../src/launch.ts';
+import { buildLaunchPlan, launchAgent } from '../src/launch.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 
 // ── mode resolution ───────────────────────────────────────────────────────────
@@ -122,10 +127,35 @@ test('flags: approval and sandbox flags become thread settings; the rest are rep
     sandbox: null,
     ignored: []
   });
-  assert.deepEqual(codexThreadSettingsFromFlags([{ name: '--sandbox', value: 'bogus' }]), {
-    approvalPolicy: null,
-    sandbox: null,
-    ignored: ['--sandbox bogus']
+  assert.deepEqual(
+    codexThreadSettingsFromFlags([
+      { name: '--sandbox', value: 'private-value' },
+      { name: '--config=mcp_servers.probe.url="private-value"' },
+      { name: '--full-auto', value: 'private-value' }
+    ]),
+    {
+      approvalPolicy: null,
+      sandbox: null,
+      ignored: ['--sandbox', '--config mcp_servers.probe.url', '--full-auto']
+    }
+  );
+});
+
+test('flags: the supervised thread uses translated policy and sandbox with objective effort', () => {
+  const settings = codexThreadSettingsFromFlags([
+    { name: '--full-auto' },
+    { name: '-s=read-only' },
+    { name: '--ask-for-approval=never' },
+    { name: '-c', value: 'model_reasoning_effort="low"' }
+  ]);
+  assert.deepEqual(settings.ignored, ['-c model_reasoning_effort']);
+  assert.deepEqual(buildThreadStartParams({ ...settings, cwd: '/repo', effort: 'high' }), {
+    cwd: '/repo',
+    approvalsReviewer: 'user',
+    approvalPolicy: 'never',
+    sandbox: 'read-only',
+    ephemeral: false,
+    config: { model_reasoning_effort: 'high' }
   });
 });
 
@@ -399,6 +429,128 @@ test('plan: falls back to the terminal when codex is unsupported or minting fail
   assert.equal(refused.command, 'codex');
   assert.match(refused.harnessWarnings?.[0] ?? '', /Could not mint .*404 Not Found/);
   assert.equal(refused.env.OVERLORD_SESSION_CHANNEL_ID, undefined);
+});
+
+test('plan: direct and fallback Codex validate custom options before writing a terminal script', async t => {
+  const workingDirectory = mkdtempSync(path.join(os.tmpdir(), 'ovld-cx-flags-'));
+  t.after(() => rmSync(workingDirectory, { recursive: true, force: true }));
+  const rejected = [
+    {
+      flag: { name: '--unknown-option', value: 'private-value' },
+      diagnostic: /--unknown-option.*codex --help/
+    },
+    {
+      flag: { name: '--full-auto' },
+      diagnostic: /--full-auto.*--sandbox workspace-write.*--ask-for-approval on-request/
+    },
+    {
+      flag: { name: '-c', value: 'probe_unknown="private-value"' },
+      diagnostic: /configuration key probe_unknown/
+    },
+    {
+      flag: { name: '--config=mcp_servers.probe.unknown="private-value"' },
+      diagnostic: /configuration key mcp_servers\.\*\.unknown/
+    }
+  ];
+  writeFileSync(
+    path.join(workingDirectory, 'codex'),
+    [
+      `#!${process.execPath}`,
+      'const args = process.argv.slice(2);',
+      'const option = args.find(arg => /^--(?:unknown-option|full-auto)(?:=|$)/.test(arg));',
+      'const field = args.includes("completion") && args.find(arg => arg.includes("private-value"));',
+      'if (option) {',
+      '  console.error("error: unexpected argument \'" + option.split("=")[0] + "\' private-stderr");',
+      '  process.exit(2);',
+      '}',
+      'if (field) {',
+      '  const key = field.includes("mcp_servers") ? "mcp_servers.*.unknown" : "probe_unknown";',
+      '  console.error("Error: unknown configuration field `" + key + "` for -c/--config. private-stderr");',
+      '  process.exit(1);',
+      '}',
+      'process.exit(args.at(-1) === "--help" || args.at(-2) === "completion" ? 0 : 99);'
+    ].join('\n'),
+    { mode: 0o700 }
+  );
+  const options = {
+    agent: 'codex',
+    missionId: 'coo:11',
+    workingDirectory,
+    terminalLauncher: 'Terminal',
+    launchEnvVars: { PATH: `${workingDirectory}${path.delimiter}${process.env.PATH ?? ''}` },
+    thinking: 'high',
+    codexLiveModels: async () => null,
+    codexPreflight: okPreflight
+  };
+  for (const harnessMode of ['hooks', 'appServer'] as const) {
+    const backendRuntime = runtime({
+      posted: [],
+      mint: () => {
+        throw new Error('test mint failure');
+      }
+    });
+    for (const { flag, diagnostic } of rejected) {
+      await assert.rejects(
+        buildLaunchPlan({
+          runtime: backendRuntime,
+          options: { ...options, harnessMode, flags: [flag] }
+        }),
+        (error: Error) => {
+          assert.match(error.message, diagnostic);
+          assert.doesNotMatch(error.message, /private-value|private-stderr/);
+          return true;
+        }
+      );
+      assert.deepEqual(readdirScripts(workingDirectory), []);
+    }
+  }
+  const latchOptions = {
+    ...options,
+    flags: [{ name: '--full-auto' }],
+    launchSession: toLaunchSessionSnapshot(
+      resolveLaunchSession({
+        profile: {
+          launcher: 'Terminal',
+          placement: 'window',
+          chord: null,
+          background: false,
+          executionProvider: { kind: 'latch', executable: 'latch' }
+        }
+      }),
+      '2026-12-20T00:00:00.000Z'
+    )
+  };
+  await assert.rejects(
+    launchAgent({ runtime: runtime({ posted: [] }), options: latchOptions }),
+    /--full-auto.*--sandbox workspace-write.*--ask-for-approval on-request/
+  );
+  const flags = [
+    { name: '-c', value: 'developer_instructions="probe"' },
+    { name: '--sandbox', value: 'workspace-write' },
+    { name: '--ask-for-approval', value: 'on-request' }
+  ];
+  for (const harnessMode of ['hooks', 'appServer'] as const) {
+    const plan = await buildLaunchPlan({
+      runtime: runtime({
+        posted: [],
+        mint: () => {
+          throw new Error('test mint failure');
+        }
+      }),
+      options: { ...options, harnessMode, flags }
+    });
+    assert.equal(plan.command, 'codex');
+    assert.deepEqual(plan.args.slice(0, -1), [
+      '-c',
+      'model_reasoning_effort="high"',
+      '-c',
+      'developer_instructions="probe"',
+      '--sandbox',
+      'workspace-write',
+      '--ask-for-approval',
+      'on-request'
+    ]);
+  }
 });
 
 test('plan: hooks mode and other agents are unchanged', async () => {

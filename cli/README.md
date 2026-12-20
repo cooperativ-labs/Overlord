@@ -233,6 +233,17 @@ Notes for headless use:
   unapproved hooks silently. `ovld agent-setup codex` and `ovld doctor` report
   hooks that need approval. In an untrusted directory, `codex exec` also needs
   `--trust` to load project config and MCP servers (Codex 0.169+).
+- Direct and fallback Codex terminal launches check custom options against the
+  Codex CLI on the launch PATH before opening a terminal. Codex releases that
+  enforce the legacy `-c` / `--config` vocabulary also reject unsupported
+  override keys at this step. Older releases, including 0.170.0, may silently
+  accept unknown config keys. If Codex rejects terminal `--full-auto`, use
+  `--sandbox workspace-write` and `--ask-for-approval on-request`.
+- Codex 0.179 can show a startup warning for the per-objective
+  `-c model_reasoning_effort` override. The selected effort
+  still applies. Switch Overlord to a dedicated launch option once Codex offers
+  one that preserves per-objective effort across supported versions.
+  [Upstream warning behavior](https://github.com/openai/codex/pull/68347)
 - Codex app-server mode (experimental, Codex 0.170+): with the Codex launch setting
   *Run through the Codex app server* (Settings → Terminal & IDE), a project launch
   env var `OVERLORD_CODEX_APP_SERVER=1`, or that variable in the runner's own
@@ -245,9 +256,10 @@ Notes for headless use:
   Approval cards are answered in the web app (only by the member who launched the
   session) or in the attached TUI; follow-ups, steering and interrupts are typed in
   the TUI. A direct `ovld launch` takes the session's approval policy and sandbox
-  from `--flag` (for example `--flag=--ask-for-approval=untrusted`); runners use
-  the saved launch flags. While the session runs Codex trusts its working
-  directory, so that checkout's Codex config, hooks and MCP servers load; the entry
+  from `--flag` (for example `--flag=--ask-for-approval=on-request`); runners use
+  the saved launch flags. The supervisor translates `--full-auto` to
+  `workspace-write` with `on-request` approvals. While the session runs Codex
+  trusts its working directory, so that checkout's Codex config, hooks and MCP servers load; the entry
   is removed when the session ends. Security model and troubleshooting:
   `connectors/adapters/codex-app-server/README.md`.
 - `ovld models catalog --project-id <id|slug|name>` prints the project's workspace

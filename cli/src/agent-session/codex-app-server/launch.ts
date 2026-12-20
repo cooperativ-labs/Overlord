@@ -3,6 +3,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { closeSync, fchmodSync, openSync } from 'node:fs';
 
 import type { BackendClient } from '../../backend-client.js';
+import { describeCodexLaunchFlag, splitCodexLaunchFlag } from '../../codex-launch-flags.js';
 import { type HarnessVersionRunner, readHarnessVersion } from '../../harness-version.js';
 
 import {
@@ -75,8 +76,7 @@ export function codexThreadSettingsFromFlags(
 ): CodexThreadLaunchSettings {
   const settings: CodexThreadLaunchSettings = { approvalPolicy: null, sandbox: null, ignored: [] };
   for (const flag of flags) {
-    const name = flag.name.trim();
-    const value = flag.value?.trim() ?? null;
+    const { name, value } = splitCodexLaunchFlag(flag);
     if (name === '--ask-for-approval' || name === '-a') {
       // `on-failure` is deprecated in Codex; it behaves as `on-request` for an Overlord thread.
       const policy = value === 'on-failure' ? 'on-request' : value;
@@ -89,11 +89,14 @@ export function codexThreadSettingsFromFlags(
         settings.sandbox = value as CodexSandboxMode;
         continue;
       }
-    } else if (name === '--full-auto') {
+    } else if (name === '--full-auto' && value === null) {
       settings.approvalPolicy = 'on-request';
       settings.sandbox = 'workspace-write';
       continue;
-    } else if (name === '--dangerously-bypass-approvals-and-sandbox' || name === '--yolo') {
+    } else if (
+      (name === '--dangerously-bypass-approvals-and-sandbox' || name === '--yolo') &&
+      value === null
+    ) {
       settings.approvalPolicy = 'never';
       settings.sandbox = 'danger-full-access';
       continue;
@@ -101,7 +104,7 @@ export function codexThreadSettingsFromFlags(
       // The launch's own model wins; the flag is redundant rather than ignored.
       continue;
     }
-    settings.ignored.push(value ? `${name} ${value}` : name);
+    settings.ignored.push(describeCodexLaunchFlag(name, value));
   }
   return settings;
 }

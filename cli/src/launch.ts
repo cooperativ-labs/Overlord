@@ -33,6 +33,7 @@ import {
 } from './agent-session/codex-app-server/launch.js';
 import { resolveAgentBinary } from './agent-binaries.js';
 import { partitionSecretEnv } from './argv-secrets.js';
+import { validateCodexTerminalFlags } from './codex-launch-flags.js';
 import {
   checkCodexLaunchSelection,
   type CodexLiveModels,
@@ -484,6 +485,26 @@ async function loadProjectResourcesForLaunch({
   }
 }
 
+function codexObjectiveFlags({
+  model,
+  thinking
+}: Pick<LaunchOptions, 'model' | 'thinking'>): AgentLaunchFlagDto[] {
+  const flags: AgentLaunchFlagDto[] = [];
+  if (model) flags.push({ name: '--model', value: model });
+  if (thinking) flags.push({ name: '-c', value: `model_reasoning_effort="${thinking}"` });
+  return flags;
+}
+
+function validateTerminalCodexLaunch(options: LaunchOptions, env: NodeJS.ProcessEnv): void {
+  validateCodexTerminalFlags({
+    flags: options.flags ?? [],
+    objectiveFlags: codexObjectiveFlags(options),
+    cwd: options.workingDirectory,
+    env,
+    findLoginBinary: () => resolveCodexBinary({ env })?.path
+  });
+}
+
 function buildAgentCommand({
   agent,
   model,
@@ -503,11 +524,14 @@ function buildAgentCommand({
 }): { command: string; args: string[] } {
   const flagArgs = agentLaunchFlagsToArgv(flags);
   if (agent === 'codex') {
-    const args = [];
-    if (model) args.push('--model', model);
-    if (thinking) args.push('-c', `model_reasoning_effort="${thinking}"`);
-    args.push(...flagArgs, prompt);
-    return { command: 'codex', args };
+    return {
+      command: 'codex',
+      args: [
+        ...agentLaunchFlagsToArgv(codexObjectiveFlags({ model, thinking })),
+        ...flagArgs,
+        prompt
+      ]
+    };
   }
 
   if (agent === 'claude') {
@@ -701,7 +725,8 @@ export async function buildLaunchPlan({
     const threadSettings = codexThreadSettingsFromFlags(options.flags ?? []);
     if (threadSettings.ignored.length > 0) {
       harnessWarnings.push(
-        `Codex app-server mode ignores these launch flags: ${threadSettings.ignored.join(', ')}.`
+        `Codex app-server mode ignores these launch flags: ${threadSettings.ignored.join(', ')}. ` +
+          'Check the options and values, or select terminal mode for CLI-only flags.'
       );
     }
     if (options.preCommand?.trim()) {
@@ -740,6 +765,15 @@ export async function buildLaunchPlan({
     terminalPreCommand = null;
     terminalPreLaunchCommands = [];
   } else {
+    // Structured Latch launches validate in Latch against its selected binary.
+    // Defer those until launchAgent knows whether Latch can host the launch.
+    if (
+      options.agent === 'codex' &&
+      !options.dryRun &&
+      options.launchSession?.executionProvider.kind !== 'latch'
+    ) {
+      validateTerminalCodexLaunch(options, { ...process.env, ...exportedEnv });
+    }
     command = buildAgentCommand({
       agent: options.agent,
       model: options.model,
@@ -858,6 +892,10 @@ export async function launchAgent({
   const snapshot = options.launchSession ?? plan.launchSession ?? null;
 
   const providerKind = snapshot?.executionProvider.kind ?? 'direct';
+  const validateLatchTerminal = () => {
+    if (providerKind !== 'latch' || options.agent !== 'codex' || plan.controlPlane) return;
+    validateTerminalCodexLaunch(options, env);
+  };
   const executable = snapshot?.executionProvider.executable ?? 'latch';
   let providerFallbackWarning: string | null = null;
   let useLatch = false;
@@ -877,6 +915,7 @@ export async function launchAgent({
       : null;
 
   if (existingProviderSession && plan.latchCommandString) {
+    validateLatchTerminal();
     const shell = process.env.SHELL?.trim() || '/bin/bash';
     // Latch refuses nested `create` calls. Run the exact command string that
     // would have gone in the manifest inline in the current Latch-owned PTY.
@@ -948,6 +987,7 @@ export async function launchAgent({
       extensions: latchExtensions,
       shell
     });
+    if (!agentLaunch) validateLatchTerminal();
     const latchDisplay = formatObjectiveLatchDisplay({
       objectiveDisplayId: plan.objectiveDisplayId ?? plan.missionDisplayId ?? options.missionId,
       objectiveTitle: plan.objectiveTitle ?? plan.missionTitle
@@ -1002,6 +1042,7 @@ export async function launchAgent({
   }
 
   const { execution } = plan;
+  validateLatchTerminal();
   // A runner with no terminal and no Latch has nowhere to show the TUI. In app-server mode that
   // is fine: the session runs in the supervisor, and a person can attach later with
   // `ovld agent-session attach`.
