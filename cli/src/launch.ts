@@ -538,7 +538,10 @@ function buildAgentCommand({
     const args = ['--append-system-prompt-file', contextFile];
     if (model) args.push('--model', model);
     if (thinking) args.push('--effort', thinking);
-    args.push(...flagArgs, launchMessage);
+    // `--` ends option parsing, so a list flag such as `--allowedTools Read,Edit` placed last
+    // cannot consume the launch message (Claude Code exits 1 or swallows the prompt otherwise;
+    // planning/research/claude-code-2.1.353-orchestration-impact.md, item 10).
+    args.push(...flagArgs, '--', launchMessage);
     return { command: 'claude', args };
   }
 

@@ -433,3 +433,72 @@ test('terminal-open spawn timeout kills the wait instead of blocking', () => {
   assert.equal(result.signal, 'SIGKILL');
   assert.ok(elapsedMs < 2_000, `timeout wait took ${elapsedMs}ms`);
 });
+
+const CLAUDE_LAUNCH_MESSAGE =
+  'Attach to ovld mission coo:11 objective coo:11.k7xm, then immediately execute Ship it. Do not wait for more instructions.';
+
+for (const flag of [
+  { name: '--allowedTools', value: 'Read,Edit' },
+  { name: '--tools', value: 'Read,Edit' },
+  { name: '--add-dir', value: '/tmp' },
+  { name: '--disallowedTools', value: 'WebFetch' }
+]) {
+  test(`Claude launch message stays a prompt when ${flag.name} is the last flag`, async () => {
+    const workingDirectory = mkdtempSync(path.join('/tmp', 'ovld-launch-claude-list-'));
+    const plan = await buildLaunchPlan({
+      runtime: runtime(),
+      options: {
+        agent: 'claude',
+        missionId: 'coo:11',
+        workingDirectory,
+        model: 'opus',
+        thinking: 'high',
+        flags: [{ name: '--permission-mode', value: 'auto' }, flag]
+      }
+    });
+    assert.equal(plan.command, 'claude');
+    assert.deepEqual(plan.args, [
+      '--append-system-prompt-file',
+      plan.contextFile,
+      '--model',
+      'opus',
+      '--effort',
+      'high',
+      '--permission-mode',
+      'auto',
+      flag.name,
+      flag.value,
+      '--',
+      CLAUDE_LAUNCH_MESSAGE
+    ]);
+  });
+}
+
+test('a default Claude launch also ends options with -- before the message', async () => {
+  const workingDirectory = mkdtempSync(path.join('/tmp', 'ovld-launch-claude-default-'));
+  const plan = await buildLaunchPlan({
+    runtime: runtime(),
+    options: { agent: 'claude', missionId: 'coo:11', workingDirectory }
+  });
+  assert.deepEqual(plan.args, [
+    '--append-system-prompt-file',
+    plan.contextFile,
+    '--',
+    CLAUDE_LAUNCH_MESSAGE
+  ]);
+  assert.equal(plan.args.filter(arg => arg === '--').length, 1);
+});
+
+test('other agents keep their launch argv without --', async () => {
+  const workingDirectory = mkdtempSync(path.join('/tmp', 'ovld-launch-other-'));
+  const plan = await buildLaunchPlan({
+    runtime: runtime(),
+    options: {
+      agent: 'pi',
+      missionId: 'coo:11',
+      workingDirectory,
+      flags: [{ name: '--approve' }]
+    }
+  });
+  assert.equal(plan.args.includes('--'), false);
+});
