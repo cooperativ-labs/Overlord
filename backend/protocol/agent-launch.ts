@@ -424,6 +424,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
   'open-orchestration': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
+    privateResponse: true,
     handler: async (ctx, body) => {
       const mission = await resolveMissionId(ctx, missionRefFlag(body));
       const operationId = strFlag(body, '--operation-id');
@@ -452,6 +453,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
   'launch-objective': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
+    privateResponse: true,
     handler: async (ctx, body) => {
       const objectiveRef = requireFlagValue(
         readProtocolAddress(body).objectiveRef,
@@ -489,6 +491,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
   'launch-objectives': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
+    privateResponse: true,
     handler: async (ctx, body: ProtocolRequestBody): Promise<LaunchObjectivesResultDto> => {
       const mission = await resolveMissionId(ctx, missionRefFlag(body));
       const operationId = launchOperationId(body);

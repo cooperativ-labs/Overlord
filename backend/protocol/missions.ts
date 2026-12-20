@@ -273,6 +273,9 @@ export const missionSubcommands: SubcommandTable = {
   'mission-status': {
     permission: PERMISSIONS.MISSION_READ,
     projectAutomation: 'denied',
+    privateResponse: body =>
+      body.flags?.['--coordinator-key'] !== undefined ||
+      body.flags?.['--coordinator-key-file'] !== undefined,
     handler: async (ctx, body) => {
       for (const permission of [
         PERMISSIONS.OBJECTIVE_READ,

@@ -65,7 +65,12 @@ function page(body: ProtocolRequestBody) {
 }
 
 function operation(handler: SubcommandTable[string]['handler']) {
-  return { permission: PERMISSIONS.MISSION_READ, projectAutomation: 'denied' as const, handler };
+  return {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: 'denied' as const,
+    privateResponse: true as const,
+    handler
+  };
 }
 
 export const mailboxSubcommands: SubcommandTable = {

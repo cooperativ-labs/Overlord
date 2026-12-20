@@ -198,7 +198,7 @@ import {
   getProjectResourceWriteReceipt,
   postProjectResourceWrite
 } from './project-resource-writes.ts';
-import { runProtocolSubcommand } from './protocol.ts';
+import { protocolResponseIsPrivate, runProtocolSubcommand } from './protocol.ts';
 import {
   getNotificationPreferences,
   registerDevicePushToken,
@@ -2251,25 +2251,10 @@ app.post(
   '/api/protocol/:subcommand',
   handle(
     (req, res) => {
-      const command = req.params.subcommand;
-      const privateStatus =
-        command === 'mission-status' &&
-        (req.body?.flags?.['--coordinator-key'] !== undefined ||
-          req.body?.flags?.['--coordinator-key-file'] !== undefined);
-      if (
-        privateStatus ||
-        [
-          'open-orchestration',
-          'launch-objective',
-          'launch-objectives',
-          'send-message',
-          'inbox',
-          'ack',
-          'thread'
-        ].includes(command)
-      )
+      const body = req.body ?? {};
+      if (protocolResponseIsPrivate(req.params.subcommand, body))
         res.set('Cache-Control', 'private, no-store');
-      return runProtocolSubcommand(req.params.subcommand, req.body ?? {});
+      return runProtocolSubcommand(req.params.subcommand, body);
     },
     { mutates: true }
   )

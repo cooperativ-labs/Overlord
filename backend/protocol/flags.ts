@@ -22,7 +22,9 @@ export type Handler = (ctx: ServiceContext, body: ProtocolRequestBody) => unknow
  * A subcommand declares its RBAC permission and project automation admission.
  * Dispatch enforces non-null permissions unless the handler owns that gate.
  * When both address flags are supplied, dispatch validates their relationship
- * unless the command is addressed by objective alone.
+ * unless the command is addressed by objective alone. `privateResponse` marks
+ * responses that carry coordinator or mailbox state; the HTTP route answers
+ * them `Cache-Control: private, no-store` (always, or when the predicate holds).
  */
 export type SubcommandEntry = {
   handler: Handler;
@@ -30,6 +32,7 @@ export type SubcommandEntry = {
   projectAutomation: 'denied' | 'admitted' | 'admitted-with-project-id';
   dispatchGate?: 'permission' | 'handler';
   addressing?: 'mission-and-objective' | 'objective-only';
+  privateResponse?: true | ((body: ProtocolRequestBody) => boolean);
 };
 
 /** A group of subcommands, spread into the dispatch table in backend/protocol.ts. */

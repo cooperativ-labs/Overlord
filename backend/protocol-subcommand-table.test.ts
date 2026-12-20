@@ -15,7 +15,8 @@ const { operatorWorkspaceUserId, setActiveWorkspaceUser } = await bootstrapInteg
 });
 const { setActiveTokenAuth } = await import('./db.ts');
 const { ApiError } = await import('./errors.ts');
-const { runProtocolSubcommand, SUBCOMMAND_PERMISSIONS } = await import('./protocol.ts');
+const { protocolResponseIsPrivate, runProtocolSubcommand, SUBCOMMAND_PERMISSIONS } =
+  await import('./protocol.ts');
 
 // The permission every subcommand carried before the handlers were split into
 // ./protocol/<group>.ts. Moving a handler between groups must not change it.
@@ -170,6 +171,34 @@ test('project automation dispatch admits only the contract subcommands', async (
 
 test('every protocol subcommand keeps its permission across the group split', () => {
   assert.deepEqual({ ...SUBCOMMAND_PERMISSIONS }, EXPECTED_PERMISSIONS);
+});
+
+// Responses carrying coordinator or mailbox state, answered `Cache-Control:
+// private, no-store` on every request (refactor review 2026-12-20, F1).
+const EXPECTED_STATICALLY_PRIVATE = [
+  'ack',
+  'inbox',
+  'launch-objective',
+  'launch-objectives',
+  'open-orchestration',
+  'send-message',
+  'thread'
+];
+
+test('exactly the coordinator and mailbox subcommands declare private responses', () => {
+  const statically = Object.keys(SUBCOMMAND_PERMISSIONS)
+    .filter(name => protocolResponseIsPrivate(name, {}))
+    .sort();
+  assert.deepEqual(statically, EXPECTED_STATICALLY_PRIVATE);
+  for (const flag of ['--coordinator-key', '--coordinator-key-file']) {
+    const body = { flags: { [flag]: 'coord_example' } };
+    assert.equal(protocolResponseIsPrivate('mission-status', body), true, flag);
+    assert.equal(protocolResponseIsPrivate('mission-card', body), false, flag);
+  }
+  assert.equal(protocolResponseIsPrivate('mission-status', { flags: {} }), false);
+  for (const name of ['no-such-subcommand', 'toString', 'constructor']) {
+    assert.equal(protocolResponseIsPrivate(name, {}), false, name);
+  }
 });
 
 test('every dispatched command has exactly one generated flag allowlist', () => {
