@@ -35,7 +35,11 @@ import {
   type RequestCoordination
 } from '../../packages/core/service/orchestrations.ts';
 import { ApiError } from '../errors.ts';
-import { type AgentLaunchOutcome, launchObjectiveAsAgent } from '../execution/launch.ts';
+import {
+  type AgentLaunchInput,
+  type AgentLaunchOutcome,
+  launchObjectiveAsAgent
+} from '../execution/launch.ts';
 import { requireProjectPermission } from '../rbac.ts';
 
 import { readProtocolAddress } from './addressing.ts';
@@ -417,6 +421,41 @@ function coordinationFields(outcome: AgentLaunchOutcome): LaunchCoordinationFiel
   };
 }
 
+type LaunchItemInput = Pick<
+  AgentLaunchInput,
+  'objectiveRef' | 'expectedMissionId' | 'metadata' | 'inline'
+> & {
+  /**
+   * What the idempotency key names. launch-objective passes the resolved
+   * objective UUID and launch-objectives the supplied reference; the two
+   * differ on purpose and are kept as they are.
+   */
+  idempotencyRef: string;
+  operationId: string | undefined;
+  agent: string | null;
+  model: string | null;
+  reasoningEffort: string | null;
+  executionTargetId: string | null;
+};
+
+/**
+ * Launch one objective for both launch commands: under the launch's coordinator,
+ * keyed by the operation id when one is supplied. Each handler shapes its own
+ * result and errors and settles the authority itself.
+ */
+async function launchItem(
+  authority: LaunchAuthority,
+  { idempotencyRef, operationId, ...input }: LaunchItemInput
+): Promise<{ outcome: AgentLaunchOutcome; fields: LaunchCoordinationFields }> {
+  const outcome = await launchObjectiveAsAgent({
+    ...input,
+    coordinatorKey: authority.key,
+    launchCoordinatorId: authority.opened?.orchestrationId,
+    idempotencyKey: operationId ? `agent_launch:${operationId}:${idempotencyRef}` : null
+  });
+  return { outcome, fields: coordinationFields(outcome) };
+}
+
 export const agentLaunchSubcommands: SubcommandTable = {
   'open-orchestration': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
@@ -461,21 +500,20 @@ export const agentLaunchSubcommands: SubcommandTable = {
       const authority = await launchAuthority(ctx, objective.missionId, body, operationId);
       const outcomes: AgentLaunchOutcome[] = [];
       try {
-        const result = await launchObjectiveAsAgent({
-          coordinatorKey: authority.key,
-          launchCoordinatorId: authority.opened?.orchestrationId,
-          idempotencyKey: operationId ? `agent_launch:${operationId}:${objective.id}` : null,
+        const { outcome, fields } = await launchItem(authority, {
           objectiveRef,
+          idempotencyRef: objective.id,
+          operationId,
           agent: strFlag(body, '--agent') ?? null,
           model: strFlag(body, '--model') ?? null,
           reasoningEffort: strFlag(body, '--reasoning-effort') ?? null,
           executionTargetId: strFlag(body, '--execution-target-id') ?? null
         });
-        outcomes.push(result);
+        outcomes.push(outcome);
         return {
-          ...result.request,
-          pausedQueueIds: result.pausedQueueIds,
-          ...coordinationFields(result),
+          ...outcome.request,
+          pausedQueueIds: outcome.pausedQueueIds,
+          ...fields,
           ...(await settleLaunchAuthority(ctx, authority, outcomes))
         };
       } catch (error) {
@@ -503,22 +541,18 @@ export const agentLaunchSubcommands: SubcommandTable = {
       const missionRef = mission.displayId ?? mission.id;
       for (const item of items) {
         try {
-          const executionTargetId =
-            item.executor.kind === 'target' ? item.executor.executionTargetId : null;
-          const outcome = await launchObjectiveAsAgent({
-            coordinatorKey: authority.key,
-            launchCoordinatorId: authority.opened?.orchestrationId,
+          // launchObjectiveAsAgent stores the executor kind; only operationId is added here.
+          const { outcome, fields } = await launchItem(authority, {
             objectiveRef: item.objectiveId,
+            idempotencyRef: item.objectiveId,
+            operationId,
             expectedMissionId: mission.id,
             agent: item.agent ?? null,
             model: item.model ?? null,
             reasoningEffort: item.reasoningEffort ?? null,
-            executionTargetId,
-            idempotencyKey: operationId ? `agent_launch:${operationId}:${item.objectiveId}` : null,
-            metadata: {
-              executor: { kind: item.executor.kind },
-              ...(operationId ? { operationId } : {})
-            },
+            executionTargetId:
+              item.executor.kind === 'target' ? item.executor.executionTargetId : null,
+            metadata: operationId ? { operationId } : undefined,
             inline:
               item.executor.kind === 'inline'
                 ? {
@@ -532,7 +566,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
           outcomes.push(outcome);
           const handoff = {
             ...inlineHandoff(missionRef, outcome.request, outcome.leaseRenewed),
-            ...coordinationFields(outcome)
+            ...fields
           };
           for (const id of outcome.pausedQueueIds) pausedQueueIds.add(id);
           results.push(
