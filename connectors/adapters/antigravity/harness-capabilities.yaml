@@ -15,7 +15,7 @@ codecSpec: codec/antigravity.codec.yaml
 
 harness:
   name: Antigravity CLI
-  verifiedVersion: 'docs + agy changelog 1.5.13'
+  verifiedVersion: '1.6.0'
   # `hookEventName`, `cwd` and `toolCall.id` reach hook input in 1.5.4; the codec names events by
   # `hookEventName`, so an older agy produces no normalized events (its hooks stay harmless).
   versionRange: '>=1.5.4'
@@ -40,9 +40,10 @@ mutationHooks:
   classification: post-only
   fixture: fixtures/mutation-window-evidence.json
   notes: >-
-    Only PostToolUse is registered, so evidence is post-only. A `write_to_file`,
-    `replace_file_content` or `multi_replace_file_content` completion names its destination in
-    `TargetFile`; the codec normalizes it to `file.edited` and decodes the outcome from `error`
+    Only PostToolUse is registered, so evidence is post-only. A `write_file` or
+    `edit_file` completion names its destination in `Path` (multi-edit is one `edit_file` call on
+    one file); the legacy `write_to_file`, `replace_file_content` and
+    `multi_replace_file_content` use `TargetFile`; the codec normalizes it to `file.edited` and decodes the outcome from `error`
     (empty or absent is success per the hook contract). Only an `ok` edit records
     objective-bound, non-exclusive `declared_edit`/`direct` evidence; a failed edit records
     `outcome_partial`, and `run_command` records `shell_activity_unverified`.
@@ -91,12 +92,15 @@ capabilities:
     native: PostToolUse
     fixtures:
       - fixtures/normalize-post-tool-use-write.json
+      - fixtures/normalize-post-tool-use-write-file.json
+      - fixtures/normalize-post-tool-use-edit-file.json
+      - fixtures/normalize-post-tool-use-edit-file-multi.json
       - fixtures/normalize-post-tool-use-failed.json
       - fixtures/post-tool-use-hook.json
       - fixtures/post-tool-use-unbound.json
     notes: >-
-      The PostToolUse hook (matcher `write_to_file|replace_file_content|
-      multi_replace_file_content|run_command`) runs the rendered core capture callback, which
+      The PostToolUse hook (matcher `write_to_file|write_file|
+      replace_file_content|multi_replace_file_content|edit_file|run_command`) runs the rendered core capture callback, which
       forwards the payload to local `capture-change --agent antigravity` only when
       `OVERLORD_OBJECTIVE_ID` is in the launch environment.
   observe.sessionLifecycle:
@@ -152,7 +156,8 @@ hazards:
       open)") and the agy release notes, and every graded capability is fixture-proven against
       that contract. The connector registers only fail-open observational and reminder
       hooks; it registers no decision hook, so no hook failure can block or approve a tool call.
-      No live agy session at the 1.5.4 floor has been recorded (the local agy was 1.0.4).
+      A live agy 1.6.0 session recorded the `write_file` and single- and multi-edit `edit_file`
+      PostToolUse shapes. No session at the 1.5.4 floor, or in the desktop App, has been recorded.
     verification: verified
     mitigation: implemented
     fixture: fixtures/hooks-registration.json

@@ -291,6 +291,8 @@ type Wait =
   | { outcome: 'released' }
   | { outcome: 'abandoned' };
 
+type OpenCard = { requestId: string; leaseId?: string };
+
 /**
  * Routes Codex server requests through the session channel.
  *
@@ -304,8 +306,8 @@ export class DecisionRouter {
   >();
   /** Approvals Codex (re)sent since the last reconnect began. */
   private readonly replayed = new Set<string>();
-  /** nativeRequestId → channel request id, so a replayed approval reuses its card. */
-  private readonly cards = new Map<string, string>();
+  /** A replayed approval reuses its channel card and the same waiter's lease. */
+  private readonly cards = new Map<string, OpenCard>();
   private readonly answered = new Set<RpcId>();
 
   constructor(
@@ -339,13 +341,13 @@ export class DecisionRouter {
   async finishReconcile(openBefore: Set<string>): Promise<void> {
     for (const nativeRequestId of openBefore) {
       if (this.replayed.has(nativeRequestId)) continue;
-      const requestId = this.cards.get(nativeRequestId);
-      if (!requestId) continue;
+      const card = this.cards.get(nativeRequestId);
+      if (!card) continue;
       this.cards.delete(nativeRequestId);
       const base = nativeRequestId.replace(/#\d+$/, '');
       this.settled.set(base, (this.settled.get(base) ?? 0) + 1);
       await this.options.client.post(
-        `/requests/${encodeURIComponent(requestId)}/resolved-elsewhere`,
+        `/requests/${encodeURIComponent(card.requestId)}/resolved-elsewhere`,
         {}
       );
     }
@@ -477,18 +479,18 @@ export class DecisionRouter {
     const { client } = this.options;
     const card = this.occurrenceOf(baseCard);
     this.replayed.add(card.nativeRequestId);
-    let requestId = this.cards.get(card.nativeRequestId) ?? null;
+    let open = this.cards.get(card.nativeRequestId);
     let immediate: Record<string, unknown> | null = null;
-    if (!requestId) {
+    if (!open) {
       const created = await client.post<{ requestId: string; status: string }>('/requests', card, {
         timeoutMs: 5000
       });
       // No channel: leave the request to the terminal rather than invent an answer.
       if (!created.ok) return NoResponse.instance;
-      requestId = created.value.requestId;
-      this.cards.set(card.nativeRequestId, requestId);
+      open = { requestId: created.value.requestId };
+      this.cards.set(card.nativeRequestId, open);
       if (created.value.status === 'resolved') {
-        const current = await client.get<{ resolution: unknown }>(`/requests/${requestId}`);
+        const current = await client.get<{ resolution: unknown }>(`/requests/${open.requestId}`);
         if (
           current.ok &&
           current.value.resolution &&
@@ -500,7 +502,7 @@ export class DecisionRouter {
     }
     const wait: Wait = immediate
       ? { outcome: 'resolved', resolution: immediate }
-      : await this.waitForResolution(requestId, rpcId);
+      : await this.waitForResolution(open, rpcId);
     if (wait.outcome === 'abandoned') return NoResponse.instance;
     this.waiting.delete(rpcId);
     if (wait.outcome !== 'resolved') {
@@ -511,7 +513,7 @@ export class DecisionRouter {
     if (answer === null || answer === undefined) return NoResponse.instance;
     this.answered.add(rpcId);
     this.settle(card, baseCard.nativeRequestId);
-    await client.post(`/requests/${encodeURIComponent(requestId)}/application`, {
+    await client.post(`/requests/${encodeURIComponent(open.requestId)}/application`, {
       applicationState: 'emitted'
     });
     return answer;
@@ -523,12 +525,12 @@ export class DecisionRouter {
    * honest outcome. There is no harness timeout to race: Codex holds an approval until a client
    * answers it.
    */
-  private async waitForResolution(requestId: string, rpcId: RpcId): Promise<Wait> {
+  private async waitForResolution(card: OpenCard, rpcId: RpcId): Promise<Wait> {
     const { client } = this.options;
+    const { requestId } = card;
     const state = { requestId, elsewhere: false, abandoned: false };
     this.waiting.set(rpcId, state);
     const sleep = this.options.sleep ?? defaultSleep;
-    let leaseId: string | undefined;
     for (;;) {
       if (state.abandoned) return { outcome: 'abandoned' };
       if (state.elsewhere) return { outcome: 'elsewhere' };
@@ -536,13 +538,19 @@ export class DecisionRouter {
         leaseId: string;
         status: string;
         resolution: unknown;
-      }>(`/requests/${encodeURIComponent(requestId)}/lease`, leaseId ? { leaseId } : {}, {
-        timeoutMs: 5000
-      });
+      }>(
+        `/requests/${encodeURIComponent(requestId)}/lease`,
+        card.leaseId ? { leaseId: card.leaseId } : {},
+        {
+          timeoutMs: 5000
+        }
+      );
+      // The socket may close while the channel acquires the lease. Keep the receipt on
+      // the card even when this particular JSON-RPC waiter can no longer answer.
+      if (lease.ok) card.leaseId = lease.value.leaseId;
       if (state.abandoned) return { outcome: 'abandoned' };
       if (state.elsewhere) return { outcome: 'elsewhere' };
       if (lease.ok) {
-        leaseId = lease.value.leaseId;
         if (lease.value.status === 'resolved') {
           const resolution = lease.value.resolution;
           return resolution && typeof resolution === 'object'

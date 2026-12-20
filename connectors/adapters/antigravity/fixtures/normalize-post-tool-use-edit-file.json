@@ -1,0 +1,55 @@
+{
+  "fixtureVersion": 1,
+  "kind": "normalized-event",
+  "description": "Antigravity PostToolUse for a single-edit edit_file, in the argument shape of the hooks doc and recorded from a live agy 1.6.0 session (`Path`, `Target`, `Replacement`; paths and ids replaced). Neither side of the edit appears.",
+  "codec": "codec/antigravity.codec.yaml",
+  "occurredAt": "2026-12-20T00:00:00.000Z",
+  "payload": {
+    "hookEventName": "PostToolUse",
+    "toolCall": {
+      "id": "call_edit_1",
+      "name": "edit_file",
+      "args": {
+        "Path": "/workspace/project/src/config.ts",
+        "Target": "oldSecretOne",
+        "Replacement": "newSecretOne"
+      }
+    },
+    "stepIdx": 7,
+    "lastUserInput": "Add a config module",
+    "conversationId": "ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "workspacePaths": ["/workspace/project"],
+    "transcriptPath": "/Users/dev/.gemini/antigravity-cli/brain/ec33ebf9-0cba-4100-8142-c61503f6c587/.system_generated/logs/transcript_full.jsonl",
+    "artifactDirectoryPath": "/Users/dev/.gemini/antigravity-cli/brain/ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "modelName": "gemini-3.6-flash-medium",
+    "cwd": "/workspace/project",
+    "error": "",
+    "result": "Applied 1 edit (1 replacement) in /workspace/project/src/config.ts (+1/-1 lines).",
+    "rootConversationId": "ec33ebf9-0cba-4100-8142-c61503f6c587"
+  },
+  "expect": {
+    "eventId": "ev_afa358f30f62708924385879a923d494",
+    "producerSequence": null,
+    "occurredAt": "2026-12-20T00:00:00.000Z",
+    "kind": "file.edited",
+    "severity": "info",
+    "nativeEvent": "PostToolUse",
+    "nativeTurnId": null,
+    "nativeCallId": "call_edit_1",
+    "subagentId": null,
+    "correlationId": "ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "origin": "agent",
+    "summary": "Overwrite a file: src/config.ts: 12 bytes, replacing existing text [overwrites-existing]",
+    "payload": {
+      "tool": "edit",
+      "action": "Overwrite a file",
+      "subject": "src/config.ts",
+      "detail": "12 bytes, replacing existing text",
+      "riskMarkers": ["overwrites-existing"],
+      "paths": ["src/config.ts"],
+      "outcome": "ok",
+      "formatterVersion": 1
+    }
+  },
+  "mustNotContain": ["oldSecretOne", "newSecretOne", "transcript_full.jsonl", "/Users/dev"]
+}

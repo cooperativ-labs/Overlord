@@ -8,7 +8,7 @@
       "./hooks/overlord-pre-invocation.sh",
       "./hooks/overlord-post-tool-use.sh",
       "./hooks/overlord-stop.sh",
-      "write_to_file|replace_file_content|multi_replace_file_content|run_command"
+      "write_to_file|write_file|replace_file_content|multi_replace_file_content|edit_file|run_command"
     ],
     "mustNotContain": ["PreToolUse", "PLUGIN_ROOT", "auto_approve"]
   }

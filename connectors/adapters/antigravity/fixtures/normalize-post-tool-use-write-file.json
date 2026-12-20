@@ -1,0 +1,53 @@
+{
+  "fixtureVersion": 1,
+  "kind": "normalized-event",
+  "description": "Antigravity PostToolUse for a successful write_file, in the shape recorded from a live agy 1.6.0 session (paths and ids replaced). `Path` names the destination; the written content never appears.",
+  "codec": "codec/antigravity.codec.yaml",
+  "occurredAt": "2026-12-20T00:00:00.000Z",
+  "payload": {
+    "hookEventName": "PostToolUse",
+    "toolCall": {
+      "id": "call_write_1",
+      "name": "write_file",
+      "args": {
+        "Path": "/workspace/project/src/config.ts",
+        "Content": "export const token = 'AKIAIOSFODNN7EXAMPLE';\n"
+      }
+    },
+    "stepIdx": 7,
+    "lastUserInput": "Add a config module",
+    "conversationId": "ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "workspacePaths": ["/workspace/project"],
+    "transcriptPath": "/Users/dev/.gemini/antigravity-cli/brain/ec33ebf9-0cba-4100-8142-c61503f6c587/.system_generated/logs/transcript_full.jsonl",
+    "artifactDirectoryPath": "/Users/dev/.gemini/antigravity-cli/brain/ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "modelName": "gemini-3.6-flash-medium",
+    "cwd": "/workspace/project",
+    "error": "",
+    "result": "Created file.",
+    "rootConversationId": "ec33ebf9-0cba-4100-8142-c61503f6c587"
+  },
+  "expect": {
+    "eventId": "ev_50828495d1e61c5c27d42c8cbd3e397c",
+    "producerSequence": null,
+    "occurredAt": "2026-12-20T00:00:00.000Z",
+    "kind": "file.edited",
+    "severity": "info",
+    "nativeEvent": "PostToolUse",
+    "nativeTurnId": null,
+    "nativeCallId": "call_write_1",
+    "subagentId": null,
+    "correlationId": "ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "origin": "agent",
+    "summary": "Write a file: src/config.ts: 45 bytes",
+    "payload": {
+      "tool": "write",
+      "action": "Write a file",
+      "subject": "src/config.ts",
+      "detail": "45 bytes",
+      "paths": ["src/config.ts"],
+      "outcome": "ok",
+      "formatterVersion": 1
+    }
+  },
+  "mustNotContain": ["AKIAIOSFODNN7EXAMPLE", "transcript_full.jsonl", "/Users/dev"]
+}

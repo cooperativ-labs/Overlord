@@ -1,16 +1,16 @@
 {
   "fixtureVersion": 1,
   "kind": "mutation-window",
-  "description": "Antigravity registers only a PostToolUse capture hook. Its recorded write_to_file completion carries the conversation, workspace, tool and an exact TargetFile that the codec normalizes to a single file.edited path, so evidence is post-only and direct. No PreToolUse hook is registered, so no paired window is claimed.",
+  "description": "Antigravity registers only a PostToolUse capture hook. Its recorded write_file completion carries the conversation, workspace, tool and an exact Path that the codec normalizes to a single file.edited path, so evidence is post-only and direct. No PreToolUse hook is registered, so no paired window is claimed.",
   "classification": "post-only",
-  "postFixture": "fixtures/normalize-post-tool-use-write.json",
+  "postFixture": "fixtures/normalize-post-tool-use-write-file.json",
   "proof": {
     "post": {
       "session": "conversationId",
       "call": "toolCall.id",
       "workspace": "cwd",
       "tool": "toolCall.name",
-      "directPath": "toolCall.args.TargetFile",
+      "directPath": "toolCall.args.Path",
       "completion": {
         "path": "hookEventName",
         "equals": "PostToolUse"

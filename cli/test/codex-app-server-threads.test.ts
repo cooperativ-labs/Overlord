@@ -137,6 +137,7 @@ async function respond(
 const INIT = { userAgent: 'overlord/0.170.0 (x) (overlord; test)' };
 
 type PostedEvent = {
+  eventId: string;
   subagentId?: string;
   correlationId?: string;
   nativeEvent?: string;
@@ -714,4 +715,118 @@ test('supervisor: without importHistory a resume exchanges no history frames', a
   controller.abort();
   await running;
   assert.ok(!memory.sent.some(message => message.method === 'thread/turns/list'));
+});
+
+test('supervisor: reconnect reconciles replayed starts, startless completions and stale history', async () => {
+  const first = memoryTransport();
+  const reconnected = memoryTransport();
+  const idle = memoryTransport();
+  const connections = [first, reconnected, idle];
+  const channel = createFakeChannel();
+  const capturedEventIds = new Set<string>();
+  const codec = codecFor();
+  const running = runCodexAppServerSupervisor({
+    codec,
+    client: channel,
+    connect: async () => connections.shift()!.transport,
+    cwd: '/repo',
+    clientVersion: 't',
+    firstPrompt: 'Run the reconnect probe.',
+    importHistory: true,
+    maxReconnects: 2,
+    heartbeatIntervalMs: 0,
+    capture: frame => {
+      if (frame.event !== 'item/completed:fileChange') return;
+      const event = normalizeProjectedFrame({ codec, frame });
+      if (event?.payload.outcome === 'ok') capturedEventIds.add(event.eventId);
+    }
+  });
+  const initial = new Set();
+  await respond(first, initial, 'initialize', INIT);
+  first.deliver({ method: 'remoteControl/status/changed', params: { status: 'disabled' } });
+  await respond(first, initial, 'thread/start', { thread: { id: ROOT }, cwd: '/repo' });
+  await respond(first, initial, 'turn/start', { turn: { id: ROOT_TURN } });
+  const item = (method: string, value: unknown, threadId = ROOT) => ({
+    method,
+    params: { threadId, turnId: ROOT_TURN, item: value }
+  });
+  const prompt = {
+    type: 'userMessage',
+    id: 'prompt',
+    content: [{ type: 'text', text: 'Run the reconnect probe.' }]
+  };
+  const command = {
+    type: 'commandExecution',
+    id: 'running-command',
+    command: 'sleep 5',
+    status: 'inProgress'
+  };
+  const edit = fileChange('edit', 'reconnect.txt');
+  first.deliver(item('item/completed', prompt));
+  first.deliver(item('item/started', command));
+  first.close();
+
+  const afterDrop = new Set();
+  await respond(reconnected, afterDrop, 'initialize', INIT);
+  reconnected.deliver({ method: 'remoteControl/status/changed', params: { status: 'disabled' } });
+  const resumeParams = await respond(reconnected, afterDrop, 'thread/resume', {
+    thread: { id: ROOT, turns: [{ id: ROOT_TURN, status: 'inProgress' }] }
+  });
+  assert.deepEqual(resumeParams, { threadId: ROOT, approvalsReviewer: 'user' });
+  // A stale history snapshot can still contain an unfinished edit. It is not capture evidence.
+  await respond(reconnected, afterDrop, 'thread/turns/list', {
+    data: [{ id: ROOT_TURN, status: 'inProgress', items: [{ ...edit, status: 'inProgress' }] }]
+  });
+  await respond(reconnected, afterDrop, 'thread/list', {
+    data: [{ ...foreignThread, parentThreadId: 'other-root' }]
+  });
+  reconnected.deliver(item('item/started', command));
+  const completedCommand = { ...command, status: 'completed' };
+  reconnected.deliver(item('item/completed', completedCommand));
+  // Codex may omit the start and all optional timestamps or metadata.
+  reconnected.deliver(item('item/completed', edit));
+  reconnected.deliver(item('item/completed', fileChange('foreign', 'foreign.txt'), FOREIGN));
+  await respond(reconnected, afterDrop, 'thread/read', {
+    thread: { ...foreignThread, parentThreadId: 'other-root' }
+  });
+  reconnected.close();
+
+  const afterTurn = new Set();
+  await respond(idle, afterTurn, 'initialize', INIT);
+  idle.deliver({ method: 'remoteControl/status/changed', params: { status: 'disabled' } });
+  await respond(idle, afterTurn, 'thread/resume', { thread: { id: ROOT, turns: [] } });
+  await respond(idle, afterTurn, 'thread/turns/list', {
+    data: [{ id: ROOT_TURN, status: 'completed', items: [prompt, completedCommand, edit] }]
+  });
+  await respond(idle, afterTurn, 'thread/list', { data: [] });
+  idle.close();
+  const result = await running;
+
+  const events = postedEvents(channel);
+  const idsFor = (native: string) =>
+    events.filter(({ event }) => event.nativeEvent === native).map(({ event }) => event.eventId);
+  assert.equal(result.threadId, ROOT);
+  assert.equal(result.reconnects, 2);
+  assert.equal(result.childThreads, 0);
+  assert.equal(result.historyItems, 3);
+  assert.equal(first.sent.filter(message => message.method === 'turn/start').length, 1);
+  for (const connection of [reconnected, idle]) {
+    assert.ok(
+      !connection.sent.some(message =>
+        ['thread/start', 'turn/start'].includes(String(message.method))
+      )
+    );
+  }
+  for (const native of [
+    'item/started:commandExecution',
+    'item/completed:commandExecution',
+    'item/completed:userMessage',
+    'item/completed:fileChange'
+  ]) {
+    const ids = idsFor(native);
+    assert.equal(ids.length, 2, native);
+    assert.equal(new Set(ids).size, 1, native);
+  }
+  assert.deepEqual([...capturedEventIds], [idsFor('item/completed:fileChange')[0]]);
+  assert.ok(events.every(({ event }) => !Object.values(event).includes(null)));
 });

@@ -1,0 +1,70 @@
+{
+  "fixtureVersion": 1,
+  "kind": "normalized-event",
+  "description": "Antigravity PostToolUse for one atomic multi-edit edit_file call, in the shape recorded from a live agy 1.6.0 session (paths and ids replaced). One `Path` with an `Edits` list; neither side of any edit appears.",
+  "codec": "codec/antigravity.codec.yaml",
+  "occurredAt": "2026-12-20T00:00:00.000Z",
+  "payload": {
+    "hookEventName": "PostToolUse",
+    "toolCall": {
+      "id": "call_edit_2",
+      "name": "edit_file",
+      "args": {
+        "Path": "/workspace/project/src/config.ts",
+        "Edits": [
+          {
+            "Target": "oldSecretOne",
+            "Replacement": "newSecretOne"
+          },
+          {
+            "Target": "oldSecretTwo",
+            "Replacement": "newSecretTwo"
+          }
+        ]
+      }
+    },
+    "stepIdx": 7,
+    "lastUserInput": "Add a config module",
+    "conversationId": "ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "workspacePaths": ["/workspace/project"],
+    "transcriptPath": "/Users/dev/.gemini/antigravity-cli/brain/ec33ebf9-0cba-4100-8142-c61503f6c587/.system_generated/logs/transcript_full.jsonl",
+    "artifactDirectoryPath": "/Users/dev/.gemini/antigravity-cli/brain/ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "modelName": "gemini-3.6-flash-medium",
+    "cwd": "/workspace/project",
+    "error": "",
+    "result": "Applied 2 edits (2 replacements) in /workspace/project/src/config.ts (+2/-2 lines).",
+    "rootConversationId": "ec33ebf9-0cba-4100-8142-c61503f6c587"
+  },
+  "expect": {
+    "eventId": "ev_3deb9db925b8c85aba88690d38feee83",
+    "producerSequence": null,
+    "occurredAt": "2026-12-20T00:00:00.000Z",
+    "kind": "file.edited",
+    "severity": "info",
+    "nativeEvent": "PostToolUse",
+    "nativeTurnId": null,
+    "nativeCallId": "call_edit_2",
+    "subagentId": null,
+    "correlationId": "ec33ebf9-0cba-4100-8142-c61503f6c587",
+    "origin": "agent",
+    "summary": "Overwrite a file: src/config.ts: replacing existing text [overwrites-existing]",
+    "payload": {
+      "tool": "edit",
+      "action": "Overwrite a file",
+      "subject": "src/config.ts",
+      "detail": "replacing existing text",
+      "riskMarkers": ["overwrites-existing"],
+      "paths": ["src/config.ts"],
+      "outcome": "ok",
+      "formatterVersion": 1
+    }
+  },
+  "mustNotContain": [
+    "oldSecretOne",
+    "newSecretOne",
+    "oldSecretTwo",
+    "newSecretTwo",
+    "transcript_full.jsonl",
+    "/Users/dev"
+  ]
+}
