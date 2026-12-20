@@ -2575,9 +2575,9 @@ function isValidIBAN(input2) {
     return false;
   return isIso7064Mod97(input2);
 }
-function isValidJWT(token, algorithm2 = null) {
+function isValidJWT(token2, algorithm2 = null) {
   try {
-    const tokensParts = token.split(".");
+    const tokensParts = token2.split(".");
     if (tokensParts.length !== 3)
       return false;
     const [header] = tokensParts;
@@ -52093,8 +52093,8 @@ var require_toidentifier = __commonJS({
     "use strict";
     module2.exports = toIdentifier;
     function toIdentifier(str) {
-      return str.split(" ").map(function(token) {
-        return token.slice(0, 1).toUpperCase() + token.slice(1);
+      return str.split(" ").map(function(token2) {
+        return token2.slice(0, 1).toUpperCase() + token2.slice(1);
       }).join("").replace(/[^ _0-9a-z]/gi, "");
     }
   }
@@ -69121,26 +69121,26 @@ var require_escape_html = __commonJS({
       if (!match) {
         return str;
       }
-      var escape2;
+      var escape3;
       var html2 = "";
       var index = 0;
       var lastIndex = 0;
       for (index = match.index; index < str.length; index++) {
         switch (str.charCodeAt(index)) {
           case 34:
-            escape2 = "&quot;";
+            escape3 = "&quot;";
             break;
           case 38:
-            escape2 = "&amp;";
+            escape3 = "&amp;";
             break;
           case 39:
-            escape2 = "&#39;";
+            escape3 = "&#39;";
             break;
           case 60:
-            escape2 = "&lt;";
+            escape3 = "&lt;";
             break;
           case 62:
-            escape2 = "&gt;";
+            escape3 = "&gt;";
             break;
           default:
             continue;
@@ -69149,7 +69149,7 @@ var require_escape_html = __commonJS({
           html2 += str.substring(lastIndex, index);
         }
         lastIndex = index + 1;
-        html2 += escape2;
+        html2 += escape3;
       }
       return lastIndex !== index ? html2 + str.substring(lastIndex, index) : html2;
     }
@@ -74707,10 +74707,10 @@ var require_response = __commonJS({
         }
       }
       var app2 = this.app;
-      var escape2 = app2.get("json escape");
+      var escape3 = app2.get("json escape");
       var replacer = app2.get("json replacer");
       var spaces = app2.get("json spaces");
-      var body2 = stringify2(val, replacer, spaces, escape2);
+      var body2 = stringify2(val, replacer, spaces, escape3);
       if (!this.get("Content-Type")) {
         this.set("Content-Type", "application/json");
       }
@@ -74729,10 +74729,10 @@ var require_response = __commonJS({
         }
       }
       var app2 = this.app;
-      var escape2 = app2.get("json escape");
+      var escape3 = app2.get("json escape");
       var replacer = app2.get("json replacer");
       var spaces = app2.get("json spaces");
-      var body2 = stringify2(val, replacer, spaces, escape2);
+      var body2 = stringify2(val, replacer, spaces, escape3);
       var callback = this.req.query[app2.get("jsonp callback name")];
       if (!this.get("Content-Type")) {
         this.set("X-Content-Type-Options", "nosniff");
@@ -75079,9 +75079,9 @@ var require_response = __commonJS({
       }
       file2.pipe(res2);
     }
-    function stringify2(value3, replacer, spaces, escape2) {
+    function stringify2(value3, replacer, spaces, escape3) {
       var json2 = replacer || spaces ? JSON.stringify(value3, replacer, spaces) : JSON.stringify(value3);
-      if (escape2 && typeof json2 === "string") {
+      if (escape3 && typeof json2 === "string") {
         json2 = json2.replace(/[<>&]/g, function(c5) {
           switch (c5.charCodeAt(0)) {
             case 60:
@@ -85956,15 +85956,15 @@ var init_StandardRetryStrategy = __esm({
       async acquireInitialRetryToken(retryTokenScope) {
         return new DefaultRetryToken(Retry.delay(), 0, void 0, Retry.v2026 && retryTokenScope.includes(":longpoll"));
       }
-      async refreshRetryTokenForRetry(token, errorInfo) {
+      async refreshRetryTokenForRetry(token2, errorInfo) {
         const maxAttempts = await this.getMaxAttempts();
-        const retryCode = this.retryCode(token, errorInfo, maxAttempts);
+        const retryCode = this.retryCode(token2, errorInfo, maxAttempts);
         const shouldRetry = retryCode === 0;
-        const isLongPoll = token.isLongPoll?.();
+        const isLongPoll = token2.isLongPoll?.();
         if (shouldRetry || isLongPoll) {
           const errorType = errorInfo.errorType;
           this.retryBackoffStrategy.setDelayBase(errorType === "THROTTLING" ? Retry.throttlingDelay() : this.baseDelay);
-          const delayFromErrorType = this.retryBackoffStrategy.computeNextBackoffDelay(token.getRetryCount());
+          const delayFromErrorType = this.retryBackoffStrategy.computeNextBackoffDelay(token2.getRetryCount());
           let retryDelay = delayFromErrorType;
           if (errorInfo.retryAfterHint instanceof Date) {
             retryDelay = Math.max(delayFromErrorType, Math.min(errorInfo.retryAfterHint.getTime() - Date.now(), delayFromErrorType + 5e3));
@@ -85977,7 +85977,7 @@ var init_StandardRetryStrategy = __esm({
           } else {
             const capacityCost = this.getCapacityCost(errorType);
             this.capacity -= capacityCost;
-            const nextToken = new DefaultRetryToken(0, token.getRetryCount() + 1, capacityCost, token.isLongPoll?.() ?? false);
+            const nextToken = new DefaultRetryToken(0, token2.getRetryCount() + 1, capacityCost, token2.isLongPoll?.() ?? false);
             await new Promise((r5) => setTimeout(r5, retryDelay));
             nextToken.$retryLog.acquisitionDelay = retryDelay;
             return nextToken;
@@ -85985,8 +85985,8 @@ var init_StandardRetryStrategy = __esm({
         }
         throw new Error("No retry token available");
       }
-      recordSuccess(token) {
-        this.capacity = Math.min(INITIAL_RETRY_TOKENS, this.capacity + (token.getRetryCost() ?? NO_RETRY_INCREMENT));
+      recordSuccess(token2) {
+        this.capacity = Math.min(INITIAL_RETRY_TOKENS, this.capacity + (token2.getRetryCost() ?? NO_RETRY_INCREMENT));
       }
       getCapacity() {
         return this.capacity;
@@ -86039,19 +86039,19 @@ var init_AdaptiveRetryStrategy = __esm({
         }) : new StandardRetryStrategy(maxAttemptsProvider);
       }
       async acquireInitialRetryToken(retryTokenScope) {
-        const token = await this.standardRetryStrategy.acquireInitialRetryToken(retryTokenScope);
+        const token2 = await this.standardRetryStrategy.acquireInitialRetryToken(retryTokenScope);
         await this.rateLimiter.getSendToken();
-        return token;
+        return token2;
       }
       async refreshRetryTokenForRetry(tokenToRenew, errorInfo) {
         this.rateLimiter.updateClientSendingRate(errorInfo);
-        const token = await this.standardRetryStrategy.refreshRetryTokenForRetry(tokenToRenew, errorInfo);
+        const token2 = await this.standardRetryStrategy.refreshRetryTokenForRetry(tokenToRenew, errorInfo);
         await this.rateLimiter.getSendToken();
-        return token;
+        return token2;
       }
-      recordSuccess(token) {
+      recordSuccess(token2) {
         this.rateLimiter.updateClientSendingRate({});
-        this.standardRetryStrategy.recordSuccess(token);
+        this.standardRetryStrategy.recordSuccess(token2);
       }
       async maxAttemptsProvider() {
         return this.standardRetryStrategy.maxAttempts();
@@ -86459,12 +86459,12 @@ var init_setFeature = __esm({
 });
 
 // ../node_modules/@aws-sdk/core/dist-es/submodules/client/setTokenFeature.js
-function setTokenFeature(token, feature, value3) {
-  if (!token.$source) {
-    token.$source = {};
+function setTokenFeature(token2, feature, value3) {
+  if (!token2.$source) {
+    token2.$source = {};
   }
-  token.$source[feature] = value3;
-  return token;
+  token2.$source[feature] = value3;
+  return token2;
 }
 var init_setTokenFeature = __esm({
   "../node_modules/@aws-sdk/core/dist-es/submodules/client/setTokenFeature.js"() {
@@ -86947,11 +86947,11 @@ var init_normalizeProvider2 = __esm({
 function createPaginator(ClientCtor, CommandCtor, inputTokenName, outputTokenName, pageSizeTokenName) {
   return async function* paginateOperation(config4, input2, ...additionalArguments) {
     const _input = input2;
-    let token = config4.startingToken ?? _input[inputTokenName];
+    let token2 = config4.startingToken ?? _input[inputTokenName];
     let hasNext = true;
     let page2;
     while (hasNext) {
-      _input[inputTokenName] = token;
+      _input[inputTokenName] = token2;
       if (pageSizeTokenName) {
         _input[pageSizeTokenName] = _input[pageSizeTokenName] ?? config4.pageSize;
       }
@@ -86961,9 +86961,9 @@ function createPaginator(ClientCtor, CommandCtor, inputTokenName, outputTokenNam
         throw new Error(`Invalid client, expected instance of ${ClientCtor.name}`);
       }
       yield page2;
-      const prevToken = token;
-      token = get(page2, outputTokenName);
-      hasNext = !!(token && (!config4.stopOnSameToken || token !== prevToken));
+      const prevToken = token2;
+      token2 = get(page2, outputTokenName);
+      hasNext = !!(token2 && (!config4.stopOnSameToken || token2 !== prevToken));
     }
     return void 0;
   };
@@ -103156,9 +103156,9 @@ For more information, please visit: ` + STATIC_STABILITY_DOC_URL);
           logger3?.debug("AWS SDK Instance Metadata", "using v1 fallback (no token fetch)");
           return getCredentials(maxRetries, { ...endpoint, timeout });
         } else {
-          let token;
+          let token2;
           try {
-            token = (await getMetadataToken({ ...endpoint, timeout })).toString();
+            token2 = (await getMetadataToken({ ...endpoint, timeout })).toString();
           } catch (error64) {
             if (error64?.statusCode === 400) {
               throw Object.assign(error64, {
@@ -103173,7 +103173,7 @@ For more information, please visit: ` + STATIC_STABILITY_DOC_URL);
           return getCredentials(maxRetries, {
             ...endpoint,
             headers: {
-              [X_AWS_EC2_METADATA_TOKEN]: token
+              [X_AWS_EC2_METADATA_TOKEN]: token2
             },
             timeout
           });
@@ -104147,14 +104147,14 @@ var require_fromHttp = __commonJS({
       let host;
       const relative = options.awsContainerCredentialsRelativeUri ?? process.env[AWS_CONTAINER_CREDENTIALS_RELATIVE_URI];
       const full = options.awsContainerCredentialsFullUri ?? process.env[AWS_CONTAINER_CREDENTIALS_FULL_URI];
-      const token = options.awsContainerAuthorizationToken ?? process.env[AWS_CONTAINER_AUTHORIZATION_TOKEN];
+      const token2 = options.awsContainerAuthorizationToken ?? process.env[AWS_CONTAINER_AUTHORIZATION_TOKEN];
       const tokenFile = options.awsContainerAuthorizationTokenFile ?? process.env[AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE];
       const warn = options.logger?.constructor?.name === "NoOpLogger" || !options.logger?.warn ? console.warn : options.logger.warn.bind(options.logger);
       if (relative && full) {
         warn("@aws-sdk/credential-provider-http: you have set both awsContainerCredentialsRelativeUri and awsContainerCredentialsFullUri.");
         warn("awsContainerCredentialsFullUri will take precedence.");
       }
-      if (token && tokenFile) {
+      if (token2 && tokenFile) {
         warn("@aws-sdk/credential-provider-http: you have set both awsContainerAuthorizationToken and awsContainerAuthorizationTokenFile.");
         warn("awsContainerAuthorizationToken will take precedence.");
       }
@@ -104172,8 +104172,8 @@ Set AWS_CONTAINER_CREDENTIALS_FULL_URI or AWS_CONTAINER_CREDENTIALS_RELATIVE_URI
       const requestTimeout = options.timeout ?? 1e3;
       const provider = retryWrapper(async () => {
         const request = createGetRequest(url2);
-        if (token) {
-          request.headers.Authorization = token;
+        if (token2) {
+          request.headers.Authorization = token2;
         } else if (tokenFile) {
           request.headers.Authorization = (await fs2.readFile(tokenFile)).toString();
         }
@@ -105251,9 +105251,9 @@ var require_dist_cjs14 = __commonJS({
       if (!(bearerTokenKey in process.env)) {
         throw new TokenProviderError2(`Token not present in '${bearerTokenKey}' environment variable`, { logger: logger3 });
       }
-      const token = { token: process.env[bearerTokenKey] };
-      setTokenFeature2(token, "BEARER_SERVICE_ENV_VARS", "3");
-      return token;
+      const token2 = { token: process.env[bearerTokenKey] };
+      setTokenFeature2(token2, "BEARER_SERVICE_ENV_VARS", "3");
+      return token2;
     };
     var EXPIRE_WINDOW_MS = 5 * 60 * 1e3;
     var REFRESH_MESSAGE = `To refresh this SSO session run 'aws sso login' with the corresponding profile.`;
@@ -105277,8 +105277,8 @@ var require_dist_cjs14 = __commonJS({
         grantType: "refresh_token"
       }));
     };
-    var validateTokenExpiry = (token) => {
-      if (token.expiration && token.expiration.getTime() < Date.now()) {
+    var validateTokenExpiry = (token2) => {
+      if (token2.expiration && token2.expiration.getTime() < Date.now()) {
         throw new TokenProviderError2(`Token is expired. ${REFRESH_MESSAGE}`, false);
       }
     };
@@ -105363,16 +105363,16 @@ var require_dist_cjs14 = __commonJS({
         return existingToken;
       }
     };
-    var fromStatic2 = ({ token, logger: logger3 }) => async () => {
+    var fromStatic2 = ({ token: token2, logger: logger3 }) => async () => {
       logger3?.debug("@aws-sdk/token-providers - fromStatic");
-      if (!token || !token.token) {
+      if (!token2 || !token2.token) {
         throw new TokenProviderError2(`Please pass a valid token to fromStatic`, false);
       }
-      return token;
+      return token2;
     };
     var nodeProvider = (init2 = {}) => memoize2(chain2(fromSso(init2), async () => {
       throw new TokenProviderError2("Could not load token from any providers", false);
-    }), (token) => token.expiration !== void 0 && token.expiration.getTime() - Date.now() < 3e5, (token) => token.expiration !== void 0);
+    }), (token2) => token2.expiration !== void 0 && token2.expiration.getTime() - Date.now() < 3e5, (token2) => token2.expiration !== void 0);
     exports2.fromEnvSigningName = fromEnvSigningName;
     exports2.fromSso = fromSso;
     exports2.fromStatic = fromStatic2;
@@ -106071,7 +106071,7 @@ var require_dist_cjs15 = __commonJS({
     var isSsoProfile = (arg) => arg && (typeof arg.sso_start_url === "string" || typeof arg.sso_account_id === "string" || typeof arg.sso_session === "string" || typeof arg.sso_region === "string" || typeof arg.sso_role_name === "string");
     var SHOULD_FAIL_CREDENTIAL_CHAIN = false;
     var resolveSSOCredentials = async ({ ssoStartUrl, ssoSession, ssoAccountId, ssoRegion, ssoRoleName, ssoClient, clientConfig, parentClientConfig, callerClientConfig, profile, filepath, configFilepath, ignoreCache, logger: logger3 }) => {
-      let token;
+      let token2;
       const refreshMessage = `To refresh this SSO session run aws sso login with the corresponding profile.`;
       if (ssoSession) {
         try {
@@ -106084,7 +106084,7 @@ var require_dist_cjs15 = __commonJS({
             parentClientConfig,
             logger: logger3
           })({ callerClientConfig });
-          token = {
+          token2 = {
             accessToken: _token.token,
             expiresAt: new Date(_token.expiration).toISOString()
           };
@@ -106096,7 +106096,7 @@ var require_dist_cjs15 = __commonJS({
         }
       } else {
         try {
-          token = await getSSOTokenFromFile2(ssoStartUrl);
+          token2 = await getSSOTokenFromFile2(ssoStartUrl);
         } catch (e5) {
           throw new CredentialsProviderError2(`The SSO session associated with this profile is invalid. ${refreshMessage}`, {
             tryNextLink: SHOULD_FAIL_CREDENTIAL_CHAIN,
@@ -106104,13 +106104,13 @@ var require_dist_cjs15 = __commonJS({
           });
         }
       }
-      if (new Date(token.expiresAt).getTime() - Date.now() <= 0) {
+      if (new Date(token2.expiresAt).getTime() - Date.now() <= 0) {
         throw new CredentialsProviderError2(`The SSO session associated with this profile has expired. ${refreshMessage}`, {
           tryNextLink: SHOULD_FAIL_CREDENTIAL_CHAIN,
           logger: logger3
         });
       }
-      const { accessToken } = token;
+      const { accessToken } = token2;
       const { SSOClient: SSOClient2, GetRoleCredentialsCommand: GetRoleCredentialsCommand2 } = require_loadSso_BGYXHf8s();
       const sso = ssoClient || new SSOClient2(Object.assign({}, clientConfig ?? {}, {
         logger: clientConfig?.logger ?? callerClientConfig?.logger ?? parentClientConfig?.logger,
@@ -107078,16 +107078,16 @@ var require_dist_cjs16 = __commonJS({
         this.callerClientConfig = callerClientConfig;
       }
       async loadCredentials() {
-        const token = await this.loadToken();
-        if (!token) {
+        const token2 = await this.loadToken();
+        if (!token2) {
           throw new CredentialsProviderError2(`Failed to load a token for session ${this.loginSession}, please re-authenticate using aws login`, { tryNextLink: false, logger: this.logger });
         }
-        const accessToken = token.accessToken;
+        const accessToken = token2.accessToken;
         const now2 = Date.now();
         const expiryTime = new Date(accessToken.expiresAt).getTime();
         const timeUntilExpiry = expiryTime - now2;
         if (timeUntilExpiry <= _LoginCredentialsFetcher.REFRESH_THRESHOLD) {
-          return this.refresh(token);
+          return this.refresh(token2);
         }
         return {
           accessKeyId: accessToken.accessKeyId,
@@ -107103,7 +107103,7 @@ var require_dist_cjs16 = __commonJS({
       get loginSession() {
         return this.profileData.login_session;
       }
-      async refresh(token) {
+      async refresh(token2) {
         const { SigninClient: SigninClient2, CreateOAuth2TokenCommand: CreateOAuth2TokenCommand2 } = (init_signin(), __toCommonJS(signin_exports));
         const { logger: logger3, userAgentAppId } = this.callerClientConfig ?? {};
         const isH22 = (requestHandler2) => {
@@ -107125,8 +107125,8 @@ var require_dist_cjs16 = __commonJS({
         this.createDPoPInterceptor(client.middlewareStack);
         const commandInput = {
           tokenInput: {
-            clientId: token.clientId,
-            refreshToken: token.refreshToken,
+            clientId: token2.clientId,
+            refreshToken: token2.refreshToken,
             grantType: "refresh_token"
           }
         };
@@ -107143,9 +107143,9 @@ var require_dist_cjs16 = __commonJS({
           const expiresInMs = (expiresIn ?? 900) * 1e3;
           const expiration = new Date(Date.now() + expiresInMs);
           const updatedToken = {
-            ...token,
+            ...token2,
             accessToken: {
-              ...token.accessToken,
+              ...token2.accessToken,
               accessKeyId,
               secretAccessKey,
               sessionToken,
@@ -107193,9 +107193,9 @@ var require_dist_cjs16 = __commonJS({
           } catch {
             tokenData = await promises.readFile(tokenFilePath, "utf8");
           }
-          const token = JSON.parse(tokenData);
-          const missingFields = ["accessToken", "clientId", "refreshToken", "dpopKey"].filter((k5) => !token[k5]);
-          if (!token.accessToken?.accountId) {
+          const token2 = JSON.parse(tokenData);
+          const missingFields = ["accessToken", "clientId", "refreshToken", "dpopKey"].filter((k5) => !token2[k5]);
+          if (!token2.accessToken?.accountId) {
             missingFields.push("accountId");
           }
           if (missingFields.length > 0) {
@@ -107204,7 +107204,7 @@ var require_dist_cjs16 = __commonJS({
               tryNextLink: false
             });
           }
-          return token;
+          return token2;
         } catch (error64) {
           throw new CredentialsProviderError2(`Failed to load token from ${tokenFilePath}: ${String(error64)}`, {
             logger: this.logger,
@@ -107212,14 +107212,14 @@ var require_dist_cjs16 = __commonJS({
           });
         }
       }
-      async saveToken(token) {
+      async saveToken(token2) {
         const tokenFilePath = this.getTokenFilePath();
         const directory = dirname(tokenFilePath);
         try {
           await promises.mkdir(directory, { recursive: true });
         } catch (error64) {
         }
-        await promises.writeFile(tokenFilePath, JSON.stringify(token, null, 2), "utf8");
+        await promises.writeFile(tokenFilePath, JSON.stringify(token2, null, 2), "utf8");
       }
       getTokenFilePath() {
         const directory = process.env.AWS_LOGIN_CACHE_DIRECTORY ?? join6(homedir3(), ".aws", "login", "cache");
@@ -107267,10 +107267,10 @@ var require_dist_cjs16 = __commonJS({
         });
       }
       async generateDpop(method = "POST", endpoint) {
-        const token = await this.loadToken();
+        const token2 = await this.loadToken();
         try {
           const privateKey = createPrivateKey({
-            key: token.dpopKey,
+            key: token2.dpopKey,
             format: "pem",
             type: "sec1"
           });
@@ -114250,11 +114250,11 @@ var PROTOCOL_COMMANDS = {
   },
   "hook-event": {
     transport: "protocol",
-    summary: "Record a connector lifecycle hook (UserPromptSubmit, Stop)",
+    summary: "Record a connector lifecycle hook (UserPromptSubmit, Stop, Interrupt)",
     requiredFlags: [["--hook-type"]],
-    optionalFlags: ["--prompt", "--prompt-file", "--mission-id", "--objective-id", "--session-key", "--external-session-id", "--turn-index", "--agent", "--payload-file", "--hook-output"],
+    optionalFlags: ["--prompt", "--prompt-file", "--mission-id", "--objective-id", "--session-key", "--external-session-id", "--turn-index", "--interrupt-source", "--interrupt-reason", "--interrupt-via", "--agent", "--payload-file", "--hook-output"],
     cliOnlyFlags: [],
-    flags: ["--agent", "--external-session-id", "--hook-output", "--hook-type", "--mission-id", "--objective-id", "--payload-file", "--prompt", "--prompt-file", "--session-key", "--turn-index"],
+    flags: ["--agent", "--external-session-id", "--hook-output", "--hook-type", "--interrupt-reason", "--interrupt-source", "--interrupt-via", "--mission-id", "--objective-id", "--payload-file", "--prompt", "--prompt-file", "--session-key", "--turn-index"],
     fileFlags: ["--payload-file", "--prompt-file"],
     requiresSessionKey: false,
     cliCacheOptionalSessionKey: true,
@@ -119128,8 +119128,8 @@ function prepareDecrypt(options) {
     options?.maxDecompressedLength
   ];
 }
-async function decryptJWE(jwe, shared, key, token = shareJWE(jwe)) {
-  const [protectedHeader, ciphertext, iv, tag2, additionalAuthenticatedData] = token, { header, unprotected, aad } = jwe;
+async function decryptJWE(jwe, shared, key, token2 = shareJWE(jwe)) {
+  const [protectedHeader, ciphertext, iv, tag2, additionalAuthenticatedData] = token2, { header, unprotected, aad } = jwe;
   let joseHeader;
   if (header !== void 0 || unprotected !== void 0) {
     if (!isDisjoint(protectedHeader, header, unprotected))
@@ -119773,8 +119773,8 @@ function createLocalJWKSet(jwks) {
     const normalized = snapshotJwk(jwk);
     return Array.isArray(normalized.key_ops) && (normalized.key_ops = [...normalized.key_ops]), normalized;
   }), cached3 = /* @__PURE__ */ new WeakMap();
-  return Object.defineProperty(async (protectedHeader, token) => {
-    const { alg: alg2, kid } = { ...protectedHeader, ...token?.header }, entry = typeof alg2 == "string" ? JWS[alg2] : void 0;
+  return Object.defineProperty(async (protectedHeader, token2) => {
+    const { alg: alg2, kid } = { ...protectedHeader, ...token2?.header }, entry = typeof alg2 == "string" ? JWS[alg2] : void 0;
     if (!entry || entry.secret)
       throw new JOSENotSupported('Unsupported "alg" value for a JSON Web Key Set');
     const candidates = snapshot2.keys.filter((_, index) => isUsableJWK(metadata[index], entry, alg2, kid)), { 0: jwk, length } = candidates;
@@ -119858,13 +119858,13 @@ function createRemoteJWKSet(url2, options) {
     }
     await pendingFetch;
   };
-  return Object.defineProperties(async (protectedHeader, token) => {
+  return Object.defineProperties(async (protectedHeader, token2) => {
     (!local || !isFreshFor(jwksTimestamp, cacheMaxAge)) && await reload();
     try {
-      return await local(protectedHeader, token);
+      return await local(protectedHeader, token2);
     } catch (err) {
       if (err instanceof JWKSNoMatchingKey && !isFreshFor(jwksTimestamp, cooldownDuration))
-        return await reload(), local(protectedHeader, token);
+        return await reload(), local(protectedHeader, token2);
       throw err;
     }
   }, {
@@ -119920,14 +119920,14 @@ async function importJWK(jwk, alg2, options) {
 }
 
 // ../node_modules/jose/dist/webapi/util/decode_protected_header.js
-function decodeProtectedHeader(token) {
+function decodeProtectedHeader(token2) {
   let encodedProtectedHeader;
-  if (typeof token == "string") {
-    const parts = token.split(".");
+  if (typeof token2 == "string") {
+    const parts = token2.split(".");
     (parts.length === 3 || parts.length === 5) && ([encodedProtectedHeader] = parts);
-  } else if (typeof token == "object" && token)
-    if ("protected" in token)
-      encodedProtectedHeader = token.protected;
+  } else if (typeof token2 == "object" && token2)
+    if ("protected" in token2)
+      encodedProtectedHeader = token2.protected;
     else
       throw new TypeError("Token does not contain a Protected Header");
   const invalid10 = "Invalid Token or Protected Header formatting";
@@ -119968,9 +119968,9 @@ function decodeJwt(jwt2) {
 async function signJWT(payload, secret, expiresIn = 3600) {
   return await new SignJWT(payload).setProtectedHeader({ alg: "HS256" }).setIssuedAt().setExpirationTime(Math.floor(Date.now() / 1e3) + expiresIn).sign(new TextEncoder().encode(secret));
 }
-async function verifyJWT(token, secret) {
+async function verifyJWT(token2, secret) {
   try {
-    return (await jwtVerify(token, new TextEncoder().encode(secret))).payload;
+    return (await jwtVerify(token2, new TextEncoder().encode(secret))).payload;
   } catch {
     return null;
   }
@@ -120060,17 +120060,17 @@ var jwtDecryptOpts = {
   keyManagementAlgorithms: [alg],
   contentEncryptionAlgorithms: [enc, "A256GCM"]
 };
-async function symmetricDecodeJWT(token, secret, salt2) {
-  if (!token) return null;
+async function symmetricDecodeJWT(token2, secret, salt2) {
+  if (!token2) return null;
   let hasKid = false;
   try {
-    hasKid = decodeProtectedHeader(token).kid !== void 0;
+    hasKid = decodeProtectedHeader(token2).kid !== void 0;
   } catch {
     return null;
   }
   try {
     const secrets = getAllSecrets(secret);
-    const { payload } = await jwtDecrypt(token, async (protectedHeader) => {
+    const { payload } = await jwtDecrypt(token2, async (protectedHeader) => {
       const kid = protectedHeader.kid;
       if (kid !== void 0) {
         for (const s of secrets) {
@@ -120092,7 +120092,7 @@ async function symmetricDecodeJWT(token, secret, salt2) {
     if (secrets.length <= 1) return null;
     for (let i5 = 1; i5 < secrets.length; i5++) try {
       const s = secrets[i5];
-      const { payload } = await jwtDecrypt(token, deriveEncryptionSecret(s.value, salt2), jwtDecryptOpts);
+      const { payload } = await jwtDecrypt(token2, deriveEncryptionSecret(s.value, salt2), jwtDecryptOpts);
       return payload;
     } catch {
       continue;
@@ -124768,9 +124768,9 @@ var revokeSession = createAuthEndpoint("/revoke-session", {
     } }
   } }
 }, async (ctx) => {
-  const token = ctx.body.token;
-  if ((await ctx.context.internalAdapter.findSession(token))?.session.userId === ctx.context.session.user.id) try {
-    await ctx.context.internalAdapter.deleteSession(token);
+  const token2 = ctx.body.token;
+  if ((await ctx.context.internalAdapter.findSession(token2))?.session.userId === ctx.context.session.user.id) try {
+    await ctx.context.internalAdapter.deleteSession(token2);
   } catch (error64) {
     ctx.context.logger.error(error64 && typeof error64 === "object" && "name" in error64 ? error64.name : "", error64);
     throw APIError2.from("INTERNAL_SERVER_ERROR", {
@@ -125180,13 +125180,13 @@ var createInternalAdapter = (adapter2, ctx) => {
     if (!listRaw) return;
     const now2 = Date.now();
     const validSessions = (safeJSONParse(listRaw) || []).filter((s) => s.expiresAt > now2);
-    await Promise.all(validSessions.map(async ({ token }) => {
-      const cached3 = await secondaryStorage.get(token);
+    await Promise.all(validSessions.map(async ({ token: token2 }) => {
+      const cached3 = await secondaryStorage.get(token2);
       if (!cached3) return;
       const parsed = safeJSONParse(cached3);
       if (!parsed) return;
       const sessionTTL = getTTLSeconds(parsed.session.expiresAt, now2);
-      await secondaryStorage.set(token, JSON.stringify({
+      await secondaryStorage.set(token2, JSON.stringify({
         session: parsed.session,
         user
       }), Math.floor(sessionTTL));
@@ -125200,7 +125200,7 @@ var createInternalAdapter = (adapter2, ctx) => {
   async function deleteCachedUserSessions(userId, sessionReferences) {
     if (!secondaryStorage) return;
     const deletedTokens = new Set(sessionReferences.map((session) => session.token));
-    for (const { token } of sessionReferences) await secondaryStorage.delete(token);
+    for (const { token: token2 } of sessionReferences) await secondaryStorage.delete(token2);
     const activeSessionsKey = `active-sessions-${userId}`;
     const currentSessionReferences = await getActiveSessionReferences(userId);
     const now2 = Date.now();
@@ -125315,10 +125315,10 @@ var createInternalAdapter = (adapter2, ctx) => {
         const now2 = Date.now();
         const seenTokens = /* @__PURE__ */ new Set();
         const sessions = [];
-        for (const { token, expiresAt } of list2) {
-          if (expiresAt <= now2 || seenTokens.has(token)) continue;
-          seenTokens.add(token);
-          const data = await secondaryStorage.get(token);
+        for (const { token: token2, expiresAt } of list2) {
+          if (expiresAt <= now2 || seenTokens.has(token2)) continue;
+          seenTokens.add(token2);
+          const data = await secondaryStorage.get(token2);
           if (!data) continue;
           try {
             const parsed = typeof data === "string" ? JSON.parse(data) : data;
@@ -125451,9 +125451,9 @@ var createInternalAdapter = (adapter2, ctx) => {
         executeMainFn: storeInDb
       } : void 0);
     },
-    findSession: async (token) => {
+    findSession: async (token2) => {
       if (secondaryStorage) {
-        const sessionStringified = await secondaryStorage.get(token);
+        const sessionStringified = await secondaryStorage.get(token2);
         if (!sessionStringified && (!options.session?.storeSessionInDatabase || ctx.options.session?.preserveSessionInDatabase)) return null;
         if (sessionStringified) {
           const s = safeJSONParse(sessionStringified);
@@ -125476,7 +125476,7 @@ var createInternalAdapter = (adapter2, ctx) => {
       const result2 = await (await getCurrentAdapter(adapter2)).findOne({
         model: "session",
         where: [{
-          value: token,
+          value: token2,
           field: "token"
         }],
         join: { user: true }
@@ -125538,8 +125538,8 @@ var createInternalAdapter = (adapter2, ctx) => {
           user
         });
       }
-      return uniqueTokens.flatMap((token) => {
-        const session = sessionsByToken.get(token);
+      return uniqueTokens.flatMap((token2) => {
+        const session = sessionsByToken.get(token2);
         return session ? [session] : [];
       });
     },
@@ -125584,9 +125584,9 @@ var createInternalAdapter = (adapter2, ctx) => {
         executeMainFn: options.session?.storeSessionInDatabase
       } : void 0);
     },
-    deleteSession: async (token) => {
+    deleteSession: async (token2) => {
       if (secondaryStorage) {
-        const data = await secondaryStorage.get(token);
+        const data = await secondaryStorage.get(token2);
         if (data) {
           const { session } = safeJSONParse(data) ?? {};
           if (!session) {
@@ -125598,25 +125598,25 @@ var createInternalAdapter = (adapter2, ctx) => {
           if (currentList) {
             const list2 = safeJSONParse(currentList) || [];
             const now2 = Date.now();
-            const filtered = list2.filter((session2) => session2.expiresAt > now2 && session2.token !== token);
+            const filtered = list2.filter((session2) => session2.expiresAt > now2 && session2.token !== token2);
             const furthestSessionExp = filtered.sort((a5, b5) => a5.expiresAt - b5.expiresAt).at(-1)?.expiresAt;
             if (filtered.length > 0 && furthestSessionExp && furthestSessionExp > Date.now()) await secondaryStorage.set(`active-sessions-${userId}`, JSON.stringify(filtered), getTTLSeconds(furthestSessionExp, now2));
             else await secondaryStorage.delete(`active-sessions-${userId}`);
           } else logger3.error("Active sessions list not found in secondary storage");
         }
-        await secondaryStorage.delete(token);
+        await secondaryStorage.delete(token2);
         if (!options.session?.storeSessionInDatabase) return;
         if (ctx.options.session?.preserveSessionInDatabase) {
           await endPreservedSessions([{
             field: "token",
-            value: token
+            value: token2
           }]);
           return;
         }
       }
       await deleteWithHooks([{
         field: "token",
-        value: token
+        value: token2
       }], "session", void 0);
     },
     deleteAccounts: async (userId) => {
@@ -125658,7 +125658,7 @@ var createInternalAdapter = (adapter2, ctx) => {
     },
     deleteSessions: async (sessionTokens) => {
       if (secondaryStorage) {
-        await Promise.all(sessionTokens.map((token) => secondaryStorage.delete(token)));
+        await Promise.all(sessionTokens.map((token2) => secondaryStorage.delete(token2)));
         if (!options.session?.storeSessionInDatabase) return;
         if (ctx.options.session?.preserveSessionInDatabase) {
           await endPreservedSessions([{
@@ -126470,27 +126470,27 @@ async function resolveOAuthAccountKeyForAPI(provider, tokens, profile) {
 }
 
 // ../node_modules/better-auth/dist/oauth2/utils.mjs
-function isLikelyEncrypted(token) {
-  if (token.startsWith("$ba$")) return true;
-  return token.length % 2 === 0 && /^[0-9a-f]+$/i.test(token);
+function isLikelyEncrypted(token2) {
+  if (token2.startsWith("$ba$")) return true;
+  return token2.length % 2 === 0 && /^[0-9a-f]+$/i.test(token2);
 }
-function decryptOAuthToken(token, ctx) {
-  if (!token) return token;
+function decryptOAuthToken(token2, ctx) {
+  if (!token2) return token2;
   if (ctx.options.account?.encryptOAuthTokens) {
-    if (!isLikelyEncrypted(token)) return token;
+    if (!isLikelyEncrypted(token2)) return token2;
     return symmetricDecrypt({
       key: ctx.secretConfig,
-      data: token
+      data: token2
     });
   }
-  return token;
+  return token2;
 }
-function setTokenUtil(token, ctx) {
-  if (ctx.options.account?.encryptOAuthTokens && token) return symmetricEncrypt({
+function setTokenUtil(token2, ctx) {
+  if (ctx.options.account?.encryptOAuthTokens && token2) return symmetricEncrypt({
     key: ctx.secretConfig,
-    data: token
+    data: token2
   });
-  return token;
+  return token2;
 }
 function getOAuthCallbackPath(provider) {
   if (!provider.callbackPath) return `/callback/${provider.id}`;
@@ -126534,13 +126534,13 @@ async function sendVerificationEmailFn(ctx, user) {
     ctx.context.logger.error("Verification email isn't enabled.");
     throw APIError2.from("BAD_REQUEST", BASE_ERROR_CODES.VERIFICATION_EMAIL_NOT_ENABLED);
   }
-  const token = await createEmailVerificationToken(ctx.context.secret, user.email, void 0, ctx.context.options.emailVerification?.expiresIn);
+  const token2 = await createEmailVerificationToken(ctx.context.secret, user.email, void 0, ctx.context.options.emailVerification?.expiresIn);
   const callbackURL = ctx.body.callbackURL ? encodeURIComponent(ctx.body.callbackURL) : encodeURIComponent("/");
-  const url2 = `${ctx.context.baseURL}/verify-email?token=${token}&callbackURL=${callbackURL}`;
+  const url2 = `${ctx.context.baseURL}/verify-email?token=${token2}&callbackURL=${callbackURL}`;
   await ctx.context.options.emailVerification.sendVerificationEmail({
     user,
     url: url2,
-    token
+    token: token2
   }, ctx.request);
 }
 var sendVerificationEmail = createAuthEndpoint("/send-verification-email", {
@@ -126674,10 +126674,10 @@ var verifyEmail = createAuthEndpoint("/verify-email", {
     }
     throw APIError2.from("UNAUTHORIZED", error64);
   }
-  const { token } = ctx.query;
+  const { token: token2 } = ctx.query;
   let jwt2;
   try {
-    jwt2 = await jwtVerify(token, new TextEncoder().encode(ctx.context.secret), { algorithms: ["HS256"] });
+    jwt2 = await jwtVerify(token2, new TextEncoder().encode(ctx.context.secret), { algorithms: ["HS256"] });
   } catch (e5) {
     if (e5 instanceof JWTExpired) return redirectOnError2(BASE_ERROR_CODES.TOKEN_EXPIRED);
     return redirectOnError2(BASE_ERROR_CODES.INVALID_TOKEN);
@@ -127099,9 +127099,9 @@ var getAuthHeader = async (options) => {
   const getValue = async (value3) => typeof value3 === "function" ? await value3() : value3;
   if (options === null || options === void 0 ? void 0 : options.auth) {
     if (options.auth.type === "Bearer") {
-      const token = await getValue(options.auth.token);
-      if (!token) return headers;
-      headers["authorization"] = `Bearer ${token}`;
+      const token2 = await getValue(options.auth.token);
+      if (!token2) return headers;
+      headers["authorization"] = `Bearer ${token2}`;
     } else if (options.auth.type === "Basic") {
       const [username, password] = await Promise.all([getValue(options.auth.username), getValue(options.auth.password)]);
       if (!username || !password) return headers;
@@ -127687,9 +127687,9 @@ async function nonceMatches(claimNonce, nonce, comparison = "exact") {
   if (comparison === "exact-or-sha256") return claimNonce === await sha256Hex(nonce);
   return false;
 }
-async function verifyIdToken(token, config4, nonce) {
+async function verifyIdToken(token2, config4, nonce) {
   if (![config4.audience].flat().some(Boolean)) throw new Error("ID token audience is not configured");
-  const verified = await jwtVerify(token, config4.jwks, getIdTokenVerifyOptions(config4));
+  const verified = await jwtVerify(token2, config4.jwks, getIdTokenVerifyOptions(config4));
   if (nonce && !await nonceMatches(verified.payload.nonce, nonce, config4.nonceComparison)) throw new Error("ID token nonce does not match");
   if (config4.verifyClaims && !config4.verifyClaims(verified.payload)) throw new Error("ID token claims were rejected");
   return verified;
@@ -127699,16 +127699,16 @@ function supportsIdTokenSignIn(provider) {
   if (options.disableIdTokenSignIn) return false;
   return Boolean(provider.idToken || options.verifyIdToken);
 }
-async function verifyProviderIdToken(provider, token, nonce, ctx) {
+async function verifyProviderIdToken(provider, token2, nonce, ctx) {
   const options = provider.options ?? {};
   if (options.disableIdTokenSignIn) return false;
   try {
-    if (options.verifyIdToken) return await options.verifyIdToken(token, nonce, ctx);
+    if (options.verifyIdToken) return await options.verifyIdToken(token2, nonce, ctx);
     const config4 = provider.idToken;
     if (!config4) return false;
-    if ("verify" in config4) return await config4.verify(token, nonce, ctx);
-    if (token.split(".").length !== 3) return config4.allowOpaqueToken === true;
-    await verifyIdToken(token, config4, nonce);
+    if ("verify" in config4) return await config4.verify(token2, nonce, ctx);
+    if (token2.split(".").length !== 3) return config4.allowOpaqueToken === true;
+    await verifyIdToken(token2, config4, nonce);
     return true;
   } catch {
     return false;
@@ -128045,12 +128045,12 @@ async function dispatchVerificationEmail(c5, user, callbackURL, deferUntilAfterT
   if (!sendVerificationEmail2) return;
   const send = async () => {
     try {
-      const token = await createEmailVerificationToken(c5.context.secret, user.email, void 0, c5.context.options.emailVerification?.expiresIn);
-      const url2 = `${c5.context.baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(callbackURL || "/")}`;
+      const token2 = await createEmailVerificationToken(c5.context.secret, user.email, void 0, c5.context.options.emailVerification?.expiresIn);
+      const url2 = `${c5.context.baseURL}/verify-email?token=${token2}&callbackURL=${encodeURIComponent(callbackURL || "/")}`;
       await c5.context.runInBackgroundOrAwait(sendVerificationEmail2({
         user,
         url: url2,
-        token
+        token: token2
       }, c5.request));
     } catch (e5) {
       c5.context.logger.error("Failed to send OAuth verification email", e5);
@@ -128132,13 +128132,13 @@ var apple = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      if (!token.idToken) return null;
-      const profile = decodeJwt(token.idToken);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      if (!token2.idToken) return null;
+      const profile = decodeJwt(token2.idToken);
       if (!profile) return null;
       let name;
-      if (token.user?.name) name = `${token.user.name.firstName || ""} ${token.user.name.lastName || ""}`.trim();
+      if (token2.user?.name) name = `${token2.user.name.firstName || ""} ${token2.user.name.lastName || ""}`.trim();
       else name = profile.name || "";
       const emailVerified = typeof profile.email_verified === "boolean" ? profile.email_verified : profile.email_verified === "true";
       const enrichedProfile = {
@@ -128219,11 +128219,11 @@ var atlassian = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      if (!token.accessToken) return null;
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      if (!token2.accessToken) return null;
       try {
-        const { data: profile } = await betterFetch("https://api.atlassian.com/me", { headers: { Authorization: `Bearer ${token.accessToken}` } });
+        const { data: profile } = await betterFetch("https://api.atlassian.com/me", { headers: { Authorization: `Bearer ${token2.accessToken}` } });
         if (!profile) return null;
         const userMap = await options.mapProfileToUser?.(profile);
         return {
@@ -128295,9 +128295,9 @@ var cloudflare = (options) => {
         tokenEndpointAuth: getTokenEndpointAuth(options)
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data, error: error64 } = await betterFetch(userEndpoint, { headers: { authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data, error: error64 } = await betterFetch(userEndpoint, { headers: { authorization: `Bearer ${token2.accessToken}` } });
       if (error64 || !data?.success || !data.result) {
         logger.error("Failed to fetch user info from Cloudflare:", error64 ?? data?.errors);
         return null;
@@ -128402,10 +128402,10 @@ var cognito = (options) => {
       algorithms: ["RS256"],
       maxTokenAge: "1h"
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      if (token.idToken) try {
-        const profile = decodeJwt(token.idToken);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      if (token2.idToken) try {
+        const profile = decodeJwt(token2.idToken);
         if (!profile) return null;
         const name = profile.name || profile.given_name || profile.username || "";
         const enrichedProfile = {
@@ -128426,8 +128426,8 @@ var cognito = (options) => {
       } catch (error64) {
         logger.error("Failed to decode ID token:", error64);
       }
-      if (token.accessToken) try {
-        const { data: userInfo } = await betterFetch(userInfoEndpoint, { headers: { Authorization: `Bearer ${token.accessToken}` } });
+      if (token2.accessToken) try {
+        const { data: userInfo } = await betterFetch(userInfoEndpoint, { headers: { Authorization: `Bearer ${token2.accessToken}` } });
         if (userInfo) {
           const userMap = await options.mapProfileToUser?.(userInfo);
           return {
@@ -128508,9 +128508,9 @@ var discord = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch("https://discord.com/api/users/@me", { headers: { authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch("https://discord.com/api/users/@me", { headers: { authorization: `Bearer ${token2.accessToken}` } });
       if (error64) return null;
       if (profile.avatar === null) profile.image_url = `https://cdn.discordapp.com/embed/avatars/${profile.discriminator === "0" ? Number(BigInt(profile.id) >> BigInt(22)) % 6 : parseInt(profile.discriminator) % 5}.png`;
       else {
@@ -128578,11 +128578,11 @@ var dropbox = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch("https://api.dropboxapi.com/2/users/get_current_account", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token.accessToken}` }
+        headers: { Authorization: `Bearer ${token2.accessToken}` }
       });
       if (error64) return null;
       const userMap = await options.mapProfileToUser?.(profile);
@@ -128670,15 +128670,15 @@ var facebook = (options) => {
         tokenEndpoint: "https://graph.facebook.com/v24.0/oauth/access_token"
       });
     },
-    async getUserInfo(token) {
+    async getUserInfo(token2) {
       if (options.getUserInfo) {
-        const isOpaqueIdToken = !!token.idToken && token.idToken.split(".").length !== 3;
-        const clientToken = token.accessToken || (isOpaqueIdToken ? token.idToken : void 0);
+        const isOpaqueIdToken = !!token2.idToken && token2.idToken.split(".").length !== 3;
+        const clientToken = token2.accessToken || (isOpaqueIdToken ? token2.idToken : void 0);
         if (clientToken && !await verifyFacebookAccessToken(clientToken, options)) return null;
-        return options.getUserInfo(token);
+        return options.getUserInfo(token2);
       }
-      if (token.idToken && token.idToken.split(".").length === 3) {
-        const profile2 = decodeJwt(token.idToken);
+      if (token2.idToken && token2.idToken.split(".").length === 3) {
+        const profile2 = decodeJwt(token2.idToken);
         const userMap2 = await options.mapProfileToUser?.(profile2);
         return {
           user: {
@@ -128691,7 +128691,7 @@ var facebook = (options) => {
           data: profile2
         };
       }
-      const accessToken = token.accessToken;
+      const accessToken = token2.accessToken;
       if (!accessToken) return null;
       const tokenUserId = await verifyFacebookAccessToken(accessToken, options);
       if (!tokenUserId) return null;
@@ -128774,10 +128774,10 @@ var figma = (options) => {
         authentication: "basic"
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       try {
-        const { data: profile } = await betterFetch("https://api.figma.com/v1/me", { headers: { Authorization: `Bearer ${token.accessToken}` } });
+        const { data: profile } = await betterFetch("https://api.figma.com/v1/me", { headers: { Authorization: `Bearer ${token2.accessToken}` } });
         if (!profile) {
           logger.error("Failed to fetch user from Figma");
           return null;
@@ -128860,15 +128860,15 @@ var github = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch("https://api.github.com/user", { headers: {
         "User-Agent": "better-auth",
-        authorization: `Bearer ${token.accessToken}`
+        authorization: `Bearer ${token2.accessToken}`
       } });
       if (error64) return null;
       const { data: emails } = await betterFetch("https://api.github.com/user/emails", { headers: {
-        Authorization: `Bearer ${token.accessToken}`,
+        Authorization: `Bearer ${token2.accessToken}`,
         "User-Agent": "better-auth"
       } });
       if (!profile.email && emails) profile.email = (emails.find((e5) => e5.primary) ?? emails[0])?.email;
@@ -128944,9 +128944,9 @@ var gitlab = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch(userinfoEndpoint2, { headers: { authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch(userinfoEndpoint2, { headers: { authorization: `Bearer ${token2.accessToken}` } });
       if (error64 || profile.state !== "active" || profile.locked) return null;
       const userMap = await options.mapProfileToUser?.(profile);
       return {
@@ -129041,10 +129041,10 @@ var google = (options) => {
       maxTokenAge: GOOGLE_ID_TOKEN_MAX_AGE,
       verifyClaims: options.hd ? (claims) => isGoogleHostedDomainAllowed(options.hd, claims.hd) : void 0
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      if (!token.idToken) return null;
-      const user = decodeJwt(token.idToken);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      if (!token2.idToken) return null;
+      const user = decodeJwt(token2.idToken);
       if (!isGoogleHostedDomainAllowed(options.hd, user.hd)) {
         logger.error(`Google sign-in rejected: id token hosted domain (hd) "${user.hd ?? "<missing>"}" does not satisfy the configured "hd" option "${options.hd}".`);
         return null;
@@ -129123,11 +129123,11 @@ var huggingface = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch("https://huggingface.co/oauth/userinfo", {
         method: "GET",
-        headers: { Authorization: `Bearer ${token.accessToken}` }
+        headers: { Authorization: `Bearer ${token2.accessToken}` }
       });
       if (error64) return null;
       const userMap = await options.mapProfileToUser?.(profile);
@@ -129190,9 +129190,9 @@ var kakao = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch("https://kapi.kakao.com/v2/user/me", { headers: { Authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch("https://kapi.kakao.com/v2/user/me", { headers: { Authorization: `Bearer ${token2.accessToken}` } });
       if (error64 || !profile) return null;
       const userMap = await options.mapProfileToUser?.(profile);
       const account = profile.kakao_account || {};
@@ -129252,11 +129252,11 @@ var kick = (options) => {
         tokenEndpoint: "https://id.kick.com/oauth/token"
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data, error: error64 } = await betterFetch("https://api.kick.com/public/v1/users", {
         method: "GET",
-        headers: { Authorization: `Bearer ${token.accessToken}` }
+        headers: { Authorization: `Bearer ${token2.accessToken}` }
       });
       if (error64) return null;
       const profile = data.data[0];
@@ -129325,9 +129325,9 @@ var line = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    idToken: { verify: async (token, nonce) => {
+    idToken: { verify: async (token2, nonce) => {
       const body2 = new URLSearchParams();
-      body2.set("id_token", token);
+      body2.set("id_token", token2);
       body2.set("client_id", options.clientId);
       if (nonce) body2.set("nonce", nonce);
       const { data, error: error64 } = await betterFetch(verifyIdTokenEndpoint, {
@@ -129340,15 +129340,15 @@ var line = (options) => {
       if (data.nonce && data.nonce !== nonce) return false;
       return true;
     } },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       let profile = null;
-      if (token.idToken) try {
-        profile = decodeJwt(token.idToken);
+      if (token2.idToken) try {
+        profile = decodeJwt(token2.idToken);
       } catch {
       }
       if (!profile) {
-        const { data } = await betterFetch(userInfoEndpoint, { headers: { authorization: `Bearer ${token.accessToken}` } });
+        const { data } = await betterFetch(userInfoEndpoint, { headers: { authorization: `Bearer ${token2.accessToken}` } });
         profile = data || null;
       }
       if (!profile) return null;
@@ -129409,13 +129409,13 @@ var linear = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch("https://api.linear.app/graphql", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          Authorization: `Bearer ${token.accessToken}`
+          Authorization: `Bearer ${token2.accessToken}`
         },
         body: JSON.stringify({ query: `
 							query {
@@ -129495,11 +129495,11 @@ var linkedin = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch("https://api.linkedin.com/v2/userinfo", {
         method: "GET",
-        headers: { Authorization: `Bearer ${token.accessToken}` }
+        headers: { Authorization: `Bearer ${token2.accessToken}` }
       });
       if (error64) return null;
       const userMap = await options.mapProfileToUser?.(profile);
@@ -129603,17 +129603,17 @@ var microsoft = (options) => {
         return true;
       }
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      if (!token.idToken) return null;
-      const user = decodeJwt(token.idToken);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      if (!token2.idToken) return null;
+      const user = decodeJwt(token2.idToken);
       if (typeof user.oid !== "string" || user.oid.trim().length === 0) {
         logger.error("Microsoft Entra ID token did not include a valid oid claim; unable to resolve a stable account identifier.");
         return null;
       }
       const profilePhotoSize = options.profilePhotoSize || 48;
-      if (!options.disableProfilePhoto && token.accessToken) await betterFetch(`https://graph.microsoft.com/v1.0/me/photos/${profilePhotoSize}x${profilePhotoSize}/$value`, {
-        headers: { Authorization: `Bearer ${token.accessToken}` },
+      if (!options.disableProfilePhoto && token2.accessToken) await betterFetch(`https://graph.microsoft.com/v1.0/me/photos/${profilePhotoSize}x${profilePhotoSize}/$value`, {
+        headers: { Authorization: `Bearer ${token2.accessToken}` },
         async onResponse(context2) {
           if (!context2.response.ok) return;
           try {
@@ -129708,9 +129708,9 @@ var naver = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch("https://openapi.naver.com/v1/nid/me", { headers: { Authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch("https://openapi.naver.com/v1/nid/me", { headers: { Authorization: `Bearer ${token2.accessToken}` } });
       if (error64 || !profile || profile.resultcode !== "00") return null;
       const userMap = await options.mapProfileToUser?.(profile);
       const res = profile.response || {};
@@ -129774,10 +129774,10 @@ var notion = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch("https://api.notion.com/v1/users/me", { headers: {
-        Authorization: `Bearer ${token.accessToken}`,
+        Authorization: `Bearer ${token2.accessToken}`,
         "Notion-Version": "2022-06-28"
       } });
       if (error64 || !profile) return null;
@@ -129856,10 +129856,10 @@ var paybin = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      if (!token.idToken) return null;
-      const user = decodeJwt(token.idToken);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      if (!token2.idToken) return null;
+      const user = decodeJwt(token2.idToken);
       const userMap = await options.mapProfileToUser?.(user);
       return {
         user: {
@@ -129938,15 +129938,15 @@ var paypal = (options) => {
         throw new BetterAuthError("FAILED_TO_REFRESH_ACCESS_TOKEN");
       }
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      if (!token.accessToken) {
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      if (!token2.accessToken) {
         logger.error("Access token is required to fetch PayPal user info");
         return null;
       }
       try {
         const response = await betterFetch(`${userInfoEndpoint}?schema=paypalv1.1`, { headers: {
-          Authorization: `Bearer ${token.accessToken}`,
+          Authorization: `Bearer ${token2.accessToken}`,
           Accept: "application/json"
         } });
         if (!response.data) {
@@ -129954,10 +129954,10 @@ var paypal = (options) => {
           return null;
         }
         const userInfo = response.data;
-        if (token.idToken) {
+        if (token2.idToken) {
           let idTokenSubject;
           try {
-            idTokenSubject = decodeJwt(token.idToken).sub;
+            idTokenSubject = decodeJwt(token2.idToken).sub;
           } catch (error64) {
             logger.error("Failed to decode PayPal ID token:", error64);
             return null;
@@ -130035,9 +130035,9 @@ var polar = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch("https://api.polar.sh/v1/oauth2/userinfo", { headers: { Authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch("https://api.polar.sh/v1/oauth2/userinfo", { headers: { Authorization: `Bearer ${token2.accessToken}` } });
       if (error64) return null;
       const userMap = await options.mapProfileToUser?.(profile);
       return {
@@ -130105,9 +130105,9 @@ var railway = (options) => {
         authentication: "basic"
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch(userinfoEndpoint, { headers: { authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch(userinfoEndpoint, { headers: { authorization: `Bearer ${token2.accessToken}` } });
       if (error64 || !profile) return null;
       const userMap = await options.mapProfileToUser?.(profile);
       return {
@@ -130182,10 +130182,10 @@ var reddit = (options) => {
         tokenEndpointAuth
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch("https://oauth.reddit.com/api/v1/me", { headers: {
-        Authorization: `Bearer ${token.accessToken}`,
+        Authorization: `Bearer ${token2.accessToken}`,
         "User-Agent": "better-auth"
       } });
       if (error64) return null;
@@ -130251,9 +130251,9 @@ var roblox = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch("https://apis.roblox.com/oauth/v1/userinfo", { headers: { authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch("https://apis.roblox.com/oauth/v1/userinfo", { headers: { authorization: `Bearer ${token2.accessToken}` } });
       if (error64) return null;
       const userMap = await options.mapProfileToUser?.(profile);
       return {
@@ -130329,10 +130329,10 @@ var salesforce = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       try {
-        const { data: user } = await betterFetch(userInfoEndpoint, { headers: { Authorization: `Bearer ${token.accessToken}` } });
+        const { data: user } = await betterFetch(userInfoEndpoint, { headers: { Authorization: `Bearer ${token2.accessToken}` } });
         if (!user) {
           logger.error("Failed to fetch user info from Salesforce");
           return null;
@@ -130401,9 +130401,9 @@ var slack = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch("https://slack.com/api/openid.connect.userInfo", { headers: { authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch("https://slack.com/api/openid.connect.userInfo", { headers: { authorization: `Bearer ${token2.accessToken}` } });
       if (error64) return null;
       const userMap = await options.mapProfileToUser?.(profile);
       return {
@@ -130463,11 +130463,11 @@ var spotify = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch("https://api.spotify.com/v1/me", {
         method: "GET",
-        headers: { Authorization: `Bearer ${token.accessToken}` }
+        headers: { Authorization: `Bearer ${token2.accessToken}` }
       });
       if (error64) return null;
       const userMap = await options.mapProfileToUser?.(profile);
@@ -130535,14 +130535,14 @@ var tiktok = (options) => {
         tokenEndpointAuth
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: error64 } = await betterFetch(`https://open.tiktokapis.com/v2/user/info/?fields=${[
         "open_id",
         "avatar_large_url",
         "display_name",
         "username"
-      ].join(",")}`, { headers: { authorization: `Bearer ${token.accessToken}` } });
+      ].join(",")}`, { headers: { authorization: `Bearer ${token2.accessToken}` } });
       if (error64) return null;
       return {
         user: {
@@ -130608,9 +130608,9 @@ var twitch = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const idToken = token.idToken;
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const idToken = token2.idToken;
       if (!idToken) {
         logger.error("No idToken found in token");
         return null;
@@ -130681,16 +130681,16 @@ var twitter = (options) => {
         tokenEndpoint: tokenEndpoint3
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
       const { data: profile, error: profileError } = await betterFetch("https://api.x.com/2/users/me?user.fields=profile_image_url", {
         method: "GET",
-        headers: { Authorization: `Bearer ${token.accessToken}` }
+        headers: { Authorization: `Bearer ${token2.accessToken}` }
       });
       if (profileError) return null;
       const { data: emailData, error: emailError } = await betterFetch("https://api.x.com/2/users/me?user.fields=confirmed_email", {
         method: "GET",
-        headers: { Authorization: `Bearer ${token.accessToken}` }
+        headers: { Authorization: `Bearer ${token2.accessToken}` }
       });
       let emailVerified = false;
       if (!emailError && emailData?.data?.confirmed_email) {
@@ -130751,9 +130751,9 @@ var vercel = (options) => {
         tokenEndpoint: "https://api.vercel.com/login/oauth/token"
       });
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch("https://api.vercel.com/login/oauth/userinfo", { headers: { Authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch("https://api.vercel.com/login/oauth/userinfo", { headers: { Authorization: `Bearer ${token2.accessToken}` } });
       if (error64 || !profile) return null;
       const userMap = await options.mapProfileToUser?.(profile);
       return {
@@ -130905,12 +130905,12 @@ var wechat = (options) => {
         scopes: tokenData.scope.split(",")
       };
     },
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const openid = token.openid;
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const openid = token2.openid;
       if (!openid) return null;
       const { data: profile, error: error64 } = await betterFetch("https://api.weixin.qq.com/sns/userinfo?" + new URLSearchParams({
-        access_token: token.accessToken || "",
+        access_token: token2.accessToken || "",
         openid,
         lang: "zh_CN"
       }).toString(), { method: "GET" });
@@ -130973,9 +130973,9 @@ var zoom = (userOptions) => {
       },
       tokenEndpoint: "https://zoom.us/oauth/token"
     }),
-    async getUserInfo(token) {
-      if (options.getUserInfo) return options.getUserInfo(token);
-      const { data: profile, error: error64 } = await betterFetch("https://api.zoom.us/v2/users/me", { headers: { authorization: `Bearer ${token.accessToken}` } });
+    async getUserInfo(token2) {
+      if (options.getUserInfo) return options.getUserInfo(token2);
+      const { data: profile, error: error64 } = await betterFetch("https://api.zoom.us/v2/users/me", { headers: { authorization: `Bearer ${token2.accessToken}` } });
       if (error64) return null;
       const userMap = await options.mapProfileToUser?.(profile);
       return {
@@ -131187,13 +131187,13 @@ var linkSocialAccount = createAuthEndpoint("/link-social", {
       c5.context.logger.error("Provider does not support id token verification", { provider: c5.body.provider });
       throw APIError2.from("NOT_FOUND", BASE_ERROR_CODES.ID_TOKEN_NOT_SUPPORTED);
     }
-    const { token, nonce } = c5.body.idToken;
-    if (!await verifyProviderIdToken(provider, token, nonce, c5)) {
+    const { token: token2, nonce } = c5.body.idToken;
+    if (!await verifyProviderIdToken(provider, token2, nonce, c5)) {
       c5.context.logger.warn("Invalid id token", { provider: c5.body.provider });
       throw APIError2.from("UNAUTHORIZED", BASE_ERROR_CODES.INVALID_TOKEN);
     }
     const linkingUserInfo = await provider.getUserInfo({
-      idToken: token,
+      idToken: token2,
       accessToken: c5.body.idToken.accessToken,
       refreshToken: c5.body.idToken.refreshToken
     });
@@ -131206,7 +131206,7 @@ var linkSocialAccount = createAuthEndpoint("/link-social", {
       throw APIError2.from("UNAUTHORIZED", BASE_ERROR_CODES.USER_EMAIL_NOT_FOUND);
     }
     const accountKey = await resolveOAuthAccountKeyForAPI(provider, {
-      idToken: token,
+      idToken: token2,
       accessToken: c5.body.idToken.accessToken,
       refreshToken: c5.body.idToken.refreshToken
     }, linkingUserInfo.data);
@@ -131215,7 +131215,7 @@ var linkSocialAccount = createAuthEndpoint("/link-social", {
       const updateData = Object.fromEntries(Object.entries({
         providerId: provider.id,
         accessToken: await setTokenUtil(c5.body.idToken.accessToken, c5.context),
-        idToken: token,
+        idToken: token2,
         refreshToken: await setTokenUtil(c5.body.idToken.refreshToken, c5.context)
       }).filter(([_, value3]) => value3 !== void 0));
       await c5.context.internalAdapter.updateAccount(linkedAccount.id, updateData);
@@ -131240,7 +131240,7 @@ var linkSocialAccount = createAuthEndpoint("/link-social", {
         userId: session.user.id,
         ...accountKey,
         accessToken: await setTokenUtil(c5.body.idToken.accessToken, c5.context),
-        idToken: token,
+        idToken: token2,
         refreshToken: await setTokenUtil(c5.body.idToken.refreshToken, c5.context)
       });
     } catch {
@@ -132396,12 +132396,12 @@ var requestPasswordResetCallback = createAuthEndpoint("/reset-password/:token", 
     } }
   } }
 }, async (ctx) => {
-  const { token } = ctx.params;
+  const { token: token2 } = ctx.params;
   const { callbackURL } = ctx.query;
-  if (!token || !callbackURL) throw ctx.redirect(redirectError(ctx.context, callbackURL, { error: "INVALID_TOKEN" }));
-  const verification = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token}`);
+  if (!token2 || !callbackURL) throw ctx.redirect(redirectError(ctx.context, callbackURL, { error: "INVALID_TOKEN" }));
+  const verification = await ctx.context.internalAdapter.findVerificationValue(`reset-password:${token2}`);
   if (!verification || verification.expiresAt < /* @__PURE__ */ new Date()) throw ctx.redirect(redirectError(ctx.context, callbackURL, { error: "INVALID_TOKEN" }));
-  throw ctx.redirect(redirectCallback(ctx.context, callbackURL, { token }));
+  throw ctx.redirect(redirectCallback(ctx.context, callbackURL, { token: token2 }));
 });
 var resetPassword = createAuthEndpoint("/reset-password", {
   method: "POST",
@@ -132423,12 +132423,12 @@ var resetPassword = createAuthEndpoint("/reset-password", {
     } }
   } }
 }, async (ctx) => {
-  const token = ctx.body.token || ctx.query?.token;
-  if (!token) throw APIError2.from("BAD_REQUEST", BASE_ERROR_CODES.INVALID_TOKEN);
+  const token2 = ctx.body.token || ctx.query?.token;
+  if (!token2) throw APIError2.from("BAD_REQUEST", BASE_ERROR_CODES.INVALID_TOKEN);
   const { newPassword } = ctx.body;
   assertPasswordNotTooShort(ctx, newPassword);
   assertPasswordNotTooLong(ctx, newPassword);
-  const id = `reset-password:${token}`;
+  const id = `reset-password:${token2}`;
   const verification = await ctx.context.internalAdapter.findVerificationValue(id);
   if (!verification || verification.expiresAt < /* @__PURE__ */ new Date()) throw APIError2.from("BAD_REQUEST", BASE_ERROR_CODES.INVALID_TOKEN);
   const userId = verification.value;
@@ -132616,13 +132616,13 @@ var signInSocial = () => createAuthEndpoint("/sign-in/social", {
       c5.context.logger.error("Provider does not support id token verification", { provider: c5.body.provider });
       throw APIError2.from("NOT_FOUND", BASE_ERROR_CODES.ID_TOKEN_NOT_SUPPORTED);
     }
-    const { token, nonce } = c5.body.idToken;
-    if (!await verifyProviderIdToken(provider, token, nonce, c5)) {
+    const { token: token2, nonce } = c5.body.idToken;
+    if (!await verifyProviderIdToken(provider, token2, nonce, c5)) {
       c5.context.logger.warn("Invalid id token", { provider: c5.body.provider });
       throw APIError2.from("UNAUTHORIZED", BASE_ERROR_CODES.INVALID_TOKEN);
     }
     const oauthTokens = {
-      idToken: token,
+      idToken: token2,
       accessToken: c5.body.idToken.accessToken,
       refreshToken: c5.body.idToken.refreshToken,
       user: c5.body.idToken.user
@@ -132650,7 +132650,7 @@ var signInSocial = () => createAuthEndpoint("/sign-in/social", {
       account: {
         ...accountKey,
         accessToken: c5.body.idToken.accessToken,
-        idToken: token
+        idToken: token2
       },
       callbackURL: c5.body.callbackURL,
       disableSignUp: provider.disableImplicitSignUp && !c5.body.requestSignUp || provider.options?.disableSignUp || provider.disableSignUp,
@@ -132798,13 +132798,13 @@ var signInEmail = () => createAuthEndpoint("/sign-in/email", {
   if (ctx.context.options?.emailAndPassword?.requireEmailVerification && !user.emailVerified) {
     if (!ctx.context.options?.emailVerification?.sendVerificationEmail) throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.EMAIL_NOT_VERIFIED);
     if (ctx.context.options?.emailVerification?.sendOnSignIn) {
-      const token = await createEmailVerificationToken(ctx.context.secret, user.email, void 0, ctx.context.options.emailVerification?.expiresIn);
+      const token2 = await createEmailVerificationToken(ctx.context.secret, user.email, void 0, ctx.context.options.emailVerification?.expiresIn);
       const callbackURL = ctx.body.callbackURL ? encodeURIComponent(ctx.body.callbackURL) : encodeURIComponent("/");
-      const url2 = `${ctx.context.baseURL}/verify-email?token=${token}&callbackURL=${callbackURL}`;
+      const url2 = `${ctx.context.baseURL}/verify-email?token=${token2}&callbackURL=${callbackURL}`;
       await ctx.context.runInBackgroundOrAwait(ctx.context.options.emailVerification.sendVerificationEmail({
         user,
         url: url2,
-        token
+        token: token2
       }, safeCloneRequest(ctx.request)));
     }
     throw APIError2.from("FORBIDDEN", BASE_ERROR_CODES.EMAIL_NOT_VERIFIED);
@@ -133140,13 +133140,13 @@ var signUpEmail = () => createAuthEndpoint("/sign-up/email", {
       password: hash2
     });
     if (ctx.context.options.emailVerification?.sendOnSignUp ?? ctx.context.options.emailAndPassword.requireEmailVerification) {
-      const token = await createEmailVerificationToken(ctx.context.secret, createdUser.email, void 0, ctx.context.options.emailVerification?.expiresIn);
+      const token2 = await createEmailVerificationToken(ctx.context.secret, createdUser.email, void 0, ctx.context.options.emailVerification?.expiresIn);
       const callbackURL = body2.callbackURL ? encodeURIComponent(body2.callbackURL) : encodeURIComponent("/");
-      const url2 = `${ctx.context.baseURL}/verify-email?token=${token}&callbackURL=${callbackURL}`;
+      const url2 = `${ctx.context.baseURL}/verify-email?token=${token2}&callbackURL=${callbackURL}`;
       if (ctx.context.options.emailVerification?.sendVerificationEmail) await ctx.context.runInBackgroundOrAwait(ctx.context.options.emailVerification.sendVerificationEmail({
         user: createdUser,
         url: url2,
-        token
+        token: token2
       }, safeCloneRequest(ctx.request)));
     }
     if (shouldSkipAutoSignIn) return ctx.json({
@@ -133386,16 +133386,16 @@ var changePassword = createAuthEndpoint("/change-password", {
     if (!created) throw APIError2.from("INTERNAL_SERVER_ERROR", BASE_ERROR_CODES.FAILED_TO_GET_SESSION);
     return created;
   });
-  let token = null;
+  let token2 = null;
   if (newSession) {
     await setSessionCookie(ctx, {
       session: newSession,
       user: session.user
     });
-    token = newSession.token;
+    token2 = newSession.token;
   }
   return ctx.json({
-    token,
+    token: token2,
     user: parseUserOutput(ctx.context.options, session.user)
   });
 });
@@ -133514,17 +133514,17 @@ var deleteUser = createAuthEndpoint("/delete-user", {
     });
   }
   if (ctx.context.options.user.deleteUser?.sendDeleteAccountVerification) {
-    const token = generateRandomString(32, "0-9", "a-z");
+    const token2 = generateRandomString(32, "0-9", "a-z");
     await ctx.context.internalAdapter.createVerificationValue({
       value: session.user.id,
-      identifier: `delete-account-${token}`,
+      identifier: `delete-account-${token2}`,
       expiresAt: new Date(Date.now() + (ctx.context.options.user.deleteUser?.deleteTokenExpiresIn || 3600 * 24) * 1e3)
     });
-    const url2 = `${ctx.context.baseURL}/delete-user/callback?token=${token}&callbackURL=${encodeURIComponent(ctx.body.callbackURL || "/")}`;
+    const url2 = `${ctx.context.baseURL}/delete-user/callback?token=${token2}&callbackURL=${encodeURIComponent(ctx.body.callbackURL || "/")}`;
     await ctx.context.runInBackgroundOrAwait(ctx.context.options.user.deleteUser.sendDeleteAccountVerification({
       user: session.user,
       url: url2,
-      token
+      token: token2
     }, ctx.request));
     return ctx.json({
       success: true,
@@ -133586,8 +133586,8 @@ var deleteUserCallback = createAuthEndpoint("/delete-user/callback", {
   }
   const session = await getSessionFromCtx(ctx, { disableCookieCache: isStateful(ctx) });
   if (!session) throw APIError2.from("NOT_FOUND", BASE_ERROR_CODES.FAILED_TO_GET_USER_INFO);
-  const token = await ctx.context.internalAdapter.consumeVerificationValue(`delete-account-${ctx.query.token}`);
-  if (!token || token.value !== session.user.id) throw APIError2.from("NOT_FOUND", BASE_ERROR_CODES.INVALID_TOKEN);
+  const token2 = await ctx.context.internalAdapter.consumeVerificationValue(`delete-account-${ctx.query.token}`);
+  if (!token2 || token2.value !== session.user.id) throw APIError2.from("NOT_FOUND", BASE_ERROR_CODES.INVALID_TOKEN);
   const beforeDelete = ctx.context.options.user.deleteUser?.beforeDelete;
   if (beforeDelete) await beforeDelete(session.user, ctx.request);
   await ctx.context.internalAdapter.deleteUser(session.user.id);
@@ -133667,27 +133667,27 @@ var changeEmail = createAuthEndpoint("/change-email", {
       }
     });
     if (canSendVerification) {
-      const token2 = await createEmailVerificationToken(ctx.context.secret, newEmail, void 0, ctx.context.options.emailVerification?.expiresIn);
-      const url3 = `${ctx.context.baseURL}/verify-email?token=${token2}&callbackURL=${encodeURIComponent(ctx.body.callbackURL || "/")}`;
+      const token3 = await createEmailVerificationToken(ctx.context.secret, newEmail, void 0, ctx.context.options.emailVerification?.expiresIn);
+      const url3 = `${ctx.context.baseURL}/verify-email?token=${token3}&callbackURL=${encodeURIComponent(ctx.body.callbackURL || "/")}`;
       await ctx.context.runInBackgroundOrAwait(canSendVerification({
         user: {
           ...ctx.context.session.user,
           email: newEmail
         },
         url: url3,
-        token: token2
+        token: token3
       }, ctx.request));
     }
     return ctx.json({ status: true });
   }
   if (canSendConfirmation) {
-    const token2 = await createEmailVerificationToken(ctx.context.secret, ctx.context.session.user.email, newEmail, ctx.context.options.emailVerification?.expiresIn, { requestType: "change-email-confirmation" });
-    const url3 = `${ctx.context.baseURL}/verify-email?token=${token2}&callbackURL=${encodeURIComponent(ctx.body.callbackURL || "/")}`;
+    const token3 = await createEmailVerificationToken(ctx.context.secret, ctx.context.session.user.email, newEmail, ctx.context.options.emailVerification?.expiresIn, { requestType: "change-email-confirmation" });
+    const url3 = `${ctx.context.baseURL}/verify-email?token=${token3}&callbackURL=${encodeURIComponent(ctx.body.callbackURL || "/")}`;
     await ctx.context.runInBackgroundOrAwait(canSendConfirmation({
       user: ctx.context.session.user,
       newEmail,
       url: url3,
-      token: token2
+      token: token3
     }, ctx.request));
     return ctx.json({ status: true });
   }
@@ -133695,15 +133695,15 @@ var changeEmail = createAuthEndpoint("/change-email", {
     ctx.context.logger.error("Verification email isn't enabled.");
     throw APIError2.fromStatus("BAD_REQUEST", { message: "Verification email isn't enabled" });
   }
-  const token = await createEmailVerificationToken(ctx.context.secret, ctx.context.session.user.email, newEmail, ctx.context.options.emailVerification?.expiresIn, { requestType: "change-email-verification" });
-  const url2 = `${ctx.context.baseURL}/verify-email?token=${token}&callbackURL=${encodeURIComponent(ctx.body.callbackURL || "/")}`;
+  const token2 = await createEmailVerificationToken(ctx.context.secret, ctx.context.session.user.email, newEmail, ctx.context.options.emailVerification?.expiresIn, { requestType: "change-email-verification" });
+  const url2 = `${ctx.context.baseURL}/verify-email?token=${token2}&callbackURL=${encodeURIComponent(ctx.body.callbackURL || "/")}`;
   await ctx.context.runInBackgroundOrAwait(canSendVerification({
     user: {
       ...ctx.context.session.user,
       email: newEmail
     },
     url: url2,
-    token
+    token: token2
   }, ctx.request));
   return ctx.json({ status: true });
 });
@@ -135788,13 +135788,13 @@ var bearer = (options) => {
           const authHeader = c5.request?.headers.get("authorization") || c5.headers?.get("Authorization");
           if (!authHeader) return;
           if (authHeader.slice(0, 7).toLowerCase() !== BEARER_SCHEME) return;
-          const token = authHeader.slice(7).trim();
-          if (!token) return;
+          const token2 = authHeader.slice(7).trim();
+          if (!token2) return;
           let decodedToken;
-          if (token.includes(".")) decodedToken = token.includes("%") ? tryDecode3(token) : token;
+          if (token2.includes(".")) decodedToken = token2.includes("%") ? tryDecode3(token2) : token2;
           else {
             if (options?.requireSignature) return;
-            decodedToken = tryDecode3((await serializeSignedCookie("", token, c5.context.secret)).replace("=", ""));
+            decodedToken = tryDecode3((await serializeSignedCookie("", token2, c5.context.secret)).replace("=", ""));
           }
           try {
             if (!await createHMAC("SHA-256", "base64urlnopad").verify(c5.context.secret, decodedToken.split(".")[0], decodedToken.split(".")[1])) return;
@@ -135818,11 +135818,11 @@ var bearer = (options) => {
           const cookieName = ctx.context.authCookies.sessionToken.name;
           const sessionCookie = parsedCookies.get(cookieName);
           if (!sessionCookie || !sessionCookie.value || sessionCookie["max-age"] === 0) return;
-          const token = sessionCookie.value;
+          const token2 = sessionCookie.value;
           const exposedHeaders = ctx.context.responseHeaders?.get("access-control-expose-headers") || "";
           const headersSet = new Set(exposedHeaders.split(",").map((header) => header.trim()).filter(Boolean));
           headersSet.add("set-auth-token");
-          ctx.setHeader("set-auth-token", token);
+          ctx.setHeader("set-auth-token", token2);
           ctx.setHeader("Access-Control-Expose-Headers", Array.from(headersSet).join(", "));
         })
       }]
@@ -148918,6 +148918,40 @@ async function workspaceActorHasPermission({ db, workspace }, actor2, permission
   );
 }
 
+// ../packages/core/service/inbox-alert.ts
+var INBOX_ALERT_PREFIX = "Overlord inbox alert";
+var DELIVERED = "A worker delivered. Check your Overlord inbox and decide whether to act or wait.";
+var GENERIC = "Check your Overlord inbox.";
+var ID_PATTERN = "[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}";
+function inboxAlert(delivered, wakeId) {
+  const prefix = wakeId ? `${INBOX_ALERT_PREFIX} (${wakeId}).` : `${INBOX_ALERT_PREFIX}.`;
+  return `${prefix} ${delivered === true ? DELIVERED : GENERIC}`;
+}
+function codexInboxAlert({
+  orchestrationId,
+  missionId
+}) {
+  return `${INBOX_ALERT_PREFIX}. A worker delivered. Read the inbox for orchestration ${orchestrationId} in mission ${missionId} using your existing coordinator credentials, then decide whether to act or wait.`;
+}
+var escape2 = (text2) => text2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+function variantPattern(text2, placeholders2) {
+  let pattern = escape2(text2);
+  for (const placeholder of placeholders2) pattern = pattern.split(placeholder).join(ID_PATTERN);
+  return pattern;
+}
+var WAKE = "\0wake\0";
+var ORCH = "\0orchestration\0";
+var MISSION = "\0mission\0";
+var ALERT_PATTERN = new RegExp(
+  `^(?:${[
+    variantPattern(inboxAlert(true), []),
+    variantPattern(inboxAlert(false), []),
+    variantPattern(inboxAlert(true, WAKE), [WAKE]),
+    variantPattern(inboxAlert(false, WAKE), [WAKE]),
+    variantPattern(codexInboxAlert({ orchestrationId: ORCH, missionId: MISSION }), [ORCH, MISSION])
+  ].join("|")})$`
+);
+
 // ../packages/core/service/claude-cloud-wake-policy.ts
 var CLAUDE_WAKE = "wakeClaudeCloud";
 var CLAUDE_WAKE_TOPIC = "overlord.coordination.claude-wake.v1";
@@ -152069,14 +152103,14 @@ function readGatewayToken(tokenFile, files) {
       `Latch's gateway token is missing (${tokenFile}). Start it with \`latch serve\`.`
     );
   }
-  let token = null;
+  let token2 = null;
   try {
-    token = trimmedOrNull(files.readFile(tokenFile));
+    token2 = trimmedOrNull(files.readFile(tokenFile));
   } catch {
     throw new LatchGatewayError(`Latch's gateway token could not be read (${tokenFile}).`);
   }
-  if (!token) throw new LatchGatewayError(`Latch's gateway token is empty (${tokenFile}).`);
-  return token;
+  if (!token2) throw new LatchGatewayError(`Latch's gateway token is empty (${tokenFile}).`);
+  return token2;
 }
 function remoteLinkGatewayConfig(env3, files) {
   const runtime = import_node_path16.default.join(latchHomeDirectory(env3), ...LATCH_REMOTE_LINK_RUNTIME_PATH);
@@ -164901,9 +164935,9 @@ function normalizeDeferredWorkText(value3) {
 }
 function significantDeferredWorkTokens(value3) {
   const tokens = /* @__PURE__ */ new Set();
-  for (const token of normalizeDeferredWorkText(value3).split(" ")) {
-    if (token.length < 4 || DEFERRED_WORK_STOP_WORDS.has(token)) continue;
-    tokens.add(token);
+  for (const token2 of normalizeDeferredWorkText(value3).split(" ")) {
+    if (token2.length < 4 || DEFERRED_WORK_STOP_WORDS.has(token2)) continue;
+    tokens.add(token2);
   }
   return tokens;
 }
@@ -164918,8 +164952,8 @@ function deferredWorkTextsOverlap(left, right) {
   const rightTokens = significantDeferredWorkTokens(right);
   if (leftTokens.size === 0 || rightTokens.size === 0) return false;
   let intersection2 = 0;
-  for (const token of leftTokens) {
-    if (rightTokens.has(token)) intersection2 += 1;
+  for (const token2 of leftTokens) {
+    if (rightTokens.has(token2)) intersection2 += 1;
   }
   if (intersection2 < 2) return false;
   const union2 = leftTokens.size + rightTokens.size - intersection2;
@@ -166746,9 +166780,9 @@ function parseMissionSearchQuery(query) {
     if (cleaned) terms.push(cleaned);
     return " ";
   });
-  for (const token of tokenizeRemainder(withoutPhrases)) {
-    if (MISSION_SEARCH_STOP_WORDS.has(token)) continue;
-    terms.push(token);
+  for (const token2 of tokenizeRemainder(withoutPhrases)) {
+    if (MISSION_SEARCH_STOP_WORDS.has(token2)) continue;
+    terms.push(token2);
   }
   const meaningful = uniquePreserve2(terms);
   if (meaningful.length === 0) {
@@ -170362,6 +170396,13 @@ async function publishDeliverySummary({
   };
 }
 
+// ../packages/core/service/inbox-wait-guidance.ts
+var WORKER_WAIT_SECONDS = 900;
+var WORKER_WAIT_BASH_TIMEOUT_MS = (WORKER_WAIT_SECONDS + 60) * 1e3;
+var CLOUD_WAIT_MAX_SECONDS = 1800;
+var INBOX_WAIT_OUTCOMES = 'exit 0 means mail, exit 2 means no reply yet; any other end (a signal, a "stopped" or "timed out" notice from your host, or no exit code) means your host stopped the wait: nothing was acknowledged, so run `ovld protocol inbox` once without a wait to check, then wait again';
+var INBOX_WAIT_HOST_FIT = `In Claude Code, run it as a background Bash command with \`timeout\` ${WORKER_WAIT_BASH_TIMEOUT_MS} (a \`claude -p\` run otherwise stops it after 10 minutes), and keep each wait within ${CLOUD_WAIT_MAX_SECONDS} seconds in a Claude cloud session; an interactive or Latch-hosted session has no limit`;
+
 // ../packages/core/service/mailbox.ts
 var import_node_crypto21 = require("node:crypto");
 var import_promises3 = require("node:timers/promises");
@@ -170371,6 +170412,7 @@ var cursorLifetime = 864e5;
 var COMPLETION_OPERATION_PREFIX = "delivery:";
 var COMPLETION_TITLE_LIMIT = 200;
 var COMPLETION_SUMMARY_LIMIT = 1e3;
+var INTERRUPTION_OPERATION_PREFIX = "interrupt:";
 var ESCALATION_DELAY_MS = 9e5;
 var IDLE_NOTICE_GRACE_MS = 6e4;
 var COORDINATION_QUESTION_DUE_JOB_TYPE = "overlord.coordination.question.due.v1";
@@ -170686,6 +170728,10 @@ function wire(row) {
       deliveryId: row.operation_id.slice(COMPLETION_OPERATION_PREFIX.length),
       objectiveId: row.objective_id
     } : void 0,
+    interruption: row.operation_id.startsWith(INTERRUPTION_OPERATION_PREFIX) ? {
+      eventId: row.operation_id.slice(INTERRUPTION_OPERATION_PREFIX.length),
+      objectiveId: row.objective_id
+    } : void 0,
     transport: []
   };
 }
@@ -170913,6 +170959,67 @@ async function completeDeliveredRun(ctx, run, delivery) {
     ]);
   }
 }
+async function noticeInterruption(ctx, input2) {
+  const { db } = ctx;
+  const request = await db.get(
+    `SELECT r.id, r.orchestration_id FROM execution_requests r
+     WHERE r.workspace_id = ? AND r.mission_id = ? AND r.objective_id = ?
+       AND r.orchestration_id IS NOT NULL AND r.mailbox_completed_at IS NULL
+       AND (r.launched_session_id = ? OR r.id = (SELECT execution_request_id FROM agent_sessions
+         WHERE id = ? AND workspace_id = ?))
+     ORDER BY r.created_at DESC, r.id DESC LIMIT 1`,
+    [
+      ctx.workspace.id,
+      input2.missionId,
+      input2.objectiveId,
+      input2.sessionId,
+      input2.sessionId,
+      ctx.workspace.id
+    ]
+  );
+  if (!request) return void 0;
+  const operationId = INTERRUPTION_OPERATION_PREFIX + input2.eventId;
+  const existing = await db.get(
+    `SELECT id FROM orchestration_messages
+     WHERE orchestration_id = ? AND sender = ? AND operation_id = ?`,
+    [request.orchestration_id, request.id, operationId]
+  );
+  if (existing) return { messageId: existing.id, requestId: request.id };
+  const body2 = [
+    `The worker's turn on ${input2.objectiveDisplayId} was interrupted by ${input2.byLabel}.`,
+    "It has not delivered. It may still continue on its own or after a follow-up, so do not treat it as finished or failed.",
+    "Check mission-status for its current state before relaunching it."
+  ].join("\n\n");
+  const counter = await db.get(
+    `UPDATE orchestrations SET mailbox_sequence = mailbox_sequence + 1 WHERE id = ?
+     RETURNING CAST(mailbox_sequence AS TEXT) AS sequence`,
+    [request.orchestration_id]
+  );
+  const messageId = newId();
+  await db.run(
+    `INSERT INTO orchestration_messages
+     (id,workspace_id,mission_id,orchestration_id,request_id,sequence,sender,sender_session_id,
+      recipient,operation_id,payload_digest,kind_base64,body_base64,needs_reply,blocking,stored_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,?)`,
+    [
+      messageId,
+      ctx.workspace.id,
+      input2.missionId,
+      request.orchestration_id,
+      request.id,
+      counter.sequence,
+      request.id,
+      input2.sessionId,
+      coordinator,
+      operationId,
+      hashSessionKey(operationId),
+      Buffer.from("interruption").toString("base64"),
+      Buffer.from(body2).toString("base64"),
+      input2.now
+    ]
+  );
+  return { messageId, requestId: request.id };
+}
 function excerpt2(text2, limit) {
   const points = [...text2];
   return points.length > limit ? `${points.slice(0, limit).join("")}\u2026` : text2;
@@ -171040,7 +171147,8 @@ function ownerMessage(message2) {
     ...message2.wake_error === "polling" || !message2.wake_status && Boolean(message2.needs_reply) ? { pollingOnly: true } : {},
     wakeStatus: ownerWakeStatus(message2.wake_status, message2.wake_error),
     unanswered: Boolean(message2.needs_reply) && answeredAt === null,
-    ...message2.operation_id.startsWith(COMPLETION_OPERATION_PREFIX) ? { completion: true } : {}
+    ...message2.operation_id.startsWith(COMPLETION_OPERATION_PREFIX) ? { completion: true } : {},
+    ...message2.operation_id.startsWith(INTERRUPTION_OPERATION_PREFIX) ? { interruption: true } : {}
   };
 }
 function ownerWebCaller(ctx) {
@@ -171380,7 +171488,7 @@ async function withMissionItemLocks(ctx, scope, run) {
 }
 
 // ../packages/core/service/project-items.ts
-var GENERIC = /* @__PURE__ */ new Set([
+var GENERIC2 = /* @__PURE__ */ new Set([
   "index.ts",
   "index.tsx",
   "index.js",
@@ -171413,7 +171521,7 @@ function matchProjectItem(text2, paths2) {
       if ([...tokens].some((t) => t === prefix || t.startsWith(prefix + "/"))) score2 = 2;
     }
     const base = parts.at(-1);
-    if (!score2 && !GENERIC.has(base.toLowerCase()) && [...tokens].some((t) => t.split("/").at(-1) === base))
+    if (!score2 && !GENERIC2.has(base.toLowerCase()) && [...tokens].some((t) => t.split("/").at(-1) === base))
       score2 = 1;
     if (score2) matches.push({ path: path36, score: score2 });
   }
@@ -172748,6 +172856,135 @@ async function listObjectiveReportDrafts(db, {
   return out;
 }
 
+// ../packages/core/service/session-interruption.ts
+var BY_SOURCE = Object.freeze({
+  user: "person",
+  session: "session",
+  system: "system"
+});
+var BY_LABEL = Object.freeze({
+  person: "a person",
+  session: "another session",
+  system: "the system",
+  unknown: "an unknown requester"
+});
+var TOKEN = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+function token(value3) {
+  const trimmed = value3?.trim();
+  return trimmed && TOKEN.test(trimmed) ? trimmed : null;
+}
+function classifyInterruption(input2) {
+  const source = token(input2.source);
+  return {
+    by: source && BY_SOURCE[source] || "unknown",
+    source,
+    reason: token(input2.reason),
+    via: token(input2.via),
+    promptId: token(input2.promptId)
+  };
+}
+function interruptionSummary(interruption) {
+  const detail = [
+    interruption.via ? `via ${interruption.via}` : null,
+    interruption.reason && interruption.reason !== "stop" ? `reason ${interruption.reason}` : null
+  ].filter(Boolean);
+  return `Turn interrupted by ${BY_LABEL[interruption.by]}` + (detail.length ? ` (${detail.join(", ")})` : "") + ". Not delivered; the worker may continue.";
+}
+function readInterruption(payloadJson) {
+  if (!payloadJson) return null;
+  try {
+    const payload = JSON.parse(payloadJson);
+    if (payload.hookType !== "Interrupt" || typeof payload.interruption !== "object") return null;
+    const raw = payload.interruption ?? {};
+    const str = (value3) => typeof value3 === "string" ? value3 : null;
+    const parsed = classifyInterruption({
+      source: str(raw.source),
+      reason: str(raw.reason),
+      via: str(raw.via),
+      promptId: str(raw.promptId)
+    });
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+async function recordInterruptHook({
+  ctx,
+  missionId,
+  sessionKey,
+  source,
+  reason,
+  via,
+  promptId
+}) {
+  const none2 = { eventId: null, objectiveId: null, sessionId: null };
+  const session = sessionKey ? await findSessionByKey(ctx, sessionKey) : void 0;
+  if (!session) return none2;
+  const mission = await getMissionSummary({ ctx, missionId });
+  if (session.mission_id !== mission.id) return none2;
+  const objective = (await listObjectives({ ctx, missionId: mission.id })).find(
+    (candidate) => candidate.id === session.objective_id
+  );
+  const interruption = classifyInterruption({ source, reason, via, promptId });
+  const idempotencyKey2 = [
+    "Interrupt",
+    mission.id,
+    session.id,
+    interruption.promptId ?? "unknown-prompt"
+  ].join(":");
+  const identity = { objectiveId: session.objective_id, sessionId: session.id, interruption };
+  const findExisting = () => ctx.db.get(
+    `SELECT id FROM mission_events
+         WHERE workspace_id = ? AND source = ? AND idempotency_key = ? LIMIT 1`,
+    [ctx.workspace.id, ctx.source, idempotencyKey2]
+  );
+  const existing = await findExisting();
+  if (existing) return { ...identity, eventId: existing.id, coordinatorNotified: false };
+  const eventId = newId();
+  const now2 = nowIso();
+  try {
+    const notice = await mailboxTransaction(ctx, async (tx) => {
+      await tx.db.run(
+        `INSERT INTO mission_events
+             (id, workspace_id, project_id, mission_id, objective_id, session_id,
+              type, phase, summary, payload_json, source, actor_workspace_user_id,
+              idempotency_key, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'alert', 'execute', ?, ?, ?, ?, ?, ?)`,
+        [
+          eventId,
+          ctx.workspace.id,
+          mission.projectId,
+          mission.id,
+          session.objective_id,
+          session.id,
+          interruptionSummary(interruption),
+          JSON.stringify({ hookType: "Interrupt", interruption }),
+          ctx.source,
+          ctx.actorWorkspaceUserId,
+          idempotencyKey2,
+          now2
+        ]
+      );
+      if (!session.objective_id || session.delivery_state === "delivered") return void 0;
+      return noticeInterruption(tx, {
+        eventId,
+        missionId: mission.id,
+        objectiveId: session.objective_id,
+        sessionId: session.id,
+        objectiveDisplayId: objective?.displayId ?? session.objective_id,
+        byLabel: BY_LABEL[interruption.by],
+        now: now2
+      });
+    });
+    return { ...identity, eventId, coordinatorNotified: Boolean(notice) };
+  } catch (error64) {
+    if (!isUniqueViolation(error64)) throw error64;
+    const winner = await findExisting();
+    if (!winner) throw error64;
+    return { ...identity, eventId: winner.id, coordinatorNotified: false };
+  }
+}
+
 // ../packages/core/service/worker-coordination.ts
 async function bindWorker(input2) {
   const { ctx, missionId, objectiveId, sessionId, successor: successor2, history } = input2;
@@ -172972,7 +173209,7 @@ function coordinationInstructions(style) {
   const inbox = style === "mcp" ? "`overlord_inbox` with your `sessionKey`" : "`ovld protocol inbox` (it uses your cached session key)";
   const send = style === "mcp" ? "`overlord_send_message`" : "`ovld protocol send-message`";
   const ack = style === "mcp" ? "`overlord_ack`" : "`ovld protocol ack`";
-  const wait = style === "mcp" ? "call `overlord_inbox` with `waitMs` 5000 repeatedly for up to 15 minutes" : "run `ovld protocol inbox --wait-for 900` (it waits without model calls; exit 0 means mail, exit 2 means no reply yet)";
+  const wait = style === "mcp" ? "call `overlord_inbox` with `waitMs` 5000 repeatedly for up to 15 minutes" : `run \`ovld protocol inbox --wait-for ${WORKER_WAIT_SECONDS}\` (it waits without model calls; ${INBOX_WAIT_OUTCOMES}). ${INBOX_WAIT_HOST_FIT}`;
   const escalate = style === "mcp" ? "ask the user in this conversation, saying that a coordinator question is unanswered (do not copy the coordinator thread text)" : "run `ovld protocol ask --blocking-message-id <messageId>` and stop; it asks the human a fixed question and the first answer wins";
   return `
 
@@ -173895,7 +174132,7 @@ async function stopHookDeliveryStatus({
     (candidate) => candidate.id === session.objective_id
   );
   const latest = await ctx.db.get(
-    `SELECT type FROM mission_events
+    `SELECT type, payload_json FROM mission_events
        WHERE workspace_id = ? AND session_id = ?
        ORDER BY created_at DESC LIMIT 1`,
     [ctx.workspace.id, session.id]
@@ -173905,7 +174142,8 @@ async function stopHookDeliveryStatus({
     objectiveId: objective?.id ?? session.objective_id,
     sessionId: session.id
   };
-  if (!objective || objective.state !== "executing" || session.delivery_state === "delivered" || latest?.type === "ask") {
+  if (!objective || objective.state !== "executing" || session.delivery_state === "delivered" || latest?.type === "ask" || // A Stop right after an interrupt ends the interrupted turn, not finished work (ADR 0192).
+  latest?.type === "alert" && readInterruption(latest.payload_json) !== null) {
     return { ...identity, deliveryStatus: NO_DELIVERY_NEEDED };
   }
   return {
@@ -173923,10 +174161,22 @@ async function recordHookEvent({
   prompt,
   sessionKey,
   externalSessionId: externalSessionId2,
-  turnIndex
+  turnIndex,
+  interrupt
 }) {
   if (hookType === "Stop") {
     return stopHookDeliveryStatus({ ctx, missionId, sessionKey: sessionKey ?? null });
+  }
+  if (hookType === "Interrupt") {
+    return recordInterruptHook({
+      ctx,
+      missionId,
+      sessionKey: sessionKey ?? null,
+      source: interrupt?.source,
+      reason: interrupt?.reason,
+      via: interrupt?.via,
+      promptId: turnIndex
+    });
   }
   if (hookType !== "UserPromptSubmit") {
     throw new ServiceError(`Unsupported hook type: ${hookType}`, "validation_error");
@@ -180728,14 +180978,14 @@ function appJwt(config4) {
   signer.end();
   return `${signingInput}.${signer.sign(config4.privateKey, "base64url")}`;
 }
-async function githubFetch(path36, token, init2 = {}) {
+async function githubFetch(path36, token2, init2 = {}) {
   let response;
   try {
     response = await fetch(`${GITHUB_API}${path36}`, {
       method: init2.method ?? "GET",
       headers: {
         Accept: "application/vnd.github+json",
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${token2}`,
         "X-GitHub-Api-Version": "2022-11-28",
         ...init2.body === void 0 ? {} : { "Content-Type": "application/json" }
       },
@@ -180990,8 +181240,8 @@ async function linkProjectGitHub(projectId, body2) {
   }
   if (!/^[^/\s]+\/[^/\s]+$/.test(fullName))
     throw new ApiError(400, "Repository must be written as owner/name.");
-  const token = await requireInstallationToken(workspaceId2);
-  const repo = await githubFetch(`/repos/${fullName.split("/").map(encodeURIComponent).join("/")}`, token);
+  const token2 = await requireInstallationToken(workspaceId2);
+  const repo = await githubFetch(`/repos/${fullName.split("/").map(encodeURIComponent).join("/")}`, token2);
   const next = {
     id: String(repo.id),
     fullName: repo.full_name,
@@ -181245,10 +181495,10 @@ async function createMissionGitHubPullRequest(missionId, body2) {
   const link = await readProjectLink(mission.project_id, mission.workspace_id);
   if (!link)
     throw new ApiError(400, "Link this project to a GitHub repository in project settings first.");
-  const token = await requireInstallationToken(mission.workspace_id);
+  const token2 = await requireInstallationToken(mission.workspace_id);
   const pr = await githubFetch(
     `/repos/${link.full_name.split("/").map(encodeURIComponent).join("/")}/pulls`,
-    token,
+    token2,
     {
       method: "POST",
       body: {
@@ -191510,6 +191760,18 @@ function recordedAnswer(request, delivery, controls, path36) {
     humanRoute: stage === "failed" || stage === "unconfirmed" ? { surface: "mission", path: path36, requestId: request.id } : null
   };
 }
+function workerInterruption(row) {
+  if (row.worker_event_type !== "alert") return null;
+  const interruption = readInterruption(row.worker_event_payload);
+  if (!interruption) return null;
+  return {
+    by: interruption.by,
+    source: interruption.source,
+    reason: interruption.reason,
+    via: interruption.via,
+    at: row.worker_event_at
+  };
+}
 async function snapshot(ctx, missionId, controls) {
   const mission = await getMissionSummary({ ctx, missionId });
   const rows = await ctx.db.all(
@@ -191522,6 +191784,7 @@ async function snapshot(ctx, missionId, controls) {
       r.orchestration_id, c.owner_id orchestration_owner_id, c.closed_at orchestration_closed_at,
       c.revoked_at orchestration_revoked_at,
       s.id worker_id, s.agent_identifier agent, s.phase, s.started_at,
+      we.type worker_event_type, we.payload_json worker_event_payload, we.created_at worker_event_at,
       e.id progress_id, e.type progress_type, e.summary progress_summary, e.created_at progress_at,
       d.id delivery_id, d.summary delivery_summary, d.delivered_at
     FROM objectives o
@@ -191534,6 +191797,8 @@ async function snapshot(ctx, missionId, controls) {
     LEFT JOIN orchestrations c ON c.id = r.orchestration_id
     LEFT JOIN agent_sessions s ON s.id = (SELECT id FROM agent_sessions
       WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND ended_at IS NULL AND deleted_at IS NULL ORDER BY started_at DESC, id DESC LIMIT 1)
+    LEFT JOIN mission_events we ON we.id = (SELECT id FROM mission_events
+      WHERE session_id=s.id AND workspace_id=o.workspace_id ORDER BY created_at DESC, id DESC LIMIT 1)
     LEFT JOIN mission_events e ON e.id = (SELECT id FROM mission_events
       WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND type IN (${UPDATE_EVENT_TYPES.map(() => "?").join(",")})
       ORDER BY created_at DESC, id DESC LIMIT 1)
@@ -191676,7 +191941,8 @@ async function snapshot(ctx, missionId, controls) {
           sessionId: row.worker_id,
           agent: row.agent,
           phase: row.phase,
-          startedAt: row.started_at
+          startedAt: row.started_at,
+          interruption: workerInterruption(row)
         } : null,
         lastProgress: row.progress_id ? {
           id: row.progress_id,
@@ -193428,8 +193694,8 @@ function renderFallbackLink({ href, text: text2 }) {
                   >
                 </div>`;
 }
-function renderTokenBlock({ token }) {
-  const tokenText = escapeHtmlText(token);
+function renderTokenBlock({ token: token2 }) {
+  const tokenText = escapeHtmlText(token2);
   return `<table
                   role="presentation"
                   cellpadding="0"
@@ -193685,7 +193951,7 @@ function buildTransactionalEmail({
 function confirmEmailSubject() {
   return "Confirm your email to start running agents";
 }
-function confirmEmailHtml({ confirmationUrl, token, siteUrl }) {
+function confirmEmailHtml({ confirmationUrl, token: token2, siteUrl }) {
   const link = escapeConfirmationUrl(confirmationUrl);
   const cardContent = [
     renderEyebrow("CONFIRM SIGNUP"),
@@ -193699,7 +193965,7 @@ function confirmEmailHtml({ confirmationUrl, token, siteUrl }) {
                     Gemini, and review diffs before anything lands.
                   </p>`),
     renderCtaButton({ href: link.href, label: "Confirm Email&nbsp;\u2192" }),
-    renderTokenBlock({ token }),
+    renderTokenBlock({ token: token2 }),
     renderFallbackLink({ href: link.href, text: link.text })
   ].join("\n");
   return buildTransactionalEmail({
@@ -193743,7 +194009,7 @@ function inviteUserHtml({ email: email3, confirmationUrl, siteUrl }) {
 function magicLinkSubject() {
   return "Sign in to Overlord";
 }
-function magicLinkHtml({ email: email3, confirmationUrl, token, siteUrl }) {
+function magicLinkHtml({ email: email3, confirmationUrl, token: token2, siteUrl }) {
   const link = escapeConfirmationUrl(confirmationUrl);
   const cardContent = [
     renderEyebrow("MAGIC LINK"),
@@ -193756,7 +194022,7 @@ function magicLinkHtml({ email: email3, confirmationUrl, token, siteUrl }) {
                     This link expires shortly and can only be used once.
                   </p>`),
     renderCtaButton({ href: link.href, label: "Sign In&nbsp;\u2192" }),
-    renderTokenBlock({ token }),
+    renderTokenBlock({ token: token2 }),
     renderFallbackLink({ href: link.href, text: link.text })
   ].join("\n");
   return buildTransactionalEmail({
@@ -193778,7 +194044,7 @@ function resetPasswordSubject() {
 function resetPasswordHtml({
   email: email3,
   confirmationUrl,
-  token,
+  token: token2,
   siteUrl
 }) {
   const link = escapeConfirmationUrl(confirmationUrl);
@@ -193794,7 +194060,7 @@ function resetPasswordHtml({
                     signed out.
                   </p>`),
     renderCtaButton({ href: link.href, label: "Reset Password&nbsp;\u2192" }),
-    ...token ? [renderTokenBlock({ token })] : [],
+    ...token2 ? [renderTokenBlock({ token: token2 })] : [],
     renderFallbackLink({ href: link.href, text: link.text })
   ].join("\n");
   return buildTransactionalEmail({
@@ -196903,10 +197169,10 @@ function _handleAddress(tokens, depth) {
   let len;
   let insideQuotes = false;
   for (i5 = 0, len = tokens.length; i5 < len; i5++) {
-    let token = tokens[i5];
+    let token2 = tokens[i5];
     let prevToken = i5 ? tokens[i5 - 1] : null;
-    if (token.type === "operator") {
-      switch (token.value) {
+    if (token2.type === "operator") {
+      switch (token2.value) {
         case "<":
           state2 = "address";
           insideQuotes = false;
@@ -196929,17 +197195,17 @@ function _handleAddress(tokens, depth) {
           insideQuotes = false;
           break;
       }
-    } else if (token.value) {
+    } else if (token2.value) {
       if (state2 === "address") {
-        token.value = token.value.replace(/^[^<]*<\s*/, "");
+        token2.value = token2.value.replace(/^[^<]*<\s*/, "");
       }
       if (prevToken && prevToken.noBreak && data[state2].length) {
-        data[state2][data[state2].length - 1] += token.value;
+        data[state2][data[state2].length - 1] += token2.value;
         if (state2 === "text" && insideQuotes) {
           data.textWasQuoted[data.textWasQuoted.length - 1] = true;
         }
       } else {
-        data[state2].push(token.value);
+        data[state2].push(token2.value);
         if (state2 === "text") {
           data.textWasQuoted.push(insideQuotes);
         }
@@ -197134,14 +197400,14 @@ function addressParser(str, options) {
   let addresses = [];
   let address = [];
   let parsedAddresses = [];
-  tokens.forEach((token) => {
-    if (token.type === "operator" && (token.value === "," || token.value === ";")) {
+  tokens.forEach((token2) => {
+    if (token2.type === "operator" && (token2.value === "," || token2.value === ";")) {
       if (address.length) {
         addresses.push(address);
       }
       address = [];
     } else {
-      address.push(token);
+      address.push(token2);
     }
   });
   if (address.length) {
@@ -199619,12 +199885,12 @@ async function requireTokenMayAcceptInvitation(workspaceId2, client) {
     `SELECT organization_id FROM workspaces WHERE id = ? AND deleted_at IS NULL`,
     [workspaceId2]
   );
-  const token = await client.get(
+  const token2 = await client.get(
     `SELECT organization_id, all_workspaces FROM user_tokens WHERE id = ?`,
     [tokenId]
   );
-  const allWorkspaces = token?.all_workspaces === true || token?.all_workspaces === 1;
-  if (!workspace || getActiveTokenScopes() !== null || !allWorkspaces || token?.organization_id !== workspace.organization_id) {
+  const allWorkspaces = token2?.all_workspaces === true || token2?.all_workspaces === 1;
+  if (!workspace || getActiveTokenScopes() !== null || !allWorkspaces || token2?.organization_id !== workspace.organization_id) {
     throw new ApiError(403, "This token cannot accept invitations");
   }
 }
@@ -200509,6 +200775,9 @@ function escalationReferenceOf(request) {
   return typeof reference === "string" && /^Q[1-9]\d*$/.test(reference) ? { escalationReference: reference } : {};
 }
 var answerDeliveryTiming = { waitMs: 25e3 };
+function answerIdleWaitMs(waitMs) {
+  return Math.trunc(waitMs * 0.4);
+}
 function dismissalDto(request, dismissals) {
   const dismissal = dismissals.get(request.id);
   return {
@@ -200633,6 +200902,7 @@ async function deliverQuestionAnswer({
     });
     return;
   }
+  const waitForIdleMs = answerIdleWaitMs(answerDeliveryTiming.waitMs);
   const provider = resolveDefaultLocalTargetProvider({
     target: {
       executionTargetId: route.target.executionTargetId,
@@ -200646,7 +200916,8 @@ async function deliverQuestionAnswer({
         ctx,
         projectId: request.project_id,
         missionId: request.mission_id,
-        writeTimeoutMs: answerDeliveryTiming.waitMs
+        // The provider adds `waitForIdleMs` to this, so the whole wait stays `waitMs`.
+        writeTimeoutMs: answerDeliveryTiming.waitMs - waitForIdleMs
       }
     }
   });
@@ -200654,6 +200925,7 @@ async function deliverQuestionAnswer({
     providerSessionId: route.latch.providerSessionId,
     operationId: answerOperationId(request.id, attempt),
     text: answerTextFromResolution(request),
+    waitForIdleMs,
     notAfter: new Date(Date.now() + ANSWER_DELIVERY_DEADLINE_MS).toISOString(),
     ...previousAttempt === null ? {} : { previousOperationId: answerOperationId(request.id, previousAttempt) }
   });
@@ -201594,7 +201866,12 @@ var sessionSubcommands = {
       prompt: resolveInput(body2, "--prompt", "--prompt-file") ?? "",
       sessionKey: readProtocolAddress(body2).sessionKey,
       externalSessionId: externalSessionId(body2) ?? null,
-      turnIndex: strFlag(body2, "--turn-index") ?? null
+      turnIndex: strFlag(body2, "--turn-index") ?? null,
+      interrupt: {
+        source: strFlag(body2, "--interrupt-source") ?? null,
+        reason: strFlag(body2, "--interrupt-reason") ?? null,
+        via: strFlag(body2, "--interrupt-via") ?? null
+      }
     })
   },
   "resume-follow-up": {
@@ -202605,7 +202882,7 @@ var hostedMcpToolDefinitions = catalog.map(
 
 // ../mcp/dispatch.ts
 var MCP_PROTOCOL_VERSION = "2025-11-25";
-var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.121" } };
+var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.128" } };
 var HOSTED_SERVER_BRANDING = {
   title: "Overlord",
   websiteUrl: "https://www.ovld.ai",
@@ -203167,7 +203444,7 @@ var KnowledgebaseMcp = class {
   }
   options;
   rpcId = 0;
-  async post(token, session, body2) {
+  async post(token2, session, body2) {
     const response = await egressFetch(
       this.options.fetch,
       this.options.egressOrigins,
@@ -203177,7 +203454,7 @@ var KnowledgebaseMcp = class {
         headers: {
           "content-type": "application/json",
           accept: "application/json, text/event-stream",
-          authorization: `Bearer ${token}`,
+          authorization: `Bearer ${token2}`,
           "mcp-protocol-version": PROTOCOL_VERSION,
           ...session ? { "mcp-session-id": session } : {}
         },
@@ -203191,9 +203468,9 @@ var KnowledgebaseMcp = class {
       session: response.headers.get("mcp-session-id")
     };
   }
-  async initializeSession(token) {
+  async initializeSession(token2) {
     const id = ++this.rpcId;
-    const init2 = await this.post(token, null, {
+    const init2 = await this.post(token2, null, {
       jsonrpc: "2.0",
       id,
       method: "initialize",
@@ -203205,7 +203482,7 @@ var KnowledgebaseMcp = class {
     });
     if (init2.status !== 200 || !parseRpcMessage(init2.text, id)?.result)
       throw new Error("Knowledgebase MCP initialization failed");
-    await this.post(token, init2.session, { jsonrpc: "2.0", method: "notifications/initialized" });
+    await this.post(token2, init2.session, { jsonrpc: "2.0", method: "notifications/initialized" });
     return init2.session;
   }
   /** Workspaces visible to a token; used by the connections module right after sign-in. */
@@ -203416,7 +203693,7 @@ var KnowledgebaseOAuth = class {
     });
   }
   /** Best-effort RFC 7009 revocation; never throws. */
-  async revoke(token, hint) {
+  async revoke(token2, hint) {
     try {
       const { revocationEndpoint } = await this.discover();
       if (!revocationEndpoint) return false;
@@ -203424,7 +203701,7 @@ var KnowledgebaseOAuth = class {
         method: "POST",
         headers: { "content-type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({
-          token,
+          token: token2,
           token_type_hint: hint,
           client_id: this.options.clientId
         }).toString()
@@ -204310,7 +204587,7 @@ var ProfileConnections = class {
         },
         requireReauthorization: (row, code) => this.requireReauthorization(row, code)
       },
-      (row, token) => this.refreshLeased(row, provider, oauth, token)
+      (row, token2) => this.refreshLeased(row, provider, oauth, token2)
     );
   }
   async refreshLeased(row, provider, oauth, refreshToken2) {
@@ -204421,7 +204698,7 @@ function createConnectionsRuntime(options) {
     config: config4,
     oauth,
     now: options.now,
-    listWorkspaces: knowledgebase ? (token) => knowledgebase.listWorkspacesWithToken(token) : void 0
+    listWorkspaces: knowledgebase ? (token2) => knowledgebase.listWorkspacesWithToken(token2) : void 0
   });
   return {
     config: config4,
@@ -207055,7 +207332,7 @@ function createGitHubUserOAuth(connections) {
       throw accessError(error64, notConnected);
     }
   }
-  async function githubUserFetchUrl(url2, token, init2 = {}) {
+  async function githubUserFetchUrl(url2, token2, init2 = {}) {
     const target = new URL(url2, GITHUB_API3);
     if (target.origin !== GITHUB_API3)
       throw new ApiError(502, "GitHub returned an invalid page link.");
@@ -207065,7 +207342,7 @@ function createGitHubUserOAuth(connections) {
         method: init2.method ?? "GET",
         headers: {
           Accept: "application/vnd.github+json",
-          Authorization: `Bearer ${token}`,
+          Authorization: `Bearer ${token2}`,
           "X-GitHub-Api-Version": "2022-11-28",
           ...init2.body === void 0 ? {} : { "Content-Type": "application/json" }
         },
@@ -207087,10 +207364,10 @@ function createGitHubUserOAuth(connections) {
       nextUrl: nextMatch?.[1] ?? null
     };
   }
-  async function githubUserFetch(path36, token, init2 = {}) {
-    return (await githubUserFetchUrl(path36, token, init2)).data;
+  async function githubUserFetch(path36, token2, init2 = {}) {
+    return (await githubUserFetchUrl(path36, token2, init2)).data;
   }
-  async function githubUserFetchAll(path36, token) {
+  async function githubUserFetchAll(path36, token2) {
     const rows = [];
     let nextUrl = path36;
     const visited = /* @__PURE__ */ new Set();
@@ -207100,7 +207377,7 @@ function createGitHubUserOAuth(connections) {
       visited.add(canonical);
       const page2 = await githubUserFetchUrl(
         nextUrl,
-        token
+        token2
       );
       rows.push(...page2.data);
       nextUrl = page2.nextUrl;
@@ -207129,19 +207406,19 @@ function createGitHubUserOAuth(connections) {
         throw retryError;
       }
     }
-    const token = access.accessToken;
+    const token2 = access.accessToken;
     if (String(user.id) !== access.row.external_account_id) {
       await store.requireReauthorizationFor(profileId, "github", "identity_changed");
       throw new ApiError(401, "The connected GitHub identity changed; reconnect GitHub.");
     }
     const memberships = await githubUserFetchAll(
       "/user/memberships/orgs?state=active&per_page=100",
-      token
+      token2
     );
     const organizations = await Promise.all(
       memberships.filter((membership) => membership.state === "active" && membership.organization?.login).map(async (membership) => {
         const login = membership.organization.login.trim();
-        const policy = await githubUserFetch(`/orgs/${encodeURIComponent(login)}`, token);
+        const policy = await githubUserFetch(`/orgs/${encodeURIComponent(login)}`, token2);
         const canCreate = membership.role === "admin" || Boolean(
           policy.members_can_create_private_repositories ?? policy.members_can_create_repositories
         );
@@ -207185,12 +207462,12 @@ function createGitHubUserOAuth(connections) {
       throw new ApiError(403, "The selected GitHub owner cannot create private repositories.");
     const client = requireDatabaseClient();
     const profileId = await activeProfileId(client);
-    const { accessToken: token } = await connectedToken(
+    const { accessToken: token2 } = await connectedToken(
       profileId,
       "Connect GitHub before creating a repository."
     );
     const endpoint = owner.type === "personal" ? "/user/repos" : `/orgs/${encodeURIComponent(owner.login)}/repos`;
-    const response = await githubUserFetch(endpoint, token, {
+    const response = await githubUserFetch(endpoint, token2, {
       method: "POST",
       body: { name: normalizedName, private: true, auto_init: false }
     });
@@ -208577,13 +208854,13 @@ function createAuth2(dbPathOrOptions) {
         sendVerificationEmail: async ({
           user,
           url: url2,
-          token
+          token: token2
         }) => {
           const otp = await mintEmailVerificationOTP(user.email);
           await options.sendVerificationEmail({
             user,
             url: url2,
-            token,
+            token: token2,
             ...otp ? { otp } : {}
           });
         },
@@ -208797,20 +209074,20 @@ async function cascadeDeleteAccount(profileId) {
       `SELECT id, workspace_id FROM user_tokens WHERE profile_id = ?`,
       [profileId]
     );
-    for (const token of tokens) {
+    for (const token2 of tokens) {
       await tx.run(
         `UPDATE missions SET created_by_token_label = NULL
          WHERE created_by_token_id = ?`,
-        [token.id]
+        [token2.id]
       );
-      await tx.run(`DELETE FROM user_token_scopes WHERE token_id = ?`, [token.id]);
-      await tx.run(`DELETE FROM user_tokens WHERE id = ?`, [token.id]);
+      await tx.run(`DELETE FROM user_token_scopes WHERE token_id = ?`, [token2.id]);
+      await tx.run(`DELETE FROM user_tokens WHERE id = ?`, [token2.id]);
       await recordChange2(
         {
           entityType: "user_token",
-          entityId: token.id,
+          entityId: token2.id,
           operation: "delete",
-          workspaceId: token.workspace_id,
+          workspaceId: token2.workspace_id,
           // Never default to the ambient active workspace user: it can be one
           // of this very profile's own memberships (about to be purged below),
           // which would violate entity_changes' FK the instant that row is gone.
@@ -208877,14 +209154,14 @@ var SITE_URL2 = process.env.OVERLORD_SITE_URL ?? "https://app.ovld.ai";
 async function sendVerificationEmailViaResend({
   user,
   url: url2,
-  token,
+  token: token2,
   otp
 }) {
   const { error: error64 } = await requireResendClient().emails.send({
     from: FROM_ADDRESS2,
     to: user.email,
     subject: confirmEmailSubject(),
-    html: confirmEmailHtml({ confirmationUrl: url2, token: otp ?? token, siteUrl: SITE_URL2 })
+    html: confirmEmailHtml({ confirmationUrl: url2, token: otp ?? token2, siteUrl: SITE_URL2 })
   });
   if (error64) {
     throw new Error(`Failed to send verification email via Resend: ${error64.message}`);
@@ -209003,8 +209280,8 @@ var auth = createAuth2({
 function extractBearerToken(req) {
   const header = req.headers.authorization;
   if (!header?.startsWith("Bearer ")) return null;
-  const token = header.slice("Bearer ".length).trim();
-  return token || null;
+  const token2 = header.slice("Bearer ".length).trim();
+  return token2 || null;
 }
 function usesNonBrowserAuthSurface(req) {
   const path36 = req.path || req.url || req.originalUrl;
@@ -209017,19 +209294,19 @@ function isLoopbackAddress(addr) {
 function isLoopbackRequest(req) {
   return isLoopbackAddress(req.ip) || isLoopbackAddress(req.socket?.remoteAddress);
 }
-async function resolveAuthorizedWorkspaces(profileId, token) {
-  if (token && !token.organizationId) return { organizationId: null, workspaces: [] };
+async function resolveAuthorizedWorkspaces(profileId, token2) {
+  if (token2 && !token2.organizationId) return { organizationId: null, workspaces: [] };
   const filters = [];
   const params = [profileId];
-  if (token) {
+  if (token2) {
     filters.push("AND w.organization_id = ?");
-    params.push(token.organizationId);
-    if (!token.allWorkspaces) {
+    params.push(token2.organizationId);
+    if (!token2.allWorkspaces) {
       filters.push(`AND EXISTS (
             SELECT 1 FROM user_token_workspaces utw
              WHERE utw.token_id = ? AND utw.workspace_id = wu.workspace_id
           )`);
-      params.push(token.id);
+      params.push(token2.id);
     }
   }
   const rows = await requireDatabaseClient().all(
@@ -209047,7 +209324,7 @@ async function resolveAuthorizedWorkspaces(profileId, token) {
     params
   );
   const organizationIds = [...new Set(rows.map((row) => row.organization_id))];
-  const organizationId = token?.organizationId ?? (organizationIds.length === 1 ? organizationIds[0] : null);
+  const organizationId = token2?.organizationId ?? (organizationIds.length === 1 ? organizationIds[0] : null);
   if (!organizationId) return { organizationId: null, workspaces: [] };
   const byWorkspace = /* @__PURE__ */ new Map();
   for (const row of rows) {
@@ -210144,7 +210421,7 @@ function isRetiredTokenResponse(result2) {
   return result2.status === 400 && /BadDeviceToken|DeviceTokenNotForTopic/.test(result2.body);
 }
 async function sendApnsRequest({
-  token,
+  token: token2,
   body: body2,
   config: config4,
   headers,
@@ -210167,7 +210444,7 @@ async function sendApnsRequest({
     });
     const request = client.request({
       ":method": "POST",
-      ":path": `/3/device/${token}`,
+      ":path": `/3/device/${token2}`,
       authorization: `bearer ${apnsJwt(config4)}`,
       "content-type": "application/json",
       ...headers
@@ -210233,7 +210510,7 @@ function apnsStartPayload(state2, activityType) {
   });
 }
 async function sendApns({
-  token,
+  token: token2,
   body: body2,
   config: config4,
   priority = "5",
@@ -210241,7 +210518,7 @@ async function sendApns({
   host
 }) {
   return sendApnsRequest({
-    token,
+    token: token2,
     body: body2,
     config: config4,
     host,
@@ -210293,33 +210570,33 @@ var LiveActivityDispatcher = class extends WorkerJobPoller {
     const hash2 = liveActivityContentHash(state2);
     const payload = apnsPayload(state2);
     const config4 = apnsConfig();
-    for (const token of tokens) {
-      const sentAt = token.last_sent_at ? Date.parse(token.last_sent_at) : NaN;
-      if (payload.event === "update" && token.last_content_hash === hash2 && Number.isFinite(sentAt) && Date.now() - sentAt < UNCHANGED_MIN_INTERVAL_MS) {
+    for (const token2 of tokens) {
+      const sentAt = token2.last_sent_at ? Date.parse(token2.last_sent_at) : NaN;
+      if (payload.event === "update" && token2.last_content_hash === hash2 && Number.isFinite(sentAt) && Date.now() - sentAt < UNCHANGED_MIN_INTERVAL_MS) {
         continue;
       }
       if (!config4) continue;
       const response = await sendApns({
-        token: token.push_token,
+        token: token2.push_token,
         body: payload.body,
         config: config4,
-        bundleId: token.bundle_id,
-        host: apnsHostFor(token.environment === "sandbox" ? "sandbox" : "production")
+        bundleId: token2.bundle_id,
+        host: apnsHostFor(token2.environment === "sandbox" ? "sandbox" : "production")
       });
       if (isRetiredTokenResponse(response)) {
-        await db.run(`DELETE FROM live_activity_push_tokens WHERE id = ?`, [token.id]);
+        await db.run(`DELETE FROM live_activity_push_tokens WHERE id = ?`, [token2.id]);
         continue;
       }
       if (response.status < 200 || response.status >= 300) {
         throw new Error(`APNs ${response.status}: ${response.body || "unknown response"}`);
       }
       if (payload.event === "end") {
-        await db.run(`DELETE FROM live_activity_push_tokens WHERE id = ?`, [token.id]);
+        await db.run(`DELETE FROM live_activity_push_tokens WHERE id = ?`, [token2.id]);
       } else {
         const now2 = nowIso();
         await db.run(
           `UPDATE live_activity_push_tokens SET last_content_hash = ?, last_sent_at = ?, updated_at = ? WHERE id = ?`,
-          [hash2, now2, now2, token.id]
+          [hash2, now2, now2, token2.id]
         );
       }
     }
@@ -210370,20 +210647,20 @@ var LiveActivityDispatcher = class extends WorkerJobPoller {
     }
     const config4 = apnsConfig();
     const startedAtCutoff = Date.now() - START_COOLDOWN_MS;
-    for (const token of startTokens) {
-      const lastStarted = token.last_started_at ? Date.parse(token.last_started_at) : NaN;
+    for (const token2 of startTokens) {
+      const lastStarted = token2.last_started_at ? Date.parse(token2.last_started_at) : NaN;
       if (Number.isFinite(lastStarted) && lastStarted > startedAtCutoff) continue;
       if (!config4) continue;
       const response = await sendApns({
-        token: token.start_token,
-        body: apnsStartPayload(state2, token.activity_type),
+        token: token2.start_token,
+        body: apnsStartPayload(state2, token2.activity_type),
         config: config4,
         priority: "10",
-        bundleId: token.bundle_id,
-        host: apnsHostFor(token.environment === "sandbox" ? "sandbox" : "production")
+        bundleId: token2.bundle_id,
+        host: apnsHostFor(token2.environment === "sandbox" ? "sandbox" : "production")
       });
       if (isRetiredTokenResponse(response)) {
-        await db.run(`DELETE FROM live_activity_start_tokens WHERE id = ?`, [token.id]);
+        await db.run(`DELETE FROM live_activity_start_tokens WHERE id = ?`, [token2.id]);
         continue;
       }
       if (response.status < 200 || response.status >= 300) {
@@ -210392,7 +210669,7 @@ var LiveActivityDispatcher = class extends WorkerJobPoller {
       const now2 = nowIso();
       await db.run(
         `UPDATE live_activity_start_tokens SET last_started_at = ?, updated_at = ? WHERE id = ?`,
-        [now2, now2, token.id]
+        [now2, now2, token2.id]
       );
     }
     await this.finishJob(db, job);
@@ -211283,7 +211560,7 @@ function apnsBody(presentation, mode) {
   };
 }
 async function sendStandardPush({
-  token,
+  token: token2,
   body: body2,
   config: config4,
   mode,
@@ -211291,7 +211568,7 @@ async function sendStandardPush({
 }) {
   const headers = {
     // The plain bundle-id topic — never the `.push-type.liveactivity` suffix.
-    "apns-topic": token.bundle_id,
+    "apns-topic": token2.bundle_id,
     "apns-push-type": mode === "alert" ? "alert" : "background",
     "apns-priority": mode === "alert" ? "10" : "5",
     "apns-collapse-id": collapseId
@@ -211300,13 +211577,13 @@ async function sendStandardPush({
     headers["apns-expiration"] = String(Math.floor((Date.now() + ALERT_EXPIRATION_MS) / 1e3));
   }
   return sendApnsRequest({
-    token: token.device_token,
+    token: token2.device_token,
     body: body2,
     config: config4,
     headers,
     // Per-registration environment wins over OVERLORD_APNS_ENV so a debug or
     // TestFlight install is never sent through the production APNs host.
-    host: apnsHostFor(token.environment === "sandbox" ? "sandbox" : "production")
+    host: apnsHostFor(token2.environment === "sandbox" ? "sandbox" : "production")
   });
 }
 async function deliverStandardPush({
@@ -211345,11 +211622,11 @@ async function sendToDeviceTokens({
   collapseId
 }) {
   const config4 = apnsConfig();
-  for (const token of tokens) {
+  for (const token2 of tokens) {
     if (!config4) continue;
-    const response = await sendStandardPush({ token, body: body2, config: config4, mode, collapseId });
+    const response = await sendStandardPush({ token: token2, body: body2, config: config4, mode, collapseId });
     if (isRetiredTokenResponse(response)) {
-      await db.run(`DELETE FROM device_push_tokens WHERE id = ?`, [token.id]);
+      await db.run(`DELETE FROM device_push_tokens WHERE id = ?`, [token2.id]);
       continue;
     }
     if (response.status < 200 || response.status >= 300) {
@@ -211359,7 +211636,7 @@ async function sendToDeviceTokens({
     await db.run(`UPDATE device_push_tokens SET last_sent_at = ?, updated_at = ? WHERE id = ?`, [
       now2,
       now2,
-      token.id
+      token2.id
     ]);
   }
 }
@@ -211882,8 +212159,8 @@ async function handleOAuthToken(req, res) {
   });
 }
 async function handleOAuthRevoke(req, res) {
-  const token = bodyString(req, "token");
-  if (token) await revokeUserTokenSecret(token);
+  const token2 = bodyString(req, "token");
+  if (token2) await revokeUserTokenSecret(token2);
   res.status(200).json({ ok: true });
 }
 
@@ -215125,21 +215402,21 @@ app.get(
 );
 app.post("/api/auth/desktop/exchange", import_express7.default.json(), (req, res) => {
   const ticket = typeof req.body?.ticket === "string" ? req.body.ticket : "";
-  const token = consumeDesktopOAuthHandoff(ticket);
-  if (!token) {
+  const token2 = consumeDesktopOAuthHandoff(ticket);
+  if (!token2) {
     res.status(401).json({ message: "This desktop sign-in link has expired or was already used." });
     return;
   }
-  res.json({ token });
+  res.json({ token: token2 });
 });
 app.post("/api/auth/browser/exchange", import_express7.default.json(), (req, res) => {
   const ticket = typeof req.body?.ticket === "string" ? req.body.ticket : "";
-  const token = consumeBrowserOAuthHandoff(ticket);
-  if (!token) {
+  const token2 = consumeBrowserOAuthHandoff(ticket);
+  if (!token2) {
     res.status(401).json({ message: "This browser sign-in link has expired or was already used." });
     return;
   }
-  res.json({ token });
+  res.json({ token: token2 });
 });
 app.get(
   GITHUB_REPOSITORY_CALLBACK_PATH,
