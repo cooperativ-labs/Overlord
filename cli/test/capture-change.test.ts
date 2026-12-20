@@ -64,14 +64,18 @@ test('Codex metadata, live hooks and resumed history share one exact file ledger
 
   await replay('replay-file-metadata-0179');
   assert.deepEqual(paths(), expected, 'metadata recovered the missing live patch completion');
-  assert.ok(readChangeLedgerHealth(identity).some(entry => entry.code === 'shell_activity_unverified'));
+  assert.ok(
+    readChangeLedgerHealth(identity).some(entry => entry.code === 'shell_activity_unverified')
+  );
 
   const hook = captureChangeFromPayload({
     agent: 'codex',
     rawPayload: JSON.stringify({
       hook_event_name: 'PostToolUse',
       tool_name: 'apply_patch',
-      tool_input: { command: '*** Begin Patch\n*** Add File: accepted.txt\n+fixture\n*** End Patch' },
+      tool_input: {
+        command: '*** Begin Patch\n*** Add File: accepted.txt\n+fixture\n*** End Patch'
+      },
       tool_response: 'Exit code: 0\n',
       cwd: workspace
     }),
@@ -83,7 +87,11 @@ test('Codex metadata, live hooks and resumed history share one exact file ledger
     reason: 'no new exact path evidence was appended'
   });
   await replay('replay-file-metadata-resume-0179');
-  assert.deepEqual(paths(), expected, 'history replay retains one native row and no attempted paths');
+  assert.deepEqual(
+    paths(),
+    expected,
+    'history replay retains one native row and no attempted paths'
+  );
 });
 
 test('captures a direct native path under the canonical objective ledger', () => {

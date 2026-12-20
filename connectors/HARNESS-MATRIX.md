@@ -17,7 +17,7 @@ Legend: ✅ supported (fixture-proven) · ⛔ unsupported (harness cannot) · �
 | [`antigravity`](adapters/antigravity/CAPABILITIES.md) | Antigravity CLI | `1.6.0` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |
 | [`claude`](adapters/claude/CAPABILITIES.md) | Claude Code | `2.1.353` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |
 | [`codex`](adapters/codex/CAPABILITIES.md) | Codex CLI | `0.171.0` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |
-| [`codex-app-server`](adapters/codex-app-server/CAPABILITIES.md) | Codex app server | `0.171.0` | `controlPlane` | 2 (Answerable) | `paired` | ✅ supported | ✅ supported |
+| [`codex-app-server`](adapters/codex-app-server/CAPABILITIES.md) | Codex app server | `0.179.0` | `controlPlane` | 2 (Answerable) | `paired` | ✅ supported | ✅ supported |
 | [`cursor`](adapters/cursor/CAPABILITIES.md) | Cursor Agent CLI | `2026.08.04-aaa8809` | `callback` | 0 (Unsupported) | `post-only` | ✅ supported | 🚧 not-implemented |
 | [`pi`](adapters/pi/CAPABILITIES.md) | Pi Coding Agent | `0.83.0` | `extension` | 0 (Unsupported) | `unsupported` | ✅ supported | 🚧 not-implemented |
 

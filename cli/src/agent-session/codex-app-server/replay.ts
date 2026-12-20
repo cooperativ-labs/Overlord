@@ -2,8 +2,8 @@ import type { CodecSpec } from '@overlord/core/service/agent-session/pure/codec'
 import { readFileSync } from 'node:fs';
 import { parse as parseYaml } from 'yaml';
 
-import { createFakeChannel } from './fake-channel.js';
 import { normalizeProjectedFrame, type ProjectedFrame } from './events.js';
+import { createFakeChannel } from './fake-channel.js';
 import { runCodexAppServerSupervisor, type SupervisorResult } from './supervisor.js';
 import type { MessageTransport } from './transport.js';
 

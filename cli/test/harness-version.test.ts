@@ -38,11 +38,11 @@ test('readHarnessVersion is null for a missing binary, a failed probe or unparse
 test('harness version gates come from the adapter descriptors', () => {
   assert.deepEqual(harnessVersionGates('codex-app-server'), {
     minimum: '0.170.0',
-    verified: '0.171.0'
+    verified: '0.179.0'
   });
   assert.equal(harnessVersionGates('antigravity').minimum, '1.5.4');
   assert.equal(requireHarnessMinimum('claude'), harnessVersionGates('claude').minimum);
-  assert.equal(requireHarnessVerified('codex-app-server'), '0.171.0');
+  assert.equal(requireHarnessVerified('codex-app-server'), '0.179.0');
   assert.deepEqual(harnessVersionGates('no-such-adapter'), { minimum: null, verified: null });
   assert.throws(() => requireHarnessMinimum('no-such-adapter'));
 });

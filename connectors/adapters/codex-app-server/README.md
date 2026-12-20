@@ -175,7 +175,7 @@ owner-only credential) and `OVERLORD_BACKEND_URL`. Without a channel it does not
   `0700` directory and leaves a symlink at that path. `--socket` connects to an existing private
   server instead.
 - **Checks the version.** `codex --version` before spawning and the `initialize` user agent
-  after connecting must be at least the verified version (0.170.0).
+  after connecting must meet the supported floor (0.170.0).
 - **Binds one thread.** `thread/start` (or `thread/resume` with `--thread-id`) with
   `approvalsReviewer: "user"` always, so a user config with `auto_review` can never take
   approvals away from Overlord and the person. The thread id becomes the channel's native
@@ -185,6 +185,11 @@ owner-only credential) and `OVERLORD_BACKEND_URL`. Without a channel it does not
   messages, command and file-change items (pre-mutation diff first, then the result), turns and
   thread lifecycle. Diffs, command output and message text never leave the machine. Completed
   file changes are also recorded in the local change ledger (`ovld protocol capture-change`).
+- **Recovers saved patch edits on Codex 0.179.0 and later.** After a turn completes,
+  the supervisor looks up `fileEdits` records in `thread/metadata/list` and confirms each
+  patch with `thread/items/read`. The original item's outcome and paths drive capture.
+  The ledger stores each native path once across live completions, recovery and history
+  import. Shell writes still need `--paths` because command metadata has no written-file list.
 - **Answers approvals.** Command and patch approvals become permission cards. A person's allow
   is `accept`; a deny is `decline`, or `cancel` when Codex did not offer decline. Standing grants
   (`acceptForSession`, policy amendments) are never sent. Overlord policy may only ever answer a

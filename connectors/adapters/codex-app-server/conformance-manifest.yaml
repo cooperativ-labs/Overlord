@@ -14,7 +14,7 @@ connector:
   harnessCapabilities:
     path: connectors/adapters/codex-app-server/harness-capabilities.yaml
     schemaVersion: 1
-    digest: "972bd1b1843bc66a9d3624dd6e14e65e6b66121138663e739a38f868b23358f7"
+    digest: "07297c6c976678e0424ea12f726668916e6c2b7de49583ba9edbdccefd37160c"
   # ── END GENERATED ────────────────────────────────────────────────────────────
   installPath: "~/.ovld/codex-app-server"
   managedFiles:

@@ -48,7 +48,8 @@ import {
   parseCliVersion,
   parseServerVersion,
   PINNED_CLIENT_METHODS,
-  PINNED_SERVER_REQUESTS
+  PINNED_SERVER_REQUESTS,
+  supportsTurnFileMetadata
 } from '../dist/agent-session/codex-app-server/protocol.js';
 import { JsonRpcPeer, NoResponse } from '../dist/agent-session/codex-app-server/rpc.js';
 import {
@@ -105,11 +106,14 @@ test('protocol: version parsing and gate', () => {
   assert.equal(parseServerVersion('garbage'), null);
   assert.equal(parseCliVersion('codex-cli 0.171.0\n'), '0.171.0');
   assert.equal(codexAppServerMinVersion(), '0.170.0');
-  assert.equal(codexAppServerVerifiedVersion(), '0.171.0');
+  assert.equal(codexAppServerVerifiedVersion(), '0.179.0');
   assert.equal(isSupportedVersion(codexAppServerMinVersion()), true);
   assert.equal(isSupportedVersion('0.171.0'), true);
   assert.equal(isSupportedVersion('0.169.9'), false);
   assert.equal(isSupportedVersion(null), false);
+  assert.equal(supportsTurnFileMetadata('0.178.0'), false);
+  assert.equal(supportsTurnFileMetadata('0.179.0'), true);
+  assert.equal(supportsTurnFileMetadata(null), false);
 });
 
 test('protocol: every thread is started with approvalsReviewer user, persistent', () => {

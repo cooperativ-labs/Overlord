@@ -4,9 +4,9 @@
 
 **Adapter** `codex-app-server` · **Codec** `codex-app-server` · **Integration shape** `controlPlane` · **Capability tier** 2 (Answerable)
 
-**Harness version verified** `0.171.0` · **range** `>=0.170.0` · **scheme** `semver`
+**Harness version verified** `0.179.0` · **range** `>=0.170.0` · **scheme** `semver`
 
-**Descriptor digest** `972bd1b1843bc66a9d3624dd6e14e65e6b66121138663e739a38f868b23358f7`
+**Descriptor digest** `07297c6c976678e0424ea12f726668916e6c2b7de49583ba9edbdccefd37160c`
 
 > The tier is derived from passing fixtures, never authored. `unsupported` means the harness
 > cannot do it — do not attempt it. `not-implemented` means it is buildable and unbuilt: that is
@@ -65,7 +65,7 @@ Overlord objective app-server threads use a separate control-plane path from pai
 | `observe.prompt` | ✅ supported | `item/completed:userMessage` | fixtures: `fixtures/normalize-user-message.json`, `fixtures/normalize-steer-message.json`, `fixtures/replay-history-import.json` |
 | `observe.toolCall` | ✅ supported | `item/started:commandExecution` | fixtures: `fixtures/normalize-command-started.json`, `fixtures/normalize-file-change-started.json` |
 | `observe.toolResult` | ✅ supported | `item/completed:commandExecution` | fixtures: `fixtures/normalize-command-completed.json` |
-| `observe.fileEdit` | ✅ supported | `item/completed:fileChange` | fixtures: `fixtures/normalize-file-change-completed.json`, `fixtures/normalize-file-change-declined.json`, `fixtures/mutation-window-evidence.json`, `fixtures/normalize-child-file-change.json`, `fixtures/replay-child-thread.json` |
+| `observe.fileEdit` | ✅ supported | `item/completed:fileChange` | fixtures: `fixtures/normalize-file-change-completed.json`, `fixtures/normalize-file-change-declined.json`, `fixtures/mutation-window-evidence.json`, `fixtures/normalize-child-file-change.json`, `fixtures/replay-child-thread.json`, `fixtures/replay-file-metadata-0179.json`, `fixtures/replay-file-metadata-resume-0179.json` |
 | `observe.sessionLifecycle` | ✅ supported | `thread/started` | fixtures: `fixtures/normalize-thread-started.json`, `fixtures/normalize-turn-interrupted.json`, `fixtures/normalize-subagent-started.json`, `fixtures/normalize-fork-started.json` |
 | `decide.shell` | ✅ supported | `item/commandExecution/requestApproval` | fixtures: `fixtures/replay-command-approval.json`, `fixtures/human-answers-control-plane-cards.json`, `fixtures/control-plane-delivery-projection.json` |
 | `decide.mcp` | ❓ unverified | `mcpServer/elicitation/request` | tracked as `coo-1325-codex-mcp-elicitation-frames` |
@@ -79,7 +79,7 @@ Overlord objective app-server threads use a separate control-plane path from pai
 
 ### Capability notes
 
-- **`observe.fileEdit`** — A subagent's file changes arrive on the same connection with the child thread id and are recorded for the parent session, with the child as `subagentId`, and reach change capture like the root thread's.
+- **`observe.fileEdit`** — A subagent's file changes arrive on the same connection with the child thread id and are recorded for the parent session, with the child as `subagentId`, and reach change capture like the root thread's. On Codex 0.179.0 and later, after turn completion the supervisor uses `thread/metadata/list` fileEdits item IDs to recover missed patches through `thread/items/read`. The original fileChange item supplies the terminal status and paths. Live completions, recovered items and resumed history use the same path-based ledger. Shell commands have command metadata only and require explicit declarations for writes.
 - **`observe.sessionLifecycle`** — Codex sends no thread/started for a spawned subagent; its parent's `subAgentActivity` item (started, completed, interrupted) is the child's lifecycle in the parent session. A fork reports thread/started with `forkedFromId`.
 - **`decide.shell`** — The card is answered in Overlord (web, mobile, `ovld`) by the member who launched the session (ADR 0094), or in the attached TUI, whichever is first. Verified live on 0.171.0: four command approvals answered from the web app with the TUI attached.
 - **`decide.mcp`** — MCP tool approvals arrive as MCP elicitations. None was raised against a live server, so the adapter refuses the request (fail closed) and the terminal decides.

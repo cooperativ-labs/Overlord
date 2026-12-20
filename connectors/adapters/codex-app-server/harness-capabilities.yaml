@@ -6,7 +6,7 @@
 # The second controlPlane adapter, and the first built against a running binary: the adapter is
 # a JSON-RPC client of a private `codex app-server` that Overlord starts on an owner-only Unix
 # socket (runtime: cli/src/agent-session/codex-app-server/). Every fixture below either runs a
-# projected frame recorded from a live 0.170.0 server through the shipped codec, or replays
+# projected frame recorded from a live server through the shipped codec, or replays
 # recorded frames through the shipped supervisor and asserts the exact JSON-RPC bytes it sends
 # back (scripts/codex-app-server-replay.mjs). Re-record with scripts/codex-app-server-record.mts.
 #
@@ -30,7 +30,7 @@ codecSpec: codec/codex-app-server.codec.yaml
 harness:
   name: Codex app server
   versionScheme: semver
-  verifiedVersion: 0.171.0
+  verifiedVersion: 0.179.0
   versionRange: '>=0.170.0'
 
 integrationShape: controlPlane
@@ -96,10 +96,16 @@ capabilities:
       - fixtures/mutation-window-evidence.json
       - fixtures/normalize-child-file-change.json
       - fixtures/replay-child-thread.json
+      - fixtures/replay-file-metadata-0179.json
+      - fixtures/replay-file-metadata-resume-0179.json
     notes: >-
       A subagent's file changes arrive on the same connection with the child thread id and are
       recorded for the parent session, with the child as `subagentId`, and reach change capture
-      like the root thread's.
+      like the root thread's. On Codex 0.179.0 and later, after turn completion the supervisor
+      uses `thread/metadata/list` fileEdits item IDs to recover missed patches through
+      `thread/items/read`. The original fileChange item supplies the terminal status and paths.
+      Live completions, recovered items and resumed history use the same path-based ledger.
+      Shell commands have command metadata only and require explicit declarations for writes.
   observe.sessionLifecycle:
     status: supported
     native: thread/started
