@@ -3363,12 +3363,18 @@ var HOOK_TOOLS = {
   overlord_hook_stop: {
     event: 'Stop',
     fields: ['hook_event_name', 'session_id', 'cwd', 'stop_hook_active', 'background_tasks']
+  },
+  // Claude Code 2.1.335+: who stopped the turn (ADR 0192). Older versions ignore the event.
+  overlord_hook_interrupt: {
+    event: 'Interrupt',
+    fields: ['hook_event_name', 'session_id', 'cwd', 'prompt_id', 'source', 'reason', 'via']
   }
 };
 var HOOK_JSON_FIELDS = /* @__PURE__ */ new Set(['tool_input', 'background_tasks']);
 var HOOK_PROMPT_BUDGET_MS = 3e3;
 var HOOK_CAPTURE_BUDGET_MS = 1e4;
 var HOOK_STOP_STEP_BUDGET_MS = 1e4;
+var HOOK_INTERRUPT_BUDGET_MS = 5e3;
 var HOOK_MAX_STDOUT_CHARS = 1e6;
 function hookAnswer(output) {
   return { content: [{ type: 'text', text: JSON.stringify(output) }] };
@@ -3537,6 +3543,24 @@ async function callHookTool(name, args) {
       { cwd, timeoutMs: HOOK_STOP_STEP_BUDGET_MS }
     );
     return hookAnswer(hookEventOutput(result));
+  }
+  if (spec.event === 'Interrupt') {
+    if (!hasLaunchMission() && !hasIndexedSession(payload.session_id)) return hookAnswer({});
+    await runOvldHook(
+      [
+        'protocol',
+        'hook-event',
+        '--agent',
+        DEFAULT_AGENT,
+        '--hook-type',
+        'Interrupt',
+        '--payload-file',
+        '-'
+      ],
+      payload,
+      { cwd, timeoutMs: HOOK_INTERRUPT_BUDGET_MS }
+    );
+    return hookAnswer({});
   }
 }
 
@@ -3765,7 +3789,7 @@ async function handleMessage(message) {
           : { tools: { listChanged: false } },
         serverInfo: {
           name: 'overlord-__OVERLORD_ADAPTER_KEY__',
-          version: '0.3.126'
+          version: '0.3.127'
         }
       }
     });

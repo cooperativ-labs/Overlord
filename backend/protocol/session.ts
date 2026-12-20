@@ -402,7 +402,12 @@ export const sessionSubcommands: SubcommandTable = {
         prompt: resolveInput(body, '--prompt', '--prompt-file') ?? '',
         sessionKey: readProtocolAddress(body).sessionKey,
         externalSessionId: externalSessionId(body) ?? null,
-        turnIndex: strFlag(body, '--turn-index') ?? null
+        turnIndex: strFlag(body, '--turn-index') ?? null,
+        interrupt: {
+          source: strFlag(body, '--interrupt-source') ?? null,
+          reason: strFlag(body, '--interrupt-reason') ?? null,
+          via: strFlag(body, '--interrupt-via') ?? null
+        }
       })
   },
 

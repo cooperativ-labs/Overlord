@@ -174,6 +174,11 @@ message.
 - **Offline:** read `overlord_inbox` without a cursor when you return.
 - **Failed, cancelled or expired runs** send no completion. Check
   `overlord_mission_status` when a wait times out or your host stops it.
+- **Interrupted Claude workers** (Esc, another session, a plugin or Latch)
+  send one message with an `interruption` field. It is not a delivery or a
+  failure: the worker may continue. `overlord_mission_status` shows
+  `worker.interruption` until the worker does something else. Ack it and
+  decide whether to send guidance; do not relaunch on the notice alone.
 
 ### Alerts for a Claude cloud coordinator
 

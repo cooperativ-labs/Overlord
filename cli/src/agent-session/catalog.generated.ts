@@ -282,7 +282,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
     "codec": "claude",
     "integrationShape": "callback",
     "capabilityTier": 0,
-    "descriptorDigest": "97082bba9c0160fb201b5022e59b28ce0c111c06003c3272dc44aa70744d21a8",
+    "descriptorDigest": "20993cd8be522e53433a3fa1f1b4a79962da085c8cfbd0d0719c8ef79e4ff867",
     "descriptorSchemaVersion": 1,
     "harness": {
       "name": "Claude Code",
@@ -474,6 +474,14 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
         "id": "overlord-inbox-alert-recorded-as-follow-up",
         "severity": "medium",
         "summary": "Overlord wakes an idle Claude coordinator with a fixed inbox alert (Claude cloud through `claude -p --cloud`, Latch through its queue). Live on 2.1.353, UserPromptSubmit reports the alert verbatim in `prompt` with no field naming a sender, so it was recorded as a `user_follow_up` and could push real user directions out of attach's newest-ten `directives`. Mitigated (coo:1566.eefn, ADR 0191): one shared definition builds every alert and matches only a whole alert text; `hook-event` skips a match as `harness_notification` for Claude and Codex. A person's prompt that only starts like an alert is still recorded.",
+        "verification": "verified",
+        "mitigation": "implemented",
+        "trackedAs": null
+      },
+      {
+        "id": "interrupted-turn-invisible",
+        "severity": "medium",
+        "summary": "Esc (or a plugin, another session or Latch) stops a Claude turn without a Stop event, so an interrupted worker looked busy: its coordinator was not told and mission-status showed nothing. Mitigated (coo:1566.zqmz, ADR 0192): the plugin registers the 2.1.335+ Interrupt hook as a fail-open `mcp_tool` hook (`overlord_hook_interrupt`); `hook-event --hook-type Interrupt` records one `alert` mission event per session and prompt with `by` person, session, system or unknown and the raw source, reason and via, writes one coordinator `interruption` notice, and mission-status shows `worker.interruption`. A Latch-hosted stop reads `system` in the raw hook; Latch's own requester is not read yet. Versions before 2.1.335 ignore the registration (validate warns, other hooks kept).",
         "verification": "verified",
         "mitigation": "implemented",
         "trackedAs": null
@@ -1305,7 +1313,7 @@ export const HARNESS_DESCRIPTORS: HarnessDescriptor[] = [
   }
 ];
 
-export const HARNESS_CATALOG_DIGEST = '9ceb8a695eae398c193109b759c0a8caf25d0e288575225d083054db8e95bc62';
+export const HARNESS_CATALOG_DIGEST = '9675fdbcbc2437cf6096a3141599ab0c55896b7174361d42332aac155f7bd8c4';
 
 export function findHarnessDescriptor(adapter: string): HarnessDescriptor | undefined {
   return HARNESS_DESCRIPTORS.find(entry => entry.adapter === adapter);

@@ -62,6 +62,29 @@
           }
         ]
       }
+    ],
+    "Interrupt": [
+      {
+        "matcher": ".*",
+        "hooks": [
+          {
+            "type": "mcp_tool",
+            "server": "plugin:overlord:overlord-hooks",
+            "tool": "overlord_hook_interrupt",
+            "onFailure": "continue",
+            "input": {
+              "hook_event_name": "${hook_event_name}",
+              "session_id": "${session_id}",
+              "cwd": "${cwd}",
+              "prompt_id": "${prompt_id}",
+              "source": "${source}",
+              "reason": "${reason}",
+              "via": "${via}"
+            },
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }

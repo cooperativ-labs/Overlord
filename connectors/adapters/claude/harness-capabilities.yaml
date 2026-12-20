@@ -10,7 +10,7 @@
 # Hook transport (coo:1323): every Overlord Claude hook is an `mcp_tool` hook that calls the
 # plugin-bundled local server `plugin:overlord:overlord-hooks` (the rendered connector shim in
 # `--hooks` mode). Each hook tool spawns the same `ovld` command the CLI fallback uses. The
-# plugin's `hooks/hooks.json` holds UserPromptSubmit, PostToolUse and Stop, all fail-open with an
+# plugin's `hooks/hooks.json` holds UserPromptSubmit, PostToolUse, Stop and Interrupt, all fail-open with an
 # explicit `onFailure: "continue"` (coo:1566.fps6); the
 # fail-closed PermissionRequest hook is registered per launch by `ovld launch`
 schemaVersion: 1
@@ -286,4 +286,19 @@ hazards:
     verification: verified
     mitigation: implemented
     fixture: fixtures/inbox-alert-prompt.json
+  - id: interrupted-turn-invisible
+    severity: medium
+    summary: >-
+      Esc (or a plugin, another session or Latch) stops a Claude turn without a Stop event, so an
+      interrupted worker looked busy: its coordinator was not told and mission-status showed
+      nothing. Mitigated (coo:1566.zqmz, ADR 0192): the plugin registers the 2.1.335+ Interrupt
+      hook as a fail-open `mcp_tool` hook (`overlord_hook_interrupt`); `hook-event --hook-type
+      Interrupt` records one `alert` mission event per session and prompt with `by` person,
+      session, system or unknown and the raw source, reason and via, writes one coordinator
+      `interruption` notice, and mission-status shows `worker.interruption`. A Latch-hosted stop
+      reads `system` in the raw hook; Latch's own requester is not read yet. Versions before
+      2.1.335 ignore the registration (validate warns, other hooks kept).
+    verification: verified
+    mitigation: implemented
+    fixture: fixtures/interrupt-esc.json
 unboundSessionFixture: fixtures/unbound-session.json

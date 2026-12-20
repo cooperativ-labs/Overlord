@@ -1,0 +1,58 @@
+{
+  "fixtureVersion": 1,
+  "kind": "native-payload",
+  "description": "Live observation, Claude Code 2.1.353 (interactive session in a pty against a slow scripted Messages API, isolated HOME and settings, command hooks writing stdin, 2026-12-20). Esc pressed while the model was streaming. Interrupt reported source user, reason stop, via terminal. No Stop fired for the interrupted turn; the next prompt fired UserPromptSubmit then Stop with a new prompt_id. `pluginAbort` and `otherSession` are NOT live: they restate Claude's documented values for a plugin $.turn.abort (source system, reason other, no via) and a stop from another session (source session). `validateAcrossVersions` records `claude plugin validate` with an Interrupt entry in hooks.json. transcript_path and cwd are redacted. hook-event records it as one alert mission event and one coordinator interruption notice (ADR 0192).",
+  "payload": {
+    "claudeCodeVersion": "2.1.353",
+    "escInterrupt": {
+      "session_id": "7430dd65-b586-4b4a-b9fb-5c4ed80056d1",
+      "transcript_path": "<redacted>",
+      "cwd": "<redacted>",
+      "prompt_id": "1877e9fc-90c4-41f0-916c-cffb144d9fde",
+      "permission_mode": "auto",
+      "effort": {
+        "level": "medium"
+      },
+      "model": "claude-opus-5-5",
+      "context_window": {
+        "context_window_size": 1000000
+      },
+      "hook_event_name": "Interrupt",
+      "source": "user",
+      "reason": "stop",
+      "via": "terminal"
+    },
+    "followingEvents": ["UserPromptSubmit", "Stop"],
+    "stopAfterEsc": false,
+    "pluginAbort": {
+      "hook_event_name": "Interrupt",
+      "session_id": "7430dd65-b586-4b4a-b9fb-5c4ed80056d1",
+      "prompt_id": "plugin-abort-prompt",
+      "source": "system",
+      "reason": "other"
+    },
+    "otherSession": {
+      "hook_event_name": "Interrupt",
+      "session_id": "7430dd65-b586-4b4a-b9fb-5c4ed80056d1",
+      "prompt_id": "other-session-prompt",
+      "source": "session",
+      "reason": "stop"
+    },
+    "validateAcrossVersions": {
+      "2.1.328": "passes with warning: hooks.Interrupt: unknown hook event; entry ignored at runtime",
+      "2.1.334": "passes with warning: hooks.Interrupt: unknown hook event; entry ignored at runtime",
+      "2.1.335": "passes",
+      "2.1.353": "passes"
+    }
+  },
+  "assert": {
+    "requiredPaths": ["escInterrupt.prompt_id", "escInterrupt.session_id", "escInterrupt.via"],
+    "equals": {
+      "escInterrupt.hook_event_name": "Interrupt",
+      "escInterrupt.source": "user",
+      "escInterrupt.reason": "stop",
+      "escInterrupt.via": "terminal",
+      "claudeCodeVersion": "2.1.353"
+    }
+  }
+}

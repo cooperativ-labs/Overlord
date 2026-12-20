@@ -710,6 +710,84 @@ test('UserPromptSubmit: a live Overlord inbox alert is never recorded as a follo
   assert.equal(protocolBodies().length, 0);
 });
 
+const INTERRUPT_FIELDS = [
+  'hook_event_name',
+  'session_id',
+  'cwd',
+  'prompt_id',
+  'source',
+  'reason',
+  'via'
+];
+
+test('Interrupt: MCP tool and CLI post the same live Esc record and answer {} (ADR 0192)', async () => {
+  const recorded = fixturePayload('interrupt-esc.json').escInterrupt as Payload;
+  const strip = (body: Record<string, unknown>) => {
+    const flags = { ...(body.flags as Record<string, string>) };
+    return flags;
+  };
+
+  resetBackend();
+  const mcpScope = makeScope();
+  seedAttach(mcpScope);
+  const answer = await callHookTool(
+    baseEnv(mcpScope, launchEnv),
+    'overlord_hook_interrupt',
+    templated(withCwd(recorded, mcpScope.workspace), INTERRUPT_FIELDS)
+  );
+  assert.deepEqual(answer, {});
+  const mcpBodies = protocolBodies();
+  assert.equal(mcpBodies.length, 1);
+
+  resetBackend();
+  const cliScope = makeScope();
+  seedAttach(cliScope);
+  const cli = await runCli(
+    [
+      'protocol',
+      'hook-event',
+      '--agent',
+      'claude',
+      '--hook-type',
+      'Interrupt',
+      '--payload-file',
+      '-'
+    ],
+    {
+      stdin: JSON.stringify(withCwd(recorded, cliScope.workspace)),
+      env: baseEnv(cliScope, launchEnv),
+      cwd: cliScope.workspace
+    }
+  );
+  assert.equal(cli.code, 0, cli.stderr);
+  assert.deepEqual((JSON.parse(cli.stdout) as Record<string, unknown>).hookOutput, {});
+  const cliBodies = protocolBodies();
+  assert.deepEqual(strip(mcpBodies[0]!), strip(cliBodies[0]!));
+  assert.deepEqual(strip(cliBodies[0]!), {
+    '--hook-type': 'Interrupt',
+    '--mission-id': MISSION_ID,
+    '--session-key': SESSION_KEY,
+    '--external-session-id': recorded.session_id,
+    '--turn-index': recorded.prompt_id,
+    '--interrupt-source': 'user',
+    '--interrupt-reason': 'stop',
+    '--interrupt-via': 'terminal'
+  });
+
+  // Unbound: nothing spawns or posts.
+  resetBackend();
+  const unbound = makeScope();
+  assert.deepEqual(
+    await callHookTool(
+      baseEnv(unbound, {}),
+      'overlord_hook_interrupt',
+      templated(withCwd(recorded, unbound.workspace), INTERRUPT_FIELDS)
+    ),
+    {}
+  );
+  assert.equal(protocolBodies().length, 0);
+});
+
 test('Stop: the delivery reminder waits until background subagents finish (MCP = CLI)', async () => {
   const reason = 'Objective coo:900.abcd is still executing and has not been delivered.';
   const recorded = fixturePayload('subagent-stop-background.json');
