@@ -21,17 +21,13 @@ function git(cwd: string, args: string[]): void {
 function makeRepo(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'ovld-wt-git-'));
   git(dir, ['init', '-b', 'main']);
+  // A repo-local identity, so commits made by the code under test work on a machine (or CI
+  // runner) with no global git identity.
+  git(dir, ['config', 'user.email', 'test@example.com']);
+  git(dir, ['config', 'user.name', 'Test User']);
   writeFileSync(path.join(dir, 'README.md'), '# Test\n');
   git(dir, ['add', 'README.md']);
-  git(dir, [
-    '-c',
-    'user.email=test@example.com',
-    '-c',
-    'user.name=Test User',
-    'commit',
-    '-m',
-    'init'
-  ]);
+  git(dir, ['commit', '-m', 'init']);
   return dir;
 }
 
