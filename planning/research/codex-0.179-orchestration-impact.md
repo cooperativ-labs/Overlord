@@ -1,0 +1,120 @@
+# Codex 0.174–0.179 and Overlord orchestration
+
+20 December 2026 · coo:1568.tfg9 · Overlord `6f6c3224` · Latch baseline `cb3b3df` · macOS arm64 · `codex-cli 0.179.0`
+
+Contract impact: none. Research only. No runtime, contract, version allowlist or deployment changes.
+
+**Upgrade warning.** Installed Latch 0.2612190902.0 reported `codex_queue_unqualified` for 0.179.0 via `latch doctor --json`. The `cb3b3df` baseline qualifies only 0.177.3 and 0.178.0. On 0.179.0 a hosted TUI can run while **automatic Codex coordinator reminders fall back to polling**, even when idle. Delivery is still recorded. Concurrent Latch work added 0.179.0 to the working copy (line 6) with ten passing cases in `planning/codex-qualification/0.179.0.json:1–49`. That evidence covers the host queue, not installation or an end-to-end Overlord Delivery. Use a qualified pair and verify the live session capability. See Latch `crates/latch/src/observer/codex/qualified-versions.txt:1–5`, `observer/codex/queue.rs:19–26,43–61`, `docs/CODEX_QUEUE_QUALIFICATION.md:3–16` and Overlord `packages/core/service/latch/conversation.ts:369–387`.
+
+**No generated `-c` break found.** The only Overlord-generated key, `model_reasoning_effort`, took effect. Unknown fields in custom overrides fail startup. A separately supplied `--full-auto` also fails raw 0.179 CLI parsing. The supervisor translates that option internally. See the launch audit below.
+
+**Replace the Latch queue with native enqueue? No.** Native enqueue waited for the active turn, but three identical submissions produced three turns. A lost response cannot be retried safely on the strength of a client ID. Keep one admission owner in Latch, the fixed reminder and Overlord’s durable inbox.
+
+## Where the work runs
+
+The [launch plan](../feature-plans/agent-orchestrated-objective-launch.md#4-part-a-batch-launch-targets-and-capacity-minor) lines 129–188 and 211–254 describe separate runner and inline paths. The current [Protocol commands](../../contract/protocol-commands.yaml) lines 109–110 and 855–875 govern both. Capacity is advisory. Each objective is checked under lock, in batch order, with independent refusal and operation replay. A native subagent consumes no Overlord slot merely by starting. Inline delegation requires a leased request and authenticated attach (ADRs 0170–0171).
+
+| Path | Who submits input and holds state | Consequence |
+| --- | --- | --- |
+| Latch-hosted coordinator | A prompted Codex terminal owns its private server connection. CLI attach requires Latch and equal Codex session/thread IDs for root registration. Overlord selects the owner runner and rechecks the registered observer, root and live session before sending a fixed mission/orchestration reminder. | A launch mapping alone is insufficient. A changed root, ended origin, absent queue or unresolved approval cannot authorize injection. Read the inbox on reconnect. See `cli/src/commands/protocol-session.ts:293–296,348–359`, `packages/core/service/latch-wake.ts:52–101`, `latch-wake-runner.ts:49–80,98–137`, ADRs 0181 and 0189. |
+| Latch-hosted worker or direct terminal | The runner passes model, effort, flags and request to the ordinary launcher. Structured Latch launch depends on extension, argv and shell. A shell fallback or direct TUI alone proves no queue capability. Latch starts a private server and a remote TUI for supported arguments. | Attach binds the worker to one request. Use `send-message`, check unread counts on attach/update/heartbeat, fetch with `inbox --wait-for` and explicitly `ack`. The CLI loops bounded waits without model calls. Exit 0 means mail, 2 timeout, 1 error. See `cli/src/commands/runner.ts:225–279`, `cli/src/launch.ts:879–965`, `packages/core/service/latch/launch.ts:47–65`, Latch `observer/codex.rs:77–140,162–198`, Protocol lines 174, 196, 289, 801–836. |
+| Headless Codex objective | Explicit app-server mode mints a channel. Overlord’s supervisor owns the persistent thread, first prompt, decision cards and resume. Even with `OVERLORD_CODEX_HOST=latch`, Latch supplies transport only. A viewer can attach later. Preflight or mint failure can fall back to terminal mode. | Separate from the prompted Hub queue. This origin is excluded from Codex wake routing. See ADRs 0091–0092, 0182, 0189, `cli/src/launch.ts:594–635,694–734,1005–1017`, `cli/src/agent-session/codex-app-server/server.ts:159–165`, `supervisor.ts:491–555`, `attach.ts:13–19`. |
+| Local exec / Codex Cloud | No shipped objective launcher, JSONL consumer or cloud wake route for these was found. The runner refuses an interactive launch without a terminal, TTY or Latch outside app-server mode. A user wrapper or an inline delegate could independently use exec. | No migration of an existing Codex cloud worker fleet. ADR 0180 concerns Claude. See `cli/src/commands/runner.ts:34–53,225–279`, `cli/src/launch.ts:504–511`, `connectors/adapters/codex/README.md:47–57`. |
+
+ADRs 0173–0180 separate coordinator credentials, worker succession, private polling, escalation, owner inspection, the off switch and Claude wake routing. ADRs 0186–0189 add default coordination, one completion per sealed execution and best-effort alerts for verified origins. Delivery writes the completion transactionally. A replay adds none. Alerts can coalesce over five seconds. Neither an accepted queue entry nor a turn end proves that anyone read or acknowledged mail. Trust the server’s `completion` field, never an agent-chosen kind. See [ADR 0187, lines 17–34](../../contract/decisions/0187-coordinator-delivery-completions.md) and [ADR 0189, lines 18–39](../../contract/decisions/0189-codex-coordinator-delivery-wake.md).
+
+## Verdicts
+
+Codex source references below are relative to [openai/codex, rust-v0.179.0, codex-rs](https://github.com/openai/codex/tree/rust-v0.179.0/codex-rs). Adapter files without directories are in `cli/src/agent-session/codex-app-server/`. Release links identify the changes, and the tagged implementation and probes determine the verdicts.
+
+| # | Change | Verdict and action | Evidence |
+| --- | --- | --- | --- |
+| 1 | [0.175](https://github.com/openai/codex/releases/tag/rust-v0.175.0) #65297, #65369 | **Constrains.** Native scheduling can wait for idle. It lacks replay protection for our caller and can retain work past the original host lifetime. Keep Latch admission. | Queue experiment below. Codex `app-server/src/request_processors/thread_queue_processor.rs:80–105`, `ext/queue/src/service.rs:303–326,509–565,647–675`. |
+| 2 | [0.178](https://github.com/openai/codex/releases/tag/rust-v0.178.0) #67320, #66798, #67288 and [0.179](https://github.com/openai/codex/releases/tag/rust-v0.179.0) #68336 | **Opportunity.** Reconstruct incomplete activity after reconnect. Keep the pinned root and recheck mail. The extension callback offers no public rebinding route. | Resume details below. `supervisor.ts:398–423,503–534`, `history.ts:111–136`. |
+| 3 | [0.177](https://github.com/openai/codex/releases/tag/rust-v0.177.0) #66597 and 0.178 #66758, #66812, #66924 | **Opportunity.** Show authorized counts of file edits, MCP activity, cards, steering and attachments as provisional status. Deduplicate per turn/item and omit arguments, paths, prompts and attachment bytes from shared alerts. Keep capture and explicit Delivery authoritative. | Codex `app-server-protocol/src/protocol/v2/turn_metadata.rs:95–135`, `thread.rs:2038–2055`. Today `history.ts:115–134` requests full items and `supervisor.ts:371–376` captures completed events. |
+| 4 | 0.175 #65348, MCP approval | **Opportunity, conditional.** A person may remember an eligible Auto-mode tool in a worker conversation. Scope includes server, plugin, connector, link and tool. Each tool has its own grant. An unlinked tool can have only a warm grant. Host-backed grants can survive resume but do not follow forks. Policy or identity changes can require a new decision. | Codex `core/src/mcp_tool_call.rs:2240–2262`, `core/tests/suite/mcp_conversation_approval_tests.rs:79–109,220–306`. Overlord’s local stdio bridge (`connectors/adapters/codex/.mcp.json:2–7`) has no demonstrated durable host grant. The supervisor handles only three request types (`protocol.ts:76–82`). Never assume blanket authorization, shell permission or automatic delivery approval. |
+| 5 | [0.174](https://github.com/openai/codex/releases/tag/rust-v0.174.0) #63479, #63219 | **No effect found.** Responses stream sequence and per-item usage defaults do not drive runner ordering, capacity or receipts. The adapter opts out of deltas and token updates. The footer reads optional thread context. Latch observes aggregate usage separately. | `protocol.ts:84–116`, `events.ts:119–164`, `connectors/core/scripts/overlord-mcp.mjs:3595–3599`, Latch `observer/codex.rs:861–895`. |
+| 6 | 0.179 #67973 | **Opportunity for a short-lived helper.** Isolation removes the regular worker environment and prevents persistent resume. Keep the existing bridge for normal workers. | Tool experiment below. Codex `core/src/thread_manager.rs:630–675`, `protocol.ts:76–102`. |
+| 7 | 0.174–0.179 exec, JSONL and Cloud | **No effect on shipped runner.** External scripts using removed `codex cloud` or `codex apply` **break**. Use `exec --cloud` for cloud runs and plan result handling separately. See exec constraints below. | Runner map above. Codex `exec/src/launch_flags.rs:10–36`, `exec/src/approval_warning.rs:6–19`, installed `codex exec --help`. |
+| 8 | 0.175 #65357, legacy overrides | **Constrains.** Generated effort works. Unsupported custom keys **break** startup. Validate the installed vocabulary before launch and report the field without logging its value. | `cli/src/launch.ts:504–510`, Codex `utils/cli/src/config_override.rs:36–50,108–122`. Audit below. |
+| 9 | Tab, goals, persistence, approval changes | **Constrains.** Tab can steer a live turn. Goal continuation and persistent mode can extend activity. Never synthesize keystrokes or infer delivery from idle. Automatic review for eligible 0.175 sessions (#65236) reverted to user review in [0.176](https://github.com/openai/codex/releases/tag/rust-v0.176.0) #66480. A retry outside the sandbox needs separate approval in 0.179 (#67933). | Codex `core/src/config/mod.rs:4766–4778`, 0.178 #67312–67315. `protocol.ts:214–242` and `supervisor.ts:509` explicitly select user review. An unattended TUI may wait and exec can decline. Test network and cache access within policy. |
+| 10 | Plugin hooks #65316, SessionEnd #66734 and roots #66725 | **No installation change needed.** The manifest already points to the managed hook file. UserPromptSubmit and PostToolUse are registered. No SessionEnd dependency. Opt-in `workspace_roots` can help filter PostToolUse evidence, never establish ownership. Keep bundle review and control-plane suppression. | `connectors/adapters/codex/.codex-plugin/plugin.json:22–24`, `hooks.json:1–26`, `cli/src/connectors/codex.ts:114–118,146–151`, `cli/src/commands/protocol-session.ts:348–375`, Codex `hooks/src/engine/mod.rs:190–210`. |
+
+## Live checks and integration decisions
+
+Used an isolated home, working directory and local SQLite store. Generated both schema bundles with `codex app-server generate-json-schema --out DIR` and the same command with `--experimental`. Ran the installed stdio server with a loopback mock Responses provider, no user credentials and synthetic inputs. Sent `initialize` with `clientInfo:{name:"probe",version:"0.1"}` and `capabilities:{experimentalApi:true}`, then `initialized`. The [app-server guide](https://developers.openai.com/codex/app-server/) describes the transport. These were real Codex scheduling and RPC checks with simulated model output. No production worker, Cloud task, human approval or live gateway subscription was exercised.
+
+### 1. Queue admission and replay
+
+[Protocol methods](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/common.rs#L696-L731) and [wire types](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L1031-L1149) expose experimental `thread/queue/add`. Its params are absent from the stable export. Sample request after starting a regular persistent thread and blocking its first `turn/start` at the mock provider:
+
+```json
+{"id":7,"method":"thread/queue/add","params":{"threadId":"<root>","clientUserMessageId":"same-wake","input":[{"type":"text","text":"wake","text_elements":[]}]}}
+```
+
+Optional `responsesapiClientMetadata` is a string map. The response wraps `queuedSubmission:{id,input,clientUserMessageId,responsesapiClientMetadata}`. All queue calls take `threadId`. `thread/queue/list` accepts optional `cursor` and `limit` and returns `data,nextCursor`. `update` takes `queuedSubmissionId,input` and optional metadata, `delete` takes `queuedSubmissionId`, `reorder` takes `queuedSubmissionIds`, and `start` optionally selects a `queuedSubmissionId` and returns `turn`. `thread/queue/changed` carries the thread ID. Re-list to reconcile.
+
+| Action | Observed on 0.179.0 |
+| --- | --- |
+| Add twice while busy, same input and client ID | List returned two rows with distinct IDs ending in `855d` and `255f`. Forced queue start returned −32600 for an active or pending turn. |
+| Release the first response | Two separate turns started after completion. Both user items carried `clientId:"same-wake"`. Queue drained. |
+| Submit again after drain | New queue ID ending in `fbdd` and a third wake turn. Full history contained four turns including the initial hold. |
+| Separate run adding an extra `clientTurnId` | Same duplicate behavior. The field is absent from both queue-add and turn-start request schemas. The returned turns had `clientTurnId:null`. |
+
+The internal [enqueue builder](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/ext/queue/src/service.rs#L50-L74) can retain a client turn ID. The public processor passes a **user message** ID. Neither preservation nor JSON-RPC response correlation gives the caller an idempotency guarantee. The [upstream queue tests](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/tests/suite/v2/thread_queue.rs#L450-L860) cover cold-resume dispatch, interruption and busy start. Local queue persistence requires SQLite (`app-server/src/message_processor.rs:382–390`). A queued reminder could outlive its authorized destination or deadline.
+
+Latch’s private proxy serializes terminal input and held items. Normal release sends `turn/start` after idle. Only explicit steering sends `turn/steer` (Latch `observer/codex/queue.rs:327–356,413–455,480–532,555–615`). Overlord sends `send_message` with an operation epoch and `overlord-inbox-<wakeId>`, gates on pending input and queue capability, reauthorizes, and treats ambiguous admission as uncertain (`packages/core/service/latch/conversation.ts:340–399`, `latch-wake-runner.ts:110–137`). Keep these boundaries. A future native experiment belongs inside Latch, with one writer, durable mapping to provider IDs, expiry and cancellation, owner-loss and cold-resume tests, and **no automatic resend on ambiguity**. The earlier 0.178 loopback MCP Events proof did not clear the hosted `events/list` −32601 gate (coo:1562, ADR 0189 lines 10–14). Local queue support changes nothing about gateway availability.
+
+### 2–3. Recover the same root and read activity
+
+- `thread/resume {threadId, approvalsReviewer:"user"}` is the current supervisor request. Normal ID resume requires `threadId`. Optional `excludeTurns` and experimental `initialTurnsPage` affect returned history. A running thread can replay missing unfinished `item/started {threadId,turnId,item,...}` before new notifications. Keep state by thread, turn and item, tolerate completion without start, and never reconstruct an approval from text. See [running-thread replay](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#L57-L65).
+- `thread/turns/list {threadId,itemsView:"notLoaded",cursor?,limit?,sortDirection?}` and resume expose nullable `itemsRevision`. Read `thread/items/list {threadId,turnId?,cursor?,limit?,sortDirection?}` between revision checks. Reuse completed records only if before, resume and after revisions all exist and match, with matching ordered turns and options. Refresh headers and cursors. In the live idle sample list and resume revisions matched. No cache reuse was attempted. See [revision rules](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L2075-L2089).
+- Experimental `itemsView:"summary"` can include `metadata`. Continue with `thread/metadata/list {threadId,turnId,cursor,limit?}` for that turn. Null means unavailable. Preserve the existing full-history fallback and keep private activity out of completion messages.
+- There is **no** `thread/reattach` RPC or plugin hook here. The Rust host calls `on_thread_reattach(ThreadReattachInput)` with call-scoped `reattach_data: &ExtensionDataInit` (`ext/extension-api/src/contributors/thread_lifecycle.rs:65–72`, `core/src/codex_thread.rs:435–463`). Continue requiring the original registered root and owner. Resume and replay confer no mailbox authority.
+
+### 6. Per-thread tools
+
+The following experimental `thread/start` params succeeded. Omitting explicit instructions or setting `ephemeral:false` returned −32600. The response confirmed `isolatedDynamicTools:true` and `thread.ephemeral:true`. Immediate resume failed with no rollout. [Upstream tests](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/tests/suite/v2/dynamic_tools.rs#L104-L245) also cover explicit resume refusal.
+
+```json
+{
+  "isolatedDynamicTools": true,
+  "ephemeral": true,
+  "environments": [],
+  "baseInstructions": "Probe only",
+  "developerInstructions": "No side effects",
+  "dynamicTools": [
+    {"type":"function","name":"probe_inbox","description":"Empty probe","inputSchema":{"type":"object","properties":{}}}
+  ]
+}
+```
+
+Only `probe_inbox` reached the mock model. A synthetic function call produced server request `item/tool/call {threadId,turnId,callId,namespace,tool,arguments,supportedResultFormat?}`. Replying on its RPC ID with `{success:true,contentItems:[{type:"inputText",text:"empty-result"}]}` returned the marker to the mock provider. See `app-server-protocol/src/protocol/v2/item.rs:1814–1835`. This was a tool round trip without Overlord credentials.
+
+A controlling client could offer role-specific tools. The ordinary Latch TUI owns thread creation and the separate Overlord supervisor has no such handler (`supervisor.ts:435–460`). Isolation excludes inherited instructions, MCP, built-ins and workspace environments. For persistent threads, investigate ordinary `dynamicTools` separately. Require a host-bound authenticated session, tool-by-role checks, exact root and generation, operation replay protection and a contract review before exposing mutations. Start with read-only inbox inspection. Existing tools already map to Protocol in `connectors/core/scripts/overlord-mcp.mjs:1891–1945,2710–2729`.
+
+### 7–9. Launch audit
+
+Searched shipped launchers, runner, scripts, connectors and hidden plugin files for Codex invocations, config flags and keys. The ordinary CLI and runner converge on `cli/src/launch.ts:504–510`. The supervisor watchdog’s `-c` is shell syntax (`server.ts:132`). The recorder’s is Git configuration (`scripts/codex-app-server-record.mts:59`). Model discovery uses a separate short-lived server (`cli/src/codex-models.ts:148–160`).
+
+| Setting | Who supplies it | Live 0.179 result |
+| --- | --- | --- |
+| Effort | Ordinary `-c model_reasoning_effort="high"`. Supervisor sends `config.model_reasoning_effort` in RPC. | High in config and mock request. Explicit RPC medium overrode high in the turn and request. |
+| Model | Ordinary `--model`, supervisor `model`. Baseline Latch also translated to `-c model`. | `model="gpt-5.4"` overrode the mock profile’s gpt-5 and reached the provider. |
+| Developer instructions | Overlord uses a positional prompt. The RPC builder accepts `developerInstructions` but the launcher passes model, effort, approval and sandbox only. Latch can add `-c developer_instructions`. | Synthetic developer marker present in ordinary requests. Explicit RPC marker replaced it. |
+| Approval and sandbox | User flags pass through the terminal path. Supervisor translates supported options to `approvalPolicy` and `sandbox`. Baseline Latch re-emitted `approval_policy` and `sandbox_mode`. | Both overrides read back. Thread reported on-request and workspace-write over never and read-only defaults. No actual privilege escalation attempted. |
+| MCP | Plugin `.mcp.json` and setup files, no generated MCP overrides. | Disabled test servers returned the supplied command, args and URL via `config/read`. A separate complete command/args/env_vars example parsed. An env_vars-only server failed transport validation. No server login tested. |
+
+Sources include `cli/src/agent-session/codex-app-server/launch.ts:69–105,140–147`, `index.ts:246`, `protocol.ts:218–242`, `cli/src/connectors/codex-config.ts:55–107`, Latch baseline `crates/latch/src/cli/create.rs:571–595` and `observer/codex.rs:77–140`. The [frozen key vocabulary](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/utils/cli/src/legacy_fields.rs#L7-L53) also validates nested [MCP fields](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/utils/cli/src/legacy_fields.rs#L229-L237).
+
+**Custom flags.** `packages/contract/src/agent-launch-flags.ts:64–76` flattens stored options. An unknown `-c probe_unknown=true` exited 1 in both `features list` and `completion bash`. The high effort override exited 0 in both. The test server emitted no deprecation warning. The help text marks the option deprecated. No dedicated effort flag appeared in this TUI’s help. Raw `codex --full-auto features list` exited 2. That flag is translated only in supervisor mode, which warns on ignored flags (`cli/src/launch.ts:701–711`). Do not infer when the raw option was removed.
+
+**Coordination with coo:1567.t7pc.** Checked its five-key scope, relayed findings to the mission coordinator, and rechecked the sibling checkout. Concurrent Latch work validates explicit overrides with the selected binary’s `completion bash` and leaves dedicated model, approval and sandbox switches on the remote TUI (`observer/codex.rs:95–168`). Keep that hosted-launch validation in Latch. Cover direct Overlord launch and fallback separately. Do not write persistent user config for per-objective effort.
+
+**Exec constraints.** [0.174](https://github.com/openai/codex/releases/tag/rust-v0.174.0) #63515 honors configured and saved policy but declines interactive requests. [0.175](https://github.com/openai/codex/releases/tag/rust-v0.175.0) #65173 and #65586 changed Cloud commands. [0.178](https://github.com/openai/codex/releases/tag/rust-v0.178.0) #66906, #66960 and #66928 add JSONL tool, hook, warning and subagent events, retain saved model/provider/effort on resume or fork unless overridden, and extend execution across active goal turns. [0.179](https://github.com/openai/codex/releases/tag/rust-v0.179.0) #68365 limits `--subagents` and `--no-subagents` to fresh local exec prompts. Any future runner should tolerate new events, verify effective settings and trust, bound waits, and require a real Protocol Delivery. Cloud access to a local bridge, cache or Latch socket is unproven.
+
+## Follow-up priorities
+
+1. Verify the installed Latch and Codex pair with a real coordinated Delivery. Cover busy, idle, pending approval, replay, disconnect and unsupported versions. Require one completion, at most one reminder and successful polling recovery.
+2. Add direct-launch compatibility checks for generated and user flags. Include a negative nested override, supervisor mapping and fallback, with value-free diagnostics.
+3. Exercise supervisor reconnect during a live command and approval. Reconcile replayed starts with completed items, one outstanding card and one captured edit. Keep experimental metadata optional.

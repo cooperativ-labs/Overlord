@@ -39,6 +39,8 @@ import { errorMessage } from '@/lib/error-message.ts';
 import { useAgentCatalog, useRefreshAgentCatalog, useUpdateAgentCatalog } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
+import { defaultEffortOptions, withCompatibleDefaultEffort } from './default-effort.ts';
+
 type DraftAgent = AgentCatalogAgentDto;
 
 function cloneCatalogAgents(catalog: AgentCatalogDto): DraftAgent[] {
@@ -267,6 +269,11 @@ function AgentModelsSection({
 
   const isDirty = !savedAgent || !catalogsEqual([agent], [savedAgent]);
 
+  const effortOptions = defaultEffortOptions(agent);
+  // The draft may hold an unsupported value while options are being typed; it is
+  // shown as cleared here and dropped on save.
+  const defaultEffort = withCompatibleDefaultEffort(agent).defaultReasoningEffort;
+
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
@@ -338,7 +345,7 @@ function AgentModelsSection({
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <div className="space-y-2">
           <Label htmlFor={`${agent.key}-label`}>Display label</Label>
           <Input
@@ -370,6 +377,30 @@ function AgentModelsSection({
                     {model.displayName}
                   </SelectItem>
                 ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={`${agent.key}-default-effort`}>
+            Default {agent.reasoningLabel.trim().toLowerCase() || 'thinking'}
+          </Label>
+          <Select
+            value={defaultEffort ?? '__none__'}
+            disabled={disabled || effortOptions.length === 0}
+            onValueChange={value =>
+              onChange({ ...agent, defaultReasoningEffort: value === '__none__' ? null : value })
+            }
+          >
+            <SelectTrigger id={`${agent.key}-default-effort`}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="__none__">None</SelectItem>
+              {effortOptions.map(option => (
+                <SelectItem key={option} value={option}>
+                  {option}
+                </SelectItem>
+              ))}
             </SelectContent>
           </Select>
         </div>
@@ -519,7 +550,9 @@ export function ModelsPage({ open, workspaceId }: ModelsPageProps) {
     setSaveState('loading');
     setSaveError(null);
     try {
-      const updated = await updateCatalog.mutateAsync({ agents: draftAgents });
+      const updated = await updateCatalog.mutateAsync({
+        agents: draftAgents.map(withCompatibleDefaultEffort)
+      });
       const next = cloneCatalogAgents(updated);
       setDraftAgents(next);
       setSavedAgents(next);
@@ -557,23 +590,30 @@ export function ModelsPage({ open, workspaceId }: ModelsPageProps) {
       return { ...saved, models: draftAgent.models, defaultModel };
     });
     try {
-      const updated = await updateCatalog.mutateAsync({ agents: payload });
+      const updated = await updateCatalog.mutateAsync({
+        agents: payload.map(withCompatibleDefaultEffort)
+      });
       const next = cloneCatalogAgents(updated);
+      const previousDefaultModel = savedAgents.find(entry => entry.key === agentKey)?.defaultModel;
       setSavedAgents(next);
       // Adopt the server's normalised models (trimmed ids, dropped blanks) so
       // the rows settle clean, without touching other in-flight draft edits.
       const savedAgentModels = next.find(entry => entry.key === agentKey);
       if (savedAgentModels) {
         setDraftAgents(previous =>
-          previous.map(entry =>
-            entry.key === agentKey
-              ? {
-                  ...entry,
-                  models: savedAgentModels.models,
-                  defaultModel: savedAgentModels.defaultModel
-                }
-              : entry
-          )
+          previous.map(entry => {
+            if (entry.key !== agentKey) return entry;
+            // Keep an unsaved default model choice that the saved list still has.
+            const keepChoice =
+              entry.defaultModel !== previousDefaultModel &&
+              (entry.defaultModel === null ||
+                savedAgentModels.models.some(model => model.id === entry.defaultModel));
+            return withCompatibleDefaultEffort({
+              ...entry,
+              models: savedAgentModels.models,
+              defaultModel: keepChoice ? entry.defaultModel : savedAgentModels.defaultModel
+            });
+          })
         );
       }
     } catch (error) {
@@ -600,7 +640,9 @@ export function ModelsPage({ open, workspaceId }: ModelsPageProps) {
     );
     try {
       const updated = await updateCatalog.mutateAsync({
-        agents: savedAgents.map(saved => (saved.key === agentKey ? draftAgent : saved))
+        agents: savedAgents.map(saved =>
+          withCompatibleDefaultEffort(saved.key === agentKey ? draftAgent : saved)
+        )
       });
       const next = cloneCatalogAgents(updated);
       const savedAgent = next.find(entry => entry.key === agentKey);

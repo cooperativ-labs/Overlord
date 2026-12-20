@@ -104,6 +104,19 @@ describe('workspace-scoped agent catalog', () => {
     );
     assert.ok(activeCatalog.agents.length > 0);
 
+    // Clearing the default effort persists on a fresh read and stays in B.
+    const activeBefore = storedCatalogOf(workspaceAId);
+    await updateAgentCatalog(
+      {
+        agents: editedAgents.map((agent, index) =>
+          index === 0 ? { ...agent, defaultReasoningEffort: null } : agent
+        )
+      },
+      secondary.id
+    );
+    assert.equal((await getAgentCatalog(secondary.id)).agents[0]?.defaultReasoningEffort, null);
+    assert.deepEqual(storedCatalogOf(workspaceAId), activeBefore);
+
     // Refreshing B's catalog merges bundled defaults but keeps B's edits.
     const refreshed = await refreshAgentCatalog(secondary.id);
     assert.equal(refreshed.agents[0]?.label, 'Secondary Only Label');
