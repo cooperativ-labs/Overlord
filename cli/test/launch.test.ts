@@ -242,11 +242,14 @@ test('buildLaunchPlan pins the Claude subagent caps and lets a project override 
     options: { agent: 'claude', missionId: 'coo:11', workingDirectory }
   });
 
-  // Pinned to the harness's own documented values, so the number this run used is a property of
-  // the launch rather than of whichever Claude Code build happens to be installed.
+  // Pinned so the number this run used is a property of the launch rather than of whichever Claude
+  // Code build happens to be installed. 20 is Overlord's own choice: Claude 2.1.349+ defaults to 64
+  // (32 on low-memory hosts), so without the pin the effective cap would vary per machine.
   assert.equal(plan.env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '20');
-  assert.equal(plan.env.CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION, '200');
   assert.equal(plan.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH, '3');
+  // The per-session spawn cap was removed in Claude 2.1.224, below the supported range, so the
+  // launch no longer sets a variable that does nothing.
+  assert.equal('CLAUDE_CODE_MAX_SUBAGENTS_PER_SESSION' in plan.env, false);
 
   // Harness defaults are the floor, not the ceiling: a project that sets its own wins.
   const overridden = await buildLaunchPlan({
@@ -259,6 +262,20 @@ test('buildLaunchPlan pins the Claude subagent caps and lets a project override 
     }
   });
   assert.equal(overridden.env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '4');
+  assert.equal(overridden.env.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH, '3');
+
+  // A project that wants more resource use than Overlord's default can raise the cap, and the
+  // launch passes the raised value through unchanged.
+  const raised = await buildLaunchPlan({
+    runtime: runtime(),
+    options: {
+      agent: 'claude',
+      missionId: 'coo:11',
+      workingDirectory,
+      launchEnvVars: { CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS: '64' }
+    }
+  });
+  assert.equal(raised.env.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS, '64');
 
   // They are Claude-specific, not a global default leaking into every harness.
   const codex = await buildLaunchPlan({
