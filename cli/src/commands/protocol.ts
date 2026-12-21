@@ -110,9 +110,10 @@ export async function runProtocolCommand({
   const waitSeconds = waitFor === undefined ? undefined : parseWaitFor(waitFor);
   const launch = subcommand === 'launch-objective' || subcommand === 'launch-objectives';
   // The local MCP shim cannot use the CLI's key cache, so it asks for the key.
+  const mcpLaunch = launch && process.env.OVERLORD_RETURN_COORDINATOR_KEY === '1';
   const handoff =
     (subcommand === 'open-orchestration' && flags['--return-coordinator-key'] === true) ||
-    (launch && process.env.OVERLORD_RETURN_COORDINATOR_KEY === '1');
+    mcpLaunch;
   delete flags['--return-coordinator-key'];
   const coordinator = flags['--orchestration-id'];
   if (coordinator !== undefined) {
@@ -174,6 +175,7 @@ export async function runProtocolCommand({
   const launchObjectiveEnv = applyCaptureBinding(context);
 
   const protocolBody = {
+    ...(mcpLaunch ? { launchChannel: 'mcp' } : {}),
     args: subcommand === 'send-message' ? [] : args,
     positional: parsed.positional,
     flags,

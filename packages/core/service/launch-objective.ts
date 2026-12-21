@@ -16,7 +16,7 @@
  * batch reason (`sibling_active`, `not_launchable`, …) next to the HTTP status
  * and wording the REST adapter has always returned.
  */
-import type { ObjectiveState } from '@overlord/contract';
+import type { LaunchAttributionDto, ObjectiveState } from '@overlord/contract';
 import {
   type LaunchRejectionReason,
   normalizeAgentLaunchFlags,
@@ -50,6 +50,7 @@ import {
   assertCoordinationEnabled,
   authorizeCoordinator,
   coordinationDisabled,
+  findLaunchInitiatingSession,
   lockLaunchCoordinator,
   readRequestCoordination
 } from './orchestrations.js';
@@ -106,6 +107,9 @@ export type LaunchObjectiveInput = {
   executionTargetId?: string | null;
   launchConfigOverride?: { preCommand?: string; flags?: unknown } | null;
   source: LaunchObjectiveSource;
+  channel: LaunchAttributionDto['channel'];
+  /** Transient key for attribution. Validated independently of coordinator authority. */
+  initiatingSessionKey?: string;
   /** Web-app Run only: a direct Run on a queued objective also starts its queue. */
   resumeQueue: boolean;
   /** Agent launches: pause running queues that still hold waiting work of this mission. */
@@ -757,6 +761,20 @@ export async function launchObjectiveInTransaction(
     };
   }
 
+  const initiatingSession = input.initiatingSessionKey
+    ? await findLaunchInitiatingSession(ctx, objective.mission_id, input.initiatingSessionKey)
+    : undefined;
+  const coordinatorId = explicitKey === undefined ? undefined : orchestrationId;
+  const launchAttribution: LaunchAttributionDto = {
+    channel: input.channel,
+    actorKind: !isAgent
+      ? 'human'
+      : input.channel === 'cli' || coordinatorId || initiatingSession
+        ? 'agent'
+        : 'unknown',
+    ...(coordinatorId ? { coordinatorId } : {}),
+    ...(initiatingSession ? { initiatingSessionId: initiatingSession.id } : {})
+  };
   const request = await createExecutionRequest({
     ctx,
     missionId: objective.mission_id,
@@ -778,7 +796,13 @@ export async function launchObjectiveInTransaction(
     eventSummary: inline
       ? `Reserved ${agentKey}${model ? ` (${model})` : ''} execution for the orchestrating agent to run inline.`
       : `Delegated ${agentKey}${model ? ` (${model})` : ''} execution for a runner.`,
-    eventPayload: { agent: agentKey, model, reasoningEffort, ...(inline ? { inline: true } : {}) },
+    eventPayload: {
+      agent: agentKey,
+      model,
+      reasoningEffort,
+      launchAttribution,
+      ...(inline ? { inline: true } : {})
+    },
     delegationExpiresAt: inline ? delegationExpiry(inline.leaseMs, now) : null
   });
   // A direct launch bypasses queue ordering, but if this objective already

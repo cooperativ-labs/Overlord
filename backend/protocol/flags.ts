@@ -16,7 +16,11 @@ import { readProtocolAddress } from './addressing.ts';
 /** Envelope posted by the CLI's `runProtocolCommand` (generated from contract/api/openapi.yaml). */
 export type { ProtocolRequestBody };
 
-export type Handler = (ctx: ServiceContext, body: ProtocolRequestBody) => unknown;
+export type Handler = (
+  ctx: ServiceContext,
+  body: ProtocolRequestBody,
+  channel: 'cli' | 'mcp'
+) => unknown;
 
 /**
  * A subcommand declares its RBAC permission and project automation admission.

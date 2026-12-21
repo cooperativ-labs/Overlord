@@ -94,6 +94,25 @@ type CoordinatorOptions = {
   notifications: { questions: boolean; completion?: boolean };
 };
 
+/** Resolve a live session owned by the caller in the launch mission. */
+export async function findLaunchInitiatingSession(
+  ctx: ServiceContext,
+  missionId: string,
+  sessionKey: string,
+  lockSession = false
+) {
+  return ctx.db.get<{
+    id: string;
+    agent_identifier: string;
+    external_session_id: string | null;
+  }>(
+    `SELECT id, agent_identifier, external_session_id FROM agent_sessions
+      WHERE session_key_hash = ? AND workspace_id = ? AND mission_id = ?
+      AND created_by_workspace_user_id = ? AND ended_at IS NULL AND deleted_at IS NULL${lockSession ? lock(ctx) : ''}`,
+    [hashSessionKey(sessionKey), ctx.workspace.id, missionId, ctx.actorWorkspaceUserId]
+  );
+}
+
 export async function openOrchestration(
   ctx: ServiceContext,
   missionId: string,
@@ -104,16 +123,7 @@ export async function openOrchestration(
   let originId: string | null = null;
   let cloudConversation = null;
   if (input.sessionKey !== undefined) {
-    const origin = await ctx.db.get<{
-      id: string;
-      agent_identifier: string;
-      external_session_id: string | null;
-    }>(
-      `SELECT id, agent_identifier, external_session_id FROM agent_sessions
-      WHERE session_key_hash = ? AND workspace_id = ? AND mission_id = ?
-      AND created_by_workspace_user_id = ? AND ended_at IS NULL AND deleted_at IS NULL${lock(ctx)}`,
-      [hashSessionKey(input.sessionKey), ctx.workspace.id, missionId, ctx.actorWorkspaceUserId]
-    );
+    const origin = await findLaunchInitiatingSession(ctx, missionId, input.sessionKey, true);
     if (!origin) throw new CoordinationError('not_found', 404);
     originId = origin.id;
     if (

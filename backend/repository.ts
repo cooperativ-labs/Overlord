@@ -175,6 +175,7 @@ import {
   createMissionWithObjectives,
   insertArtifactRow,
   insertObjective as createObjectiveOnMission,
+  missionEventLaunchAttribution,
   nextMissionSequence,
   topBoardPosition,
   writeSharedContext
@@ -4769,6 +4770,7 @@ export async function listMissionEvents(
     ...(row.type === 'delivery'
       ? { deliveryId: deliveryIdFromEventPayload(row.payload_json) }
       : {}),
+    ...missionEventLaunchAttribution(row.type, row.payload_json),
     createdAt: row.created_at
   }));
 }

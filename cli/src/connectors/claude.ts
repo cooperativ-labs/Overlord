@@ -6,7 +6,6 @@ import {
   defaultClaudeRunner,
   inspectClaudeHookHealth
 } from '../claude-hook-health.js';
-
 import { harnessVersionFromResult } from '../harness-version.js';
 
 import { applyClaudePermissionDefaults } from './claude-permissions.js';

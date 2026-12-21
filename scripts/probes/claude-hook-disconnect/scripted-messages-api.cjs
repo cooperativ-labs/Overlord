@@ -20,10 +20,6 @@ http
       const content = Array.isArray(last.content)
         ? last.content
         : [{ type: 'text', text: String(last.content || '') }];
-      const text = content
-        .filter(c => c.type === 'text')
-        .map(c => c.text)
-        .join(' ');
       const hasToolResult = content.some(c => c.type === 'tool_result');
       const hasTools = (j.tools || []).some(t => t.name === 'Bash');
       let block;

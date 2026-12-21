@@ -160,7 +160,8 @@ export function protocolResponseIsPrivate(subcommand: string, body: ProtocolRequ
  */
 export async function runProtocolSubcommand(
   subcommand: string,
-  body: ProtocolRequestBody
+  body: ProtocolRequestBody,
+  channel: 'cli' | 'mcp' = body.launchChannel === 'mcp' ? 'mcp' : 'cli'
 ): Promise<unknown> {
   const address = readProtocolAddress(body);
   const entry = Object.hasOwn(SUBCOMMANDS, subcommand) ? SUBCOMMANDS[subcommand] : undefined;
@@ -207,7 +208,7 @@ export async function runProtocolSubcommand(
           ? (membership.roleKeys as Role[])
           : [];
     }
-    return await entry.handler(ctx, body);
+    return await entry.handler(ctx, body, channel);
   } catch (error) {
     // A project name that matches in two workspaces is a question for the user,
     // not a failure. Mirrors `workspace_selection_required` on the parentless

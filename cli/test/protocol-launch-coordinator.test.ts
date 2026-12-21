@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { runManagementCommand } from '../src/commands.ts';
 import { runProtocolCommand } from '../src/commands/protocol.ts';
 import type { CliRuntime } from '../src/runtime.ts';
 import { coordinatorCache } from '../src/session-key.ts';
@@ -24,7 +25,11 @@ async function launch(env: Record<string, string>): Promise<string> {
       health: async () => ({ ok: true }),
       get: unexpected,
       post: async ({ body }) => {
-        const { flags } = body as { flags: Record<string, string> };
+        const { flags, launchChannel } = body as {
+          flags: Record<string, string>;
+          launchChannel?: string;
+        };
+        assert.equal(launchChannel, env.OVERLORD_RETURN_COORDINATOR_KEY ? 'mcp' : undefined);
         assert.equal(flags['--session-key'], 'origin-key');
         assert.equal(flags['--notifications-json'], '{"completion":false}');
         return {
@@ -85,4 +90,40 @@ test('the local MCP handoff receives the key instead', async () => {
   const output = await launch({ OVERLORD_RETURN_COORDINATOR_KEY: '1' });
   assert.ok(output.includes(key));
   assert.equal(coordinatorCache(url, 'coo:1', 'orch-1').read(), undefined);
+});
+
+test('ordinary CLI attach identifies the queued launch channel', async t => {
+  const unexpected = async () => {
+    throw new Error('unexpected request');
+  };
+  const runtime = {
+    backend: {
+      baseUrl: url,
+      health: async () => ({ ok: true }),
+      get: async <T>(path: string) => {
+        assert.equal(path, '/api/missions/coo%3A1');
+        return {
+          displayId: 'coo:1',
+          objectives: [{ id: 'objective-1', state: 'submitted', assignedAgent: 'codex' }]
+        } as T;
+      },
+      post: async ({ path, body }) => {
+        assert.equal(path, '/api/objectives/objective-1/launch');
+        assert.deepEqual(body, {
+          launchChannel: 'cli',
+          agent: 'codex',
+          model: undefined,
+          reasoningEffort: undefined
+        });
+        return { id: 'request-1' } as never;
+      },
+      patch: unexpected,
+      delete: unexpected,
+      postRaw: unexpected
+    }
+  } as CliRuntime;
+  const post = t.mock.method(runtime.backend, 'post');
+  t.mock.method(console, 'log', () => {});
+  await runManagementCommand({ runtime, command: 'attach', rest: ['coo:1'] });
+  assert.equal(post.mock.callCount(), 1);
 });

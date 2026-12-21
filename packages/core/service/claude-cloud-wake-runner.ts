@@ -5,8 +5,8 @@ import { delimiter, join } from 'node:path';
 import { promisify } from 'node:util';
 
 import {
-  inboxAlert,
   claudeWakeDisabled,
+  inboxAlert,
   isClaudeCloudConversation
 } from './claude-cloud-wake-policy.ts';
 

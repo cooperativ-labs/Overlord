@@ -1184,7 +1184,12 @@ private handoff and passes keys via file inputs. No implicit latest selection.
 A launch that opened a coordinator is cached the same way, under both the
 caller's mission reference and the mission ID of the response, and the key is
 left out of the output. The shim sets `OVERLORD_RETURN_COORDINATOR_KEY=1` in the
-CLI's environment to receive it instead.
+CLI's environment to receive it instead. For launches, the same handoff
+identifies the local MCP channel in the Protocol envelope. Hosted MCP carries
+its channel directly into the shared handlers. `load-context` includes
+`launchAttribution` in history for execution-requested events that recorded it.
+See the [mission event data contract](data/README.md#mission_events) for the
+channel, actor, and validated reference rules.
 
 ### Private agent mailbox (ADR 0176)
 

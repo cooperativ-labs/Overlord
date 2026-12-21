@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 
-import { registeredSession, registerLatchWake } from './latch-wake-runner.ts';
 import { latchWakeRegistration } from './latch-wake.ts';
+import { registeredSession, registerLatchWake } from './latch-wake-runner.ts';
 
 test('registration needs the right Protocol key, owner-only observation and current native conversation', t => {
   const root = mkdtempSync(join(tmpdir(), 'wake-registration-'));

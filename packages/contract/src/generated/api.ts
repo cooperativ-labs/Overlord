@@ -5,10 +5,10 @@
 import { z } from 'zod';
 
 /** The contract version (contract/VERSION) this API description belongs to. */
-export const contractVersion = "189.19.0";
+export const contractVersion = "189.20.0";
 
 /** The API description's own version (OpenAPI `info.version`). */
-export const apiVersion = "16.7.1";
+export const apiVersion = "16.8.0";
 
 /** A non-JSON request or response body: raw bytes (G3). */
 export type BinaryBody = Uint8Array | ArrayBuffer | Blob;
@@ -2089,6 +2089,20 @@ export interface MissionEventActorDto {
 }
 export const missionEventActorDtoSchema: z.ZodType<MissionEventActorDto> = z.object({ "workspaceUserId": z.string(), "displayName": z.string(), "handle": z.string().nullable(), "avatarUrl": z.string().nullable() });
 
+export interface LaunchAttributionDto {
+  channel: "webapp" | "cli" | "mcp";
+  actorKind: "human" | "agent" | "unknown";
+  /**
+   * Coordinator authenticated by a key supplied for this launch.
+   */
+  coordinatorId?: string;
+  /**
+   * Live initiating session validated for the caller and mission.
+   */
+  initiatingSessionId?: string;
+}
+export const launchAttributionDtoSchema: z.ZodType<LaunchAttributionDto> = z.object({ "channel": z.enum(["webapp", "cli", "mcp"]), "actorKind": z.enum(["human", "agent", "unknown"]), "coordinatorId": z.exactOptional(z.string()), "initiatingSessionId": z.exactOptional(z.string()) });
+
 export interface MissionEventDto {
   id: string;
   missionId: string;
@@ -2104,12 +2118,16 @@ export interface MissionEventDto {
   actor: MissionEventActorDto | null;
   externalUrl: string | null;
   /**
+   * Present on execution_requested events with recorded launch attribution.
+   */
+  launchAttribution?: LaunchAttributionDto;
+  /**
    * Present only on `delivery` events; null when the payload names no delivery.
    */
   deliveryId?: string | null;
   createdAt: DateTime;
 }
-export const missionEventDtoSchema: z.ZodType<MissionEventDto> = z.object({ "id": z.string(), "missionId": z.string(), "objectiveId": z.string().nullable(), "type": z.string(), "phase": z.string().nullable(), "summary": z.string(), "source": z.string(), "actorWorkspaceUserId": z.string().nullable(), "actor": missionEventActorDtoSchema.nullable(), "externalUrl": z.string().nullable(), "deliveryId": z.exactOptional(z.string().nullable()), "createdAt": dateTimeSchema });
+export const missionEventDtoSchema: z.ZodType<MissionEventDto> = z.object({ "id": z.string(), "missionId": z.string(), "objectiveId": z.string().nullable(), "type": z.string(), "phase": z.string().nullable(), "summary": z.string(), "source": z.string(), "actorWorkspaceUserId": z.string().nullable(), "actor": missionEventActorDtoSchema.nullable(), "externalUrl": z.string().nullable(), "launchAttribution": z.exactOptional(launchAttributionDtoSchema), "deliveryId": z.exactOptional(z.string().nullable()), "createdAt": dateTimeSchema });
 
 export type MissionEventList = MissionEventDto[];
 export const missionEventListSchema: z.ZodType<MissionEventList> = z.array(missionEventDtoSchema);
@@ -3181,6 +3199,10 @@ export const updateObjectiveBodySchema: z.ZodType<UpdateObjectiveBody> = z.objec
 
 export interface LaunchObjectiveBody {
   /**
+   * Attribution marker sent by the ordinary CLI. Omission denotes a direct web launch.
+   */
+  launchChannel?: "cli";
+  /**
    * Agent key; must not be blank. `manual` answers 400 `manual_agent_not_launchable`.
    */
   agent: string;
@@ -3195,7 +3217,7 @@ export interface LaunchObjectiveBody {
    */
   launchConfigOverride?: AgentLaunchConfigInput | null;
 }
-export const launchObjectiveBodySchema: z.ZodType<LaunchObjectiveBody> = z.object({ "agent": z.string(), "model": z.exactOptional(z.string().nullable()), "reasoningEffort": z.exactOptional(z.string().nullable()), "executionTargetId": z.exactOptional(z.string().nullable()), "launchConfigOverride": z.exactOptional(agentLaunchConfigInputSchema.nullable()) });
+export const launchObjectiveBodySchema: z.ZodType<LaunchObjectiveBody> = z.object({ "launchChannel": z.exactOptional(z.enum(["cli"])), "agent": z.string(), "model": z.exactOptional(z.string().nullable()), "reasoningEffort": z.exactOptional(z.string().nullable()), "executionTargetId": z.exactOptional(z.string().nullable()), "launchConfigOverride": z.exactOptional(agentLaunchConfigInputSchema.nullable()) });
 
 export interface ObjectivePromptDto {
   objectiveId: string;
@@ -5797,8 +5819,12 @@ export interface ProtocolRequestBody {
    */
   fileInputs?: { [key: string]: string };
   externalSessionId?: string | null;
+  /**
+   * Attribution marker forwarded by the local MCP shim through the CLI for launch commands.
+   */
+  launchChannel?: "mcp";
 }
-export const protocolRequestBodySchema: z.ZodType<ProtocolRequestBody> = z.object({ "args": z.exactOptional(z.array(z.string())), "positional": z.exactOptional(z.array(z.string())), "flags": z.exactOptional(z.record(z.string(), z.union([z.string(), z.boolean()]))), "fileInputs": z.exactOptional(z.record(z.string(), z.string())), "externalSessionId": z.exactOptional(z.string().nullable()) });
+export const protocolRequestBodySchema: z.ZodType<ProtocolRequestBody> = z.object({ "args": z.exactOptional(z.array(z.string())), "positional": z.exactOptional(z.array(z.string())), "flags": z.exactOptional(z.record(z.string(), z.union([z.string(), z.boolean()]))), "fileInputs": z.exactOptional(z.record(z.string(), z.string())), "externalSessionId": z.exactOptional(z.string().nullable()), "launchChannel": z.exactOptional(z.enum(["mcp"])) });
 
 export type AgentSessionChannelState = "preparing" | "online" | "degraded" | "ended" | "lost";
 export const agentSessionChannelStateSchema: z.ZodType<AgentSessionChannelState> = z.enum(["preparing", "online", "degraded", "ended", "lost"]);

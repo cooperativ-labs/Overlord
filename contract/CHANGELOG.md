@@ -33,6 +33,15 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.20.0] - 2026-12-21
+
+### Added
+
+- Direct and agent-mediated objective launches record the request channel separately
+  from the initiating actor kind on new `execution_requested` mission events (ADR 0194).
+  The events API exposes optional `launchAttribution`, including validated non-secret
+  coordinator and session references when available.
+
 ## [189.19.0] - 2026-12-20
 
 ### Added

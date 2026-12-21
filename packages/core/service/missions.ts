@@ -1,5 +1,10 @@
 import { firstDraft } from '@overlord/automations';
-import type { MissionSearchDateField, SearchResponseV3 } from '@overlord/contract';
+import {
+  type LaunchAttributionDto,
+  launchAttributionDtoSchema,
+  type MissionSearchDateField,
+  type SearchResponseV3
+} from '@overlord/contract';
 import {
   bindBool,
   type DatabaseClient,
@@ -31,6 +36,7 @@ import {
 import { allocateObjectiveDisplayKey } from './objective-display-id.js';
 import { lockMissionObjectiveQueue } from './objective-queue.js';
 import { assertProjectResourceKeyExists } from './projects.js';
+import { parseMetadataJson } from './records.js';
 import { enqueueObjectiveAfterLastQueuedSibling } from './run-queue.js';
 import { initialTitleFromInstruction, newId, nowIso } from './util.js';
 import { enqueueWebhookEvent } from './webhook-events.js';
@@ -73,6 +79,7 @@ export type MissionEventSummary = {
   summary: string;
   createdAt: string;
   objectiveId: string | null;
+  launchAttribution?: LaunchAttributionDto;
 };
 
 export type SharedContextEntry = {
@@ -1105,6 +1112,17 @@ export async function discussObjective({
   return { ...draft, state: 'submitted' };
 }
 
+export function missionEventLaunchAttribution(
+  type: string,
+  payloadJson: string | null
+): { launchAttribution?: LaunchAttributionDto } {
+  if (type !== 'execution_requested') return {};
+  const parsed = launchAttributionDtoSchema.safeParse(
+    parseMetadataJson(payloadJson ?? '{}').launchAttribution
+  );
+  return parsed.success ? { launchAttribution: parsed.data } : {};
+}
+
 export async function listMissionEvents({
   ctx,
   missionId,
@@ -1116,7 +1134,7 @@ export async function listMissionEvents({
 }): Promise<MissionEventSummary[]> {
   const resolved = await resolveMissionId(ctx, missionId);
   const rows = (await ctx.db.all(
-    `SELECT id, type, phase, summary, created_at, objective_id
+    `SELECT id, type, phase, summary, created_at, objective_id, payload_json
        FROM mission_events WHERE mission_id = ? ORDER BY created_at ASC LIMIT ?`,
     [resolved.id, limit]
   )) as Array<{
@@ -1126,6 +1144,7 @@ export async function listMissionEvents({
     summary: string;
     created_at: string;
     objective_id: string | null;
+    payload_json: string | null;
   }>;
 
   return rows.map(row => ({
@@ -1134,7 +1153,8 @@ export async function listMissionEvents({
     phase: row.phase,
     summary: row.summary,
     createdAt: row.created_at,
-    objectiveId: row.objective_id
+    objectiveId: row.objective_id,
+    ...missionEventLaunchAttribution(row.type, row.payload_json)
   }));
 }
 

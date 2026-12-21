@@ -154,6 +154,7 @@ export async function queueLaunch({ runtime, parsed, json }: ManagementCommand):
   const request = await runtime.backend.post({
     path: `/api/objectives/${encodeURIComponent(objectiveId)}/launch`,
     body: {
+      launchChannel: 'cli',
       agent,
       model: flagValue(parsed.flags, '--model'),
       reasoningEffort: flagValue(parsed.flags, '--thinking')

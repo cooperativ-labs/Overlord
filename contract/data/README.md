@@ -1574,6 +1574,30 @@ Append-only mission timeline. Heartbeats should update `agent_sessions.last_hear
 | `idempotency_key`         | text         | no       | Prevent duplicate hook/API events.                                                                                                                                           |
 | `created_at`              | TimestampUTC | yes      | Event time.                                                                                                                                                                  |
 
+New `execution_requested` events from direct or agent-mediated objective launches
+record an optional `launchAttribution` object in `payload_json`. The mission
+events REST read and the Protocol `load-context` history project it when present. Its `channel` and `actorKind` are
+independent of `source`, the authenticated workspace user, and the assigned
+executor:
+
+| Launch surface | `source` | `channel` | `actorKind` |
+| --- | --- | --- | --- |
+| Direct web launch | `webapp` | `webapp` | `human` |
+| Ordinary CLI queued launch | `webapp` | `cli` | `human` |
+| CLI Protocol single or batch launch | `protocol` | `cli` | `agent` |
+| Hosted or local MCP single or batch launch with validated initiator | `protocol` | `mcp` | `agent` |
+| Hosted or local MCP single or batch launch without validated initiator | `protocol` | `mcp` | `unknown` |
+
+A validated initiator is a coordinator authenticated by a supplied key, or a
+live session authenticated by a supplied session key and owned by the caller
+in the launch mission and workspace. Store only the applicable non-secret
+`coordinatorId` and `initiatingSessionId`. Opening a coordinator automatically
+does not authenticate its key for that launch. Invalid coordinator keys retain
+their existing rejection. Session context that cannot be validated contributes
+no attribution. The attribution convention grants no permissions and has no
+effect on dispatch. Historical events omit the object and are neither inferred
+nor backfilled. See [ADR 0194](../decisions/0194-launch-event-attribution.md).
+
 Indexes:
 
 - `(mission_id, created_at)`.

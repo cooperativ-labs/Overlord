@@ -356,7 +356,7 @@ function coordinationFields(outcome: AgentLaunchOutcome): LaunchCoordinationFiel
 
 type LaunchItemInput = Pick<
   AgentLaunchInput,
-  'objectiveRef' | 'expectedMissionId' | 'metadata' | 'inline'
+  'objectiveRef' | 'expectedMissionId' | 'metadata' | 'inline' | 'channel' | 'initiatingSessionKey'
 > & {
   /**
    * What the idempotency key names. launch-objective passes the resolved
@@ -423,7 +423,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
     privateResponse: true,
-    handler: async (ctx, body) => {
+    handler: async (ctx, body, channel) => {
       const objectiveRef = requireFlagValue(
         readProtocolAddress(body).objectiveRef,
         '--objective-id'
@@ -435,6 +435,8 @@ export const agentLaunchSubcommands: SubcommandTable = {
       try {
         const { outcome, fields } = await launchItem(authority, {
           objectiveRef,
+          channel,
+          initiatingSessionKey: strFlag(body, '--session-key'),
           idempotencyRef: objective.id,
           operationId,
           agent: strFlag(body, '--agent') ?? null,
@@ -460,7 +462,11 @@ export const agentLaunchSubcommands: SubcommandTable = {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
     privateResponse: true,
-    handler: async (ctx, body: ProtocolRequestBody): Promise<LaunchObjectivesResultDto> => {
+    handler: async (
+      ctx,
+      body: ProtocolRequestBody,
+      channel
+    ): Promise<LaunchObjectivesResultDto> => {
       const mission = await resolveMissionId(ctx, missionRefFlag(body));
       const operationId = launchOperationId(body);
       const items = parseLaunchItems(
@@ -472,11 +478,14 @@ export const agentLaunchSubcommands: SubcommandTable = {
       const pausedQueueIds = new Set<string>();
       // Supplied order, one transaction per item; objectives.position is never read.
       const missionRef = mission.displayId ?? mission.id;
+      const initiatingSessionKey = strFlag(body, '--session-key');
       for (const item of items) {
         try {
           // launchObjectiveAsAgent stores the executor kind; only operationId is added here.
           const { outcome, fields } = await launchItem(authority, {
             objectiveRef: item.objectiveId,
+            channel,
+            initiatingSessionKey,
             idempotencyRef: item.objectiveId,
             operationId,
             expectedMissionId: mission.id,

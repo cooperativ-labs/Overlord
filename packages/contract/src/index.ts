@@ -52,6 +52,7 @@ export type {
 } from './conversation-links.js';
 export { isCodexLocalThreadUrl } from './conversation-links.js';
 export * from './deferred-work-guidance.js';
+export { launchAttributionDtoSchema } from './generated/api.js';
 export * from './known-risk-guidance.js';
 export * from './launch.js';
 export * from './report-draft.js';
@@ -164,6 +165,7 @@ export type {
   JsonRpcResponse,
   JsonValue,
   KnowledgebaseClientMetadataDto,
+  LaunchAttributionDto,
   LaunchObjectiveBody,
   LaunchPreferenceDto,
   LaunchSessionDefaultsDto,

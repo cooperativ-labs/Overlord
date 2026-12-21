@@ -53,6 +53,7 @@ record and the index disagree.
 - [0191 — One inbox alert marker for Overlord and Latch](0191-inbox-alert-marker.md)
 - [0192 — Claude Interrupt as a session-interrupted signal](0192-claude-interrupt-signal.md)
 - [0193 — Remind inline subagent workers to deliver at SubagentStop](0193-inline-subagent-delivery-reminder.md)
+- [0194 — Record launch channel and actor independently](0194-launch-event-attribution.md)
 - [0188 — Default completion alerts for reachable coordinators](0188-default-completion-alerts.md)
 - [0187 — Coordinator delivery completions](0187-coordinator-delivery-completions.md)
 - [0186 — Coordinator by default and adoption of running requests](0186-coordinator-by-default-and-adoption.md)

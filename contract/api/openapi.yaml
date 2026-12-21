@@ -3,10 +3,10 @@ info:
   title: Overlord API
   # info.version is the API description's own Semantic Version; it changes when
   # this document changes and is never compared with the contract version.
-  version: 16.7.1
+  version: 16.8.0
   # The contract version (contract/VERSION) this document belongs to. Written
   # only by `yarn version:contract`.
-  x-overlord-contract-version: 189.19.0
+  x-overlord-contract-version: 189.20.0
   description: >-
     Normative description of Overlord's REST surface (ADR 0006): one operation for every
     method and path the backend registers, at the path it is served (ADR 0007), excluding
@@ -13222,6 +13222,20 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+    LaunchAttributionDto:
+      type: object
+      required: [channel, actorKind]
+      properties:
+        channel: { type: string, enum: [webapp, cli, mcp] }
+        actorKind: { type: string, enum: [human, agent, unknown] }
+        coordinatorId:
+          type: string
+          format: uuid
+          description: Coordinator authenticated by a key supplied for this launch.
+        initiatingSessionId:
+          type: string
+          format: uuid
+          description: Live initiating session validated for the caller and mission.
     MissionEventDto:
       type: object
       required:
@@ -13270,6 +13284,9 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+        launchAttribution:
+          description: Present on execution_requested events with recorded launch attribution.
+          $ref: '#/components/schemas/LaunchAttributionDto'
         deliveryId:
           description: Present only on `delivery` events; null when the payload names no delivery.
           oneOf:
@@ -14755,6 +14772,10 @@ components:
       type: object
       required: [ agent ]
       properties:
+        launchChannel:
+          type: string
+          enum: [cli]
+          description: Attribution marker sent by the ordinary CLI. Omission denotes a direct web launch.
         agent:
           type: string
           description: Agent key; must not be blank. `manual` answers 400 `manual_agent_not_launchable`.
@@ -18027,6 +18048,10 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+        launchChannel:
+          type: string
+          enum: [mcp]
+          description: Attribution marker forwarded by the local MCP shim through the CLI for launch commands.
     AgentSessionChannelState:
       type: string
       enum: [ preparing, online, degraded, ended, lost ]

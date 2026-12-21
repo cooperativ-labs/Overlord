@@ -957,3 +957,182 @@ test('launch idempotency keys: the singular command keys on the objective UUID, 
   assert.equal(bareStored.idempotency_key, null, 'no operation id, no key');
   assert.equal('operationId' in JSON.parse(bareStored.metadata_json), false);
 });
+
+test('launch events persist and return channel and actor independently', async () => {
+  const { listMissionEvents } = await import('./repository.ts');
+  const { dispatchMcpRequest } = await import('../mcp/server.ts');
+  const project = await reachableProject('Launch attribution');
+  const { mission, objectives } = await missionWith(project.id, [
+    'Origin',
+    'Web',
+    'CLI',
+    'Protocol single',
+    'Protocol batch',
+    'MCP automatic coordinator',
+    'MCP keyed batch',
+    'MCP session',
+    'MCP invalid session',
+    'Local MCP batch',
+    'MCP invalid coordinator',
+    'MCP wrong mission session'
+  ]);
+  const [
+    origin,
+    web,
+    cli,
+    single,
+    batch,
+    auto,
+    keyed,
+    session,
+    invalid,
+    local,
+    rejected,
+    wrongMission
+  ] = objectives.map(objective => objective.id);
+  const attached = (await runProtocolSubcommand('attach', {
+    flags: { '--mission-id': mission.id, '--objective-id': origin!, '--agent': 'codex' }
+  })) as { sessionKey: string; session: { id: string } };
+
+  async function mcp(name: string, args: Record<string, unknown>) {
+    const rpc = (await dispatchMcpRequest({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name, arguments: args }
+    })) as {
+      result: {
+        isError?: boolean;
+        content: Array<{ text: string }>;
+        structuredContent: { coordinatorKey: string; orchestrationId: string };
+      };
+    };
+    return rpc.result;
+  }
+
+  await launchObjective(web!, { agent: 'codex' });
+  await launchObjective(cli!, { agent: 'codex', launchChannel: 'cli' });
+  await runProtocolSubcommand('launch-objective', {
+    flags: { '--objective-id': single!, '--coordinate': false }
+  });
+  assert.equal(
+    (await launchBatch(mission.id, [{ objectiveId: batch }])).results[0]?.status,
+    'launched'
+  );
+
+  const automatic = await mcp('overlord_launch_objective', { objectiveId: auto });
+  assert.ok(!automatic.isError);
+  const { coordinatorKey, orchestrationId } = automatic.structuredContent;
+  assert.ok(coordinatorKey);
+  const coordinated = await mcp('overlord_launch_objectives', {
+    missionId: mission.id,
+    coordinatorKey,
+    objectives: [{ objectiveId: keyed }]
+  });
+  assert.ok(!coordinated.isError);
+
+  for (const [objectiveId, sessionKey] of [
+    [session, attached.sessionKey],
+    [invalid, 'invalid-session']
+  ]) {
+    const result = await mcp('overlord_launch_objective', {
+      objectiveId,
+      sessionKey,
+      coordinate: false
+    });
+    assert.ok(!result.isError);
+  }
+
+  const other = await missionWith(project.id, ['Other origin']);
+  const otherSession = (await runProtocolSubcommand('attach', {
+    flags: {
+      '--mission-id': other.mission.id,
+      '--objective-id': other.objectives[0]!.id,
+      '--agent': 'codex'
+    }
+  })) as { sessionKey: string };
+  assert.ok(
+    !(
+      await mcp('overlord_launch_objective', {
+        objectiveId: wrongMission,
+        sessionKey: otherSession.sessionKey
+      })
+    ).isError
+  );
+
+  const localResult = (await runProtocolSubcommand('launch-objectives', {
+    launchChannel: 'mcp',
+    flags: {
+      '--mission-id': mission.id,
+      '--session-key': attached.sessionKey,
+      '--objectives-json': JSON.stringify([{ objectiveId: local }]),
+      '--coordinate': false
+    }
+  })) as BatchResult;
+  assert.equal(localResult.results[0]?.status, 'launched');
+
+  const rejectedResult = await mcp('overlord_launch_objective', {
+    objectiveId: rejected,
+    coordinatorKey: 'invalid-coordinator'
+  });
+  assert.equal(rejectedResult.isError, true);
+  assert.match(rejectedResult.content[0]!.text, /invalid key/i);
+  assert.deepEqual(requestsFor(rejected!), []);
+
+  const legacyId = crypto.randomUUID();
+  db.prepare(
+    `INSERT INTO mission_events
+      (id, workspace_id, project_id, mission_id, objective_id, type, summary, payload_json, source, created_at)
+     SELECT ?, workspace_id, project_id, mission_id, objective_id, type, summary, '{}', 'webapp', created_at
+       FROM mission_events WHERE objective_id = ? AND type = 'execution_requested'`
+  ).run(legacyId, web);
+
+  const returned = await listMissionEvents(mission.id);
+  const { history } = (await runProtocolSubcommand('load-context', {
+    flags: { '--mission-id': mission.id, '--objective-id': origin! }
+  })) as { history: Array<{ id: string; launchAttribution?: unknown }> };
+  assert.ok(!Object.hasOwn(history.find(event => event.id === legacyId)!, 'launchAttribution'));
+
+  assert.equal(returned.find(event => event.id === legacyId)?.source, 'webapp');
+  assert.ok(!Object.hasOwn(returned.find(event => event.id === legacyId)!, 'launchAttribution'));
+  const expected = [
+    [web, 'webapp', { channel: 'webapp', actorKind: 'human' }],
+    [cli, 'webapp', { channel: 'cli', actorKind: 'human' }],
+    [single, 'protocol', { channel: 'cli', actorKind: 'agent' }],
+    [batch, 'protocol', { channel: 'cli', actorKind: 'agent' }],
+    [auto, 'protocol', { channel: 'mcp', actorKind: 'unknown' }],
+    [keyed, 'protocol', { channel: 'mcp', actorKind: 'agent', coordinatorId: orchestrationId }],
+    [
+      session,
+      'protocol',
+      { channel: 'mcp', actorKind: 'agent', initiatingSessionId: attached.session.id }
+    ],
+    [invalid, 'protocol', { channel: 'mcp', actorKind: 'unknown' }],
+    [
+      local,
+      'protocol',
+      { channel: 'mcp', actorKind: 'agent', initiatingSessionId: attached.session.id }
+    ],
+    [wrongMission, 'protocol', { channel: 'mcp', actorKind: 'unknown' }]
+  ] as const;
+  const findEvent = db.prepare(
+    "SELECT id, source, payload_json FROM mission_events WHERE objective_id = ? AND id <> ? AND type = 'execution_requested'"
+  );
+  for (const [objectiveId, source, attribution] of expected) {
+    const rows = findEvent.all(objectiveId, legacyId) as Array<{
+      id: string;
+      source: string;
+      payload_json: string;
+    }>;
+    assert.equal(rows.length, 1, objectiveId);
+    const [row] = rows;
+    assert.equal(row!.source, source);
+    assert.deepEqual(JSON.parse(row!.payload_json).launchAttribution, attribution);
+    assert.ok(!row!.payload_json.includes(coordinatorKey));
+    assert.ok(!row!.payload_json.includes(attached.sessionKey));
+    assert.equal(returned.find(event => event.id === row!.id)?.source, source);
+    assert.deepEqual(returned.find(event => event.id === row!.id)?.launchAttribution, attribution);
+    assert.deepEqual(history.find(event => event.id === row!.id)?.launchAttribution, attribution);
+  }
+  assert.deepEqual(findEvent.all(rejected, legacyId), []);
+});

@@ -45,6 +45,7 @@ import {
 } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { resolveObjectiveIdForRest } from '../objective-ref.ts';
+import { protocolContextFor } from '../protocol/context.ts';
 import { requireObjectivePermission } from '../rbac.ts';
 
 // ---- Execution requests -----------------------------------------------------
@@ -229,6 +230,7 @@ export async function launchObjective(
         executionTargetId: body.executionTargetId,
         launchConfigOverride: body.launchConfigOverride,
         source: 'webapp',
+        channel: body.launchChannel === 'cli' ? 'cli' : 'webapp',
         resumeQueue: true,
         pauseRunningQueues: false
       });
@@ -240,6 +242,8 @@ export async function launchObjective(
 }
 
 export type AgentLaunchInput = {
+  channel?: 'cli' | 'mcp';
+  initiatingSessionKey?: string;
   coordinatorKey?: string;
   /** Coordinator opened by default for this launch (ADR 0186). */
   launchCoordinatorId?: string;
@@ -285,7 +289,7 @@ export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<A
       permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
       db: tx
     });
-    const ctx = await buildWebappServiceContextForWorkspace(workspaceId, tx, workspaceUserId);
+    const ctx = await protocolContextFor(workspaceId, workspaceUserId, tx);
     const result = await launchObjectiveInTransaction({
       ctx,
       objectiveId,
@@ -297,6 +301,8 @@ export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<A
       coordinatorKey: input.coordinatorKey,
       launchCoordinatorId: input.launchCoordinatorId,
       source: AGENT_REQUESTED_SOURCE,
+      channel: input.channel ?? 'cli',
+      initiatingSessionKey: input.initiatingSessionKey,
       resumeQueue: false,
       pauseRunningQueues: true,
       idempotencyKey: input.idempotencyKey ?? null,

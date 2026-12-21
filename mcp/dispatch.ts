@@ -261,7 +261,7 @@ function boundToolHandler(
 ): ToolHandler {
   return async args => {
     const { subcommand, body, compact } = bindMcpProtocol(binding, args);
-    const result = await runProtocolSubcommand(subcommand, body);
+    const result = await runProtocolSubcommand(subcommand, body, 'mcp');
     if (compact === 'search') return compactSearchResponse(result);
     if (compact === 'run-queue') return compactRunQueueResponse(result);
     return result;
