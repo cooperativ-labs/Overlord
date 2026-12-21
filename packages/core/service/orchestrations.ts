@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '@overlord/auth';
+import type { RequestCoordination } from '@overlord/contract';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 
 import { workspaceActorHasPermission } from './actor-permissions.js';
@@ -270,15 +271,7 @@ export async function lockLaunchCoordinator(
   checkState(row);
 }
 
-/**
- * Who coordinates one execution request, safe for any mission reader (ADR 0186).
- * The coordinator's id and state are shown only to its owner; keys never are.
- */
-export type RequestCoordination = {
-  coordinated: boolean;
-  orchestrationId: string | null;
-  state: 'open' | 'closed' | 'revoked' | null;
-};
+export type { RequestCoordination };
 
 export function requestCoordination(
   ctx: ServiceContext,

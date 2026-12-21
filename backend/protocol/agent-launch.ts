@@ -1,5 +1,13 @@
 import { PERMISSIONS } from '@overlord/auth';
-import type { ExecutionRequestDto } from '@overlord/contract';
+import type {
+  ExecutionRequestDto,
+  InlineHandoff,
+  LaunchCoordinationFields,
+  LaunchCoordinatorFields,
+  LaunchExecutor,
+  LaunchItemResult,
+  LaunchObjectivesResultDto
+} from '@overlord/contract';
 import { z } from 'zod';
 
 import {
@@ -17,11 +25,7 @@ import {
   MAX_DELEGATION_LEASE_SECONDS,
   MIN_DELEGATION_LEASE_SECONDS
 } from '../../packages/core/service/execution-requests.ts';
-import {
-  LaunchObjectiveRejection,
-  type LaunchRejectionReason,
-  type TargetUnavailableReason
-} from '../../packages/core/service/launch-objective.ts';
+import { LaunchObjectiveRejection } from '../../packages/core/service/launch-objective.ts';
 import {
   type AdoptionRefusal,
   assertCoordinationEnabled,
@@ -31,20 +35,25 @@ import {
   discardUnusedLaunchCoordinator,
   type LaunchCoordinator,
   openLaunchCoordinator,
-  openOrchestration,
-  type RequestCoordination
+  openOrchestration
 } from '../../packages/core/service/orchestrations.ts';
 import { ApiError } from '../errors.ts';
-import { type AgentLaunchOutcome, launchObjectiveAsAgent } from '../execution/launch.ts';
+import {
+  type AgentLaunchInput,
+  type AgentLaunchOutcome,
+  launchObjectiveAsAgent
+} from '../execution/launch.ts';
 import { requireProjectPermission } from '../rbac.ts';
 
 import { readProtocolAddress } from './addressing.ts';
 import {
+  coordinatorKeyInput,
+  exclusiveTextInput,
   missionRefFlag,
+  optionalBooleanFlag,
   parseJsonInput,
   type ProtocolRequestBody,
   requireFlagValue,
-  resolveInput,
   strFlag,
   type SubcommandTable
 } from './flags.ts';
@@ -59,82 +68,12 @@ import {
 export const MAX_LAUNCH_ITEMS = 20;
 const OPERATION_ID = /^[A-Za-z0-9._:-]{8,128}$/;
 
-type Executor =
-  | { kind: 'default' }
-  | { kind: 'target'; executionTargetId: string }
-  | { kind: 'inline'; leaseSeconds?: number };
-
 type LaunchItem = {
   objectiveId: string;
   agent?: string;
   model?: string;
   reasoningEffort?: string;
-  executor: Executor;
-};
-
-/** How one returned request is coordinated (ADR 0186). Never holds a key. */
-export type LaunchCoordinationFields = {
-  /** Present when the request belongs to this launch's coordinator. */
-  coordination?: {
-    orchestrationId: string;
-    executionRequestId: string;
-    requestStatus: string;
-    /** This call linked a request that was already running. */
-    adopted?: true;
-  };
-  requestCoordination?: RequestCoordination;
-  /** `<code>: <what it means and what to do>`; present when this caller cannot reach the worker. */
-  coordinationWarning?: string;
-  coordinationError?: string;
-};
-
-/** The coordinator a keyless launch was given. */
-export type LaunchCoordinatorFields = {
-  orchestrationId?: string;
-  coordinatorKey?: string;
-  coordinatorNotice?: string;
-};
-
-export type LaunchItemResult = LaunchCoordinationFields &
-  (
-    | ({
-        objectiveId: string;
-        status: 'launched';
-        request: ExecutionRequestDto;
-        executionTargetId: string | null;
-        executor: Executor['kind'];
-      } & Partial<InlineHandoff>)
-    | ({
-        objectiveId: string;
-        status: 'already_active';
-        request: ExecutionRequestDto;
-        executionTargetId: string | null;
-      } & Partial<InlineHandoff>)
-    | {
-        objectiveId: string;
-        status: 'rejected';
-        reason: LaunchRejectionReason;
-        message: string;
-        targetReason?: TargetUnavailableReason;
-      }
-  );
-
-/**
- * What an orchestrator hands its subagent for a delegated (inline) request:
- * the request id to attach with, the lease end, and the exact attach command.
- */
-type InlineHandoff = {
-  executionRequestId: string;
-  delegationExpiresAt: string;
-  attachCommand: string;
-  /** Present when a re-send with the same operation id renewed the lease. */
-  leaseRenewed: boolean;
-};
-
-export type LaunchObjectivesResultDto = LaunchCoordinatorFields & {
-  missionId: string;
-  results: LaunchItemResult[];
-  pausedQueueIds: string[];
+  executor: LaunchExecutor;
 };
 
 function invalid(message: string): ApiError {
@@ -148,7 +87,7 @@ function optionalString(value: unknown, field: string, index: number): string | 
   return trimmed ? trimmed : undefined;
 }
 
-function parseExecutor(value: unknown, index: number): Executor {
+function parseExecutor(value: unknown, index: number): LaunchExecutor {
   if (value === undefined || value === null) return { kind: 'default' };
   if (typeof value !== 'object' || Array.isArray(value)) {
     throw invalid(`objectives[${index}].executor must be an object`);
@@ -269,11 +208,9 @@ function protocolLaunchError(error: unknown): unknown {
 }
 
 function coordinatorKey(body: ProtocolRequestBody) {
-  const value = body.flags?.['--coordinator-key'];
-  if (value !== undefined && typeof value !== 'string') throw invalid('Expected coordinator key');
-  if (value !== undefined && body.flags?.['--coordinator-key-file'] !== undefined)
-    throw invalid('Supply one coordinator key');
-  return resolveInput(body, '--coordinator-key', '--coordinator-key-file')?.trim();
+  return coordinatorKeyInput(body, reason =>
+    invalid(reason === 'type' ? 'Expected coordinator key' : 'Supply one coordinator key')
+  );
 }
 
 type LaunchAuthority = {
@@ -293,15 +230,11 @@ function coordinatorOptions(body: ProtocolRequestBody) {
   const sessionKey = body.flags?.['--session-key'];
   if (sessionKey !== undefined && typeof sessionKey !== 'string')
     throw invalid('Invalid session key');
-  const flags = body.flags ?? {};
-  if (
-    ('--notifications-json' in flags && typeof flags['--notifications-json'] !== 'string') ||
-    ('--notifications-json' in flags && '--notifications-file' in flags)
-  )
-    throw invalid('Invalid notifications');
   let raw: unknown;
   try {
-    const payload = resolveInput(body, '--notifications-json', '--notifications-file');
+    const payload = exclusiveTextInput(body, '--notifications-json', '--notifications-file', () =>
+      invalid('Invalid notifications')
+    );
     if (payload !== undefined) raw = JSON.parse(payload);
   } catch {
     throw invalid('Invalid notifications');
@@ -314,10 +247,11 @@ function coordinatorOptions(body: ProtocolRequestBody) {
 }
 
 function coordinateFlag(body: ProtocolRequestBody): boolean {
-  const value = body.flags?.['--coordinate'];
-  if (value === undefined || value === true || value === 'true') return true;
-  if (value === false || value === 'false') return false;
-  throw invalid('--coordinate must be true or false');
+  return (
+    optionalBooleanFlag(body, '--coordinate', () =>
+      invalid('--coordinate must be true or false')
+    ) ?? true
+  );
 }
 
 /**
@@ -420,10 +354,46 @@ function coordinationFields(outcome: AgentLaunchOutcome): LaunchCoordinationFiel
   };
 }
 
+type LaunchItemInput = Pick<
+  AgentLaunchInput,
+  'objectiveRef' | 'expectedMissionId' | 'metadata' | 'inline'
+> & {
+  /**
+   * What the idempotency key names. launch-objective passes the resolved
+   * objective UUID and launch-objectives the supplied reference; the two
+   * differ on purpose and are kept as they are.
+   */
+  idempotencyRef: string;
+  operationId: string | undefined;
+  agent: string | null;
+  model: string | null;
+  reasoningEffort: string | null;
+  executionTargetId: string | null;
+};
+
+/**
+ * Launch one objective for both launch commands: under the launch's coordinator,
+ * keyed by the operation id when one is supplied. Each handler shapes its own
+ * result and errors and settles the authority itself.
+ */
+async function launchItem(
+  authority: LaunchAuthority,
+  { idempotencyRef, operationId, ...input }: LaunchItemInput
+): Promise<{ outcome: AgentLaunchOutcome; fields: LaunchCoordinationFields }> {
+  const outcome = await launchObjectiveAsAgent({
+    ...input,
+    coordinatorKey: authority.key,
+    launchCoordinatorId: authority.opened?.orchestrationId,
+    idempotencyKey: operationId ? `agent_launch:${operationId}:${idempotencyRef}` : null
+  });
+  return { outcome, fields: coordinationFields(outcome) };
+}
+
 export const agentLaunchSubcommands: SubcommandTable = {
   'open-orchestration': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
+    privateResponse: true,
     handler: async (ctx, body) => {
       const mission = await resolveMissionId(ctx, missionRefFlag(body));
       const operationId = strFlag(body, '--operation-id');
@@ -452,6 +422,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
   'launch-objective': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
+    privateResponse: true,
     handler: async (ctx, body) => {
       const objectiveRef = requireFlagValue(
         readProtocolAddress(body).objectiveRef,
@@ -462,21 +433,20 @@ export const agentLaunchSubcommands: SubcommandTable = {
       const authority = await launchAuthority(ctx, objective.missionId, body, operationId);
       const outcomes: AgentLaunchOutcome[] = [];
       try {
-        const result = await launchObjectiveAsAgent({
-          coordinatorKey: authority.key,
-          launchCoordinatorId: authority.opened?.orchestrationId,
-          idempotencyKey: operationId ? `agent_launch:${operationId}:${objective.id}` : null,
+        const { outcome, fields } = await launchItem(authority, {
           objectiveRef,
+          idempotencyRef: objective.id,
+          operationId,
           agent: strFlag(body, '--agent') ?? null,
           model: strFlag(body, '--model') ?? null,
           reasoningEffort: strFlag(body, '--reasoning-effort') ?? null,
           executionTargetId: strFlag(body, '--execution-target-id') ?? null
         });
-        outcomes.push(result);
+        outcomes.push(outcome);
         return {
-          ...result.request,
-          pausedQueueIds: result.pausedQueueIds,
-          ...coordinationFields(result),
+          ...outcome.request,
+          pausedQueueIds: outcome.pausedQueueIds,
+          ...fields,
           ...(await settleLaunchAuthority(ctx, authority, outcomes))
         };
       } catch (error) {
@@ -489,6 +459,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
   'launch-objectives': {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: 'denied',
+    privateResponse: true,
     handler: async (ctx, body: ProtocolRequestBody): Promise<LaunchObjectivesResultDto> => {
       const mission = await resolveMissionId(ctx, missionRefFlag(body));
       const operationId = launchOperationId(body);
@@ -503,22 +474,18 @@ export const agentLaunchSubcommands: SubcommandTable = {
       const missionRef = mission.displayId ?? mission.id;
       for (const item of items) {
         try {
-          const executionTargetId =
-            item.executor.kind === 'target' ? item.executor.executionTargetId : null;
-          const outcome = await launchObjectiveAsAgent({
-            coordinatorKey: authority.key,
-            launchCoordinatorId: authority.opened?.orchestrationId,
+          // launchObjectiveAsAgent stores the executor kind; only operationId is added here.
+          const { outcome, fields } = await launchItem(authority, {
             objectiveRef: item.objectiveId,
+            idempotencyRef: item.objectiveId,
+            operationId,
             expectedMissionId: mission.id,
             agent: item.agent ?? null,
             model: item.model ?? null,
             reasoningEffort: item.reasoningEffort ?? null,
-            executionTargetId,
-            idempotencyKey: operationId ? `agent_launch:${operationId}:${item.objectiveId}` : null,
-            metadata: {
-              executor: { kind: item.executor.kind },
-              ...(operationId ? { operationId } : {})
-            },
+            executionTargetId:
+              item.executor.kind === 'target' ? item.executor.executionTargetId : null,
+            metadata: operationId ? { operationId } : undefined,
             inline:
               item.executor.kind === 'inline'
                 ? {
@@ -532,7 +499,7 @@ export const agentLaunchSubcommands: SubcommandTable = {
           outcomes.push(outcome);
           const handoff = {
             ...inlineHandoff(missionRef, outcome.request, outcome.leaseRenewed),
-            ...coordinationFields(outcome)
+            ...fields
           };
           for (const id of outcome.pausedQueueIds) pausedQueueIds.add(id);
           results.push(

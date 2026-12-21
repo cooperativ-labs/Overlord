@@ -761,3 +761,199 @@ test('coordinator never adopts a human launch and a failed keyed runner replay r
     orchestrationId
   );
 });
+
+// ---- Characterization: one per-objective launch (refactor review 2026-12-20, F3) ----
+
+type CoordinatedLaunch = {
+  coordination?: {
+    orchestrationId: string;
+    executionRequestId: string;
+    requestStatus: string;
+    adopted?: true;
+  };
+  requestCoordination?: { coordinated: boolean; orchestrationId: string | null; state: string };
+  coordinationWarning?: string;
+  coordinationError?: string;
+  orchestrationId?: string;
+  coordinatorKey?: string;
+  coordinatorNotice?: string;
+};
+
+function storedRequest(requestId: string) {
+  return db
+    .prepare('SELECT metadata_json, idempotency_key FROM execution_requests WHERE id = ?')
+    .get(requestId) as { metadata_json: string; idempotency_key: string | null };
+}
+
+/** The coordination fields of one launch, with this launch's ids replaced. */
+function coordinationShape(fields: CoordinatedLaunch, requestId: string) {
+  const orchestrationId = fields.coordination?.orchestrationId;
+  const mask = (value: string | null | undefined) =>
+    value === undefined || value === null
+      ? value
+      : value === orchestrationId
+        ? '<orchestration>'
+        : value === requestId
+          ? '<request>'
+          : value;
+  return {
+    coordination: fields.coordination && {
+      ...fields.coordination,
+      orchestrationId: mask(fields.coordination.orchestrationId),
+      executionRequestId: mask(fields.coordination.executionRequestId)
+    },
+    requestCoordination: fields.requestCoordination && {
+      ...fields.requestCoordination,
+      orchestrationId: mask(fields.requestCoordination.orchestrationId)
+    },
+    coordinationWarning: fields.coordinationWarning,
+    coordinationError: fields.coordinationError,
+    orchestrationId: mask(fields.orchestrationId),
+    coordinatorKey: fields.coordinatorKey === undefined ? undefined : typeof fields.coordinatorKey,
+    coordinatorNotice: fields.coordinatorNotice
+  };
+}
+
+test('launch-objective and a one-item launch-objectives store the same executor and coordination', async () => {
+  const project = await reachableProject('Single and batch alike');
+  const listed = (await runProtocolSubcommand('list-execution-targets', {
+    flags: { '--project-id': project.id }
+  })) as { defaultExecutor: { executionTargetId?: string } };
+  const targetId = listed.defaultExecutor.executionTargetId!;
+  assert.ok(targetId);
+
+  for (const [index, variant] of (['default', 'target'] as const).entries()) {
+    const single = await missionWith(project.id, [`Single ${variant}`]);
+    const batch = await missionWith(project.id, [`Batch ${variant}`]);
+    const singleOperation = `alike-single-000${index}`;
+    const batchOperation = `alike-batch-000${index}`;
+
+    const singleResult = (await runProtocolSubcommand('launch-objective', {
+      flags: {
+        '--objective-id': single.objectives[0]!.displayId,
+        '--operation-id': singleOperation,
+        ...(variant === 'target' ? { '--execution-target-id': targetId } : {})
+      }
+    })) as RequestDto & CoordinatedLaunch;
+    const batchResult = (await launchBatch(
+      batch.mission.id,
+      [
+        {
+          objectiveId: batch.objectives[0]!.displayId,
+          executor:
+            variant === 'target'
+              ? { kind: 'target', executionTargetId: targetId }
+              : { kind: 'default' }
+        }
+      ],
+      batchOperation
+    )) as BatchResult & CoordinatedLaunch;
+    const item = batchResult.results[0]! as ItemResult & CoordinatedLaunch;
+    assert.equal(item.status, 'launched');
+
+    const singleStored = storedRequest(singleResult.id);
+    const batchStored = storedRequest(item.request!.id);
+    const singleMetadata = JSON.parse(singleStored.metadata_json);
+    assert.deepEqual(singleMetadata.executor, { kind: variant });
+    assert.deepEqual(
+      Object.keys(singleMetadata),
+      ['launchConfigSource', 'launchedBy', 'actorWorkspaceUserId', 'executor'],
+      'the singular command stores no operationId'
+    );
+    // Byte for byte: the batch adds only operationId, after the shared keys.
+    assert.equal(
+      batchStored.metadata_json,
+      JSON.stringify({ ...singleMetadata, operationId: batchOperation })
+    );
+
+    assert.deepEqual(
+      coordinationShape(item, item.request!.id),
+      coordinationShape(
+        {
+          coordination: singleResult.coordination,
+          requestCoordination: singleResult.requestCoordination,
+          coordinationWarning: singleResult.coordinationWarning,
+          coordinationError: singleResult.coordinationError
+        },
+        singleResult.id
+      )
+    );
+    assert.deepEqual(
+      coordinationShape(
+        {
+          coordination: { ...item.coordination!, orchestrationId: batchResult.orchestrationId! },
+          orchestrationId: batchResult.orchestrationId,
+          coordinatorKey: batchResult.coordinatorKey,
+          coordinatorNotice: batchResult.coordinatorNotice
+        },
+        item.request!.id
+      ),
+      coordinationShape(
+        {
+          coordination: {
+            ...singleResult.coordination!,
+            orchestrationId: singleResult.orchestrationId!
+          },
+          orchestrationId: singleResult.orchestrationId,
+          coordinatorKey: singleResult.coordinatorKey,
+          coordinatorNotice: singleResult.coordinatorNotice
+        },
+        singleResult.id
+      )
+    );
+    assert.equal(singleResult.coordination?.orchestrationId, singleResult.orchestrationId);
+    assert.equal(item.coordination?.orchestrationId, batchResult.orchestrationId);
+    assert.match(singleResult.coordinatorKey!, /^coord_/);
+    assert.equal(item.executionTargetId, singleResult.executionTargetId);
+  }
+
+  // Only the batch has the inline executor; its stored metadata has the same layout.
+  const inline = await missionWith(project.id, ['Batch inline']);
+  const inlineResult = await launchBatch(inline.mission.id, [
+    { objectiveId: inline.objectives[0]!.id, executor: { kind: 'inline', leaseSeconds: 600 } }
+  ]);
+  const inlineMetadata = JSON.parse(
+    storedRequest(inlineResult.results[0]!.request!.id).metadata_json
+  );
+  assert.deepEqual(Object.keys(inlineMetadata), [
+    'launchConfigSource',
+    'launchedBy',
+    'actorWorkspaceUserId',
+    'executor'
+  ]);
+  assert.deepEqual(inlineMetadata.executor, { kind: 'inline' });
+});
+
+test('launch idempotency keys: the singular command keys on the objective UUID, the batch on the supplied ref', async () => {
+  const project = await reachableProject('Idempotency keys');
+  const created = await missionWith(project.id, ['Single', 'Batch display', 'Batch uuid', 'Bare']);
+  const [single, byDisplay, byUuid, bare] = created.objectives;
+
+  const singleResult = (await runProtocolSubcommand('launch-objective', {
+    flags: { '--objective-id': single!.displayId, '--operation-id': 'keys-single-0001' }
+  })) as RequestDto;
+  assert.equal(
+    storedRequest(singleResult.id).idempotency_key,
+    `agent_launch:keys-single-0001:${single!.id}`
+  );
+
+  const batch = await launchBatch(
+    created.mission.id,
+    [{ objectiveId: byDisplay!.displayId }, { objectiveId: byUuid!.id }],
+    'keys-batch-0001'
+  );
+  assert.deepEqual(
+    batch.results.map(item => storedRequest(item.request!.id).idempotency_key),
+    [
+      `agent_launch:keys-batch-0001:${byDisplay!.displayId}`,
+      `agent_launch:keys-batch-0001:${byUuid!.id}`
+    ]
+  );
+
+  const bareResult = (await runProtocolSubcommand('launch-objective', {
+    flags: { '--objective-id': bare!.displayId, '--coordinate': 'false' }
+  })) as RequestDto;
+  const bareStored = storedRequest(bareResult.id);
+  assert.equal(bareStored.idempotency_key, null, 'no operation id, no key');
+  assert.equal('operationId' in JSON.parse(bareStored.metadata_json), false);
+});

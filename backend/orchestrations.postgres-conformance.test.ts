@@ -214,6 +214,58 @@ async function exercise() {
       assert.equal((await get(browser, '/attention?cursor=bogus')).status, 400);
       assert.equal((await get(token, '/escalations/unknown-request')).status, 404);
       assert.equal((await get(browser, '/escalations/unknown-request')).status, 404);
+      // A real escalation, on its own mission so the worker links stay untouched.
+      const second = await createMission({ projectId: project.id, firstObjective: 'Escalate' });
+      const callSecond = <T>(command: string, flags: Record<string, string>) =>
+        runProtocolSubcommand(command, {
+          flags: { '--mission-id': second.id, ...flags }
+        }) as Promise<T>;
+      const secondCoordinator = await callSecond<Coordinator>('open-orchestration', {
+        '--operation-id': 'http-escalation-open'
+      });
+      const launched = await callSecond<{ results: Item[] }>('launch-objectives', {
+        '--operation-id': 'http-escalation-launch',
+        '--coordinator-key': secondCoordinator.coordinatorKey,
+        '--objectives-json': JSON.stringify([
+          { objectiveId: second.objectives[0]!.id, agent: 'codex', executor: { kind: 'inline' } }
+        ])
+      });
+      const worker = await callSecond<Worker>('attach', {
+        '--execution-request-id': launched.results[0]!.executionRequestId
+      });
+      const workerKey = { '--session-key': worker.sessionKey };
+      const asked = await callSecond<{ messageId: string }>('send-message', {
+        ...workerKey,
+        '--to': 'orchestrator',
+        '--operation-id': 'http-escalation',
+        '--kind': 'question',
+        '--blocking': 'true',
+        '--body': 'http-escalation-secret'
+      });
+      await db.run('UPDATE orchestration_messages SET stored_at = ? WHERE id = ?', [
+        new Date(Date.now() - 16 * 60_000).toISOString(),
+        asked.messageId
+      ]);
+      await callSecond('ask', { ...workerKey, '--blocking-message-id': asked.messageId });
+      const escalated = await db.get<{ id: string }>(
+        'SELECT id FROM agent_requests WHERE mission_id = ? ORDER BY created_at DESC, id DESC',
+        [second.id]
+      );
+      const escalationPath = '/api/missions/' + second.id + '/escalations/' + escalated!.id;
+      const getSecond = (credential: string) =>
+        fetch(server.baseUrl + escalationPath, {
+          headers: { authorization: 'Bearer ' + credential }
+        });
+      const ownerEscalation = await getSecond(browser);
+      assert.equal(ownerEscalation.status, 200);
+      assert.match(ownerEscalation.headers.get('cache-control') ?? '', /no-store/);
+      assert.equal(
+        ((await ownerEscalation.json()) as { message: { messageId: string } }).message.messageId,
+        asked.messageId
+      );
+      const tokenEscalation = await getSecond(token);
+      assert.equal(tokenEscalation.status, 404);
+      assert.match(tokenEscalation.headers.get('cache-control') ?? '', /no-store/);
       assert.equal((await api(token, 'reissue', { generation: 2 })).status, 403);
       assert.equal((await api(token, 'revoke', {})).status, 403);
       const response = await api(browser, 'reissue', { generation: coordinator.generation });

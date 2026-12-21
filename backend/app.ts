@@ -198,7 +198,7 @@ import {
   getProjectResourceWriteReceipt,
   postProjectResourceWrite
 } from './project-resource-writes.ts';
-import { runProtocolSubcommand } from './protocol.ts';
+import { protocolResponseIsPrivate, runProtocolSubcommand } from './protocol.ts';
 import {
   getNotificationPreferences,
   registerDevicePushToken,
@@ -1884,24 +1884,47 @@ app.get(
   '/api/missions/:id/summary',
   handle(req => getMissionSummary(req.params.id))
 );
-// The normal /api middleware requires a browser session or USER_TOKEN here.
-// Recovery must never be available to a token, including the owner's own.
-async function manageCoordinator(
+type MissionOwnerContext = Awaited<ReturnType<typeof buildWebappServiceContextForWorkspace>>;
+// Shared sequence of the coordinator owner routes: authorize the mission with
+// the caller's `permission`, then build the workspace context and hand it to
+// `read`. `ownerOnly` routes require a browser session (never a token, even the
+// owner's own) before anything else runs and keep the full context. All other
+// routes drop the actor unless the caller is a browser session (ADR 0178), so
+// only the owner's browser session sees private threads.
+async function withMissionOwnerContext<T>(
   missionRef: string,
-  id: string,
-  action: { kind: 'reissue'; generation: number } | { kind: 'revoke' }
-) {
-  if (getActiveTokenId() !== null || !getActiveProfileId())
+  permission: Parameters<typeof requireMissionPermission>[0]['permission'],
+  read: (ctx: MissionOwnerContext, missionId: string) => Promise<T>,
+  options: { ownerOnly?: boolean } = {}
+): Promise<T> {
+  if (options.ownerOnly && (getActiveTokenId() !== null || !getActiveProfileId()))
     throw new ApiError(403, 'Web session required', undefined, 'permission_denied');
   return requireDatabaseClient().transaction(async db => {
     const { missionId, workspaceId, workspaceUserId } = await requireMissionPermission({
       missionRef,
-      permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
+      permission,
       db
     });
     const ctx = await buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
-    return ownerAction(ctx, missionId, id, action);
+    return read(
+      options.ownerOnly || getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
+      missionId
+    );
   });
+}
+// The normal /api middleware requires a browser session or USER_TOKEN here.
+// Recovery must never be available to a token, including the owner's own.
+function manageCoordinator(
+  missionRef: string,
+  id: string,
+  action: { kind: 'reissue'; generation: number } | { kind: 'revoke' }
+) {
+  return withMissionOwnerContext(
+    missionRef,
+    PERMISSIONS.EXECUTION_REQUEST_CREATE,
+    (ctx, missionId) => ownerAction(ctx, missionId, id, action),
+    { ownerOnly: true }
+  );
 }
 // Owner inspection (ADR 0178). Any member who can read the mission learns
 // whether a coordinated run exists; only the owner's web session gets threads.
@@ -1909,18 +1932,11 @@ app.get(
   '/api/missions/:missionId/orchestrations',
   handle(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    return requireDatabaseClient().transaction(async db => {
-      const { missionId, workspaceId, workspaceUserId } = await requireMissionPermission({
-        missionRef: req.params.missionId,
-        permission: PERMISSIONS.MISSION_READ,
-        db
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
-      return readOwnerCoordination(
-        getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
-        missionId
-      );
-    });
+    return withMissionOwnerContext(
+      req.params.missionId,
+      PERMISSIONS.MISSION_READ,
+      readOwnerCoordination
+    );
   })
 );
 // Owner Needs attention list (ADR 0178 amendment): every unresolved question of
@@ -1934,19 +1950,11 @@ app.get(
     if (rawLimit !== undefined && (typeof rawLimit !== 'string' || !/^\d{1,3}$/.test(rawLimit)))
       throw new ApiError(400, 'limit must be an integer from 1 to 50', undefined, 'invalid_input');
     const limit = rawLimit === undefined ? null : Number(rawLimit);
-    return requireDatabaseClient().transaction(async db => {
-      const { missionId, workspaceId, workspaceUserId } = await requireMissionPermission({
-        missionRef: req.params.missionId,
-        permission: PERMISSIONS.MISSION_READ,
-        db
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
-      return readOwnerAttention(
-        getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
-        missionId,
-        { cursor, limit }
-      );
-    });
+    return withMissionOwnerContext(
+      req.params.missionId,
+      PERMISSIONS.MISSION_READ,
+      (ctx, missionId) => readOwnerAttention(ctx, missionId, { cursor, limit })
+    );
   })
 );
 // Owner lookup of the private question behind an escalated human request
@@ -1955,19 +1963,11 @@ app.get(
   '/api/missions/:missionId/escalations/:requestId',
   handle(async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    const escalation = await requireDatabaseClient().transaction(async db => {
-      const { missionId, workspaceId, workspaceUserId } = await requireMissionPermission({
-        missionRef: req.params.missionId,
-        permission: PERMISSIONS.MISSION_READ,
-        db
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
-      return readOwnerEscalation(
-        getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
-        missionId,
-        req.params.requestId
-      );
-    });
+    const escalation = await withMissionOwnerContext(
+      req.params.missionId,
+      PERMISSIONS.MISSION_READ,
+      (ctx, missionId) => readOwnerEscalation(ctx, missionId, req.params.requestId)
+    );
     if (!escalation) throw new ApiError(404, 'Escalation not found', undefined, 'not_found');
     return escalation;
   })
@@ -2251,25 +2251,10 @@ app.post(
   '/api/protocol/:subcommand',
   handle(
     (req, res) => {
-      const command = req.params.subcommand;
-      const privateStatus =
-        command === 'mission-status' &&
-        (req.body?.flags?.['--coordinator-key'] !== undefined ||
-          req.body?.flags?.['--coordinator-key-file'] !== undefined);
-      if (
-        privateStatus ||
-        [
-          'open-orchestration',
-          'launch-objective',
-          'launch-objectives',
-          'send-message',
-          'inbox',
-          'ack',
-          'thread'
-        ].includes(command)
-      )
+      const body = req.body ?? {};
+      if (protocolResponseIsPrivate(req.params.subcommand, body))
         res.set('Cache-Control', 'private, no-store');
-      return runProtocolSubcommand(req.params.subcommand, req.body ?? {});
+      return runProtocolSubcommand(req.params.subcommand, body);
     },
     { mutates: true }
   )

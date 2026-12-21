@@ -17,7 +17,12 @@
  * and wording the REST adapter has always returned.
  */
 import type { ObjectiveState } from '@overlord/contract';
-import { normalizeAgentLaunchFlags } from '@overlord/contract';
+import {
+  type LaunchRejectionReason,
+  normalizeAgentLaunchFlags,
+  type RequestCoordination,
+  type TargetUnavailableReason
+} from '@overlord/contract';
 
 import { recordChange } from './change-feed.js';
 import type { ServiceContext } from './context.js';
@@ -46,8 +51,7 @@ import {
   authorizeCoordinator,
   coordinationDisabled,
   lockLaunchCoordinator,
-  readRequestCoordination,
-  type RequestCoordination
+  readRequestCoordination
 } from './orchestrations.js';
 import {
   listEligibleProjectExecutionTargets,
@@ -65,23 +69,7 @@ export const AGENT_REQUESTED_SOURCE = 'agent';
 
 export type LaunchObjectiveSource = 'webapp' | typeof AGENT_REQUESTED_SOURCE;
 
-/** Why a launch item was refused. Stable; returned per item by `launch-objectives`. */
-export type LaunchRejectionReason =
-  | 'sibling_active'
-  | 'not_launchable'
-  | 'manual'
-  | 'no_instruction'
-  | 'permission'
-  | 'target_unavailable'
-  | 'delegation_expired'
-  | 'not_found'
-  | 'wrong_mission';
-
-export type TargetUnavailableReason =
-  | 'unreachable'
-  | 'resource_not_connected'
-  | 'agent_unsupported'
-  | 'no_access';
+export type { LaunchRejectionReason, TargetUnavailableReason };
 
 export class LaunchObjectiveRejection extends ServiceError {
   constructor(

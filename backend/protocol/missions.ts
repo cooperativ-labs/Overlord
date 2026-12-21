@@ -45,6 +45,7 @@ import { type ArtifactInput, parseDeliveryPayloadEnvelope } from './delivery-pay
 import {
   boolFlag,
   connectionMethodFlag,
+  coordinatorKeyInput,
   externalSessionId,
   hasFlag,
   integerFlag,
@@ -59,7 +60,6 @@ import {
   strFlag,
   type SubcommandTable
 } from './flags.ts';
-import { mailboxCoordinatorKey } from './mailbox.ts';
 import {
   objectiveInputs,
   objectiveUpdateFromFlags,
@@ -125,6 +125,14 @@ async function assertDraftOnProtocolSurface(
     );
   }
   return { instructionText: row.instruction_text ?? '' };
+}
+
+/** mission-status shares the mailbox commands' coordinator-key policy: every problem, a blank key included, is one invalid_input. */
+function statusCoordinatorKey(body: ProtocolRequestBody) {
+  const invalid = () => new ApiError(400, 'Invalid mailbox input', undefined, 'invalid_input');
+  const key = coordinatorKeyInput(body, invalid);
+  if (key === '') throw invalid();
+  return key;
 }
 
 export const missionSubcommands: SubcommandTable = {
@@ -273,6 +281,9 @@ export const missionSubcommands: SubcommandTable = {
   'mission-status': {
     permission: PERMISSIONS.MISSION_READ,
     projectAutomation: 'denied',
+    privateResponse: body =>
+      body.flags?.['--coordinator-key'] !== undefined ||
+      body.flags?.['--coordinator-key-file'] !== undefined,
     handler: async (ctx, body) => {
       for (const permission of [
         PERMISSIONS.OBJECTIVE_READ,
@@ -295,7 +306,7 @@ export const missionSubcommands: SubcommandTable = {
         { answer, retryQueue },
         strFlag(body, '--cursor'),
         integerFlag(body, '--wait-ms', { min: 0, max: 5000 }),
-        mailboxCoordinatorKey(body)
+        statusCoordinatorKey(body)
       );
     }
   },

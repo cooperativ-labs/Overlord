@@ -143,18 +143,16 @@ export async function dequeueObjective({
   });
 }
 
-type LaunchPreflight = { objectiveId: string; workspaceId: string; missionId: string };
-
 /**
  * Direct launches are also a stale-request recovery boundary. Do this before
  * opening the launch transaction, then re-read inside it, so a Run click cannot
  * keep returning a request whose runner disappeared mid-launch.
  */
-async function preflightLaunch(objectiveRef: string): Promise<LaunchPreflight> {
+async function preflightLaunch(objectiveRef: string): Promise<void> {
   const db = requireDatabaseClient();
   const { id: preflightObjectiveId } = await resolveObjectiveIdForRest({ ref: objectiveRef, db });
-  const preflightObjective = await db.get<{ workspace_id: string; mission_id: string }>(
-    'SELECT workspace_id, mission_id FROM objectives WHERE id = ? AND deleted_at IS NULL',
+  const preflightObjective = await db.get<{ workspace_id: string }>(
+    'SELECT workspace_id FROM objectives WHERE id = ? AND deleted_at IS NULL',
     [preflightObjectiveId]
   );
   if (!preflightObjective) throw new ApiError(404, 'Objective not found');
@@ -170,11 +168,6 @@ async function preflightLaunch(objectiveRef: string): Promise<LaunchPreflight> {
     );
     await expireStaleExecutionRequests({ ctx: preflightCtx });
   }
-  return {
-    objectiveId: preflightObjectiveId,
-    workspaceId: preflightObjective.workspace_id,
-    missionId: preflightObjective.mission_id
-  };
 }
 
 /**
@@ -334,6 +327,35 @@ export async function launchObjectiveAsAgent(input: AgentLaunchInput): Promise<A
 
 // ---- Copyable prompt --------------------------------------------------------
 
+type ObjectiveDisplayRow = {
+  id: string;
+  mission_id: string;
+  project_id: string;
+  instruction_text: string;
+  launch_config_json: string | null;
+  resource_key: string | null;
+  display_key: string;
+  display_id: string;
+  mission_title: string;
+};
+
+/** The objective with its mission's display identity, for the copyable prompt and launch reads. */
+async function readObjectiveDisplayRow(
+  db: DatabaseClient,
+  objectiveId: string
+): Promise<ObjectiveDisplayRow> {
+  const row = await db.get<ObjectiveDisplayRow>(
+    `SELECT o.id, o.mission_id, o.project_id, o.instruction_text, o.launch_config_json,
+              o.resource_key, o.display_key, t.display_id, t.title AS mission_title
+         FROM objectives o
+         JOIN missions t ON t.id = o.mission_id
+        WHERE o.id = ? AND o.deleted_at IS NULL`,
+    [objectiveId]
+  );
+  if (!row) throw new ApiError(404, 'Objective not found');
+  return row;
+}
+
 /**
  * Assemble a prompt the user can paste into an agent they start themselves.
  * Mirrors the shape of the context `ovld launch` hands to agents: the
@@ -349,22 +371,11 @@ export async function getObjectivePrompt(objectiveRef: string): Promise<Objectiv
     permission: PERMISSIONS.OBJECTIVE_READ,
     db
   });
-  const row = await db.get<{
-    id: string;
-    mission_id: string;
-    instruction_text: string;
-    display_id: string;
-    display_key: string;
-    mission_title: string;
-  }>(
-    `SELECT o.id, o.mission_id, o.instruction_text, o.display_key,
-              t.display_id, t.title AS mission_title
-         FROM objectives o
-         JOIN missions t ON t.id = o.mission_id
-        WHERE o.id = ? AND o.deleted_at IS NULL`,
-    [objectiveId]
-  );
-  if (!row) throw new ApiError(404, 'Objective not found');
+  const row = await readObjectiveDisplayRow(db, objectiveId);
+  const objectiveDisplayId = formatObjectiveDisplayId({
+    missionDisplayId: row.display_id,
+    displayKey: row.display_key
+  });
 
   const prompt = [
     `# Overlord Agent Instructions`,
@@ -376,7 +387,7 @@ export async function getObjectivePrompt(objectiveRef: string): Promise<Objectiv
     ``,
     `- **Title:** ${row.mission_title}`,
     `- **Mission ID:** ${row.display_id} — pass this as \`--mission-id\``,
-    `- **Objective ID:** ${formatObjectiveDisplayId({ missionDisplayId: row.display_id, displayKey: row.display_key })} — pass this as \`--objective-id\`; never as \`--mission-id\``,
+    `- **Objective ID:** ${objectiveDisplayId} — pass this as \`--objective-id\`; never as \`--mission-id\``,
     ``,
     `### Objective`,
     ``,
@@ -390,7 +401,7 @@ export async function getObjectivePrompt(objectiveRef: string): Promise<Objectiv
     // Markdown code fences use backticks, which leave a shell with an unmatched
     // command substitution when a copied prompt is pasted into a terminal.
     // Indentation preserves a clearly copyable command without shell syntax.
-    `    ovld protocol attach --mission-id ${row.display_id} --objective-id ${formatObjectiveDisplayId({ missionDisplayId: row.display_id, displayKey: row.display_key })}`
+    `    ovld protocol attach --mission-id ${row.display_id} --objective-id ${objectiveDisplayId}`
   ].join('\n');
 
   return { objectiveId: row.id, missionId: row.mission_id, prompt };
@@ -408,16 +419,6 @@ export type ObjectiveEffectiveLaunchConfigQuery = {
   executionTargetId?: string | null;
 };
 
-type ObjectiveLaunchResolutionRow = {
-  id: string;
-  mission_id: string;
-  project_id: string;
-  launch_config_json: string | null;
-  resource_key: string | null;
-  display_id: string;
-  display_key: string;
-};
-
 /**
  * Shared read path for the copyable launch command and the effective launch
  * config: authorize `objective:read` in the objective's own workspace, then run
@@ -433,15 +434,7 @@ async function resolveObjectiveLaunchResolution(
     permission: PERMISSIONS.OBJECTIVE_READ,
     db
   });
-  const row = await db.get<ObjectiveLaunchResolutionRow>(
-    `SELECT o.id, o.mission_id, o.project_id, o.launch_config_json, o.resource_key,
-              o.display_key, t.display_id
-         FROM objectives o
-         JOIN missions t ON t.id = o.mission_id
-        WHERE o.id = ? AND o.deleted_at IS NULL`,
-    [objectiveId]
-  );
-  if (!row) throw new ApiError(404, 'Objective not found');
+  const row = await readObjectiveDisplayRow(db, objectiveId);
 
   const serviceCtx = await buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
   const launchTarget = await resolveLaunchExecutionTarget({

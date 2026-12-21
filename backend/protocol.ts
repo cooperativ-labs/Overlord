@@ -143,6 +143,17 @@ export const PROJECT_AUTOMATION_SUBCOMMANDS: readonly string[] = Object.entries(
   .map(([name]) => name);
 
 /**
+ * Whether the HTTP route must answer this invocation `Cache-Control: private,
+ * no-store`, as declared by the subcommand's `privateResponse`. False for an
+ * unknown subcommand.
+ */
+export function protocolResponseIsPrivate(subcommand: string, body: ProtocolRequestBody): boolean {
+  const entry = Object.hasOwn(SUBCOMMANDS, subcommand) ? SUBCOMMANDS[subcommand] : undefined;
+  const declared = entry?.privateResponse;
+  return declared === true || (typeof declared === 'function' && declared(body));
+}
+
+/**
  * Dispatch a single `ovld protocol <subcommand>` invocation to the service
  * layer. Throws `ApiError(404)` for unknown subcommands; service-layer
  * validation surfaces as `ServiceError` (mapped to HTTP status by the caller).

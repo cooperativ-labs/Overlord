@@ -22,7 +22,9 @@ export type Handler = (ctx: ServiceContext, body: ProtocolRequestBody) => unknow
  * A subcommand declares its RBAC permission and project automation admission.
  * Dispatch enforces non-null permissions unless the handler owns that gate.
  * When both address flags are supplied, dispatch validates their relationship
- * unless the command is addressed by objective alone.
+ * unless the command is addressed by objective alone. `privateResponse` marks
+ * responses that carry coordinator or mailbox state; the HTTP route answers
+ * them `Cache-Control: private, no-store` (always, or when the predicate holds).
  */
 export type SubcommandEntry = {
   handler: Handler;
@@ -30,6 +32,7 @@ export type SubcommandEntry = {
   projectAutomation: 'denied' | 'admitted' | 'admitted-with-project-id';
   dispatchGate?: 'permission' | 'handler';
   addressing?: 'mission-and-objective' | 'objective-only';
+  privateResponse?: true | ((body: ProtocolRequestBody) => boolean);
 };
 
 /** A group of subcommands, spread into the dispatch table in backend/protocol.ts. */
@@ -83,11 +86,23 @@ export function optionalBoolFlag({
   negatedName: string;
 }): boolean | undefined {
   if (boolFlag(body, negatedName)) return false;
+  return optionalBooleanFlag(body, name, () => new ApiError(400, `${name} must be true or false`));
+}
+
+/**
+ * Tri-state boolean from `--flag` / `--flag true|false`: undefined when absent,
+ * and `invalid()` thrown for any other value.
+ */
+export function optionalBooleanFlag(
+  body: ProtocolRequestBody,
+  name: string,
+  invalid: () => ApiError
+): boolean | undefined {
   const value = flagsOf(body)[name];
   if (value === undefined) return undefined;
   if (value === true || value === 'true') return true;
   if (value === false || value === 'false') return false;
-  throw new ApiError(400, `${name} must be true or false`);
+  throw invalid();
 }
 
 /** True when the flag appears at all, regardless of value. */
@@ -116,6 +131,36 @@ export function resolveInput(
     return payload;
   }
   return undefined;
+}
+
+/**
+ * `resolveInput` for an inline flag and its file flag that exclude each other.
+ * Checks in order: a non-string inline value (`invalid('type')`), both flags
+ * present (`invalid('both')`), then resolves the input.
+ */
+export function exclusiveTextInput(
+  body: ProtocolRequestBody,
+  inlineFlag: string,
+  fileFlag: string,
+  invalid: (reason: 'type' | 'both') => ApiError
+): string | undefined {
+  const flags = flagsOf(body);
+  if (flags[inlineFlag] !== undefined && typeof flags[inlineFlag] !== 'string') {
+    throw invalid('type');
+  }
+  if (flags[inlineFlag] !== undefined && flags[fileFlag] !== undefined) throw invalid('both');
+  return resolveInput(body, inlineFlag, fileFlag);
+}
+
+/**
+ * The trimmed coordinator key from `--coordinator-key` or `--coordinator-key-file`.
+ * A blank key comes back as '' so each caller applies its own blank policy.
+ */
+export function coordinatorKeyInput(
+  body: ProtocolRequestBody,
+  invalid: (reason: 'type' | 'both') => ApiError
+): string | undefined {
+  return exclusiveTextInput(body, '--coordinator-key', '--coordinator-key-file', invalid)?.trim();
 }
 
 /** Native session id: explicit flag wins, else the CLI's resolved value. */
