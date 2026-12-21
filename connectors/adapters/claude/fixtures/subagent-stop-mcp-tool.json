@@ -1,0 +1,68 @@
+{
+  "fixtureVersion": 1,
+  "kind": "native-payload",
+  "description": "Recorded Claude Code 2.1.353 mcp_tool hook inputs (claude -p against a scripted Messages API, isolated HOME and settings, stdio probe MCP server, 2026-12-20, coo:1574.v5sp). An mcp_tool SubagentStop hook fires for each foreground subagent with the parent's session_id, the subagent's agent_id and agent_type, and stop_hook_active templated as \"false\" then \"true\" on the stop that follows a block; answering {decision: block, reason} makes the subagent continue, and the parent sees only its final report. An mcp_tool PostToolUse hook matched to an MCP attach tool templates tool_input and tool_response as JSON strings; tool_response is the MCP content array. A subagent's Bash environment carries the parent's CLAUDE_CODE_SESSION_ID and no agent identifier (bashEnvNames), so ovld protocol attach cannot learn its agent_id: the inline subagent binding is written at PostToolUse (ADR 0193).",
+  "payload": {
+    "claudeCodeVersion": "2.1.353",
+    "parentSessionId": "1fd2939b-098f-4c37-a21a-b478851969a5",
+    "mcpAttachPostToolUse": {
+      "hook_event_name": "PostToolUse",
+      "session_id": "1fd2939b-098f-4c37-a21a-b478851969a5",
+      "agent_id": "a53c0f9bb5c7e2d97",
+      "tool_name": "mcp__probe__overlord_attach_session",
+      "tool_input": "{\"missionId\":\"coo:1\",\"executionRequestId\":\"R1\"}",
+      "tool_response": "[{\"type\":\"text\",\"text\":\"{\\\"mission\\\":{\\\"displayId\\\":\\\"coo:1\\\"},\\\"objective\\\":{\\\"displayId\\\":\\\"coo:1.abcd\\\"},\\\"coordination\\\":{\\\"executionRequestId\\\":\\\"R1\\\"},\\\"session\\\":{\\\"sessionKey\\\":\\\"sess_probe_R1\\\"},\\\"sessionKey\\\":\\\"sess_probe_R1\\\"}\"}]"
+    },
+    "subagentStopFirst": {
+      "hook_event_name": "SubagentStop",
+      "session_id": "1fd2939b-098f-4c37-a21a-b478851969a5",
+      "agent_id": "a53c0f9bb5c7e2d97",
+      "agent_type": "general-purpose",
+      "stop_hook_active": "false"
+    },
+    "subagentStopAfterBlock": {
+      "hook_event_name": "SubagentStop",
+      "session_id": "1fd2939b-098f-4c37-a21a-b478851969a5",
+      "agent_id": "a53c0f9bb5c7e2d97",
+      "agent_type": "general-purpose",
+      "stop_hook_active": "true"
+    },
+    "unrelatedSubagentStop": {
+      "hook_event_name": "SubagentStop",
+      "session_id": "1fd2939b-098f-4c37-a21a-b478851969a5",
+      "agent_id": "a2279b778df2b520c",
+      "agent_type": "general-purpose",
+      "stop_hook_active": "false"
+    },
+    "bashEnvNames": [
+      "AI_AGENT",
+      "CLAUDECODE",
+      "CLAUDE_CODE_CHILD_NOTES_DIR",
+      "CLAUDE_CODE_CHILD_SESSION",
+      "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+      "CLAUDE_CODE_ENTRYPOINT",
+      "CLAUDE_CODE_EXECPATH",
+      "CLAUDE_CODE_MESSAGING_SOCKET",
+      "CLAUDE_CODE_MESSAGING_TOKEN",
+      "CLAUDE_CODE_PERSONS_COREDUMP_FILTER",
+      "CLAUDE_CODE_SESSION_ATTENDED",
+      "CLAUDE_CODE_SESSION_ID",
+      "CLAUDE_CODE_STARTER_READS_FOLDER_SETTINGS",
+      "CLAUDE_EFFORT",
+      "CLAUDE_PID",
+      "PATH"
+    ]
+  },
+  "assert": {
+    "requiredPaths": [
+      "mcpAttachPostToolUse.agent_id",
+      "mcpAttachPostToolUse.tool_response",
+      "mcpAttachPostToolUse.tool_input",
+      "subagentStopFirst.agent_id",
+      "subagentStopFirst.session_id",
+      "subagentStopFirst.stop_hook_active",
+      "subagentStopAfterBlock.stop_hook_active",
+      "unrelatedSubagentStop.agent_id"
+    ]
+  }
+}

@@ -40,11 +40,29 @@ const HOOK_TOOLS = {
   overlord_hook_interrupt: {
     event: 'Interrupt',
     fields: ['hook_event_name', 'session_id', 'cwd', 'prompt_id', 'source', 'reason', 'via']
+  },
+  // Inline subagent delivery reminder (ADR 0193): bind a subagent's own inline attach, then
+  // remind it once at its SubagentStop while the request is undelivered.
+  overlord_hook_subagent_attach: {
+    event: 'PostToolUse',
+    fields: [
+      'hook_event_name',
+      'session_id',
+      'cwd',
+      'agent_id',
+      'tool_name',
+      'tool_input',
+      'tool_response'
+    ]
+  },
+  overlord_hook_subagent_stop: {
+    event: 'SubagentStop',
+    fields: ['hook_event_name', 'session_id', 'cwd', 'agent_id', 'stop_hook_active']
   }
 };
 
 /** Object-valued hook fields arrive JSON-encoded through `${path}` templating. */
-const HOOK_JSON_FIELDS = new Set(['tool_input', 'background_tasks']);
+const HOOK_JSON_FIELDS = new Set(['tool_input', 'tool_response', 'background_tasks']);
 /** Follow-up recording keeps the old fire-and-forget latency: answer by then, finish later. */
 const HOOK_PROMPT_BUDGET_MS = 3_000;
 const HOOK_CAPTURE_BUDGET_MS = 10_000;
@@ -52,7 +70,13 @@ const HOOK_CAPTURE_BUDGET_MS = 10_000;
 const HOOK_STOP_STEP_BUDGET_MS = 10_000;
 /** The Interrupt record: one bounded backend write; the answer is always `{}`. */
 const HOOK_INTERRUPT_BUDGET_MS = 5_000;
+/** The subagent attach binding is local only; the SubagentStop step is one bounded read. */
+const HOOK_SUBAGENT_BIND_BUDGET_MS = 5_000;
+const HOOK_SUBAGENT_STOP_BUDGET_MS = 10_000;
 const HOOK_MAX_STDOUT_CHARS = 1_000_000;
+/** Same patterns as cli/src/subagent-binding.ts; the CLI re-checks and confirms. */
+const BASH_INLINE_ATTACH = /\bprotocol\s+attach\b[^\n;&|]*?--execution-request-id(?:\s+|=)/;
+const MCP_ATTACH_TOOL = /^mcp__.+__overlord_attach_session$/;
 
 function hookAnswer(output) {
   return { content: [{ type: 'text', text: JSON.stringify(output) }] };
@@ -137,6 +161,30 @@ function hasIndexedSession(sessionId) {
   return existsSync(path.join(hookDataDir(), 'native-session-index', key));
 }
 
+/** Same key as cli/src/subagent-binding.ts `subagentBindingPath`. */
+function hasSubagentBinding(sessionId, agentId) {
+  const key = createHash('sha256')
+    .update(`${DEFAULT_AGENT}\0${sessionId}\0${agentId}`)
+    .digest('hex');
+  return existsSync(path.join(hookDataDir(), 'hook-subagent-bindings', key));
+}
+
+/** Only a subagent's (non-empty agent_id) attach to an inline request can bind. */
+function isSubagentInlineAttach(payload) {
+  if (typeof payload.session_id !== 'string' || typeof payload.agent_id !== 'string') return false;
+  const input = payload.tool_input;
+  if (!input || typeof input !== 'object') return false;
+  if (payload.tool_name === 'Bash') {
+    return typeof input.command === 'string' && BASH_INLINE_ATTACH.test(input.command);
+  }
+  return (
+    typeof payload.tool_name === 'string' &&
+    MCP_ATTACH_TOOL.test(payload.tool_name) &&
+    typeof input.executionRequestId === 'string' &&
+    input.executionRequestId !== ''
+  );
+}
+
 function hookCwd(payload) {
   const cwd = typeof payload.cwd === 'string' ? payload.cwd : '';
   try {
@@ -216,7 +264,7 @@ export async function callHookTool(name, args) {
   if (payload.hook_event_name !== spec.event) return hookAnswer({});
   const cwd = hookCwd(payload);
 
-  if (spec.event === 'PostToolUse') {
+  if (name === 'overlord_hook_post_tool_use') {
     // File capture needs the explicit launch objective; the native-session index never applies.
     if (!envValue('OVERLORD_OBJECTIVE_ID')) return hookAnswer({});
     await runOvldHook(['protocol', 'capture-change', '--agent', DEFAULT_AGENT], payload, {
@@ -282,5 +330,49 @@ export async function callHookTool(name, args) {
       { cwd, timeoutMs: HOOK_INTERRUPT_BUDGET_MS }
     );
     return hookAnswer({});
+  }
+
+  if (name === 'overlord_hook_subagent_attach') {
+    // Neither the launch environment nor the native-session index
+    // applies: they name the parent's objective.
+    if (!isSubagentInlineAttach(payload)) return hookAnswer({});
+    await runOvldHook(
+      [
+        'protocol',
+        'hook-event',
+        '--agent',
+        DEFAULT_AGENT,
+        '--hook-type',
+        'PostToolUse',
+        '--payload-file',
+        '-'
+      ],
+      payload,
+      { cwd, timeoutMs: HOOK_SUBAGENT_BIND_BUDGET_MS }
+    );
+    return hookAnswer({});
+  }
+
+  if (spec.event === 'SubagentStop') {
+    if (payload.stop_hook_active === true) return hookAnswer({});
+    if (typeof payload.session_id !== 'string' || typeof payload.agent_id !== 'string') {
+      return hookAnswer({});
+    }
+    if (!hasSubagentBinding(payload.session_id, payload.agent_id)) return hookAnswer({});
+    const result = await runOvldHook(
+      [
+        'protocol',
+        'hook-event',
+        '--agent',
+        DEFAULT_AGENT,
+        '--hook-type',
+        'SubagentStop',
+        '--payload-file',
+        '-'
+      ],
+      payload,
+      { cwd, timeoutMs: HOOK_SUBAGENT_STOP_BUDGET_MS }
+    );
+    return hookAnswer(hookEventOutput(result));
   }
 }

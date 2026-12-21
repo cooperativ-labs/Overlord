@@ -382,7 +382,7 @@ sessionLifecycle:
 
   hook-event:
     transport: protocol
-    cliSummary: 'Record a connector lifecycle hook (UserPromptSubmit, Stop, Interrupt)'
+    cliSummary: 'Record a connector lifecycle hook (UserPromptSubmit, Stop, Interrupt; native SubagentStop reminder)'
     cliObjectiveScope: true
     cliCacheOptionalSessionKey: true
     description: 'Record a connector lifecycle hook: a UserPromptSubmit follow-up, the Stop delivery status (ADR 0087), or an Interrupt of the turn (ADR 0192)'
@@ -405,7 +405,7 @@ sessionLifecycle:
     promptInput:
       flag: --prompt
       fileAlternative: --prompt-file
-    hookTypes: [UserPromptSubmit, Stop, Interrupt]
+    hookTypes: [UserPromptSubmit, Stop, Interrupt, PostToolUse, SubagentStop]
     rules:
       - 'UserPromptSubmit records one user_follow_up mission event, idempotent on hook type, mission, native session or session, turn index and prompt hash; it never reopens execution'
       - 'Stop is read-only and returns deliveryStatus { needed, reason }: needed only for an open session located by --session-key whose objective is executing, undelivered, and whose latest activity is not an ask. It records no event'
@@ -419,6 +419,8 @@ sessionLifecycle:
       - 'The Stop reminder hookOutput is {decision: continue, reason} for Antigravity and {decision: block, reason} for Claude and Codex; it is also skipped when the payload sets continuation_active or fullyIdle false (ADR 0090)'
       - "Interrupt (Claude Code 2.1.335+, ADR 0192) records one alert mission event for an open session located by --session-key, idempotent on mission, session and --turn-index (the native prompt_id); payload { hookType: Interrupt, interruption: { by, source, reason, via, promptId } } where by is person (source user), session, system or unknown and source, reason and via are the native tokens or null. It writes one server-authored interruption mailbox message (operation id interrupt:<eventId>) to the coordinator of the session's newest unsealed coordinated request, and none for an uncoordinated, delivered or unknown session. It changes no objective, session or delivery state and never means delivery or failure. Returns { eventId, objectiveId, sessionId, interruption, coordinatorNotified }; hookOutput is always {}"
       - 'Stop returns needed false while an Interrupt alert is the session latest event (ADR 0192)'
+      - 'PostToolUse and SubagentStop are native mode only, for Claude, and the backend never receives them as hook types (ADR 0193). PostToolUse in a subagent (non-empty agent_id) binds (agent, native session_id, agent_id) to the inline execution request it attached to, in owner-only CLI hook state: an MCP attach tool call (mcp__*__overlord_attach_session) whose response names the same executionRequestId, or a Bash ovld protocol attach --execution-request-id confirmed by the receipt that attach writes. It posts nothing. The launch environment and the native-session index never bind a subagent'
+      - 'SubagentStop for a bound subagent reads the Stop delivery status (--hook-type Stop with the bound mission and session key) and, while needed, answers {decision: block, reason} once per native session, agent and execution request; a delivered request removes the binding. Missing session_id or agent_id, an unbound or unrelated subagent, stop_hook_active, a backend error and every other failure answer {} (ADR 0193)'
     sideEffects:
       - appends-mission-event-type-user_follow_up-for-UserPromptSubmit
       - appends-mission-event-type-alert-and-one-interruption-mailbox-message-for-Interrupt

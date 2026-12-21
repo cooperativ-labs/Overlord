@@ -24,6 +24,18 @@ import {
 } from './hook-binding.js';
 import { writeNativeSessionId } from './native-session.js';
 import { asRecord, asRecordOrNull } from './records.js';
+import {
+  bashInlineAttachRequest,
+  bindingFromMcpAttach,
+  hasSubagentReminder,
+  isMcpAttachTool,
+  markSubagentReminder,
+  readInlineAttachReceipt,
+  readSubagentBinding,
+  removeSubagentBinding,
+  type SubagentBinding,
+  writeSubagentBinding
+} from './subagent-binding.js';
 
 /**
  * `ovld protocol hook-event --agent <key> --payload-file -` — the native hook entry point.
@@ -39,10 +51,21 @@ import { asRecord, asRecordOrNull } from './records.js';
  * an exception.
  */
 
-export const NATIVE_HOOK_TYPES = ['UserPromptSubmit', 'Stop', 'Interrupt'] as const;
+export const NATIVE_HOOK_TYPES = [
+  'UserPromptSubmit',
+  'Stop',
+  'Interrupt',
+  'PostToolUse',
+  'SubagentStop'
+] as const;
 
 /** Harnesses whose native `Interrupt` event Overlord records (Claude Code 2.1.335+, ADR 0192). */
 const INTERRUPT_AGENTS: ReadonlySet<string> = new Set(['claude']);
+/**
+ * Harnesses whose subagents Overlord reminds to deliver an inline request (ADR 0193): a
+ * PostToolUse after a subagent's attach binds it, and its SubagentStop is answered once.
+ */
+const SUBAGENT_REMINDER_AGENTS: ReadonlySet<string> = new Set(['claude']);
 export type NativeHookType = (typeof NATIVE_HOOK_TYPES)[number];
 
 export type NativeHookEventResult = {
@@ -62,13 +85,18 @@ export type NativeHookEventResult = {
     | 'background_tasks_running'
     | 'no_session_key'
     | 'already_reminded'
-    | 'backend_error';
+    | 'backend_error'
+    | 'not_subagent'
+    | 'not_attach'
+    | 'attach_unconfirmed'
+    | 'delivered';
   eventId?: string | null;
   objectiveId?: string | null;
   sessionId?: string | null;
   deliveryStatus?: { needed: boolean; reason: string | null };
   interruption?: { by: string; source: string | null; reason: string | null; via: string | null };
   coordinatorNotified?: boolean;
+  subagentBinding?: { executionRequestId: string; objectiveId: string | null };
   hookOutput: Record<string, unknown>;
 };
 
@@ -258,6 +286,14 @@ export async function runNativeHookEvent({
   if (!isNativeHookType(hookType)) return skip('unsupported_event', hookType);
   if (hookType === 'Interrupt' && !INTERRUPT_AGENTS.has(normalizedAgent)) {
     return skip('unsupported_event', hookType);
+  }
+  if (hookType === 'PostToolUse' || hookType === 'SubagentStop') {
+    // Subagent hooks never use the launch binding or the native-session index: those name the
+    // parent's objective. Only the subagent's own inline attach binds it (ADR 0193).
+    if (!SUBAGENT_REMINDER_AGENTS.has(normalizedAgent)) return skip('unsupported_event', hookType);
+    return hookType === 'PostToolUse'
+      ? bindInlineSubagent(normalizedAgent, payload)
+      : remindInlineSubagent(backend, normalizedAgent, payload);
   }
 
   const nativeSessionId =
@@ -463,6 +499,145 @@ export async function runNativeHookEvent({
     hookOutput: stopContinueOutput(
       normalizedAgent,
       `[Overlord] ${deliveryStatus.reason ?? fallbackReason}`
+    )
+  };
+}
+
+/** The subagent identity a hook payload carries: the parent's session id plus its own agent id. */
+function subagentIdentity(
+  agent: string,
+  payload: unknown
+): { agent: string; nativeSessionId: string; agentId: string } | null {
+  const nativeSessionId = stringOrNull(readPath(payload, 'session_id'))?.trim();
+  const agentId = stringOrNull(readPath(payload, 'agent_id'))?.trim();
+  if (!nativeSessionId || !agentId || agentId.length > 256) return null;
+  return { agent, nativeSessionId, agentId };
+}
+
+/**
+ * PostToolUse inside a subagent: a successful attach to an inline execution request binds
+ * (parent session, agent id) to that request. Local only; nothing is sent to the backend.
+ *
+ * An MCP attach is confirmed by its response naming the same request. A Bash `ovld protocol
+ * attach --execution-request-id` is confirmed by the receipt that attach wrote from the server
+ * response. The main agent (no agent id) never binds.
+ */
+function bindInlineSubagent(agent: string, payload: unknown): NativeHookEventResult {
+  const hookType = 'PostToolUse';
+  const skip = (skipped: NonNullable<NativeHookEventResult['skipped']>): NativeHookEventResult => ({
+    hookType,
+    recorded: false,
+    skipped,
+    hookOutput: {}
+  });
+  const identity = subagentIdentity(agent, payload);
+  if (!identity) return skip('not_subagent');
+  const toolName = readPath(payload, 'tool_name');
+  let toolInput = readPath(payload, 'tool_input');
+  if (typeof toolInput === 'string') {
+    try {
+      toolInput = JSON.parse(toolInput) as unknown;
+    } catch {
+      toolInput = null;
+    }
+  }
+  let binding: SubagentBinding | null = null;
+  if (toolName === 'Bash') {
+    const requestId = bashInlineAttachRequest(asRecordOrNull(toolInput)?.command);
+    if (!requestId) return skip('not_attach');
+    binding = readInlineAttachReceipt(requestId);
+  } else if (isMcpAttachTool(toolName)) {
+    if (!asRecordOrNull(toolInput)?.executionRequestId) return skip('not_attach');
+    binding = bindingFromMcpAttach(toolInput, readPath(payload, 'tool_response'));
+  } else {
+    return skip('not_attach');
+  }
+  if (!binding) return skip('attach_unconfirmed');
+  if (!writeSubagentBinding(identity, binding)) return skip('attach_unconfirmed');
+  return {
+    hookType,
+    recorded: false,
+    subagentBinding: {
+      executionRequestId: binding.executionRequestId,
+      objectiveId: binding.objectiveId
+    },
+    hookOutput: {}
+  };
+}
+
+/**
+ * SubagentStop: remind a bound subagent once per (session, agent, request) while its request is
+ * undelivered. The delivered check is the Stop hook's read-only delivery status for the bound
+ * session key; nothing is recorded. Every other case answers {}.
+ */
+async function remindInlineSubagent(
+  backend: Pick<BackendClient, 'post'>,
+  agent: string,
+  payload: unknown
+): Promise<NativeHookEventResult> {
+  const hookType = 'SubagentStop';
+  const skip = (skipped: NonNullable<NativeHookEventResult['skipped']>): NativeHookEventResult => ({
+    hookType,
+    recorded: false,
+    skipped,
+    hookOutput: {}
+  });
+  const identity = subagentIdentity(agent, payload);
+  if (!identity) return skip('not_subagent');
+  if (isTrue(readPath(payload, 'stop_hook_active'))) return skip('stop_hook_active');
+  const binding = readSubagentBinding(identity);
+  if (!binding) return skip('unbound');
+  if (hasSubagentReminder(identity, binding.executionRequestId)) return skip('already_reminded');
+  let result: Record<string, unknown>;
+  try {
+    result = asRecord(
+      await backend.post<unknown>({
+        path: '/api/protocol/hook-event',
+        body: {
+          args: [],
+          positional: [],
+          flags: {
+            '--hook-type': 'Stop',
+            '--mission-id': binding.missionId,
+            '--session-key': binding.sessionKey
+          },
+          fileInputs: {}
+        }
+      })
+    );
+  } catch {
+    return skip('backend_error');
+  }
+  const status = asRecord(result.deliveryStatus);
+  const deliveryStatus = { needed: status.needed === true, reason: stringOrNull(status.reason) };
+  const base = {
+    hookType,
+    recorded: false,
+    objectiveId: stringOrNull(result.objectiveId),
+    sessionId: stringOrNull(result.sessionId),
+    deliveryStatus,
+    subagentBinding: {
+      executionRequestId: binding.executionRequestId,
+      objectiveId: binding.objectiveId
+    }
+  };
+  if (!deliveryStatus.needed) {
+    removeSubagentBinding(identity);
+    return { ...base, skipped: 'delivered', hookOutput: {} };
+  }
+  // No marker, no block: without it the reminder could repeat on every stop.
+  if (!markSubagentReminder(identity, binding.executionRequestId)) {
+    return { ...base, skipped: 'backend_error', hookOutput: {} };
+  }
+  const objective = binding.objectiveId ? ` for objective ${binding.objectiveId}` : '';
+  return {
+    ...base,
+    hookOutput: stopContinueOutput(
+      agent,
+      `[Overlord] You attached to inline request ${binding.executionRequestId}${objective} and ` +
+        'have not delivered it. If the work is complete, deliver it now (overlord_deliver_session, ' +
+        'or `ovld protocol deliver`). If you cannot, say why in your final report. This reminder ' +
+        'is shown once.'
     )
   };
 }

@@ -35,7 +35,9 @@ const TEST_RUNNER = { runnerInstanceId: 'test-runner' };
 
 function gitRepo(prefix: string, files: Record<string, string>): string {
   const dir = createIsolatedCheckout(prefix);
-  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir, env: GIT_ENV });
+  // createIsolatedCheckout already ran `git init`, and re-running init ignores `-b`, so name the
+  // unborn branch directly instead of depending on the machine's init.defaultBranch.
+  execFileSync('git', ['symbolic-ref', 'HEAD', 'refs/heads/main'], { cwd: dir, env: GIT_ENV });
   for (const [name, content] of Object.entries(files)) writeFileSync(path.join(dir, name), content);
   execFileSync('git', ['add', '.'], { cwd: dir, env: GIT_ENV });
   execFileSync('git', ['commit', '-q', '-m', 'base'], { cwd: dir, env: GIT_ENV });

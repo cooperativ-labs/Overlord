@@ -23,6 +23,7 @@ import { type PreparedAttempt } from '../operation-attempts.js';
 import { printKeyValue } from '../output.js';
 import { inheritedLaunchScratchDir } from '../project-tmp.js';
 import { readCachedSessionKey, writeCachedSessionKey } from '../session-key.js';
+import { writeInlineAttachReceipt } from '../subagent-binding.js';
 
 import { type ProtocolContext } from './protocol-handlers.js';
 import { asRecord, type JsonRecord } from './shared.js';
@@ -362,6 +363,20 @@ export function recordProtocolSession(
           workingDirectory,
           missionId,
           objectiveId: attachedObjectiveId
+        });
+      }
+      // An inline attach leaves a receipt keyed by its execution request, so the PostToolUse hook
+      // of a subagent that ran this attach can bind itself without parsing our output (ADR 0193).
+      const inlineRequestId =
+        typeof flags['--execution-request-id'] === 'string'
+          ? flags['--execution-request-id'].trim()
+          : '';
+      if (subcommand === 'attach' && inlineRequestId) {
+        writeInlineAttachReceipt({
+          executionRequestId: inlineRequestId,
+          missionId,
+          objectiveId: attachedObjectiveId,
+          sessionKey: resultRecord.sessionKey
         });
       }
       // Store the exact objective binding used by capture-change. The hook must

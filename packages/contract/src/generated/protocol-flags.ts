@@ -424,7 +424,7 @@ export const PROTOCOL_COMMANDS: Readonly<Record<string, ProtocolCommandDefinitio
   },
   'hook-event': {
     transport: "protocol",
-    summary: "Record a connector lifecycle hook (UserPromptSubmit, Stop, Interrupt)",
+    summary: "Record a connector lifecycle hook (UserPromptSubmit, Stop, Interrupt; native SubagentStop reminder)",
     requiredFlags: [["--hook-type"]],
     optionalFlags: ["--prompt","--prompt-file","--mission-id","--objective-id","--session-key","--external-session-id","--turn-index","--interrupt-source","--interrupt-reason","--interrupt-via","--agent","--payload-file","--hook-output"],
     cliOnlyFlags: [],
