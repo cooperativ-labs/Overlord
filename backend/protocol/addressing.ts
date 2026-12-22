@@ -1,8 +1,8 @@
 import { missionDisplayIdFromObjectiveRef, type ProtocolRequestBody } from '@overlord/contract';
 
 import { hashSessionKey } from '../../packages/core/service/util.ts';
-import { projectInTokenScope, serviceDatabaseClient } from '../db.ts';
-import { ApiError } from '../errors.ts';
+import { serviceDatabaseClient } from '../db.ts';
+import { findMissionByDisplayIdInWorkspaces } from '../rbac.ts';
 
 import { ProjectSelectionRequiredError, resolveProjectRefChoices } from './project-refs.ts';
 
@@ -95,16 +95,13 @@ export async function deriveProtocolWorkspaceId(
     );
     if (byId) return byId.workspace_id;
 
-    const byDisplay = await db.all<{ workspace_id: string; project_id: string }>(
-      `SELECT workspace_id, project_id FROM missions
-        WHERE display_id = ? AND deleted_at IS NULL AND workspace_id IN (${placeholders})`,
-      [missionRef, ...workspaceIds]
-    );
-    const visible = byDisplay.filter(row => projectInTokenScope(row.project_id));
-    if (visible.length > 1) {
-      throw new ApiError(409, `Mission reference is ambiguous across workspaces: ${missionRef}`);
-    }
-    if (visible[0]) return visible[0].workspace_id;
+    const byDisplay = await findMissionByDisplayIdInWorkspaces({
+      displayId: missionRef,
+      workspaceIds,
+      db,
+      ambiguousMessage: `Mission reference is ambiguous across workspaces: ${missionRef}`
+    });
+    if (byDisplay) return byDisplay.workspace_id;
   }
 
   // Human project references (slug/name) are unique per workspace only, so this

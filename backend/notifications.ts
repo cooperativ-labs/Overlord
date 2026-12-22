@@ -16,8 +16,8 @@ import {
   getAuthorizedWorkspacesContext,
   getResourceLookupWorkspaceIds,
   projectInTokenScope,
-  requireDatabaseClient,
-  resolveActiveProfileId
+  requireCallerProfileId,
+  requireDatabaseClient
 } from './db.ts';
 import { ApiError } from './errors.ts';
 import { notificationBody, notificationSubject } from './notification-presentation.ts';
@@ -72,12 +72,6 @@ function toNotificationDto(row: NotificationRow): NotificationDto {
       )
     }
   };
-}
-
-async function activeNotificationProfileId(db: DatabaseClient): Promise<string> {
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
-  return profileId;
 }
 
 /**
@@ -141,7 +135,7 @@ function expectedRevision(body: unknown): number {
 
 export async function listNotifications(): Promise<NotificationDto[]> {
   const db = requireDatabaseClient();
-  const profileId = await activeNotificationProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const rows = await db.all<NotificationRow>(
     `SELECT n.id, n.workspace_id, n.recipient_profile_id, n.type, n.mission_id, n.objective_id,
             n.created_at, n.read_at, n.revision, n.deleted_at, m.project_id, m.title AS mission_title,
@@ -159,7 +153,7 @@ export async function listNotifications(): Promise<NotificationDto[]> {
 
 export async function markNotificationRead(id: string, body: unknown): Promise<NotificationDto> {
   const db = requireDatabaseClient();
-  const profileId = await activeNotificationProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const revision = expectedRevision(body);
   return db.transaction(async tx => {
     const existing = await ownedNotificationRow(tx, profileId, id);
@@ -190,7 +184,7 @@ export async function markNotificationRead(id: string, body: unknown): Promise<N
 
 export async function dismissNotification(id: string, body: unknown): Promise<void> {
   const db = requireDatabaseClient();
-  const profileId = await activeNotificationProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const revision = expectedRevision(body);
   await db.transaction(async tx => {
     const existing = await ownedNotificationRow(tx, profileId, id);

@@ -47,6 +47,7 @@ import { recordRunnerBranchEvent } from '../branching/branch-activity.ts';
 import {
   buildWebappServiceContextForWorkspace,
   DATABASE_DIALECT,
+  findProjectWorkspaceId,
   getClientDeviceIdentity,
   nowIso,
   recordChange,
@@ -120,15 +121,6 @@ async function requestRunnerContext(
   return workspaceServiceContext(row.workspace_id, actor, clientDevice);
 }
 
-/** The workspace that owns project `projectId` by id, or `null` (slug/name refs fall through). */
-async function directProjectWorkspaceId(projectId: string): Promise<string | null> {
-  const row = (await requireDatabaseClient().get(
-    `SELECT workspace_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
-    [projectId]
-  )) as { workspace_id: string } | undefined;
-  return row?.workspace_id ?? null;
-}
-
 /**
  * The caller's runner scope: every workspace the caller is an active member of
  * across organizations (every role grants `execution_request:claim`),
@@ -140,7 +132,7 @@ async function resolveRunnerScopes(
 ): Promise<Array<{ workspaceId: string; workspaceUserId: string }>> {
   const scopes = await callerWorkspaceMemberships();
   if (projectId) {
-    const owningWorkspaceId = await directProjectWorkspaceId(projectId);
+    const owningWorkspaceId = await findProjectWorkspaceId(projectId);
     if (owningWorkspaceId) return scopes.filter(scope => scope.workspaceId === owningWorkspaceId);
   }
   return scopes;

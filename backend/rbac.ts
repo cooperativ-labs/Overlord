@@ -8,19 +8,20 @@ import {
 import { type DatabaseClient } from '@overlord/database';
 
 import { loadWorkspaceActorRoles } from '../packages/core/service/actor-permissions.ts';
-import { projectAllowed } from '../packages/core/service/context.ts';
 
 import {
   assertWorkspaceInSnapshot,
   findActiveMembershipId,
   getActiveTokenId,
-  getActiveTokenProjectIds,
   getActiveTokenScopes,
   getAuthorizedWorkspace,
   getAuthorizedWorkspacesContext,
   getImplicitWorkspaceIdOrNull,
   getResourceLookupWorkspaceIds,
+  projectInTokenScope,
+  requireCallerProfileId,
   requireDatabaseClient,
+  requireProjectWorkspaceId,
   resolveActiveProfileId,
   resolveCallerProfileIdOrLoopbackOperator,
   type WorkspaceActorScope
@@ -142,8 +143,7 @@ export async function requireWorkspacePermission({
     assertWorkspaceInSnapshot(workspaceId);
     return authorized.workspaceUserId;
   }
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId(db);
   const membershipId = await findActiveMembershipId(workspaceId, profileId, db);
   if (!membershipId) throw notFound();
   if (!(await canAny(membershipId))) throw denied();
@@ -392,19 +392,44 @@ export async function requireProjectPermission({
   permission: Permission;
   db?: DatabaseClient;
 }): Promise<AuthorizedWorkspaceScope> {
-  const project = (await db.get(
-    `SELECT workspace_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
-    [projectId]
-  )) as { workspace_id: string } | undefined;
-  if (!project) throw new ApiError(404, 'Project not found');
-  if (!projectAllowed(projectId, getActiveTokenProjectIds()))
-    throw new ApiError(404, 'Project not found');
+  const projectWorkspaceId = await requireProjectWorkspaceId(projectId, { db });
+  if (!projectInTokenScope(projectId)) throw new ApiError(404, 'Project not found');
   return requireWorkspaceScope({
-    workspaceId: project.workspace_id,
+    workspaceId: projectWorkspaceId,
     permission,
     db,
     notFoundMessage: 'Project not found'
   });
+}
+
+/**
+ * The live mission with display id `displayId` among `workspaceIds`, restricted
+ * to projects in the active token's scope, or `undefined` when none matches.
+ * Display ids are unique per workspace only, so more than one visible match
+ * throws ApiError 409 with the caller's `ambiguousMessage`.
+ */
+export async function findMissionByDisplayIdInWorkspaces({
+  displayId,
+  workspaceIds,
+  db,
+  ambiguousMessage
+}: {
+  displayId: string;
+  workspaceIds: readonly string[];
+  db: DatabaseClient;
+  ambiguousMessage: string;
+}): Promise<{ id: string; workspace_id: string; project_id: string } | undefined> {
+  if (workspaceIds.length === 0) return undefined;
+  const rows = await db.all<{ id: string; workspace_id: string; project_id: string }>(
+    `SELECT id, workspace_id, project_id FROM missions
+      WHERE display_id = ?
+        AND workspace_id IN (${workspaceIds.map(() => '?').join(', ')})
+        AND deleted_at IS NULL`,
+    [displayId, ...workspaceIds]
+  );
+  const visibleRows = rows.filter(row => projectInTokenScope(row.project_id));
+  if (visibleRows.length > 1) throw new ApiError(409, ambiguousMessage);
+  return visibleRows[0];
 }
 
 /** Resolve a mission's owning workspace and authorize it there, independent of
@@ -430,23 +455,15 @@ export async function requireMissionPermission({
   if (!resolved) {
     const workspaceIds = await getResourceLookupWorkspaceIds(db);
     if (workspaceIds.length === 0) throw notFound();
-    const rows = await db.all<{ id: string; workspace_id: string; project_id: string }>(
-      `SELECT id, workspace_id, project_id FROM missions
-        WHERE display_id = ?
-          AND workspace_id IN (${workspaceIds.map(() => '?').join(', ')})
-          AND deleted_at IS NULL`,
-      [missionRef, ...workspaceIds]
-    );
-    const visibleRows = rows.filter(row =>
-      projectAllowed(row.project_id, getActiveTokenProjectIds())
-    );
-    if (visibleRows.length > 1) {
-      throw new ApiError(409, `Mission reference is ambiguous in this organization: ${missionRef}`);
-    }
-    resolved = visibleRows[0];
+    resolved = await findMissionByDisplayIdInWorkspaces({
+      displayId: missionRef,
+      workspaceIds,
+      db,
+      ambiguousMessage: `Mission reference is ambiguous in this organization: ${missionRef}`
+    });
   }
   if (!resolved) throw notFound();
-  if (!projectAllowed(resolved.project_id, getActiveTokenProjectIds())) throw notFound();
+  if (!projectInTokenScope(resolved.project_id)) throw notFound();
   const scope = await requireWorkspaceScope({
     workspaceId: resolved.workspace_id,
     permission,

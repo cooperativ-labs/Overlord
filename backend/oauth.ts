@@ -5,7 +5,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { configuredMcpPublicOrigin, parseHttpOrigin } from '../mcp/public-origin.ts';
 
 import { listWorkspaceConsentOrganizations } from './auth.ts';
-import { resolveActiveProfileId } from './db.ts';
+import { requireCallerProfileId } from './db.ts';
 import { ApiError } from './errors.ts';
 import { configuredWebPublicUrl, webPublicBaseUrl } from './public-url.ts';
 import { requirePermission } from './rbac.ts';
@@ -352,8 +352,7 @@ export function handleOAuthRegister(req: Request, res: Response): void {
 
 export async function handleOAuthRequestInfo(req: Request, res: Response): Promise<void> {
   const parsed = validateAuthorizationRequest(req);
-  const profileId = await resolveActiveProfileId();
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId();
   const organizations = await listWorkspaceConsentOrganizations(profileId);
   res.json({
     clientName: parsed.client.clientName,
@@ -383,8 +382,7 @@ async function resolveOAuthConsent(req: Request): Promise<{
   workspaceIds: string[];
   issuanceWorkspace: OAuthWorkspaceChoice;
 }> {
-  const profileId = await resolveActiveProfileId();
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId();
   const organizations = await listWorkspaceConsentOrganizations(profileId);
   const requestedOrganizationId = bodyString(req, 'organizationId');
   const organization = requestedOrganizationId

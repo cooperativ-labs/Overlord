@@ -435,11 +435,41 @@ export async function resolveActiveProfileId(
  * Use for operations that must never run for an anonymous/loopback caller.
  */
 export async function requireCallerProfileId(
-  client: DatabaseClient = requireDatabaseClient()
+  client: DatabaseClient = requireDatabaseClient(),
+  message = 'Authentication required'
 ): Promise<string> {
   const profileId = await resolveActiveProfileId(client);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  if (!profileId) throw new ApiError(401, message);
   return profileId;
+}
+
+/** The workspace owning live (not soft-deleted) project `projectId`, or `null`. */
+export async function findProjectWorkspaceId(
+  projectId: string,
+  client: DatabaseClient = requireDatabaseClient()
+): Promise<string | null> {
+  const row = await client.get<{ workspace_id: string }>(
+    `SELECT workspace_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
+    [projectId]
+  );
+  return row?.workspace_id ?? null;
+}
+
+/**
+ * The workspace owning live project `projectId`, or ApiError(`status`,
+ * `message`) — 404 "Project not found" by default — when it does not exist.
+ */
+export async function requireProjectWorkspaceId(
+  projectId: string,
+  {
+    db = requireDatabaseClient(),
+    status = 404,
+    message = 'Project not found'
+  }: { db?: DatabaseClient; status?: number; message?: string } = {}
+): Promise<string> {
+  const workspaceId = await findProjectWorkspaceId(projectId, db);
+  if (!workspaceId) throw new ApiError(status, message);
+  return workspaceId;
 }
 
 /**

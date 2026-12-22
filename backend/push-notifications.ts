@@ -20,9 +20,10 @@ import {
 } from '../packages/core/service/push-notification-jobs.ts';
 import { newId, nowIso } from '../packages/core/service/util.ts';
 
-import { requireDatabaseClient, resolveActiveProfileId } from './db.ts';
+import { requireCallerProfileId, requireDatabaseClient } from './db.ts';
 import { ApiError, requiredString } from './errors.ts';
 import { notificationBody, notificationSubject } from './notification-presentation.ts';
+import { isNotificationType } from './notifications.ts';
 import { bounded } from './text-presentation.ts';
 
 const DEVICE_TOKEN_MAX_LENGTH = 512;
@@ -105,8 +106,7 @@ export async function registerDevicePushToken(body: RegistrationBody): Promise<v
   const appVersion = appVersionRaw || null;
 
   const db = requireDatabaseClient();
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId(db);
 
   const now = nowIso();
   await db.transaction(async tx => {
@@ -140,8 +140,7 @@ export async function registerDevicePushToken(body: RegistrationBody): Promise<v
 export async function revokeDevicePushToken(body: { deviceToken?: unknown }): Promise<void> {
   const deviceToken = requiredString(body.deviceToken, 'deviceToken', DEVICE_TOKEN_MAX_LENGTH);
   const db = requireDatabaseClient();
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId(db);
   await db.run(`DELETE FROM device_push_tokens WHERE profile_id = ? AND device_token = ?`, [
     profileId,
     deviceToken
@@ -167,10 +166,6 @@ async function readPreferenceRows(db: DatabaseClient, profileId: string): Promis
 
 function preferenceKey(type: string, transport: string): string {
   return `${type}:${transport}`;
-}
-
-function isPreferenceType(value: unknown): value is NotificationType {
-  return typeof value === 'string' && (NOTIFICATION_TYPES as readonly string[]).includes(value);
 }
 
 function isNotificationTransport(value: unknown): value is NotificationTransport {
@@ -204,8 +199,7 @@ function toPreferences(rows: PreferenceRow[]): NotificationPreferences {
 /** Reads the caller's own preferences, filling absent rows with the default. */
 export async function getNotificationPreferences(): Promise<NotificationPreferences> {
   const db = requireDatabaseClient();
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId(db);
   return toPreferences(await readPreferenceRows(db, profileId));
 }
 
@@ -238,7 +232,7 @@ export async function updateNotificationPreferences(
     if (!Array.isArray(body.preferences)) throw new ApiError(400, 'preferences must be an array');
     for (const entry of body.preferences) {
       const record = (entry ?? {}) as { type?: unknown; transport?: unknown; mode?: unknown };
-      if (!isPreferenceType(record.type)) throw new ApiError(400, 'Unknown notification type');
+      if (!isNotificationType(record.type)) throw new ApiError(400, 'Unknown notification type');
       if (!isNotificationTransport(record.transport)) {
         throw new ApiError(400, 'Unknown notification transport');
       }
@@ -253,8 +247,7 @@ export async function updateNotificationPreferences(
   }
 
   const db = requireDatabaseClient();
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId(db);
 
   if (updates.length === 0) return toPreferences(await readPreferenceRows(db, profileId));
 

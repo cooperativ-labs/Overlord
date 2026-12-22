@@ -20,7 +20,8 @@ import {
   declareActingDeviceTarget,
   findActingDeviceExecutionTargetId,
   isBackendHostFingerprint,
-  isBrowserDevicePlatform
+  isBrowserDevicePlatform,
+  requireExecutionTargetActor
 } from './execution-targets.js';
 import { launchSessionDefaultsFromProfileMetadata } from './profiles.js';
 import { findPrimaryProjectResource } from './projects.js';
@@ -82,17 +83,6 @@ export type WorkspaceExecutionTarget = {
   unavailableReason: string | null;
   runnerRegistrations: RunnerRegistration[];
 };
-
-function requireActor(ctx: ServiceContext): string {
-  if (!ctx.actorWorkspaceUserId) {
-    throw new ServiceError(
-      'No active workspace user to store execution-target preferences for',
-      'no_actor',
-      409
-    );
-  }
-  return ctx.actorWorkspaceUserId;
-}
 
 export type ProjectUserPreferenceRow = {
   id: string;
@@ -408,7 +398,7 @@ export async function updateProjectExecutionTargetSelection({
   executionTargetId: string | null;
 }): Promise<ProjectExecutionTargetSelection> {
   const resolvedProjectId = await resolveProjectId(ctx, projectId);
-  const actorId = requireActor(ctx);
+  const actorId = requireExecutionTargetActor(ctx, 'preferences');
 
   if (executionTargetId !== null) {
     const eligible = await listEligibleProjectExecutionTargets({

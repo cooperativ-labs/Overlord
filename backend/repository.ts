@@ -279,7 +279,9 @@ import {
   orderByLabelAsc,
   projectInTokenScope,
   recordChange,
+  requireCallerProfileId,
   requireDatabaseClient,
+  requireProjectWorkspaceId,
   resolveActiveProfileId,
   resolveCallerProfileIdOrLoopbackOperator,
   restChangeAttribution
@@ -3649,8 +3651,7 @@ export async function initializeProject(
   if (wantsRepository !== Boolean(ownerLogin)) {
     throw new ApiError(400, 'githubOwnerLogin is required only when creating a GitHub repository.');
   }
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required.');
+  const profileId = await requireCallerProfileId(db, 'Authentication required.');
 
   let initialization = await db.transaction(async tx => {
     const existing = await readProjectInitialization(tx, profileId, idempotencyKey);
@@ -5675,12 +5676,6 @@ function toInboxItemDto(row: InboxItemRow): InboxItemDto {
   };
 }
 
-async function activeInboxProfileId(db: DatabaseClient): Promise<string> {
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
-  return profileId;
-}
-
 async function ownedInboxRow(
   db: DatabaseClient,
   profileId: string,
@@ -5697,7 +5692,7 @@ async function ownedInboxRow(
 
 export async function listInboxItems(): Promise<InboxItemDto[]> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const rows = await db.all<InboxItemRow>(
     `SELECT ${INBOX_ITEM_COLUMNS}
        FROM inbox_items WHERE profile_id = ? ORDER BY created_at DESC`,
@@ -5708,12 +5703,12 @@ export async function listInboxItems(): Promise<InboxItemDto[]> {
 
 export async function getInboxItem(id: string): Promise<InboxItemDto> {
   const db = requireDatabaseClient();
-  return toInboxItemDto(await ownedInboxRow(db, await activeInboxProfileId(db), id));
+  return toInboxItemDto(await ownedInboxRow(db, await requireCallerProfileId(db), id));
 }
 
 export async function createInboxItem(body: CreateInboxItemBody): Promise<InboxItemDto> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const input = validateInboxBody(body);
   const now = nowIso();
   const row: InboxItemRow = {
@@ -5739,7 +5734,7 @@ export async function updateInboxItem(
   body: UpdateInboxItemBody
 ): Promise<InboxItemDto> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const existing = await ownedInboxRow(db, profileId, id);
   const input = validateInboxBody({
     title: body.title ?? existing.title,
@@ -5775,7 +5770,7 @@ export async function updateInboxItem(
 
 export async function deleteInboxItem(id: string): Promise<void> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const cleanup = await db.transaction(async tx => {
     await ownedInboxRow(tx, profileId, id);
     const objects = await tombstoneInboxItemAttachmentsTx(tx, { inboxItemId: id });
@@ -5787,7 +5782,7 @@ export async function deleteInboxItem(id: string): Promise<void> {
 
 export async function promoteInboxItem(id: string, projectId: string): Promise<MissionDetailDto> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   await ownedInboxRow(db, profileId, id);
   // Attachment bytes stored in another workspace are copied into the
   // destination workspace's bucket before the transaction; the row re-point
@@ -8151,8 +8146,7 @@ async function updateDefaultProjectPreference(
   projectId: string
 ): Promise<DefaultProjectPreferenceDto> {
   return requireDatabaseClient().transaction(async tx => {
-    const profileId = await resolveActiveProfileId(tx);
-    if (!profileId) throw new ApiError(401, 'Authentication required');
+    const profileId = await requireCallerProfileId(tx);
 
     const selectedScope = await requireProjectPermission({
       projectId,
@@ -8542,18 +8536,14 @@ export async function createUserToken(
       if (consent) throw new ApiError(400, 'OAuth consent cannot issue project automation tokens');
       const workspaceIds = new Set<string>();
       for (const projectId of suppliedProjectIds!) {
-        const project = await tx.get<{ workspace_id: string }>(
-          `SELECT workspace_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
-          [projectId]
-        );
-        if (!project) throw new ApiError(404, 'Project not found');
+        const projectWorkspaceId = await requireProjectWorkspaceId(projectId, { db: tx });
         await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ, db: tx });
         await requireProjectPermission({
           projectId,
           permission: PERMISSIONS.MISSION_CREATE,
           db: tx
         });
-        workspaceIds.add(project.workspace_id);
+        workspaceIds.add(projectWorkspaceId);
       }
       issuance = { ...issuance, allWorkspaces: false, workspaceIds: [...workspaceIds] };
     }
