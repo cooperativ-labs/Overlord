@@ -92,6 +92,9 @@ The tool catalog is mission-first:
 - `overlord_create_mission` — requires `projectId`, unless `unassignedToProject: true` deliberately creates an account-owned inbox item; optional `resourceKey`, `assignedTo` (the workspace member who owns the mission) and `autoAdvance` (default false); optional `agent` / `model` / `reasoningEffort` assign the initial objective's launch selection in the same call, so no follow-up `overlord_add_objectives` is needed just to name an agent; `objectiveInstructions` (required) is the complete brief the executing agent receives and optional `objectiveSummary` is the short human-facing summary
 - `overlord_create_inbox_item` — create a private, account-owned unassigned task capture
 - `overlord_load_mission_context`
+- `overlord_mission_status` — read the ordered objective roster with queue and launch blockers, pending decisions, answer delivery and launch capacity; pass the returned `cursor` with `waitMs` (0–5000) to wait for a change (see [Coordinate a bounded mission run](#coordinate-a-bounded-mission-run))
+- `overlord_mission_run` — `action` `preview`, `start`, `inspect` or `resume` for a bounded run of ordered objectives
+- `overlord_list_agent_catalog` — read the workspace agent and model catalog, with `reasoningOptions` and defaults, before assigning an objective
 - `overlord_changes` — read one objective's synchronized changed-file evidence (`ObjectiveFileChangesDto`, server scope, capped at 200); never includes unsynchronized local evidence
 - `overlord_delivery_receipt` — read your own accepted deliver/record-work receipt by `operationId` or `deliveryId` (for example after a lost response)
 - `overlord_report_draft` — read your session's provisional report draft and what deliver would seal from it
@@ -133,12 +136,13 @@ The tool catalog is mission-first:
 - `overlord_delete_missions` — bulk soft-delete one to 100 missions (UUID or display id) atomically, also deleting their live objectives; requires `confirm: true` after the resolved list is shown to and approved by the user
 - `overlord_delete_objectives` — bulk soft-delete one to 100 objectives (UUID or display id) atomically, also removing their live Run Queue membership; requires `confirm: true` after the resolved list is shown to and approved by the user
 - `overlord_list_run_queues` — read compact or full Run Queue state before changing it
-- `overlord_reorder_run_queue` — atomically replace every entry in one Run Queue
+- `overlord_reorder_run_queue` — atomically replace every entry in one Run Queue (`orderedObjectives`)
 - `overlord_queue_objective` — add, move, or remove one objective from the project Run Queue, including front or rank placement; requires `objectiveId`
-- `overlord_manage_run_queue` — create, update, delete, or reorder queue definitions with a full-scope token, or retry one held Run Queue entry with `action: 'retry_entry'` (uses `execution_request:create`, not a full-scope token)
-- `overlord_attach_session` — optional `externalSessionId` records this conversation's harness id, as `ovld protocol attach --external-session-id` does; a Claude cloud coordinator passes its `session_…` id with `agent: "claude"` to receive inbox alerts (ADR 0180)
+- `overlord_manage_run_queue` — create, update (rename, or `paused` true/false), delete (`moveEntriesTo` when the queue still holds entries), or reorder (`orderedQueues`) queue definitions with a full-scope token, or retry one held Run Queue entry with `action: 'retry_entry'` (uses `execution_request:create`, not a full-scope token)
+- `overlord_attach_session` — start requested work and open a session; `objectiveId` pins the objective, and an inline subagent passes its `executionRequestId`. Optional `externalSessionId` records this conversation's harness id, as `ovld protocol attach --external-session-id` does; a Claude cloud coordinator passes its `session_…` id with `agent: "claude"` to receive inbox alerts (ADR 0180). `mailboxSuccessor` (`previousSessionId`, optional `replaceLive`) takes over a lost worker session's mailbox
 - `overlord_update_session`
 - `overlord_deliver_session`
+- `overlord_resume_follow_up` — reopen a completed objective for follow-up work the user asked for; returns a fresh attach response with a new `sessionKey`, which you use to update and deliver again. Address it with `objectiveId` (display id) or `missionId`; optional `historyExecutionRequestId` (a delivered request) adds its coordination history read-only (CLI: `ovld protocol resume-follow-up`)
 - `overlord_add_artifact` — create a mission artifact mid-turn without delivering
 - `overlord_update_artifact` — revise an existing mission artifact in place
 - `overlord_record_work`
@@ -194,6 +198,12 @@ enumerate changed files or inspect a worktree.
 `ObjectiveDto` records. Inspect each one's `assignedAgent`, `model`,
 `resourceKey`, and `queueEntry` / `autoAdvance` fields to verify the launch
 settings that were actually saved.
+
+Call `overlord_list_agent_catalog` with `projectId` to inspect the project's
+workspace catalog before assigning an objective. Use the agent's `key`, an enabled
+model's `id`, and one of that model's `reasoningOptions`. Supply `workspaceId` if
+the project name matches in multiple workspaces. For reasoning effort on an added
+objective, use `overlord_update_objective` after creation.
 
 ### Objective instructions and summary
 
@@ -373,5 +383,3 @@ local CLI and runner surfaces.
   lifecycle over the CLI, with the same operation names.
 - [Authentication & troubleshooting](/docs-for-agents/authentication/) — token
   scopes and OAuth errors.
-
-Call `overlord_list_agent_catalog` with `projectId` to inspect the project's workspace catalog before assigning an objective. Use the agent's `key`, an enabled model's `id`, and one of that model's `reasoningOptions`. Supply `workspaceId` if the project name matches in multiple workspaces. For reasoning effort on an added objective, use `overlord_update_objective` after creation.

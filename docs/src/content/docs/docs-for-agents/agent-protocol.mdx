@@ -330,11 +330,28 @@ schema and earlier deliveries are unchanged.
 
 #### Deferred work
 
-Each `deferredWork` item is one recommended objective outside this mission, written as an
-object `{ title, change, location, doneWhen }` (at most 80, 400, 200, and 200 characters).
-`title` names the work in an imperative phrase, `change` states only the specific change that
-is needed, `location` says where to find it in the code, and `doneWhen` states the observable
-result in one sentence. String items are rejected with `invalid_input`.
+`deferredWork` is optional: use it to suggest follow-up beyond the current objective. Omit
+work needed to finish this objective, work already planned, and human rollout steps (use
+`humanActions`). The operator can add a suggestion to this mission or create a new mission from
+it, so write it so that a new agent can act without your transcript.
+
+Each item is an object `{ title, change, location, doneWhen }` (at most 80, 400, 200, and 200
+characters), and all four fields are required. String items are rejected with `invalid_input`.
+
+- `title`: the work as an imperative phrase.
+- `change`: the observed problem, its concrete consequence or why it matters, and the specific
+  change to make.
+- `location`: a precise file, function, component, or command.
+- `doneWhen`: the observable result in one sentence.
+
+```json
+{
+  "title": "Advance the fake clock before the second retry",
+  "change": "The retry test waits on real time and fails intermittently in CI. Advance the fake clock between retry attempts.",
+  "location": "backend/sync-worker.test.ts, retries after a 503",
+  "doneWhen": "The test passes with the fake clock driving both retries."
+}
+```
 
 #### Human actions the operator can complete
 
@@ -852,7 +869,7 @@ EOF
 | `objective-changes`              | Server read of an objective's changed files across sessions and devices.                          |
 | `sync-changes`                   | Retry synchronization of local objective-ledger evidence (diagnostics or recovery only). Requires `--session-key`. |
 | `capture-change`                 | Local-only connector command that appends native edit paths to the objective ledger. |
-| `hook-event`                     | Record a connector lifecycle hook (`UserPromptSubmit`, or read-only `Stop` delivery status). |
+| `hook-event`                     | Record a connector lifecycle hook (`UserPromptSubmit`, read-only `Stop` delivery status, or Claude Code `Interrupt`; native mode also handles Claude `PostToolUse` and `SubagentStop`). Connectors call it; you do not. |
 | `resume-follow-up`               | Reopen a delivered objective for follow-up.                                                       |
 | `read-context` / `write-context` | Read or store persistent shared context.                                                          |
 | `add-artifact`                   | Create a mission artifact mid-turn (no delivery required).                                        |

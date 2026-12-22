@@ -296,7 +296,7 @@ project in your resolved workspace. When a directory is registered it also write
 unlike the top-level command it does not link a local directory. Pass
 `--workspace-id <id|slug|name>` to choose a workspace when you belong to more than one
 (omitting it returns `workspace_selection_required` with your choices); optional
-`--summary <text>` and `--slug <text>` are also accepted. There is no `--color`
+`--description <text>` and `--slug <text>` are also accepted. There is no `--color`
 flag on either surface.
 
 ### Resolving the project ID when you don't have one
@@ -311,9 +311,9 @@ When you need a project ID for a protocol command and the mission prompt did not
 
 **Over MCP (web agents and hosted tools, where the server cannot see the agent's cwd):**
 
-1. `projectId` (hosted MCP) or `project_id` (local shim) if explicitly provided or found in the mission/context.
-2. Read `.overlord/project.json` from the directory the user is accessing. Select the `projects[]` entry with `isPrimary: true` and pass its id as `projectId` / `project_id`.
-3. As a last resort, try `workingDirectory` / `working_directory` resolution. If a device fingerprint is available, include `deviceFingerprint` / `device_fingerprint`.
+1. `projectId` if explicitly provided or found in the mission/context.
+2. Read `.overlord/project.json` from the directory the user is accessing. Select the `projects[]` entry with `isPrimary: true` and pass its id as `projectId`.
+3. As a last resort, call `overlord_resolve_project` with the repository `directory`, if your client can expose one.
 
 A checkout may be linked to more than one project. Default mission association to the `isPrimary: true` project — that is whichever project most recently set this resource as primary. `ovld protocol discover-project` returns that project plus additive `linkedProjects`. Only ask the user which linked project to use when you need a different one than that default or the canonical primary entry is missing.
 

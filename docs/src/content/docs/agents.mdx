@@ -81,6 +81,13 @@ You can select a model or thinking level when the agent supports it. Overlord
 records that choice with the objective, so later review shows how the work was
 run.
 
+### Codex launch flags
+
+Before Overlord starts Codex in a terminal, it asks the installed Codex to check the
+launch flags and `-c` configuration overrides you saved. If Codex rejects one, the
+launch stops and names the flag or configuration key. For example, replace a rejected
+`--full-auto` with `--sandbox workspace-write` and `--ask-for-approval on-request`.
+
 ### Codex app-server mode (experimental)
 
 Overlord can run a Codex objective through a private Codex app server on your
@@ -89,7 +96,7 @@ command and file change as it happens, turns Codex's approval prompts into
 Overlord cards you can answer from the web app, and keeps the session running if
 you close the terminal. It is off unless you choose it.
 
-**Requirements.** Codex 0.170 or later (tested with 0.171) on macOS or Linux,
+**Requirements.** Codex 0.170 or later on macOS or Linux,
 signed in to Codex on the machine that runs the objective. Codex sessions you
 start yourself keep using the hooks connector.
 

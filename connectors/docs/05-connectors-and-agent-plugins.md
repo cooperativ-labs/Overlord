@@ -138,7 +138,10 @@ Requirements:
 - Install a Claude plugin/skill bundle.
 - Extend the shared Connector Core with a Claude-specific overlay instead of owning copied protocol workflow rules.
 - Include `UserPromptSubmit` hook.
-- Optionally include Stop hook for pending-delivery checks.
+- Include a `Stop` hook for pending-delivery checks.
+- Include an `Interrupt` hook (Claude Code 2.1.335+) that records who stopped a turn (ADR 0192).
+- Include `PostToolUse` and `SubagentStop` hooks that remind an inline subagent worker once to
+  deliver (ADR 0193).
 - Provide slash commands for protocol operations.
 - Preserve existing Claude settings.
 - Launch with:

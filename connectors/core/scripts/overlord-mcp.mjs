@@ -3871,7 +3871,7 @@ async function handleMessage(message) {
           : { tools: { listChanged: false } },
         serverInfo: {
           name: 'overlord-__OVERLORD_ADAPTER_KEY__',
-          version: '0.3.129'
+          version: '0.3.130'
         }
       }
     });

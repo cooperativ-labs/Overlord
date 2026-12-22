@@ -70,7 +70,7 @@ Maps to the **Connector Layer** (`connector`) in [`contract/architecture.md`](..
 
 - Connector core workflow instructions
 - Per-agent plugin/adapter files and their managed-file manifests
-- Hook scripts and their event contracts (`UserPromptSubmit`, `PostToolUse`, `Stop`)
+- Hook scripts and their event contracts (`UserPromptSubmit`, `PostToolUse`, `Stop`, and Claude's `Interrupt` and `SubagentStop`)
 - `ovld agent-setup <agent>` / `ovld agent-setup all` and `ovld doctor` behavior
 - Connector capability declarations (the approved capability flag set)
 
@@ -103,7 +103,7 @@ contributor adding an adapter can tell signal from neglect. Source of truth for 
 
 | Adapter            | Commands      | Hooks                                                 | Local MCP shim            | MCP config        | Rules    | Objective launch resume |
 | ------------------ | ------------- | ----------------------------------------------------- | ------------------------- | ----------------- | -------- | ----------------------- |
-| `claude`           | `commands/`   | `hooks/hooks.json` (3 types)                          | rendered (`--hooks` only) | `.mcp.json`       | —        | —                       |
+| `claude`           | `commands/`   | `hooks/hooks.json` (5 types)                          | rendered (`--hooks` only) | `.mcp.json`       | —        | —                       |
 | `codex`            | —             | `.codex-plugin/hooks.json` + `scripts/*.sh` (2 types) | rendered                  | `.mcp.json`       | —        | yes                     |
 | `cursor`           | `commands/`   | `hooks/*.sh` (3 types)                                | rendered                  | `mcp.json`        | `rules/` | —                       |
 | `antigravity`      | `skills/*.md` | `hooks.json` + `hooks/*.sh` (3 types)                 | rendered                  | `mcp_config.json` | —        | —                       |
