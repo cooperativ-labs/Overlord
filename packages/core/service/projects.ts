@@ -170,67 +170,82 @@ async function preferredExecutionTargetIdForDiscovery({
   }
 }
 
-export async function createProject({
-  ctx,
-  name,
-  description,
-  slug: slugInput
-}: {
-  ctx: ServiceContext;
+export type NewProjectInput = {
   name: string;
   description?: string | null;
   slug?: string | null;
-}): Promise<ProjectSummary> {
+  /** Initial `settings_json` object (e.g. the REST colour); defaults to `{}`. */
+  settings?: Record<string, unknown>;
+};
+
+/**
+ * The single project-creation write shared by every surface (protocol/MCP via
+ * {@link createProject}, REST create and project initialization): appends the
+ * project at the end of its workspace's order, seeds the default board statuses
+ * and records the `project` insert change. It does not open a transaction —
+ * callers run it inside one, with `ctx.db` bound to that transaction, and
+ * layer their own extras (primary resource, initial mission) in the same one.
+ * Returns the new project id.
+ */
+export async function insertProject({
+  ctx,
+  name,
+  description,
+  slug: slugInput,
+  settings,
+  now = nowIso()
+}: NewProjectInput & { ctx: ServiceContext; now?: string }): Promise<string> {
   const trimmedName = name.trim();
   if (!trimmedName) {
     throw new ServiceError('Project name is required', 'validation_error');
   }
-
-  const now = nowIso();
   const id = newId();
   const slug = slugInput?.trim() ? slugify(slugInput) : slugify(trimmedName);
+  const maxPosition = (await ctx.db.get(
+    `SELECT COALESCE(MAX(position), 0) AS max_position FROM projects
+        WHERE workspace_id = ? AND deleted_at IS NULL`,
+    [ctx.workspace.id]
+  )) as { max_position: number };
+  await ctx.db.run(
+    `INSERT INTO projects
+         (id, workspace_id, slug, name, description, status, settings_json,
+          created_by_workspace_user_id, created_at, updated_at, revision, position)
+       VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, 1, ?)`,
+    [
+      id,
+      ctx.workspace.id,
+      slug,
+      trimmedName,
+      description?.trim() || null,
+      JSON.stringify(settings ?? {}),
+      ctx.actorWorkspaceUserId,
+      now,
+      now,
+      maxPosition.max_position + 1
+    ]
+  );
 
-  await ctx.db.transaction(async tx => {
-    const txCtx = { ...ctx, db: tx };
-    const maxPosition = (await tx.get(
-      `SELECT COALESCE(MAX(position), 0) AS max_position FROM projects
-          WHERE workspace_id = ? AND deleted_at IS NULL`,
-      [ctx.workspace.id]
-    )) as { max_position: number };
-    const position = maxPosition.max_position + 1;
-    await txCtx.db.run(
-      `INSERT INTO projects
-           (id, workspace_id, slug, name, description, status, settings_json,
-            created_by_workspace_user_id, created_at, updated_at, revision, position)
-         VALUES (?, ?, ?, ?, ?, 'active', '{}', ?, ?, ?, 1, ?)`,
-      [
-        id,
-        ctx.workspace.id,
-        slug,
-        trimmedName,
-        description?.trim() || null,
-        ctx.actorWorkspaceUserId,
-        now,
-        now,
-        position
-      ]
-    );
+  await seedDefaultProjectStatuses(ctx.db, { workspaceId: ctx.workspace.id, projectId: id, now });
 
-    await seedDefaultProjectStatuses(txCtx.db, {
-      workspaceId: txCtx.workspace.id,
-      projectId: id,
-      now
-    });
-
-    await recordChange({
-      ctx: txCtx,
-      entityType: 'project',
-      entityId: id,
-      operation: 'insert',
-      entityRevision: 1,
-      projectId: id
-    });
+  await recordChange({
+    ctx,
+    entityType: 'project',
+    entityId: id,
+    operation: 'insert',
+    entityRevision: 1,
+    projectId: id
   });
+  return id;
+}
+
+export async function createProject({
+  ctx,
+  ...input
+}: NewProjectInput & { ctx: ServiceContext }): Promise<ProjectSummary> {
+  if (!input.name.trim()) {
+    throw new ServiceError('Project name is required', 'validation_error');
+  }
+  const id = await ctx.db.transaction(tx => insertProject({ ...input, ctx: { ...ctx, db: tx } }));
   return await getProject({ ctx, projectId: id });
 }
 

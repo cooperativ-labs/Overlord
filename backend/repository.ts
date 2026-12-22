@@ -211,9 +211,9 @@ import { resolveProjectExecutionTargetForLaunch } from '../packages/core/service
 import { deriveProjectResourceKey } from '../packages/core/service/project-resource-key.ts';
 import { loadProjectResourceLatchHosts } from '../packages/core/service/project-resource-latch-host.ts';
 import {
+  insertProject,
   PROJECT_ATTACH_INSTRUCTIONS_SETTINGS_KEY,
-  readProjectAttachInstructions,
-  seedDefaultProjectStatuses
+  readProjectAttachInstructions
 } from '../packages/core/service/projects.ts';
 import { parseMetadataJson } from '../packages/core/service/records.ts';
 import {
@@ -468,11 +468,6 @@ function isValidBranchName(branch: string): boolean {
   if (branch.startsWith('/') || branch.endsWith('/') || branch.endsWith('.lock')) return false;
   if (branch.startsWith('-') || branch.startsWith('.')) return false;
   return true;
-}
-
-function buildProjectSettingsJson({ color }: { color?: string }): string {
-  if (!color) return '{}';
-  return JSON.stringify({ [PROJECT_COLOR_SETTINGS_KEY]: color });
 }
 
 function mergeProjectSettingsJson(
@@ -3536,50 +3531,22 @@ export async function createProject(body: CreateProjectBody): Promise<ProjectDto
       throw new ApiError(400, 'Use a valid 6-digit hex color, like #d4d4d8.');
     }
 
-    const now = nowIso();
-    const id = newId();
-    const slug = body.slug?.trim() ? slugify(body.slug) : slugify(name);
-    const settingsJson = buildProjectSettingsJson({ color: color ?? undefined });
-    const maxPosition = (await tx.get(
-      `SELECT COALESCE(MAX(position), 0) AS max_position FROM projects
-          WHERE workspace_id = ? AND deleted_at IS NULL`,
-      [targetWorkspaceId]
-    )) as { max_position: number };
-    const position = maxPosition.max_position + 1;
-
-    await tx.run(
-      `INSERT INTO projects
-       (id, workspace_id, slug, name, description, status, settings_json,
-        created_by_workspace_user_id, created_at, updated_at, revision, position)
-     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, 1, ?)`,
-      [
-        id,
-        targetWorkspaceId,
-        slug,
-        name,
-        body.description?.trim() || null,
-        settingsJson,
-        targetWorkspaceUserId,
-        now,
-        now,
-        position
-      ]
+    const ctx = await buildWebappServiceContextForWorkspace(
+      targetWorkspaceId,
+      tx,
+      targetWorkspaceUserId
     );
-
-    await seedDefaultProjectStatuses(tx, { projectId: id, workspaceId: targetWorkspaceId, now });
-
-    await recordChange(
-      {
-        entityType: 'project',
-        entityId: id,
-        operation: 'insert',
-        entityRevision: 1,
-        projectId: id,
-        workspaceId: targetWorkspaceId,
-        actorWorkspaceUserId: targetWorkspaceUserId
-      },
-      tx
-    );
+    const id = await insertProject({
+      ctx,
+      name,
+      description: body.description,
+      slug: body.slug,
+      settings: color ? { [PROJECT_COLOR_SETTINGS_KEY]: color } : {}
+    }).catch(error => {
+      // Core's input validation surfaces as the same bare 400 REST has always sent.
+      if (error instanceof ServiceError) throw new ApiError(error.status, error.message);
+      throw error;
+    });
 
     const primaryResourcePath = body.primaryResource?.directoryPath?.trim() ?? '';
     if (primaryResourcePath) {
@@ -3663,41 +3630,12 @@ export async function initializeProject(
       notFoundMessage: 'Workspace not found or no active membership'
     });
     const now = nowIso();
-    const projectId = newId();
-    const maxPosition = (await tx.get(
-      `SELECT COALESCE(MAX(position), 0) AS max_position FROM projects
-        WHERE workspace_id = ? AND deleted_at IS NULL`,
-      [workspaceId]
-    )) as { max_position: number };
-    await tx.run(
-      `INSERT INTO projects (id, workspace_id, slug, name, description, status, settings_json,
-          created_by_workspace_user_id, created_at, updated_at, revision, position)
-       VALUES (?, ?, ?, ?, ?, 'active', '{}', ?, ?, ?, 1, ?)`,
-      [
-        projectId,
-        workspaceId,
-        slugify(name),
-        name,
-        description,
-        workspaceUserId,
-        now,
-        now,
-        maxPosition.max_position + 1
-      ]
-    );
-    await seedDefaultProjectStatuses(tx, { projectId, workspaceId, now });
-    await recordChange(
-      {
-        entityType: 'project',
-        entityId: projectId,
-        operation: 'insert',
-        entityRevision: 1,
-        projectId,
-        workspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
+    const projectId = await insertProject({
+      ctx: await buildWebappServiceContextForWorkspace(workspaceId, tx, workspaceUserId),
+      name,
+      description,
+      now
+    });
     const mission = await createMissionTx(
       { projectId, title: name, firstObjective: description },
       tx,
