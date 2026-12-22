@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 import { errorMessage } from './error-message.ts';
+import { createExternalStore } from './external-store.ts';
 
 /**
  * Unsaved objective title and instruction edits, keyed by objective id and field
@@ -43,16 +44,7 @@ const buffers = new Map<string, ObjectiveEditBuffer>();
 const savers = new Map<string, ObjectiveEditSaver>();
 /** In-flight saves, so a flush waits for a save already running instead of starting another. */
 const inFlight = new Map<string, Promise<boolean>>();
-const listeners = new Set<() => void>();
-
-function emit() {
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+const { emit, subscribe } = createExternalStore();
 
 export function objectiveEditKey(objectiveId: string, field: ObjectiveEditField): string {
   return `${objectiveId}:${field}`;

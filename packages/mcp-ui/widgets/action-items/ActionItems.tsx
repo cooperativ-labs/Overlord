@@ -44,6 +44,7 @@ import {
   StatusBanner,
   WidgetErrorView
 } from '../../src/components/states.tsx';
+import { isRecord } from '../../src/is-record.ts';
 import { OpenInOverlord, useClockLabel } from '../../src/missions/MissionCardView.tsx';
 import { useNow } from '../../src/missions/use-now.ts';
 
@@ -262,7 +263,7 @@ export function ActionItems() {
     });
     if (outcome.ok) {
       const body = outcome.structuredContent ?? parseJson(outcome.text);
-      const resolved = isObject(body) && body.resolved === true;
+      const resolved = isRecord(body) && body.resolved === true;
       const label =
         choice.text ??
         item.options?.find(option => option.optionId === choice.optionId)?.label ??
@@ -485,10 +486,6 @@ export function ActionItems() {
       </div>
     </section>
   );
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Write tools answer JSON as text; structured content when the host forwards it. */

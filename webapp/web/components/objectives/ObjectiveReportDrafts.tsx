@@ -2,6 +2,8 @@ import type { ObjectiveDto, ReportDraftDto, ReportDraftEntryDto } from '@overlor
 import { ChevronDown, Import } from 'lucide-react';
 import { useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message';
+
 import { formatDateTime } from '../../lib/format-date.ts';
 import {
   activeEntryCount,
@@ -183,7 +185,7 @@ function ObjectiveReportDraftsLoader({ objectiveId }: { objectiveId: string }) {
   if (query.isError || !query.data) {
     return (
       <p className="py-1 text-xs text-red-400" role="alert">
-        Could not load draft evidence: {(query.error as Error | null)?.message ?? 'unknown error'}
+        Could not load draft evidence: {errorMessage(query.error, 'unknown error')}
       </p>
     );
   }

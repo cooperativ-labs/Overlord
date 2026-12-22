@@ -10,6 +10,7 @@ import { useContext } from 'react';
 
 import { api } from '@/lib/api';
 import { ApiRequestError } from '@/lib/api/request';
+import { keys } from '@/lib/query-keys';
 import { ResourceAccountContext } from '@/lib/resource-account';
 
 import {
@@ -51,7 +52,7 @@ export function readOptions(
   disabledKey?: string
 ) {
   return queryOptions({
-    queryKey: ['project-resource-read', accountId, projectId, request ?? disabledKey],
+    queryKey: keys.projectResourceRead(accountId, projectId, request ?? disabledKey),
     queryFn: ({ signal }) => api.readProjectResource(projectId, request!, signal),
     enabled: request !== null,
     gcTime: 0,

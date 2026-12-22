@@ -1,6 +1,8 @@
 import type { ProjectResourceWriteRequest } from '@overlord/contract';
 import { useCallback, useSyncExternalStore } from 'react';
 
+import { browserStorage, createExternalStore } from '../../../lib/external-store.ts';
+
 /**
  * A write whose outcome this client has not yet seen (ADR 0118). It is saved
  * before the request is sent, so a dropped connection, a reload or a crash
@@ -19,7 +21,7 @@ export interface PendingWrite {
 }
 
 const PREFIX = 'overlord.git.pending-write.v1';
-const listeners = new Set<() => void>();
+const store = createExternalStore();
 const memory = new Map<string, string>();
 /** Operations this page is still waiting on: their outcome is not yet in doubt. */
 const inFlight = new Set<string>();
@@ -28,7 +30,7 @@ const inFlight = new Set<string>();
 export function setWriteInFlight(operationId: string, waiting: boolean): void {
   if (waiting) inFlight.add(operationId);
   else inFlight.delete(operationId);
-  notify();
+  store.emit();
 }
 
 export function pendingWriteKey(
@@ -39,37 +41,25 @@ export function pendingWriteKey(
   return [PREFIX, accountId ?? 'local', projectId, binding.resourceKey, binding.sourceId].join(':');
 }
 
-function storage(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function rawGet(key: string): string | null {
-  const store = storage();
-  if (!store) return memory.get(key) ?? null;
+  const storage = browserStorage();
+  if (!storage) return memory.get(key) ?? null;
   try {
-    return store.getItem(key);
+    return storage.getItem(key);
   } catch {
     return memory.get(key) ?? null;
   }
-}
-
-function notify() {
-  for (const listener of listeners) listener();
 }
 
 export function savePendingWrite(key: string, value: PendingWrite): void {
   const text = JSON.stringify(value);
   memory.set(key, text);
   try {
-    storage()?.setItem(key, text);
+    browserStorage()?.setItem(key, text);
   } catch {
     // Memory still locks this checkout for the life of the page.
   }
-  notify();
+  store.emit();
 }
 
 /** Clear only the named operation, so a newer pending write is never dropped by an old answer. */
@@ -78,11 +68,11 @@ export function clearPendingWrite(key: string, operationId: string): void {
   if (current && current.operationId !== operationId) return;
   memory.delete(key);
   try {
-    storage()?.removeItem(key);
+    browserStorage()?.removeItem(key);
   } catch {
     // Nothing more to clear.
   }
-  notify();
+  store.emit();
 }
 
 export function parsePendingWrite(text: string | null): PendingWrite | null {
@@ -101,13 +91,13 @@ export function parsePendingWrite(text: string | null): PendingWrite | null {
 }
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
+  const unsubscribe = store.subscribe(listener);
   const onStorage = (event: StorageEvent) => {
     if (event.key === null || event.key.startsWith(PREFIX)) listener();
   };
   if (typeof window !== 'undefined') window.addEventListener('storage', onStorage);
   return () => {
-    listeners.delete(listener);
+    unsubscribe();
     if (typeof window !== 'undefined') window.removeEventListener('storage', onStorage);
   };
 }

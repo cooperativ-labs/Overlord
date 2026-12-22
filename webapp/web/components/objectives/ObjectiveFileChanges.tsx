@@ -2,6 +2,8 @@ import type { ObjectiveDto, ObjectiveFileChangesDto } from '@overlord/contract';
 import { TriangleAlert } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { errorMessage } from '@/lib/error-message';
+
 import {
   describeCaptureSession,
   summarizeObjectiveFileEvidence
@@ -139,7 +141,7 @@ export function ObjectiveFileChanges({
         <ObjectiveEvidenceEmpty>Loading file changes…</ObjectiveEvidenceEmpty>
       ) : query.isError || !data ? (
         <p className="py-1 text-xs text-red-400">
-          Could not load file changes: {(query.error as Error | null)?.message ?? 'unknown error'}
+          Could not load file changes: {errorMessage(query.error, 'unknown error')}
         </p>
       ) : (
         <ObjectiveFileChangesBody projectId={objective.projectId} data={data} />

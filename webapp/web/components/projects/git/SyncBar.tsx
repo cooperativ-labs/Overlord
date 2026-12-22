@@ -15,8 +15,10 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog';
+import { plural } from '@/lib/plural';
 import { cn } from '@/lib/utils';
 
+import { shortSha, timeSince } from './git-format.ts';
 import {
   type Binding,
   newOperationId,
@@ -29,25 +31,6 @@ import {
 } from './git-reads.ts';
 
 export type SyncAccess = 'hidden' | 'runner_update' | 'allowed';
-
-function shortSha(sha: string | null | undefined) {
-  return sha ? sha.slice(0, 8) : '—';
-}
-
-export function relativeTime(iso: string | null, now: number = Date.now()): string {
-  if (!iso) return 'never';
-  const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (seconds < 60) return 'just now';
-  const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} ${hours === 1 ? 'hour' : 'hours'} ago`;
-  return `${Math.round(hours / 24)} days ago`;
-}
-
-function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
-}
 
 export function CommitList({
   commits,
@@ -65,7 +48,7 @@ export function CommitList({
           <span className="text-sm font-medium">{commit.subject || '(no subject)'}</span>
           <span className="text-xs text-muted-foreground">
             <span className="font-mono text-[11px]">{shortSha(commit.sha)}</span> ·{' '}
-            {commit.authorName} · {relativeTime(commit.authoredAt)}
+            {commit.authorName} · {timeSince(commit.authoredAt)}
             {commit.parents.length > 1 ? ' · merge commit' : ''}
           </span>
         </li>
@@ -156,7 +139,7 @@ export function PushReviewDialog({
             <span className="font-mono text-sm font-medium">{upstream?.name}</span>
             <span className="text-xs text-muted-foreground">
               <span className="font-mono">{upstream?.remoteRef}</span> on remote {upstream?.remote}{' '}
-              · fetched {relativeTime(sync.lastFetchedAt)}
+              · fetched {timeSince(sync.lastFetchedAt)}
             </span>
             <span className="font-mono text-[11px] text-muted-foreground">
               {shortSha(upstream?.head)}
@@ -479,7 +462,7 @@ export function SyncBar({
           upstream ? (
             <span className="text-muted-foreground">
               <span className="font-mono text-foreground">{upstream.name}</span> · fetched{' '}
-              {relativeTime(sync.lastFetchedAt)}
+              {timeSince(sync.lastFetchedAt)}
             </span>
           ) : (
             <span className="text-muted-foreground">

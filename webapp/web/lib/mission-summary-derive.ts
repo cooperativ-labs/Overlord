@@ -40,6 +40,9 @@ import type {
   StatusType
 } from '@overlord/contract';
 
+import { displayNameOf } from './member-display.ts';
+import { plural } from './plural.ts';
+
 /** The objective fields the derivations read. Only live (non-deleted) objectives are passed. */
 export interface SummaryObjective {
   id: string;
@@ -145,10 +148,6 @@ export interface MissionLiveStatus {
   openQuestions: number;
   /** Objectives running now. */
   running: number;
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 /**
@@ -650,7 +649,7 @@ export type SummaryResolver =
 
 function memberName(member: SummaryMember): string {
   if (member.isOperator) return 'you';
-  return member.displayName.trim() || member.handle || member.email || 'a person';
+  return displayNameOf(member, 'a person');
 }
 
 export function missionItemResolver(

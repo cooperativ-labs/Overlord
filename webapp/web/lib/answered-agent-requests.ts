@@ -7,6 +7,7 @@ import {
   newerAnswerSnapshot
 } from '../components/agent-session/question-answer-model.ts';
 
+import { createExternalStore } from './external-store.ts';
 import { useMissionAgentRequests } from './queries.ts';
 
 /**
@@ -31,17 +32,12 @@ type Entry = {
 
 const answered = new Map<string, Map<string, Entry>>();
 const closed = new Map<string, ReadonlySet<string>>();
-const listeners = new Set<() => void>();
+const { emit: notify, subscribe } = createExternalStore();
 let version = 0;
 
 function emit() {
   version += 1;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  notify();
 }
 
 const getVersion = () => version;

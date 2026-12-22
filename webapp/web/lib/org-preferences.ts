@@ -1,11 +1,9 @@
+import { getActiveBackendId } from './api-base.ts';
+
 const WORKSPACE_COLLAPSE_STORAGE_PREFIX = 'overlord:workspace-collapse';
 
 function collapseStorageKey(organizationId: string): string {
-  const backendKey =
-    typeof window !== 'undefined'
-      ? (window.localStorage.getItem('overlord:active-backend-key') ?? 'default')
-      : 'default';
-  return `${WORKSPACE_COLLAPSE_STORAGE_PREFIX}:${backendKey}:${organizationId}`;
+  return `${WORKSPACE_COLLAPSE_STORAGE_PREFIX}:${getActiveBackendId()}:${organizationId}`;
 }
 
 type WorkspaceCollapseState = Record<string, boolean>;

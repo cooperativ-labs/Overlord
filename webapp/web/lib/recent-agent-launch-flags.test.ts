@@ -9,8 +9,8 @@ import {
 
 const originalWindow = globalThis.window;
 
-function installStorage(initial: Record<string, string> = {}) {
-  const data = new Map(Object.entries(initial));
+function installStorage() {
+  const data = new Map<string, string>();
   (globalThis as { window?: Window }).window = {
     localStorage: {
       getItem: (key: string) => data.get(key) ?? null,
@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 test('records up to three unique recent flags per agent', () => {
-  const storage = installStorage({ 'overlord:active-backend-key': 'backend-a' });
+  const storage = installStorage();
 
   recordRecentAgentLaunchFlag({
     agentKey: 'claude',
@@ -50,7 +50,7 @@ test('records up to three unique recent flags per agent', () => {
     { name: '--verbose', value: null }
   ]);
   assert.equal(
-    storage.get('overlord:recent-agent-launch-flags:backend-a'),
+    storage.get('overlord:recent-agent-launch-flags:default'),
     JSON.stringify({
       claude: [
         { name: '--extra', value: 'one' },
@@ -62,7 +62,7 @@ test('records up to three unique recent flags per agent', () => {
 });
 
 test('moves duplicate recent flags to the front', () => {
-  installStorage({ 'overlord:active-backend-key': 'backend-a' });
+  installStorage();
 
   recordRecentAgentLaunchFlag({
     agentKey: 'codex',

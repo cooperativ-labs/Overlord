@@ -26,6 +26,7 @@ import {
   useMeta,
   useProfile
 } from '@/lib/queries';
+import { keys } from '@/lib/query-keys';
 
 type AccountPageProps = {
   open: boolean;
@@ -108,7 +109,7 @@ function LinkedAccountsSection() {
   const meta = useMeta();
   const queryClient = useQueryClient();
   const accounts = useQuery({
-    queryKey: ['auth', 'linked-accounts'],
+    queryKey: keys.linkedAccounts,
     queryFn: async (): Promise<LinkedAccount[]> => {
       const result = await authClient.listAccounts();
       if (result.error) throw new Error(result.error.message ?? 'Failed to load linked accounts.');
@@ -134,7 +135,7 @@ function LinkedAccountsSection() {
       if (result.error) throw new Error(result.error.message ?? 'Failed to link GitHub.');
       // Better Auth redirects to the provider. If a provider completes without
       // navigation, refresh the list to show the new account.
-      await queryClient.invalidateQueries({ queryKey: ['auth', 'linked-accounts'] });
+      await queryClient.invalidateQueries({ queryKey: keys.linkedAccounts });
     } catch (err) {
       setError(errorMessage(err, 'Failed to link GitHub.'));
       setLinking(false);
@@ -150,7 +151,7 @@ function LinkedAccountsSection() {
         accountId: account.accountId
       });
       if (result.error) throw new Error(result.error.message ?? 'Failed to unlink account.');
-      await queryClient.invalidateQueries({ queryKey: ['auth', 'linked-accounts'] });
+      await queryClient.invalidateQueries({ queryKey: keys.linkedAccounts });
     } catch (err) {
       setError(errorMessage(err, 'Failed to unlink account.'));
     } finally {

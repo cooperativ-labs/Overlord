@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
+import { createExternalStore } from './external-store.ts';
+
 /**
  * Unsaved summary edits, keyed by objective id (coo:1275 plan §4.12).
  *
@@ -22,16 +24,7 @@ export type SummaryEditBuffer = {
 };
 
 const buffers = new Map<string, SummaryEditBuffer>();
-const listeners = new Set<() => void>();
-
-function emit() {
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
+const { emit, subscribe } = createExternalStore();
 
 export function setSummaryBuffer(objectiveId: string, buffer: SummaryEditBuffer) {
   buffers.set(objectiveId, buffer);

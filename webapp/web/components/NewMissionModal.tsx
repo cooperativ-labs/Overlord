@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/dropdown-menu.tsx';
 import { FileDropZone } from '@/components/ui/file-drop-zone.tsx';
 import { api } from '@/lib/api.ts';
+import { recentDefaultProject } from '@/lib/default-project-window';
 import { buildDueDatetime } from '@/lib/due-datetime.ts';
 import { errorMessage } from '@/lib/error-message.ts';
 import {
@@ -109,16 +110,10 @@ export function NewMissionModal({
         : null,
     [defaultProjectId, projects]
   );
-  const recentDefaultProjectId = useMemo(() => {
-    const project = projects.find(item => item.id === fallbackProjectId);
-    const stored = Number(
-      window.localStorage.getItem('overlord.defaultProjectWindowMinutes') ?? '15'
-    );
-    const minutes = Number.isFinite(stored) && stored >= 0 ? stored : 15;
-    return project && Date.now() - Date.parse(project.updatedAt) <= minutes * 60_000
-      ? project.id
-      : null;
-  }, [fallbackProjectId, projects]);
+  const recentDefaultProjectId = useMemo(
+    () => recentDefaultProject(projects, fallbackProjectId),
+    [fallbackProjectId, projects]
+  );
 
   const selectedProjectId =
     projectId === '__inbox__'
