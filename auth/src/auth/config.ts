@@ -1,4 +1,9 @@
-import { type AdapterConfig, loadBetterSqlite3, resolveAdapter } from '@overlord/database';
+import {
+  type AdapterConfig,
+  loadBetterSqlite3,
+  postgresSearchPath,
+  resolveAdapter
+} from '@overlord/database';
 import { betterAuth, type User } from 'better-auth';
 import { bearer, emailOTP } from 'better-auth/plugins';
 import { Kysely, PostgresDialect } from 'kysely';
@@ -104,14 +109,6 @@ export function githubOAuthConfigFromEnv(): { clientId: string; clientSecret: st
   const clientSecret = process.env.GITHUB_CLIENT_SECRET?.trim();
   if (!clientId || !clientSecret) return null;
   return { clientId, clientSecret };
-}
-
-function postgresSearchPath(schema: string | undefined): string | undefined {
-  if (!schema) return undefined;
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
-    throw new Error('PostgreSQL schema must be a simple identifier');
-  }
-  return `-c search_path=${schema},public`;
 }
 
 function createBetterAuthDatabase(config: AuthDatabaseConfig) {
