@@ -1,10 +1,14 @@
 import { trimmedOrNull } from '@overlord/core/service/strings';
 import { existsSync, rmSync } from 'node:fs';
-import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.js';
-import { sha256Hex } from './hash.js';
-import { readBoundedUtf8File, writeOwnerOnlyFileAtomically } from './local-file-storage.js';
+import {
+  globalStatePath,
+  hasStateMarker,
+  markStateMarker,
+  readBoundedUtf8File,
+  writeOwnerOnlyFileAtomically
+} from './local-file-storage.js';
 import { asRecordOrNull } from './records.js';
 
 /**
@@ -46,11 +50,7 @@ export function subagentBindingPath({
   agentId: string;
   dataDir?: string;
 }): string {
-  return path.join(
-    dataDir,
-    BINDING_DIR,
-    sha256Hex(`${agent.toLowerCase()}\0${nativeSessionId}\0${agentId}`)
-  );
+  return globalStatePath(BINDING_DIR, [agent.toLowerCase(), nativeSessionId, agentId], '', dataDir);
 }
 
 function parseBinding(contents: string | null): SubagentBinding | null {
@@ -124,13 +124,12 @@ function reminderPath(
   key: { agent: string; nativeSessionId: string; agentId: string },
   executionRequestId: string
 ): string {
-  return path.join(
-    resolveGlobalDataDir(),
-    REMINDER_DIR,
-    sha256Hex(
-      `${key.agent.toLowerCase()}\0${key.nativeSessionId}\0${key.agentId}\0${executionRequestId}`
-    )
-  );
+  return globalStatePath(REMINDER_DIR, [
+    key.agent.toLowerCase(),
+    key.nativeSessionId,
+    key.agentId,
+    executionRequestId
+  ]);
 }
 
 /** The SubagentStop reminder is shown at most once per session, agent and request. */
@@ -138,23 +137,18 @@ export function hasSubagentReminder(
   key: { agent: string; nativeSessionId: string; agentId: string },
   executionRequestId: string
 ): boolean {
-  return existsSync(reminderPath(key, executionRequestId));
+  return hasStateMarker(reminderPath(key, executionRequestId));
 }
 
 export function markSubagentReminder(
   key: { agent: string; nativeSessionId: string; agentId: string },
   executionRequestId: string
 ): boolean {
-  try {
-    writeOwnerOnlyFileAtomically(reminderPath(key, executionRequestId), new Date().toISOString());
-    return true;
-  } catch {
-    return false;
-  }
+  return markStateMarker(reminderPath(key, executionRequestId));
 }
 
 function receiptPath(executionRequestId: string): string {
-  return path.join(resolveGlobalDataDir(), RECEIPT_DIR, sha256Hex(executionRequestId));
+  return globalStatePath(RECEIPT_DIR, [executionRequestId]);
 }
 
 /**

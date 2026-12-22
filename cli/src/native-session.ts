@@ -1,10 +1,8 @@
-import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { resolveGlobalDataDir } from './config.js';
-import { writeOwnerOnlyFileAtomically } from './local-file-storage.js';
+import { globalStatePath, writeOwnerOnlyFileAtomically } from './local-file-storage.js';
 
 const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 
@@ -20,11 +18,9 @@ function sessionCachePath({
   objectiveId?: string | null;
 }): string {
   const resolved = path.resolve(workingDirectory);
-  const material = objectiveId?.trim()
-    ? `${resolved}\0${missionId}\0${agent}\0${objectiveId.trim()}`
-    : `${resolved}\0${missionId}\0${agent}`;
-  const key = createHash('sha256').update(material).digest('hex');
-  return path.join(resolveGlobalDataDir(), 'native-sessions', key);
+  const parts = [resolved, missionId, agent];
+  if (objectiveId?.trim()) parts.push(objectiveId.trim());
+  return globalStatePath('native-sessions', parts);
 }
 
 function readCachedNativeSessionId({

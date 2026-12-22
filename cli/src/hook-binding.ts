@@ -4,8 +4,13 @@ import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.js';
-import { sha256Hex } from './hash.js';
-import { readBoundedUtf8File, writeOwnerOnlyFileAtomically } from './local-file-storage.js';
+import {
+  globalStatePath,
+  hasStateMarker,
+  markStateMarker,
+  readBoundedUtf8File,
+  writeOwnerOnlyFileAtomically
+} from './local-file-storage.js';
 import { readCachedSessionKey } from './session-key.js';
 
 /**
@@ -56,7 +61,7 @@ export function nativeSessionIndexPath({
   nativeSessionId: string;
   dataDir?: string;
 }): string {
-  return path.join(dataDir, INDEX_DIR, sha256Hex(`${agent.toLowerCase()}\0${nativeSessionId}`));
+  return globalStatePath(INDEX_DIR, [agent.toLowerCase(), nativeSessionId], '', dataDir);
 }
 
 /** Written by attach. Holds no secret: the session key stays in the session-key cache. */
@@ -214,11 +219,7 @@ export function nextHookTurnIndex({
   nativeSessionId: string;
 }): number {
   const dataDir = resolveGlobalDataDir();
-  const filePath = path.join(
-    dataDir,
-    TURN_DIR,
-    sha256Hex(`${agent.toLowerCase()}\0${nativeSessionId}`)
-  );
+  const filePath = globalStatePath(TURN_DIR, [agent.toLowerCase(), nativeSessionId], '', dataDir);
   let last = -1;
   try {
     const raw =
@@ -226,7 +227,7 @@ export function nextHookTurnIndex({
       // Retain the sequence of conversations started before this hook moved into the CLI.
       (agent === 'cursor'
         ? readBoundedUtf8File(
-            path.join(dataDir, 'cursor-user-prompt-hook', sha256Hex(nativeSessionId)),
+            globalStatePath('cursor-user-prompt-hook', [nativeSessionId], '', dataDir),
             64
           )
         : null);
@@ -245,11 +246,7 @@ export function nextHookTurnIndex({
 }
 
 function lastPromptPath(agent: string, nativeSessionId: string): string {
-  return path.join(
-    resolveGlobalDataDir(),
-    PROMPT_DIR,
-    sha256Hex(`${agent.toLowerCase()}\0${nativeSessionId}`)
-  );
+  return globalStatePath(PROMPT_DIR, [agent.toLowerCase(), nativeSessionId]);
 }
 
 /**
@@ -295,26 +292,16 @@ export function recordHookPrompt({
 }
 
 function stopReminderPath(sessionKey: string, objectiveId: string | null): string {
-  return path.join(
-    resolveGlobalDataDir(),
-    STOP_REMINDER_DIR,
-    sha256Hex(`${sessionKey}\0${objectiveId ?? ''}`)
-  );
+  return globalStatePath(STOP_REMINDER_DIR, [sessionKey, objectiveId ?? '']);
 }
 
 /** The Stop delivery reminder is shown at most once per protocol session and objective. */
 export function hasStopReminder(sessionKey: string, objectiveId: string | null): boolean {
-  return existsSync(stopReminderPath(sessionKey, objectiveId));
+  return hasStateMarker(stopReminderPath(sessionKey, objectiveId));
 }
 
 export function markStopReminder(sessionKey: string, objectiveId: string | null): void {
-  try {
-    writeOwnerOnlyFileAtomically(
-      stopReminderPath(sessionKey, objectiveId),
-      new Date().toISOString()
-    );
-  } catch {
-    // Without the marker the reminder may repeat once more; Claude's stop_hook_active still
-    // prevents a loop within one stop.
-  }
+  // Without the marker the reminder may repeat once more; Claude's stop_hook_active still
+  // prevents a loop within one stop.
+  markStateMarker(stopReminderPath(sessionKey, objectiveId));
 }

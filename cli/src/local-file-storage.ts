@@ -16,6 +16,9 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 
+import { resolveGlobalDataDir } from './config.js';
+import { sha256Hex } from './hash.js';
+
 const DEFAULT_LOCK_TIMEOUT_MS = 5_000;
 const DEFAULT_STALE_LOCK_MS = 30_000;
 const LOCK_POLL_MS = 5;
@@ -66,6 +69,35 @@ export function readBoundedUtf8File(filePath: string, maxBytes: number): string 
         // Best-effort descriptor cleanup.
       }
     }
+  }
+}
+
+/**
+ * `<global data dir>/<dir>/<sha256(parts joined by NUL)><ext>`: the hashed per-key state file
+ * layout every CLI cache uses. Callers own key canonicalisation (e.g. `path.resolve` vs
+ * `canonicalDirectory`) so existing files keep their names.
+ */
+export function globalStatePath(
+  dir: string,
+  parts: readonly string[],
+  ext = '',
+  dataDir: string = resolveGlobalDataDir()
+): string {
+  return path.join(dataDir, dir, `${sha256Hex(parts.join('\0'))}${ext}`);
+}
+
+/** Whether a once-only marker file exists. */
+export function hasStateMarker(filePath: string): boolean {
+  return existsSync(filePath);
+}
+
+/** Record a once-only marker (owner-only, timestamped); false when it could not be written. */
+export function markStateMarker(filePath: string): boolean {
+  try {
+    writeOwnerOnlyFileAtomically(filePath, new Date().toISOString());
+    return true;
+  } catch {
+    return false;
   }
 }
 

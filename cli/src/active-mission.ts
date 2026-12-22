@@ -1,9 +1,7 @@
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
-import { resolveGlobalDataDir } from './config.js';
-import { writeOwnerOnlyFileAtomically } from './local-file-storage.js';
+import { globalStatePath, writeOwnerOnlyFileAtomically } from './local-file-storage.js';
 
 /**
  * Reverse lookup: which mission is this working directory on?
@@ -23,8 +21,7 @@ export type ActiveMissionPointer = {
 };
 
 function pointerPath(workingDirectory: string): string {
-  const key = createHash('sha256').update(path.resolve(workingDirectory)).digest('hex');
-  return path.join(resolveGlobalDataDir(), 'active-mission', `${key}.json`);
+  return globalStatePath('active-mission', [path.resolve(workingDirectory)], '.json');
 }
 
 /** Persist the mission currently attached in this working directory. */

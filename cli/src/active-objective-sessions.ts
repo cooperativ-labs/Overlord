@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 
@@ -6,10 +5,13 @@ import { removeChangeLedger, resetChangeLedger } from './change-ledger.js';
 import { resolveGlobalDataDir } from './config.js';
 import {
   canonicalDirectory,
+  globalStatePath,
   readBoundedUtf8File,
   withLocalFileLock,
   writeOwnerOnlyFileAtomically
 } from './local-file-storage.js';
+
+const MANIFEST_DIR = 'active-objective-sessions';
 
 /**
  * Canonical objective/session bindings for native mutation callbacks.
@@ -52,8 +54,7 @@ function isValidIdentifier(value: string): boolean {
 }
 
 function manifestPath(workingDirectory: string): string {
-  const key = createHash('sha256').update(canonicalDirectory(workingDirectory)).digest('hex');
-  return path.join(resolveGlobalDataDir(), 'active-objective-sessions', `${key}.json`);
+  return globalStatePath(MANIFEST_DIR, [canonicalDirectory(workingDirectory)], '.json');
 }
 
 function emptyManifest(workingDirectory: string): ActiveSessionManifest {
@@ -342,7 +343,7 @@ export function resolveWorkingDirectoryForObjective({
   }
 
   const matches: string[] = [];
-  const root = path.join(resolveGlobalDataDir(), 'active-objective-sessions');
+  const root = path.join(resolveGlobalDataDir(), MANIFEST_DIR);
   try {
     if (!existsSync(root)) return null;
     for (const name of readdirSync(root).slice(0, MAX_ACTIVE_SESSION_MANIFEST_FILES)) {
