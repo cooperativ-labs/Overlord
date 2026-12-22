@@ -8,6 +8,7 @@ import {
 import { type DatabaseClient } from '@overlord/database';
 
 import { loadWorkspaceActorRoles } from '../packages/core/service/actor-permissions.ts';
+import { sqlPlaceholders } from '../packages/core/service/util.ts';
 
 import {
   assertWorkspaceInSnapshot,
@@ -423,7 +424,7 @@ export async function findMissionByDisplayIdInWorkspaces({
   const rows = await db.all<{ id: string; workspace_id: string; project_id: string }>(
     `SELECT id, workspace_id, project_id FROM missions
       WHERE display_id = ?
-        AND workspace_id IN (${workspaceIds.map(() => '?').join(', ')})
+        AND workspace_id IN (${sqlPlaceholders(workspaceIds.length)})
         AND deleted_at IS NULL`,
     [displayId, ...workspaceIds]
   );

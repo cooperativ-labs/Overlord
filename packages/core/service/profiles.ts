@@ -1,5 +1,6 @@
 import type { DatabaseClient } from '@overlord/database';
 
+import { trimmedOrNull } from './strings.js';
 import {
   type LaunchSessionDefaults,
   parseLaunchSessionDefaults,
@@ -37,14 +38,12 @@ export function avatarUrlFromProfileMetadata(metadataJson: string): string | nul
 
 export function agentInstructionsFromProfileMetadata(metadataJson: string): string | null {
   const agentInstructions = parseProfileMetadata(metadataJson).agentInstructions;
-  return typeof agentInstructions === 'string' && agentInstructions.trim()
-    ? agentInstructions.trim()
-    : null;
+  return trimmedOrNull(agentInstructions);
 }
 
 export function editorSchemeFromProfileMetadata(metadataJson: string): string | null {
   const editorScheme = parseProfileMetadata(metadataJson).editorScheme;
-  return typeof editorScheme === 'string' && editorScheme.trim() ? editorScheme.trim() : null;
+  return trimmedOrNull(editorScheme);
 }
 
 /**

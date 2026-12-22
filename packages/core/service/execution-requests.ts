@@ -64,7 +64,7 @@ import {
   launchSessionSnapshotFromMetadata,
   toLaunchSessionSnapshot
 } from './terminal-profile-types.js';
-import { newId, nowIso } from './util.js';
+import { newId, nowIso, sqlPlaceholders } from './util.js';
 
 export { asRecord, parseMetadataJson };
 
@@ -624,7 +624,7 @@ export async function createExecutionRequest({
       )) as LaunchableObjectiveRow | undefined)
     : ((await ctx.db.get(
         `SELECT id, state, assigned_agent, model, reasoning_effort, resource_key FROM objectives
-           WHERE mission_id = ? AND state IN (${LAUNCHABLE_OBJECTIVE_STATES.map(() => '?').join(', ')})
+           WHERE mission_id = ? AND state IN (${sqlPlaceholders(LAUNCHABLE_OBJECTIVE_STATES.length)})
            ORDER BY position ASC LIMIT 1`,
         [mission.id, ...LAUNCHABLE_OBJECTIVE_STATES]
       )) as LaunchableObjectiveRow | undefined);
@@ -791,9 +791,7 @@ export async function listExecutionRequests({
   ];
   const params: Array<string | number> = [ctx.workspace.id];
   if (!includeInactive) {
-    conditions.push(
-      `er.status IN (${ACTIVE_EXECUTION_REQUEST_STATUSES.map(() => '?').join(', ')})`
-    );
+    conditions.push(`er.status IN (${sqlPlaceholders(ACTIVE_EXECUTION_REQUEST_STATUSES.length)})`);
     params.push(...ACTIVE_EXECUTION_REQUEST_STATUSES);
   }
   if (projectId) {
@@ -851,7 +849,7 @@ export async function claimNextExecutionRequest({
     "er.status = 'queued'",
     'er.deleted_at IS NULL',
     'o.deleted_at IS NULL',
-    `(er.requested_source = ? OR o.state IN (${LAUNCHABLE_OBJECTIVE_STATES.map(() => '?').join(', ')}))`,
+    `(er.requested_source = ? OR o.state IN (${sqlPlaceholders(LAUNCHABLE_OBJECTIVE_STATES.length)}))`,
     '(er.execution_target_id IS NULL OR er.execution_target_id = ?)',
     `(er.background_probe_key IS NULL OR
       (er.background_probe_key = ? AND er.created_at >= ?) OR
@@ -947,21 +945,21 @@ export async function claimNextExecutionRequest({
   if (runnerInput.capabilities?.[PROJECT_RESOURCE_SYNC_CAPABILITY] !== true) {
     const operation = localTargetMutationOperationSql(ctx.db.dialect);
     conditions.push(`(COALESCE(${capability}, '') <> ? OR
-      COALESCE(${operation}, '') NOT IN (${PROJECT_RESOURCE_SYNC_OPERATIONS.map(() => '?').join(', ')}))`);
+      COALESCE(${operation}, '') NOT IN (${sqlPlaceholders(PROJECT_RESOURCE_SYNC_OPERATIONS.length)}))`);
     params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_SYNC_OPERATIONS);
   }
   // Branch and worktree changes only reach a runner that advertises them (ADR 0119).
   if (runnerInput.capabilities?.[PROJECT_RESOURCE_BRANCH_CAPABILITY] !== true) {
     const operation = localTargetMutationOperationSql(ctx.db.dialect);
     conditions.push(`(COALESCE(${capability}, '') <> ? OR
-      COALESCE(${operation}, '') NOT IN (${PROJECT_RESOURCE_BRANCH_OPERATIONS.map(() => '?').join(', ')}))`);
+      COALESCE(${operation}, '') NOT IN (${sqlPlaceholders(PROJECT_RESOURCE_BRANCH_OPERATIONS.length)}))`);
     params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_BRANCH_OPERATIONS);
   }
   // Conflict resolution only reaches a runner that advertises it (ADR 0120).
   if (runnerInput.capabilities?.[PROJECT_RESOURCE_CONFLICT_CAPABILITY] !== true) {
     const operation = localTargetMutationOperationSql(ctx.db.dialect);
     conditions.push(`(COALESCE(${capability}, '') <> ? OR
-      COALESCE(${operation}, '') NOT IN (${PROJECT_RESOURCE_CONFLICT_OPERATIONS.map(() => '?').join(', ')}))`);
+      COALESCE(${operation}, '') NOT IN (${sqlPlaceholders(PROJECT_RESOURCE_CONFLICT_OPERATIONS.length)}))`);
     params.push(WRITE_PROJECT_RESOURCE, ...PROJECT_RESOURCE_CONFLICT_OPERATIONS);
   }
   if (projectId) {
@@ -1432,7 +1430,7 @@ export async function clearExecutionRequests({
     const conditions = [
       `workspace_id = ?`,
       `deleted_at IS NULL`,
-      `status IN (${clearableStatuses.map(() => '?').join(', ')})`
+      `status IN (${sqlPlaceholders(clearableStatuses.length)})`
     ];
     const params: Array<string> = [ctx.workspace.id, ...clearableStatuses];
     if (objectiveId) {
@@ -1536,12 +1534,12 @@ export async function expireStaleExecutionRequests({
               (er.requested_source <> ?
                 AND er.status = 'launched' AND er.launched_session_id IS NULL
                 AND er.launch_completed_at IS NOT NULL AND er.launch_completed_at < ?
-                AND o.state IN (${LAUNCHABLE_OBJECTIVE_STATES.map(() => '?').join(', ')}))
+                AND o.state IN (${sqlPlaceholders(LAUNCHABLE_OBJECTIVE_STATES.length)}))
               OR
               (er.status = 'launching'
                 AND er.launch_started_at IS NOT NULL AND er.launch_started_at < ?
                 AND (er.requested_source = ?
-                     OR o.state IN (${LAUNCHABLE_OBJECTIVE_STATES.map(() => '?').join(', ')})))
+                     OR o.state IN (${sqlPlaceholders(LAUNCHABLE_OBJECTIVE_STATES.length)})))
             )`,
       [
         ctx.workspace.id,

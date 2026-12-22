@@ -20,6 +20,7 @@ import {
 
 import { type EntityChangeFields, insertEntityChange } from './change-feed.js';
 import { ServiceError } from './errors.js';
+import { parseJsonRecord } from './records.js';
 import { newId, nowIso, sqlPlaceholders } from './util.js';
 
 /**
@@ -137,20 +138,6 @@ const ITEM_COLUMNS = `mission_items.id, mission_items.workspace_id, mission_item
      WHERE ro.id = mission_items.resolved_by_objective_id AND ro.deleted_at IS NULL)
      AS resolver_objective_display_id`;
 
-function parseDetail(value: unknown): Record<string, unknown> {
-  let parsed: unknown = value;
-  if (typeof value === 'string') {
-    try {
-      parsed = JSON.parse(value);
-    } catch {
-      parsed = null;
-    }
-  }
-  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-    ? (parsed as Record<string, unknown>)
-    : {};
-}
-
 function toResolver(row: MissionItemRow): MissionItemResolver | null {
   if (row.resolved_by_kind === 'person') {
     return { kind: 'person', workspaceUserId: row.resolved_by_workspace_user_id };
@@ -181,7 +168,7 @@ function toMissionItem(row: MissionItemRow): MissionItem {
     itemRef: row.item_ref,
     position: Number(row.position),
     text: row.text,
-    detail: parseDetail(row.detail_json),
+    detail: parseJsonRecord(row.detail_json),
     status: row.status as MissionItemStatus,
     statusReason: row.status_reason,
     resolvedBy: toResolver(row),

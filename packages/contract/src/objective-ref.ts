@@ -11,14 +11,14 @@
  * key *generation* stays there because it is an insert-time concern.
  */
 
+import { isUuid } from './uuid.js';
+
 /** Crockford Base32, lowercase; omits i, l, o, u. */
 export const OBJECTIVE_DISPLAY_KEY_ALPHABET = '0123456789abcdefghjkmnpqrstvwxyz';
 
 export const OBJECTIVE_DISPLAY_KEY_LENGTH = 4;
 
 export const OBJECTIVE_DISPLAY_ID_SEPARATOR = '.';
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const KEY_BODY = '[0-9a-hjkmnp-tv-z]{4,5}';
 
@@ -55,7 +55,7 @@ export function formatObjectiveDisplayId({
 export function parseObjectiveRef(ref: string): ParsedObjectiveRef {
   const trimmed = ref.trim();
   if (trimmed.length === 0) return { kind: 'unknown', ref: trimmed };
-  if (UUID_RE.test(trimmed)) return { kind: 'uuid', id: trimmed.toLowerCase() };
+  if (isUuid(trimmed)) return { kind: 'uuid', id: trimmed.toLowerCase() };
 
   const display = DISPLAY_ID_RE.exec(trimmed);
   if (display) {

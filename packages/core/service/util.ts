@@ -23,13 +23,18 @@ export function toIsoOrNull(value: unknown): string | null {
   return new Date(value instanceof Date ? value : String(value)).toISOString();
 }
 
-export function slugify(input: string): string {
+/** A non-null driver timestamp as a string: `Date`s become ISO-8601, text passes through as stored. */
+export function toIsoString(value: unknown): string {
+  return value instanceof Date ? value.toISOString() : String(value);
+}
+
+export function slugify(input: string, fallback = 'project'): string {
   const base = input
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 48);
-  return base.length > 0 ? base : 'project';
+  return base.length > 0 ? base : fallback;
 }
 
 export function initialTitleFromInstruction(instruction: string): string {

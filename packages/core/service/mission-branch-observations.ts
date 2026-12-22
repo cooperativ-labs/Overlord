@@ -6,7 +6,7 @@ import {
   executionTargetInWorkspace,
   findActingDeviceExecutionTargetId
 } from './execution-targets.js';
-import { newId, nowIso } from './util.js';
+import { newId, nowIso, sqlPlaceholders } from './util.js';
 
 export type ObservedMissionBranchStatus = 'created' | 'published' | 'merged_unpushed' | 'merged';
 
@@ -259,7 +259,7 @@ export async function loadMissionBranchObservationsForMissions({
   const byMission = new Map<string, MissionBranchObservationRow>();
   if (!executionTargetId || missionIds.length === 0) return byMission;
 
-  const placeholders = missionIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(missionIds.length);
   const normalizedKey = resourceKey?.trim() || null;
   const params: Array<string> = [ctx.workspace.id, executionTargetId, ...missionIds];
   const resourceFilter = normalizedKey ? 'AND resource_key = ?' : '';

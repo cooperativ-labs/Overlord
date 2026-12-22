@@ -223,6 +223,7 @@ import {
   retireRunQueueIfEmpty,
   syncRunQueueOrderFromMissionPositions
 } from '../packages/core/service/run-queue.ts';
+import { trimmedOrNull } from '../packages/core/service/strings.ts';
 import {
   loadTargetResourceObservations,
   mergeResourceStatusWithObservation,
@@ -234,6 +235,7 @@ import {
   isTruthyFlag,
   jsonTextFieldSql,
   slugify,
+  sqlPlaceholders,
   toCreatedByKind
 } from '../packages/core/service/util.ts';
 import { enqueueObjectiveBriefComposeJob } from '../packages/core/service/worker-jobs.ts';
@@ -1536,7 +1538,7 @@ async function missionHasActiveExecution(missionId: string, workspaceId: string)
     await requireDatabaseClient().get(
       `SELECT 1 FROM execution_requests
           WHERE mission_id = ? AND workspace_id = ?
-            AND status IN (${ACTIVE_EXECUTION_REQUEST_STATUSES.map(() => '?').join(', ')})
+            AND status IN (${sqlPlaceholders(ACTIVE_EXECUTION_REQUEST_STATUSES.length)})
           LIMIT 1`,
       [missionId, workspaceId, ...ACTIVE_EXECUTION_REQUEST_STATUSES]
     )
@@ -1882,7 +1884,7 @@ async function getMissionTags(missionId: string): Promise<ProjectTagDto[]> {
 async function getTagsByMission(missionIds: string[]): Promise<Map<string, ProjectTagDto[]>> {
   const byMission = new Map<string, ProjectTagDto[]>();
   if (missionIds.length === 0) return byMission;
-  const placeholders = missionIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(missionIds.length);
   const rows = (await requireDatabaseClient().all(
     `SELECT tt.mission_id, pt.id, pt.workspace_id, pt.project_id, pt.label, pt.color, pt.active, pt.revision
          FROM mission_tags tt
@@ -2122,9 +2124,7 @@ export async function listProjects(
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return [];
   const projectFilter =
-    allowedProjectIds === null
-      ? ''
-      : ` AND p.id IN (${allowedProjectIds.map(() => '?').join(', ')})`;
+    allowedProjectIds === null ? '' : ` AND p.id IN (${sqlPlaceholders(allowedProjectIds.length)})`;
   const rows = (
     await Promise.all(
       scopes.map(scope =>
@@ -2169,9 +2169,7 @@ export async function listProjectsForWorkspace(
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return [];
   const projectFilter =
-    allowedProjectIds === null
-      ? ''
-      : ` AND p.id IN (${allowedProjectIds.map(() => '?').join(', ')})`;
+    allowedProjectIds === null ? '' : ` AND p.id IN (${sqlPlaceholders(allowedProjectIds.length)})`;
 
   const rows = (await db.all(
     `${selectProjectsSql}${projectListLifecyclePredicate(lifecycle)}${projectFilter} ORDER BY p.status ASC, p.position ASC, p.created_at ASC`,
@@ -2209,7 +2207,7 @@ export async function reorderProjects(body: ReorderProjectsBody): Promise<Projec
 
     const workspaceRows = (await tx.all(
       `SELECT id, workspace_id FROM projects
-         WHERE id IN (${orderedIds.map(() => '?').join(', ')}) AND deleted_at IS NULL`,
+         WHERE id IN (${sqlPlaceholders(orderedIds.length)}) AND deleted_at IS NULL`,
       orderedIds
     )) as Array<{ id: string; workspace_id: string }>;
     if (workspaceRows.length !== orderedIds.length) {
@@ -4025,7 +4023,7 @@ async function getObjectivesByMission(
 ): Promise<Map<string, ObjectiveDto[]>> {
   const byMission = new Map<string, ObjectiveDto[]>();
   if (missionIds.length === 0) return byMission;
-  const placeholders = missionIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(missionIds.length);
   const rows = (await db.all(
     `SELECT o.*, m.display_id AS mission_display_id,
          e.id AS queue_entry_id, e.queue_id, q.name AS queue_name,
@@ -4083,7 +4081,7 @@ function completedMissionWindowSql(
   now: number = Date.now()
 ): { sql: string; params: string[] } {
   if (includeAllCompleted) return { sql: '', params: [] };
-  const placeholders = WINDOWED_MISSION_STATUS_TYPES.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(WINDOWED_MISSION_STATUS_TYPES.length);
   return {
     sql: ` AND (t.status_type NOT IN (${placeholders}) OR t.updated_at >= ?)`,
     params: [
@@ -4137,7 +4135,7 @@ async function hydrateMissionDtos({
 }): Promise<MissionDto[]> {
   if (missionIds.length === 0) return [];
   const rows = (await client.all(
-    `${selectMissionsSql(client.dialect)} AND t.id IN (${missionIds.map(() => '?').join(', ')})`,
+    `${selectMissionsSql(client.dialect)} AND t.id IN (${sqlPlaceholders(missionIds.length)})`,
     [workspaceId, ...missionIds]
   )) as MissionRow[];
   const byId = new Map(rows.map(row => [row.id, row]));
@@ -5084,15 +5082,10 @@ export async function createArtifact(
   return requireDatabaseClient().transaction(async tx => {
     const mission = await getMissionRow(missionRef, tx, PERMISSIONS.ARTIFACT_CREATE);
 
-    let objectiveId: string | null =
-      typeof body.objectiveId === 'string' && body.objectiveId.trim()
-        ? body.objectiveId.trim()
-        : null;
-    let sessionId: string | null =
-      typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : null;
+    let objectiveId: string | null = trimmedOrNull(body.objectiveId);
+    let sessionId: string | null = trimmedOrNull(body.sessionId);
 
-    const sessionKey =
-      typeof body.sessionKey === 'string' && body.sessionKey.trim() ? body.sessionKey.trim() : null;
+    const sessionKey = trimmedOrNull(body.sessionKey);
     if (sessionKey) {
       const session = (await tx.get(
         `SELECT id, mission_id, objective_id
@@ -5486,7 +5479,7 @@ async function syncMissionTags(
     return;
   }
 
-  const placeholders = unique.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(unique.length);
   await db.run(
     `DELETE FROM mission_tags WHERE mission_id = ? AND tag_id NOT IN (${placeholders})`,
     [missionId, ...unique]
@@ -6947,7 +6940,7 @@ export async function listInboxMissions(): Promise<InboxMissionsResponse> {
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return { missions: [], generatedAt };
 
-  const workspacePlaceholders = readableWorkspaceIds.map(() => '?').join(', ');
+  const workspacePlaceholders = sqlPlaceholders(readableWorkspaceIds.length);
   const now = new Date();
   const recentCutoff = new Date(now.getTime() - INBOX_MISSION_RECENT_MS).toISOString();
   const dueWindow = inboxDueWindow(now);
@@ -6956,7 +6949,7 @@ export async function listInboxMissions(): Promise<InboxMissionsResponse> {
     selectInboxMissionsSql(workspacePlaceholders, client.dialect) +
     (allowedProjectIds === null
       ? ''
-      : ` AND t.project_id IN (${allowedProjectIds.map(() => '?').join(', ')})`);
+      : ` AND t.project_id IN (${sqlPlaceholders(allowedProjectIds.length)})`);
   const baseParams = [...readableWorkspaceIds, ...(allowedProjectIds ?? [])];
 
   // Past due leads the whole list: a missed date is the most urgent thing on
@@ -7545,7 +7538,7 @@ async function updateObjectiveTx(
         const request = await tx.get(
           `SELECT id FROM execution_requests er
             WHERE objective_id = ? AND deleted_at IS NULL AND ${launchRequestSql('er')}
-              AND status IN (${inFlightStatuses.map(() => '?').join(', ')})
+              AND status IN (${sqlPlaceholders(inFlightStatuses.length)})
             LIMIT 1`,
           [id, ...inFlightStatuses]
         );

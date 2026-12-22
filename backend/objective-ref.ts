@@ -5,6 +5,7 @@ import {
   resolveObjectiveRef
 } from '../packages/core/service/context.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
+import { sqlPlaceholders } from '../packages/core/service/util.ts';
 
 import {
   buildWebappServiceContextForWorkspace,
@@ -77,7 +78,7 @@ export async function resolveObjectiveIdForRest({
     const rows = await db.all<{ workspace_id: string; project_id: string }>(
       `SELECT workspace_id, project_id FROM objectives
         WHERE id = ?
-          AND workspace_id IN (${workspaceIds.map(() => '?').join(', ')})
+          AND workspace_id IN (${sqlPlaceholders(workspaceIds.length)})
           AND deleted_at IS NULL`,
       [ref, ...workspaceIds]
     );

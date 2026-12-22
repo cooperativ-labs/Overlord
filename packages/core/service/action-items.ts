@@ -5,7 +5,8 @@ import { requestDelivery } from './agent-session/request-delivery.js';
 import { type AgentRequestRow, REQUEST_COLUMNS, requestOptions } from './agent-session/requests.js';
 import type { ServiceContext } from './context.js';
 import { missionRoute } from './mission-cards.js';
-import { sqlPlaceholders } from './util.js';
+import { parseJsonRecord } from './records.js';
+import { sqlPlaceholders, toIsoString } from './util.js';
 
 /**
  * The rows of the Human Action Items view (protocol `action-items`, MCP
@@ -41,25 +42,6 @@ export type WorkspaceActionItems = {
   capped: boolean;
 };
 
-function isoString(value: unknown): string {
-  return value instanceof Date ? value.toISOString() : String(value);
-}
-
-function parseDetail(value: unknown): Record<string, unknown> {
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return value as Record<string, unknown>;
-  }
-  if (typeof value !== 'string') return {};
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 function text(value: unknown): string | null {
   return typeof value === 'string' && value.trim() !== '' ? value : null;
 }
@@ -85,7 +67,7 @@ function scopeClause(
     if (allowedProjectIds.length === 0) {
       parts.push('1 = 0');
     } else {
-      parts.push(`${column('project_id')} IN (${allowedProjectIds.map(() => '?').join(', ')})`);
+      parts.push(`${column('project_id')} IN (${sqlPlaceholders(allowedProjectIds.length)})`);
       params.push(...allowedProjectIds);
     }
   }
@@ -137,7 +119,7 @@ async function readHumanActions(
     [ctx.workspace.id, ...where.params, ACTION_ITEMS_READ_CAP + 1]
   );
   const items = rows.slice(0, ACTION_ITEMS_READ_CAP).map(row => {
-    const detail = parseDetail(row.detail_json);
+    const detail = parseJsonRecord(row.detail_json);
     return {
       id: row.id,
       kind: 'human_action' as const,
@@ -166,7 +148,7 @@ async function readHumanActions(
         displayId: row.objective_key ? `${row.mission_display_id}.${row.objective_key}` : null,
         key: row.objective_key
       },
-      reportedAt: isoString(row.reported_at)
+      reportedAt: toIsoString(row.reported_at)
     };
   });
   return { items, capped: rows.length > ACTION_ITEMS_READ_CAP };
@@ -277,7 +259,7 @@ async function readOpenRequests(
             key
           }
         : null,
-      reportedAt: isoString(row.created_at)
+      reportedAt: toIsoString(row.created_at)
     });
   }
   return { items, capped: rows.length > ACTION_ITEMS_READ_CAP };

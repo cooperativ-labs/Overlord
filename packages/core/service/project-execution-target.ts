@@ -31,7 +31,7 @@ import {
   type ResolvedLaunchSession,
   resolveLaunchSession
 } from './terminal-profile-types.js';
-import { newId, nowIso } from './util.js';
+import { newId, nowIso, sqlPlaceholders } from './util.js';
 import { readStoredWorkspaceAgentCatalog } from './workspace-agent-catalog.js';
 
 /** `project_user_preferences.preferences_json` key for WS-C target selection. */
@@ -887,7 +887,7 @@ export async function deleteWorkspaceExecutionTarget({
     throw new ServiceError('Execution target not found', 'not_found', 404);
   }
 
-  const placeholders = ACTIVE_QUEUE_STATUSES.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(ACTIVE_QUEUE_STATUSES.length);
   const activeQueue = (await ctx.db.get(
     `SELECT COUNT(*) AS count
        FROM execution_requests

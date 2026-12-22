@@ -2,7 +2,7 @@ import { PARALLEL_BLOCKING_OBJECTIVE_STATES } from '@overlord/automations';
 import type { DatabaseClient } from '@overlord/database';
 
 import type { ServiceContext } from './context.js';
-import { isTruthyFlag } from './util.js';
+import { isTruthyFlag, sqlPlaceholders } from './util.js';
 
 export async function missionAllowsParallelObjectives({
   ctx,
@@ -29,7 +29,7 @@ export async function countActiveMissionObjectives({
   const row = (await ctx.db.get(
     `SELECT COUNT(*) AS n FROM objectives
       WHERE mission_id = ? AND workspace_id = ? AND deleted_at IS NULL
-        AND state IN (${PARALLEL_BLOCKING_OBJECTIVE_STATES.map(() => '?').join(', ')})`,
+        AND state IN (${sqlPlaceholders(PARALLEL_BLOCKING_OBJECTIVE_STATES.length)})`,
     [missionId, ctx.workspace.id, ...PARALLEL_BLOCKING_OBJECTIVE_STATES]
   )) as { n: number } | undefined;
   return Number(row?.n ?? 0);
@@ -60,8 +60,8 @@ export async function findSiblingLockHolders({
   missionIds: readonly string[];
 }): Promise<SiblingLockHolder[]> {
   if (missionIds.length === 0) return [];
-  const missionPlaceholders = missionIds.map(() => '?').join(', ');
-  const statePlaceholders = PARALLEL_BLOCKING_OBJECTIVE_STATES.map(() => '?').join(', ');
+  const missionPlaceholders = sqlPlaceholders(missionIds.length);
+  const statePlaceholders = sqlPlaceholders(PARALLEL_BLOCKING_OBJECTIVE_STATES.length);
   const holders = new Map<string, SiblingLockHolder>();
 
   const activeObjectives = (await db.all(

@@ -8,7 +8,7 @@ import type { DatabaseClient } from '@overlord/database';
 
 import { isUniqueViolation } from '../db-errors.js';
 import { ServiceError } from '../errors.js';
-import { newId, toIsoOrNull } from '../util.js';
+import { newId, sqlPlaceholders, toIsoOrNull } from '../util.js';
 
 import { AUTHOR_COLUMNS, type AuthorRow, toAuthorView } from './author.js';
 import { claimField, type ClaimInput, describeClaim } from './input.js';
@@ -51,7 +51,7 @@ export async function loadClaims(
   if (announcementIds.length === 0) return byAnnouncement;
   const rows = await db.all<ClaimRow>(
     `SELECT ${CLAIM_COLUMNS} FROM announcement_claims
-      WHERE announcement_id IN (${announcementIds.map(() => '?').join(', ')})
+      WHERE announcement_id IN (${sqlPlaceholders(announcementIds.length)})
         ${activeOnly ? "AND status = 'active'" : ''}
       ORDER BY announcement_id, position ASC`,
     announcementIds
@@ -98,7 +98,7 @@ async function loadRetirements(
        FROM announcement_claim_retirements r
        JOIN objectives o ON o.id = r.reporter_objective_id
        JOIN missions m ON m.id = o.mission_id
-      WHERE r.claim_id IN (${claimIds.map(() => '?').join(', ')})`,
+      WHERE r.claim_id IN (${sqlPlaceholders(claimIds.length)})`,
     claimIds
   );
   for (const row of rows) {

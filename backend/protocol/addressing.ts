@@ -1,6 +1,6 @@
 import { missionDisplayIdFromObjectiveRef, type ProtocolRequestBody } from '@overlord/contract';
 
-import { hashSessionKey } from '../../packages/core/service/util.ts';
+import { hashSessionKey, sqlPlaceholders } from '../../packages/core/service/util.ts';
 import { serviceDatabaseClient } from '../db.ts';
 import { findMissionByDisplayIdInWorkspaces } from '../rbac.ts';
 
@@ -54,7 +54,7 @@ export async function deriveProtocolWorkspaceId(
   if (workspaceIds.length === 0) return null;
   const { executionRequestId, sessionKey, objectiveRef, missionRef, projectRef, workspaceHint } =
     address;
-  const placeholders = workspaceIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(workspaceIds.length);
   const db = serviceDatabaseClient();
 
   if (executionRequestId) {

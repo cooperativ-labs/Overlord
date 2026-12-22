@@ -8,19 +8,8 @@ import {
   providerSessionFromMetadata,
   stripProviderSessionFromMetadata
 } from './latch-launch.ts';
+import { parseJsonRecord } from './records.js';
 import { nowIso } from './util.ts';
-
-function parseMetadata(value: string | null): Record<string, unknown> {
-  if (!value?.trim()) return {};
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
 
 /** Correlate a terminal provider mapping with the attached agent session. */
 export async function bindProviderSessionAgentSession({
@@ -37,7 +26,7 @@ export async function bindProviderSessionAgentSession({
     [executionRequestId]
   );
   if (!row) return;
-  const providerSession = providerSessionFromMetadata(parseMetadata(row.metadata_json));
+  const providerSession = providerSessionFromMetadata(parseJsonRecord(row.metadata_json));
   if (!providerSession || providerSession.agentSessionId === agentSessionId) return;
   await ctx.db.run(
     `UPDATE execution_requests SET metadata_json = ?, updated_at = ?, revision = revision + 1
@@ -88,7 +77,7 @@ export async function resolveLatchSessionForAgentSession({
     [ctx.workspace.id, sessionId]
   );
   for (const row of rows) {
-    const providerSession = providerSessionFromMetadata(parseMetadata(row.metadata_json));
+    const providerSession = providerSessionFromMetadata(parseJsonRecord(row.metadata_json));
     const targetId =
       providerSession?.executionTargetId ??
       row.claimed_by_execution_target_id ??
@@ -148,12 +137,12 @@ export async function forgetLatchProviderSession({
         : [missionId, ctx.workspace.id]
     );
     const row = rows.find(candidate => {
-      const mapped = providerSessionFromMetadata(parseMetadata(candidate.metadata_json));
+      const mapped = providerSessionFromMetadata(parseJsonRecord(candidate.metadata_json));
       return mapped?.providerSessionId === sessionId;
     });
     if (!row) return { forgotten: false, executionRequestId: executionRequestId ?? null };
 
-    const previous = parseMetadata(row.metadata_json);
+    const previous = parseJsonRecord(row.metadata_json);
     const mapped = providerSessionFromMetadata(previous);
     if (
       backgroundObservation &&
@@ -164,7 +153,7 @@ export async function forgetLatchProviderSession({
         (mapped.endRequestedAt && mapped.endRequestedAt > backgroundObservation.startedAt))
     )
       return { forgotten: false, executionRequestId: row.id };
-    const stripped = parseMetadata(
+    const stripped = parseJsonRecord(
       stripProviderSessionFromMetadata({ metadataJson: row.metadata_json })
     );
     if (mapped?.lastObservedState === 'exited')
@@ -223,7 +212,7 @@ export async function forgetAbsentLatchProviderSessions({
   );
   for (const row of rows) {
     if (
-      providerSessionFromMetadata(parseMetadata(row.metadata_json))?.providerSessionId !==
+      providerSessionFromMetadata(parseJsonRecord(row.metadata_json))?.providerSessionId !==
       providerSessionId
     )
       continue;

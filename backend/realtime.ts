@@ -3,6 +3,8 @@ import type { EntityChangeDto, SyncChangesDto } from '@overlord/contract';
 import type { Response } from 'express';
 import { once } from 'node:events';
 
+import { sqlPlaceholders } from '../packages/core/service/util.ts';
+
 import { subscribePostgres } from './execution/pg-listen.ts';
 import {
   currentMaxSeq,
@@ -128,12 +130,12 @@ export async function readChangesAfter(
     if (authorizedWorkspaceIds.length === 0 || scanThroughSeq === normalizedAfter) {
       return { changes: [], cursor: scanThroughSeq, hasMore: false };
     }
-    const workspacePlaceholders = authorizedWorkspaceIds.map(() => '?').join(', ');
+    const workspacePlaceholders = sqlPlaceholders(authorizedWorkspaceIds.length);
     if (projectIds !== null && projectIds.length === 0) {
       return { changes: [], cursor: scanThroughSeq, hasMore: false };
     }
     const projectPredicate =
-      projectIds === null ? '' : ` AND project_id IN (${projectIds.map(() => '?').join(', ')})`;
+      projectIds === null ? '' : ` AND project_id IN (${sqlPlaceholders(projectIds.length)})`;
     const rows = await client.all<ChangeRow>(
       `SELECT seq, workspace_id, entity_type, entity_id, operation, project_id, mission_id,
             objective_id, changed_fields_json, occurred_at

@@ -6,7 +6,7 @@ import {
   executionTargetInWorkspace,
   findActingDeviceExecutionTargetId
 } from './execution-targets.js';
-import { newId, nowIso } from './util.js';
+import { newId, nowIso, sqlPlaceholders } from './util.js';
 
 export type TargetResourceObservationInput = {
   resourceId: string;
@@ -221,7 +221,7 @@ export async function loadTargetResourceObservations({
   const byResource = new Map<string, TargetResourceObservationRow>();
   if (resourceIds.length === 0) return byResource;
 
-  const placeholders = resourceIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(resourceIds.length);
   const rows = (await ctx.db.all(
     `SELECT execution_target_id, resource_id, state, git_root, branch, git_commit,
             observed_at, updated_at
