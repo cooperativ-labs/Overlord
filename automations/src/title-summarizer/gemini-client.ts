@@ -1,4 +1,4 @@
-import { createOpenRouterClient } from '../openrouter/index.js';
+import { createOpenRouterClient, type Schema } from '../openrouter/index.js';
 
 import { readGeminiConfigFromEnv } from './config.js';
 
@@ -27,6 +27,11 @@ export async function generateGeminiText(params: {
   maxOutputTokens?: number;
   env?: NodeJS.ProcessEnv;
   logPrefix?: string;
+  /** Requests JSON output matching this schema. */
+  responseSchema?: Schema;
+  signal?: AbortSignal;
+  /** `return-null` (default) logs a failed provider call; `throw` passes it to the caller. */
+  onError?: 'return-null' | 'throw';
 }): Promise<string | null> {
   const {
     prompt,
@@ -34,7 +39,10 @@ export async function generateGeminiText(params: {
     temperature = 0.3,
     maxOutputTokens = 256,
     env = process.env,
-    logPrefix = '[automations/title-summarizer/gemini]'
+    logPrefix = '[automations/title-summarizer/gemini]',
+    responseSchema,
+    signal,
+    onError = 'return-null'
   } = params;
 
   const client = getGeminiClient(env);
@@ -56,13 +64,16 @@ export async function generateGeminiText(params: {
       config: {
         ...(systemInstruction ? { systemInstruction } : {}),
         temperature,
-        maxOutputTokens
+        maxOutputTokens,
+        ...(responseSchema ? { responseMimeType: 'application/json', responseSchema } : {}),
+        ...(signal ? { abortSignal: signal } : {})
       }
     });
 
     const text = (response.text ?? '').trim();
     return text || null;
   } catch (error) {
+    if (onError === 'throw') throw error;
     console.warn(`${logPrefix} Gemini call failed:`, error);
     return null;
   }

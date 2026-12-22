@@ -37,13 +37,12 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { DEFAULT_UPDATE_FEED_URL } from '../desktop/update-feed.ts';
 
 import { loadRepoEnvForProfile, parseEnvValue } from './load-repo-env.mjs';
+import { fail, repoRoot, run } from './release-helpers.ts';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const desktopDir = path.join(repoRoot, 'desktop');
 const defaultOutDir = path.join(desktopDir, 'release');
 
@@ -94,19 +93,6 @@ function parseArgs(argv: string[]): Args {
   }
   if (!args.out) args.out = defaultOutDir;
   return args;
-}
-
-function fail(message: string): never {
-  console.error(`\n✖ ${message}\n`);
-  process.exit(1);
-}
-
-function run(command: string, commandArgs: string[], cwd = repoRoot): void {
-  console.log(`\n→ ${command} ${commandArgs.join(' ')}`);
-  const result = spawnSync(command, commandArgs, { cwd, stdio: 'inherit', env: process.env });
-  if (result.status !== 0) {
-    fail(`Command failed (${result.status}): ${command} ${commandArgs.join(' ')}`);
-  }
 }
 
 function resolveBin(name: string): string {
@@ -399,7 +385,7 @@ function stageNativeAddon(arch: 'arm64'): void {
         'better-sqlite3',
         '--force'
       ],
-      buildRoot
+      { cwd: buildRoot }
     );
 
     const builtAddon = path.join(isolated, 'build', 'Release', 'better_sqlite3.node');
@@ -516,7 +502,7 @@ function runElectronBuilder(args: Args): void {
     builderArgs.push('-c.mac.identity=null');
   }
 
-  run(builder, builderArgs, desktopDir);
+  run(builder, builderArgs, { cwd: desktopDir });
 }
 
 function installedElectronVersion(): string | null {

@@ -1,12 +1,18 @@
 /* eslint-disable no-console */
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { enforceReleaseGate, SKIP_GATE_ENV, SKIP_GATE_FLAG } from './release-gate.mjs';
+import { SKIP_GATE_ENV, SKIP_GATE_FLAG } from './release-gate.mjs';
+import {
+  applyReleaseGate,
+  fail,
+  readPackageVersion,
+  repoRoot,
+  run,
+  runCapture,
+  type RunOptions
+} from './release-helpers.ts';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const cliDir = path.join(repoRoot, 'cli');
 const cliDist = path.join(cliDir, 'dist', 'index.js');
 
@@ -73,11 +79,6 @@ See https://docs.npmjs.com/trusted-publishers/
 `);
 }
 
-function fail(message: string): never {
-  console.error(`\n✖ ${message}\n`);
-  process.exit(1);
-}
-
 function isCiPublish(): boolean {
   return process.env.GITHUB_ACTIONS === 'true';
 }
@@ -93,63 +94,28 @@ function stripAuthTokens(): NodeJS.ProcessEnv {
   return env;
 }
 
-function run(
-  command: string,
-  commandArgs: string[],
-  { cwd = cliDir, env = stripAuthTokens() }: { cwd?: string; env?: NodeJS.ProcessEnv } = {}
-): void {
-  console.log(`\n→ ${command} ${commandArgs.join(' ')}`);
-  const result = spawnSync(command, commandArgs, { cwd, stdio: 'inherit', env });
-  if (result.status !== 0) {
-    fail(`Command failed (${result.status}): ${command} ${commandArgs.join(' ')}`);
-  }
-}
-
-function runCapture(
-  command: string,
-  commandArgs: string[],
-  { cwd = cliDir, env = stripAuthTokens() }: { cwd?: string; env?: NodeJS.ProcessEnv } = {}
-): string | null {
-  const result = spawnSync(command, commandArgs, {
-    cwd,
-    encoding: 'utf8',
-    env,
-    stdio: ['ignore', 'pipe', 'pipe']
-  });
-  if (result.status !== 0) return null;
-  return result.stdout.trim() || null;
-}
-
-function resolveCliVersion(): string {
-  const pkgPath = path.join(cliDir, 'package.json');
-  if (!existsSync(pkgPath)) fail(`Could not find ${pkgPath}`);
-
-  try {
-    const version = JSON.parse(readFileSync(pkgPath, 'utf8')).version;
-    if (typeof version !== 'string' || version.length === 0) {
-      fail('cli/package.json is missing a string version.');
-    }
-    return version;
-  } catch (error) {
-    fail(`Could not read cli/package.json version: ${(error as Error).message}`);
-  }
-}
-
 function ensureBuildOutput(): void {
   if (!existsSync(cliDist)) {
     fail(`Missing ${path.relative(repoRoot, cliDist)}. Run yarn cli:build:prod first.`);
   }
 }
 
+/** npm commands run in cli/ without any registry token in the environment. */
+function npmOptions(): RunOptions {
+  return { cwd: cliDir, env: stripAuthTokens() };
+}
+
 // A release that failed after this step is run again from the start (in CI: the
 // Release workflow re-run). npm refuses to publish over an existing version, so a
 // version that is already on the registry is treated as published.
 function alreadyPublished(version: string): boolean {
-  return runCapture('npm', ['view', `overlord-cli@${version}`, 'version']) === version;
+  return (
+    runCapture('npm', ['view', `overlord-cli@${version}`, 'version'], npmOptions()) === version
+  );
 }
 
 function ensureLocalPublisher(): void {
-  const npmUser = runCapture('npm', ['whoami']);
+  const npmUser = runCapture('npm', ['whoami'], npmOptions());
   if (!npmUser) {
     fail(
       'npm is not authenticated for interactive publishing. Run `npm login` with a maintainer account that has 2FA enabled, then retry with --otp if prompted.'
@@ -158,22 +124,12 @@ function ensureLocalPublisher(): void {
   console.log(`npm publisher: ${npmUser}`);
 }
 
-// Release gate (contract/releases/README.md, ADR 0052): refuses unless the tree
-// is clean and .release/preflight.json names HEAD. A dry run reports a refusal
-// without failing. Returns the arguments without the escape-hatch flag.
-function applyReleaseGate(argv: string[]): string[] {
-  if (argv.includes('--help')) return argv.filter(token => token !== SKIP_GATE_FLAG);
-  try {
-    return enforceReleaseGate({ step: 'cli:publish', argv, dryRun: argv.includes('--dry-run') })
-      .args;
-  } catch (error) {
-    fail((error as Error).message);
-  }
-}
-
 function main(): void {
-  const args = parseArgs(applyReleaseGate(process.argv.slice(2)));
-  const version = resolveCliVersion();
+  const args = parseArgs(applyReleaseGate('cli:publish', process.argv.slice(2)));
+  const version = readPackageVersion(path.join(cliDir, 'package.json'), {
+    missingVersion: 'cli/package.json',
+    unreadable: 'cli/package.json'
+  });
   const publishEnv = stripAuthTokens();
   const publishArgs = ['publish', '--tag', 'latest', ...(args.otp ? [`--otp=${args.otp}`] : [])];
 
@@ -202,7 +158,7 @@ function main(): void {
     return;
   }
 
-  run('npm', publishArgs, { env: publishEnv });
+  run('npm', publishArgs, { cwd: cliDir, env: publishEnv });
 
   console.log(`\n✔ npm publish complete for overlord-cli@${version}\n`);
 }

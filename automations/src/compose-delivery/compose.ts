@@ -1,6 +1,8 @@
 import type { Schema } from '../openrouter/index.js';
-import { readGeminiConfigFromEnv } from '../title-summarizer/config.js';
-import { getGeminiClient, resetGeminiClientForTests } from '../title-summarizer/gemini-client.js';
+import {
+  generateGeminiText,
+  resetGeminiClientForTests
+} from '../title-summarizer/gemini-client.js';
 import { WRITING_RULES } from '../writing/ste.js';
 
 export { resetGeminiClientForTests };
@@ -178,36 +180,16 @@ export async function composeDeliveryWithGemini(params: {
   }
 }
 
-async function generateComposeJson(params: {
+function generateComposeJson(params: {
   prompt: string;
   systemInstruction: string;
   env: NodeJS.ProcessEnv;
   logPrefix: string;
 }): Promise<string | null> {
-  const { prompt, systemInstruction, env, logPrefix } = params;
-  const client = getGeminiClient(env);
-  const config = readGeminiConfigFromEnv(env);
-  if (!client || !config) {
-    console.warn(`${logPrefix} OPENROUTER_API_KEY not set`);
-    return null;
-  }
-
-  try {
-    const response = await client.models.generateContent({
-      model: config.model,
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: {
-        systemInstruction,
-        temperature: 0.2,
-        maxOutputTokens: 4096,
-        responseMimeType: 'application/json',
-        responseSchema: COMPOSE_DELIVERY_RESPONSE_SCHEMA
-      }
-    });
-    const text = (response.text ?? '').trim();
-    return text || null;
-  } catch (error) {
-    console.warn(`${logPrefix} Gemini call failed:`, error);
-    return null;
-  }
+  return generateGeminiText({
+    ...params,
+    temperature: 0.2,
+    maxOutputTokens: 4096,
+    responseSchema: COMPOSE_DELIVERY_RESPONSE_SCHEMA
+  });
 }
