@@ -16,7 +16,7 @@ import path from 'node:path';
 import { inspectionGitEnv, runInspectionGit } from './git-run.ts';
 import { normalizeRepositoryRelativePath } from './repository-paths.ts';
 import {
-  inspectRepositoryRoot,
+  exactRoot,
   parseStatusV2,
   ReadDeadline,
   type RepositoryReadFailure
@@ -289,15 +289,8 @@ export async function writeProjectResourceGit(
   input: FileWriteInput
 ): Promise<ProjectResourceWriteValue | RepositoryReadFailure> {
   const deadline = new ReadDeadline(PROJECT_RESOURCE_WRITE_TARGET_BUDGET_MS);
-  const root = await inspectRepositoryRoot(input.repoPath, deadline);
+  const root = await exactRoot(input.repoPath, deadline);
   if (!root.ok) return root;
-  if (!root.isGitRepository || root.prefix !== '') {
-    return {
-      ok: false,
-      code: 'NOT_GIT_REPOSITORY',
-      message: 'The resource is not a Git checkout.'
-    };
-  }
   const cwd = root.realRoot;
   const answer = (
     outcome: ProjectResourceWriteOutcome,

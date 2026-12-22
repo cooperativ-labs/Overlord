@@ -16,8 +16,9 @@ import path from 'node:path';
 
 import { withholdSensitiveDiffSections } from './current-diff-git.ts';
 import { runInspectionGit } from './git-run.ts';
+import { parseWorktreePorcelain } from './local-git-helpers.ts';
 import {
-  inspectRepositoryRoot,
+  exactRoot,
   ReadDeadline,
   REPOSITORY_READ_TARGET_BOUNDS,
   type RepositoryReadFailure,
@@ -81,22 +82,6 @@ function outcome(
     message,
     data: null
   };
-}
-
-async function exactRoot(
-  repoPath: string,
-  deadline: ReadDeadline
-): Promise<RepositoryRootInfo | RepositoryReadFailure> {
-  const root = await inspectRepositoryRoot(repoPath, deadline);
-  if (!root.ok) return root;
-  if (!root.isGitRepository || root.prefix !== '') {
-    return {
-      ok: false,
-      code: 'NOT_GIT_REPOSITORY',
-      message: 'The resource is not a Git checkout.'
-    };
-  }
-  return root;
 }
 
 async function git(
@@ -407,32 +392,26 @@ export function parseWorktreeList(
   realRoot: string,
   realpath: (value: string) => string = resolveRealPath
 ): RepositoryWorktreeListData['worktrees'] {
-  const blocks = output.split(/\n\n+/).filter(block => block.trim());
   const worktrees: RepositoryWorktreeListData['worktrees'] = [];
   let mainPath: string | null = null;
-  for (const block of blocks) {
-    const lines = block.split('\n');
-    const pathLine = lines.find(line => line.startsWith('worktree '));
-    if (!pathLine) continue;
-    const worktreePath = pathLine.slice(9);
-    if (lines.includes('bare')) {
+  for (const entry of parseWorktreePorcelain(output)) {
+    const worktreePath = entry.path;
+    if (entry.bare) {
       mainPath ??= worktreePath;
       continue;
     }
     const isMain = mainPath === null;
     mainPath ??= worktreePath;
-    const head = lines.find(line => line.startsWith('HEAD '))?.slice(5) ?? null;
-    const branch = lines.find(line => line.startsWith('branch '))?.slice(7) ?? null;
     worktrees.push({
       name: isMain ? 'Main worktree' : path.basename(worktreePath),
       location: worktreeLocation(worktreePath, mainPath),
       isMain,
       isCurrent: realpath(worktreePath) === realRoot,
-      head,
-      branch: branch ? branch.replace(/^refs\/heads\//, '') : null,
-      detached: lines.includes('detached'),
-      locked: lines.some(line => line === 'locked' || line.startsWith('locked ')),
-      prunable: lines.some(line => line === 'prunable' || line.startsWith('prunable '))
+      head: entry.head,
+      branch: entry.branch,
+      detached: entry.detached,
+      locked: entry.locked,
+      prunable: entry.prunable
     });
     if (worktrees.length === WORKTREE_LIMIT) break;
   }

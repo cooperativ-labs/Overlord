@@ -1,4 +1,5 @@
 import { runGit } from './git-run.ts';
+import { parseWorktreePorcelain } from './local-git-helpers.ts';
 
 export type BranchPublicationStatus = 'created' | 'published' | 'merged_unpushed' | 'merged';
 
@@ -77,18 +78,8 @@ export function normalizeBranchRef(ref: string): string {
 
 /** Current branch in the primary worktree, or null when not on a branch. */
 export function readPrimaryCheckoutBranch(repoPath: string): string | null {
-  const worktrees = runGit(repoPath, ['worktree', 'list', '--porcelain']);
-  let inMainWorktree = false;
-  for (const line of worktrees.split('\n')) {
-    if (line.startsWith('worktree ')) {
-      if (inMainWorktree) break;
-      inMainWorktree = true;
-      continue;
-    }
-    if (!inMainWorktree || !line.startsWith('branch ')) continue;
-    const branch = normalizeBranchRef(line.slice('branch '.length));
-    return branch || null;
-  }
+  const main = parseWorktreePorcelain(runGit(repoPath, ['worktree', 'list', '--porcelain']))[0];
+  if (main && main.branchRef !== null) return normalizeBranchRef(main.branchRef) || null;
 
   const current = runGit(repoPath, ['branch', '--show-current']);
   return current || null;
