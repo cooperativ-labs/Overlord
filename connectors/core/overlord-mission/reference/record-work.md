@@ -60,16 +60,15 @@ identical across the CLI (`--payload-file -`) and the hosted MCP tool
   or `decision`.
 - **`deliveryReport`** (optional) — you may include a `deliveryReport.agentReport`
   (`humanActions`, `tradeoffsMade`, `knownRisks`, `deferredWork`, `assumptions`) just as
-  in `deliver`. Each `deferredWork` item is one recommended objective outside this
-  mission. Be very concise. `title` names the work in an imperative phrase. `change`
-  states only the specific change that is needed. `location` says where to find it in
-  the code: the file, function, component, or command. `doneWhen` states the observable
-  result in one sentence. Do not add instructions on how to do the work, background, or
-  rationale. The operator turns the item into an objective or a mission as written, so it
-  must read as a task, not as a note. All four fields are required (at most 80, 400, 200
-  and 200 characters); a plain string item is rejected with `invalid_input`. Never list
-  work already covered by this mission's future objectives, leftover slices of the
-  current objective, or human implementation follow-up (those belong in `humanActions`).
+  in `deliver`. `deferredWork` optionally suggests follow-up beyond the
+  current objective. The operator can add an item to this mission or create a new mission from
+  it, so a new agent must be able to act on it without your transcript. `title` names the work
+  in an imperative phrase. `change` states the observed problem, its concrete consequence or why
+  it matters, and the specific change to make. `location` names the file, function, component, or
+  command. `doneWhen` states the observable result in one sentence. All four fields are required
+  (at most 80, 400, 200 and 200 characters); a plain string item is rejected with
+  `invalid_input`. Omit work needed to finish the objective, work already planned, and human
+  rollout steps (those belong in `humanActions`).
   Use an empty array when nothing qualifies. It improves review visibility but never blocks the record.
 
 - **`missionSummary`** (optional) — the new mission's headline and summary for people,

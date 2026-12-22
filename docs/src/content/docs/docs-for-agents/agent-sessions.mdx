@@ -109,14 +109,27 @@ ships.
 | `UserPromptSubmit` | `ovld protocol hook-event --hook-type UserPromptSubmit`: records follow-up activity | continues |
 | `PostToolUse` | `ovld protocol capture-change`: only an objective-bound event that the Claude codec normalizes as `file.edited` records `declared_edit` / `direct` path evidence | continues |
 | `Stop` | `ovld protocol hook-event --hook-type Stop`: a delivery reminder, at most once per session and objective | continues |
+| `Interrupt` (Claude Code 2.1.335+) | `ovld protocol hook-event --hook-type Interrupt`: records who stopped the turn and tells the worker's coordinator once | continues |
+| `PostToolUse` on `Bash` and `mcp__.*__overlord_attach_session` | `ovld protocol hook-event --hook-type PostToolUse`: binds a subagent to the inline execution request it attached to (local only) | continues |
+| `SubagentStop` | `ovld protocol hook-event --hook-type SubagentStop`: reminds a bound inline subagent once to deliver | continues |
 
 - The plugin runs these hooks in bound Overlord missions.
 - Subagent and fork hooks carry the parent's session id and bind to the parent's mission.
-  `SubagentStop` is not registered. While background subagents run, the Stop reminder waits for
+  `SubagentStop` acts only on an inline worker (ADR 0193): a subagent that attached with its own
+  `executionRequestId` (`ovld protocol attach --execution-request-id`) and stops undelivered is
+  reminded once per execution request. Every other subagent stop is left alone, and background
+  subagents are not verified. While background subagents run, the Stop reminder waits for
   the later Stop, and the harness's `<task-notification>` prompt is not recorded as a follow-up.
   A nested `claude -p` does not inherit the launch binding (file capture excepted).
+- An interrupt (ADR 0192) records one `alert` mission event per stopped turn with `by`: `person`,
+  `session`, `system` or `unknown`. A stop made through Latch reads `system`. It changes no
+  objective, session or delivery state, and the Stop reminder stays quiet while it is the
+  session's latest event. `mission-status` shows it as `worker.interruption`. Older Claude Code
+  ignores this hook.
+- An Overlord inbox alert submitted to a Claude or Codex coordinator is not recorded as a user
+  follow-up (ADR 0191).
 - **CLI fallback.** Claude Code has no automatic fallback from a failed `mcp_tool` hook. If the
-  hooks server is not connected, follow-up capture, file capture and the Stop reminder are off
+  hooks server is not connected, follow-up capture, file capture, interrupts and the delivery reminders are off
   but the session keeps working. Use `ovld protocol attach`, `update`, `ask`, `deliver` and
   `changes` directly, and declare changed files with `--paths`. `ovld doctor` reports a Claude
   Code version below 2.1.328, a disabled plugin, or a disconnected hooks server, and names the
@@ -211,6 +224,8 @@ and result, file edit (paired pre/post), lifecycle, `decide.shell`, `decide.file
   Overlord's own Codex plugin hooks inside it. Never point it at the user's shared daemon.
 - Every thread uses `approvalsReviewer: "user"`. A deny is `decline`, or `cancel` when Codex did
   not offer decline; standing grants are never sent.
+- On Codex 0.179.0 and later, the supervisor also recovers saved patch edits after each turn, so
+  they reach the change ledger once. Shell writes still need `--paths`.
 - A TUI attached with `codex --remote unix://<socket> resume <thread>` can answer first; the card
   then closes as resolved elsewhere.
 - Ending the channel or signalling the sidecar interrupts the running turn.

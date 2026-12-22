@@ -125,14 +125,14 @@ Never deliver again or resume follow-up only to update the mission summary.
 | Field      | Limit     | What to write                                                |
 | ---------- | --------- | ------------------------------------------------------------ |
 | `title`    | 80 chars  | The work, as an imperative phrase. Shown as the row title.   |
-| `change`   | 400 chars | The specific change that is needed, in one or two sentences. |
+| `change`   | 400 chars | The observed problem, why it matters, and the change to make. |
 | `location` | 200 chars | Where to find it: the file, function, component, or command. |
 | `doneWhen` | 200 chars | The observable result, in one sentence.                      |
 
 All four fields are required. A plain string item is rejected with `invalid_input`.
 
 > Vague: `{ "title": "Fix flaky test", "change": "The sync worker has a flaky test.", "location": "backend", "doneWhen": "It passes." }`
-> Good: `{ "title": "Advance the fake clock before the second retry", "change": "The test asserts the retry fired but never advances the fake clock between attempts, so it passes or fails on real time.", "location": "backend/sync-worker.test.ts › retries after a 503", "doneWhen": "The test passes 20 consecutive runs with the fake clock driving both attempts." }`
+> Good: `{ "title": "Advance the fake clock before the second retry", "change": "The retry test waits on real time and fails intermittently in CI. Advance the fake clock between retry attempts.", "location": "backend/sync-worker.test.ts › retries after a 503", "doneWhen": "The test passes 20 consecutive runs with the fake clock driving both attempts." }`
 
 ### Human actions
 

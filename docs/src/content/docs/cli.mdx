@@ -202,7 +202,7 @@ Every command below is available from `ovld protocol help`.
 | `answer-request`                   | Answer an open question or choice request as yourself. Requires `--request-id`, `--expected-revision`, and `--option-id` or `--text`. |
 | `objective-queue`                  | Read queued objective executions in execution order with each objective's agent, model, and reasoning effort, plus the workspace agent catalog (`--project-id`, or every project with queued work). |
 | `resume-follow-up`                 | Reopen completed work for a follow-up.                                                                    |
-| `hook-event`                       | Record a connector lifecycle event (`UserPromptSubmit`, or read-only `Stop` delivery status). `--agent <key> --payload-file -` reads a native hook payload and prints `hookOutput`. |
+| `hook-event`                       | Record a connector lifecycle event: `UserPromptSubmit` follow-ups, read-only `Stop` delivery status, or a Claude Code `Interrupt`. `--agent <key> --payload-file -` reads a native hook payload and prints `hookOutput`; in this mode Claude Code also uses `PostToolUse` and `SubagentStop` to remind an inline subagent to deliver. |
 | `capture-change`                   | Locally capture direct, objective-bound native edit paths (connector use).                                |
 | `sync-changes`                     | Synchronize one bounded objective-ledger batch.                                                            |
 | `changes`                          | Local-only read of this checkout's recorded paths and hook health for an objective.                       |

@@ -253,7 +253,7 @@ Requirements:
 - `heartbeat`: update liveness and transient telemetry without creating a mission event.
 - `ask`: post a blocking question and stop work.
 - `deliver`: finish work, store the summary, artifacts, and delivery report, mark objective complete, and move mission to review.
-- `hook-event`: record connector lifecycle events such as `UserPromptSubmit` and future `Stop`. `UserPromptSubmit` records follow-up user activity without requiring a live session and without reopening execution.
+- `hook-event`: record connector lifecycle events. `Stop` is a read-only delivery-status read, `Interrupt` (Claude Code) records who stopped a turn, and native mode uses Claude `PostToolUse` and `SubagentStop` to remind an inline subagent to deliver. `UserPromptSubmit` records follow-up user activity without requiring a live session and without reopening execution.
 - `resume-follow-up`: explicitly reopen a completed objective for post-delivery implementation follow-up, returning a new session key.
 
 The Codex app-server supervisor sends remote tool approvals through its session channel.

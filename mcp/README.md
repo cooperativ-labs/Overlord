@@ -128,6 +128,8 @@ The current tool catalog is mission-first:
 - `overlord_list_deliveries` — read a `{ items, total, limit }` page of normalized delivery summaries, verification/follow-up notes, and authoritative delivery evidence for one mission
 - `overlord_launch_objective` — launch one objective as an agent (`requested_source: agent`, agent defaults to the assigned agent); this is distinct from attaching the MCP agent to work
 - `overlord_launch_objectives` — orchestrate a mission: launch 1–20 objectives in the agent's own order with a per-objective executor (`default`, `target` or `inline`: a `delegated` reservation a subagent binds with `overlord_attach_session` `executionRequestId`) and per-item results; agent launches never resume a Run Queue and pause a running queue holding waiting objectives of the same mission
+- `overlord_open_orchestration`, `overlord_close_orchestration` — open a coordinator on a mission (returns the private `coordinatorKey`) and close it; workers keep running after a close
+- `overlord_send_message`, `overlord_inbox`, `overlord_ack`, `overlord_thread` — private messages between a coordinator and the workers it launched; pass exactly one of `coordinatorKey` or `sessionKey`
 - `overlord_list_execution_targets` — read-only list of the targets the user can launch a project's objectives on, with reachability, resource connection, reported agents and the default executor
 - `overlord_reorder_objectives` — explicitly replace one mission's complete order of unstarted (draft/submitted) objectives
 - `overlord_add_objectives`
@@ -141,6 +143,7 @@ The current tool catalog is mission-first:
 - `overlord_attach_session`
 - `overlord_update_session`
 - `overlord_deliver_session`
+- `overlord_resume_follow_up` — reopen a completed objective for follow-up work the user asked for; returns a fresh `sessionKey`
 - `overlord_add_artifact` — create a mission artifact mid-turn without delivering (type / label / contentText / externalUrl) via Protocol `add-artifact`
 - `overlord_update_artifact` — revise an existing mission artifact in place (label / contentText / externalUrl) via Protocol `update-artifact`
 - `overlord_record_work` — record work already finished in chat as one review-column mission (completed objective, optional declared paths, Gemini delivery summary), no attach/deliver cycle

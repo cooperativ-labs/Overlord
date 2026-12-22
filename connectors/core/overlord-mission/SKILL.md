@@ -222,9 +222,9 @@ When you need a project ID for a protocol command and the mission prompt did not
 
 **Over MCP (web agents and hosted tools, where the server cannot see the agent's cwd):**
 
-1. `projectId` (hosted MCP) or `project_id` (local shim) if explicitly provided or found in the mission/context.
-2. Read `.overlord/project.json` from the directory the user is accessing. Select the `projects[]` entry with `isPrimary: true` and pass its id as `projectId` / `project_id`.
-3. As a last resort, try `workingDirectory` / `working_directory` resolution. If a device fingerprint is available, include `deviceFingerprint` / `device_fingerprint`.
+1. `projectId` if explicitly provided or found in the mission/context.
+2. Read `.overlord/project.json` from the directory the user is accessing. Select the `projects[]` entry with `isPrimary: true` and pass its id as `projectId`.
+3. As a last resort, call `overlord_resolve_project` with the repository `directory`, if your client can expose one.
 
 A checkout may be linked to more than one project. Default mission association to the `isPrimary: true` project — that is whichever project most recently set this resource as primary. `ovld protocol discover-project` returns that project plus additive `linkedProjects`. Only ask the user which linked project to use when you need a different one than that default or the canonical primary entry is missing.
 ## Rules
@@ -243,7 +243,7 @@ A checkout may be linked to more than one project. Default mission association t
 - [reference/record-work.md](reference/record-work.md) — Recording already-completed chat work as a review mission: the exact CLI/MCP submission format for `record-work` / `overlord_record_work`
 - [reference/mcp.md](reference/mcp.md) — MCP tool naming, key casing, hosted vs local shim defaults
 - [reference/orchestration.md](reference/orchestration.md) — Orchestrating a mission as an agent: launch objectives in your own order, choose executors, how agent launches treat Run Queues
-- [reference/devices.md](reference/devices.md) — Device fingerprints, project resources, and `--for-human`
+- [reference/devices.md](reference/devices.md) — Execution targets, checkout paths, and work for a person
 - [reference/context.md](reference/context.md) — Shared state, attachments, and large artifact policy
 - [reference/shell-escaping.md](reference/shell-escaping.md) — Heredoc input through explicit `--*-file -` flags
 

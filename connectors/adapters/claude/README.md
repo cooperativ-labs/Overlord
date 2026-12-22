@@ -169,9 +169,10 @@ This connector is intentionally reviewable against the four connector layers in 
 
 - `skills/overlord-mission/SKILL.md` — Claude adapter template with a `<!-- @connector-core -->` marker; setup interpolates shared core content at install time.
 - `commands/*.md` — slash commands for session routing, objective discussion, mission creation, and work recording.
-- `hooks/hooks.json` — three fail-open `mcp_tool` hooks: mission follow-up (`UserPromptSubmit`),
-  local objective-ledger capture (`PostToolUse`), and the Stop delivery reminder. No shell or
-  Python hook script ships.
+- `hooks/hooks.json` — fail-open `mcp_tool` hooks on five events: mission follow-up
+  (`UserPromptSubmit`), local objective-ledger capture and inline-subagent binding (`PostToolUse`),
+  the delivery reminder (`Stop`), who stopped a turn (`Interrupt`), and the inline worker's delivery
+  reminder (`SubagentStop`). No shell or Python hook script ships.
 - `.mcp.json` + `scripts/overlord-mcp.mjs` — the `overlord-hooks` local stdio server, started
   with `--hooks`. `scripts/overlord-mcp.mjs` is rendered at setup from the shared
   `connectors/core/scripts/overlord-mcp.mjs`. In `--hooks` mode it lists no tools, so the model
