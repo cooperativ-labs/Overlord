@@ -2,10 +2,8 @@ import type { ProjectDto } from '@overlord/contract';
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import {
-  DEFAULT_PROJECT_COLOR,
-  ProjectColorSetter
-} from '@/components/projects/ProjectColorSetter';
+import { ProjectColorSetter } from '@/components/projects/ProjectColorSetter';
+import { useProjectNameColorEditor } from '@/components/projects/use-project-name-color-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,7 +12,6 @@ import { LoadingButton } from '@/components/ui/loading-button';
 import { Textarea } from '@/components/ui/textarea';
 import { errorMessage } from '@/lib/error-message.ts';
 import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
-import { useUpdateProject } from '@/lib/queries';
 
 type GeneralPageProps = {
   open: boolean;
@@ -24,9 +21,23 @@ type GeneralPageProps = {
 };
 
 export function GeneralPage({ open, project, onNavigateToIntegrations }: GeneralPageProps) {
-  const updateProject = useUpdateProject(project.id);
-  const [name, setName] = useState(project.name);
-  const [savedName, setSavedName] = useState(project.name);
+  const {
+    updateProject,
+    name,
+    setName,
+    savedColor,
+    nameSaveState,
+    setNameSaveState,
+    nameError,
+    colorError,
+    handleSaveName,
+    handleSelectColor,
+    reset: resetNameAndColor
+  } = useProjectNameColorEditor({
+    projectId: project.id,
+    initialName: project.name,
+    initialColor: project.color
+  });
   const [description, setDescription] = useState(project.description ?? '');
   const [savedDescription, setSavedDescription] = useState(project.description ?? '');
   const savedAttachInstructions = project.attachInstructions ?? '';
@@ -34,26 +45,18 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
   const [attachInstructionsSaveState, setAttachInstructionsSaveState] =
     useState<ButtonLoadingState>('default');
   const [attachInstructionsError, setAttachInstructionsError] = useState<string | null>(null);
-  const [savedColor, setSavedColor] = useState(project.color ?? DEFAULT_PROJECT_COLOR);
-  const [nameSaveState, setNameSaveState] = useState<ButtonLoadingState>('default');
   const [descriptionSaveState, setDescriptionSaveState] = useState<ButtonLoadingState>('default');
-  const [nameError, setNameError] = useState<string | null>(null);
   const [descriptionError, setDescriptionError] = useState<string | null>(null);
-  const [colorError, setColorError] = useState<string | null>(null);
   const { copied, copy } = useCopyToClipboard();
 
   useEffect(() => {
     if (!open) return;
-    setName(project.name);
-    setSavedName(project.name);
+    resetNameAndColor();
     setDescription(project.description ?? '');
     setSavedDescription(project.description ?? '');
-    setSavedColor(project.color ?? DEFAULT_PROJECT_COLOR);
-    setNameSaveState('default');
     setDescriptionSaveState('default');
-    setNameError(null);
     setDescriptionError(null);
-    setColorError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset reads the current project props
   }, [open, project]);
 
   useEffect(() => {
@@ -62,23 +65,6 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
     setAttachInstructionsSaveState('default');
     setAttachInstructionsError(null);
   }, [open, project.id, savedAttachInstructions]);
-
-  async function handleSaveName() {
-    const trimmed = name.trim();
-    if (trimmed === savedName) return;
-
-    setNameSaveState('loading');
-    setNameError(null);
-
-    try {
-      await updateProject.mutateAsync({ name: trimmed });
-      setSavedName(trimmed);
-      setNameSaveState('success');
-    } catch (error) {
-      setNameSaveState('error');
-      setNameError(errorMessage(error, 'Failed to update name.'));
-    }
-  }
 
   async function handleSaveDescription() {
     const trimmed = description.trim();
@@ -96,19 +82,6 @@ export function GeneralPage({ open, project, onNavigateToIntegrations }: General
     } catch (error) {
       setDescriptionSaveState('error');
       setDescriptionError(errorMessage(error, 'Failed to update description.'));
-    }
-  }
-
-  async function handleSelectColor(color: string) {
-    if (color.toLowerCase() === savedColor.toLowerCase()) return;
-
-    setColorError(null);
-
-    try {
-      await updateProject.mutateAsync({ color: color.toLowerCase() });
-      setSavedColor(color.toLowerCase());
-    } catch (error) {
-      setColorError(errorMessage(error, 'Failed to update color.'));
     }
   }
 

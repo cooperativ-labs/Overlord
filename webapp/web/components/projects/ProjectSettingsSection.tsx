@@ -2,13 +2,11 @@ import { GitBranch, Settings } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { ProjectTimerPopover } from '@/components/everhour/ProjectTimerPopover';
-import {
-  DEFAULT_PROJECT_COLOR,
-  ProjectColorSetter
-} from '@/components/projects/ProjectColorSetter';
+import { ProjectColorSetter } from '@/components/projects/ProjectColorSetter';
 import { ProjectExecutionTargetSelector } from '@/components/projects/ProjectExecutionTargetSelector';
 import { ProjectOpenInIdeButton } from '@/components/projects/ProjectOpenInIdeButton';
 import { useProjectSettings } from '@/components/projects/ProjectSettingsContext';
+import { useProjectNameColorEditor } from '@/components/projects/use-project-name-color-editor';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -16,9 +14,6 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import type { ButtonLoadingState } from '@/components/ui/loading-button';
-import { errorMessage } from '@/lib/error-message.ts';
-import { useUpdateProject } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 type ProjectSettingsSectionProps = {
@@ -37,78 +32,33 @@ export function ProjectSettingsSection({
   gitOpen = false,
   onGitToggle
 }: ProjectSettingsSectionProps) {
-  const updateProject = useUpdateProject(projectId);
   const projectSettings = useProjectSettings();
-  const [name, setName] = useState(initialName);
-  const [savedName, setSavedName] = useState(initialName);
-  const [savedColor, setSavedColor] = useState(initialColor ?? DEFAULT_PROJECT_COLOR);
   const [nameEditing, setNameEditing] = useState(false);
-  const [nameSaveState, setNameSaveState] = useState<ButtonLoadingState>('default');
-  const [colorSaveState, setColorSaveState] = useState<ButtonLoadingState>('default');
-  const [nameError, setNameError] = useState<string | null>(null);
-  const [colorError, setColorError] = useState<string | null>(null);
   const [colorMenuOpen, setColorMenuOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    setName(initialName);
-    setSavedName(initialName);
-  }, [initialName]);
-
-  useEffect(() => {
-    setSavedColor(initialColor ?? DEFAULT_PROJECT_COLOR);
-  }, [initialColor]);
+  const {
+    name,
+    setName,
+    savedName,
+    savedColor,
+    nameSaveState,
+    colorSaveState,
+    nameError,
+    colorError,
+    handleSaveName,
+    cancelNameEdit,
+    handleSelectColor
+  } = useProjectNameColorEditor({
+    projectId,
+    initialName,
+    initialColor,
+    closeNameEditor: () => setNameEditing(false),
+    closeColorEditor: () => setColorMenuOpen(false)
+  });
 
   useEffect(() => {
     if (nameEditing) nameInputRef.current?.focus();
   }, [nameEditing]);
-
-  async function handleSaveName() {
-    const trimmed = name.trim();
-    if (trimmed === savedName) {
-      setNameEditing(false);
-      return;
-    }
-
-    setNameSaveState('loading');
-    setNameError(null);
-
-    try {
-      await updateProject.mutateAsync({ name: trimmed });
-      setSavedName(trimmed);
-      setNameSaveState('success');
-      setNameEditing(false);
-    } catch (error) {
-      setNameSaveState('error');
-      setNameError(errorMessage(error, 'Failed to update name.'));
-    }
-  }
-
-  function cancelNameEdit() {
-    setName(savedName);
-    setNameError(null);
-    setNameEditing(false);
-  }
-
-  async function handleSelectColor(color: string) {
-    if (color.toLowerCase() === savedColor.toLowerCase()) {
-      setColorMenuOpen(false);
-      return;
-    }
-
-    setColorSaveState('loading');
-    setColorError(null);
-
-    try {
-      await updateProject.mutateAsync({ color: color.toLowerCase() });
-      setSavedColor(color.toLowerCase());
-      setColorSaveState('success');
-      setColorMenuOpen(false);
-    } catch (error) {
-      setColorSaveState('error');
-      setColorError(errorMessage(error, 'Failed to update color.'));
-    }
-  }
 
   return (
     <section className="border-b border-(--color-border) px-5 py-2">

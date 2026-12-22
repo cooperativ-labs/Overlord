@@ -10,6 +10,7 @@ import {
 import { AttachmentThumbnails } from '@/components/objectives/AttachmentThumbnails.tsx';
 import { usePendingAttachments } from '@/components/objectives/ObjectiveAttachments.tsx';
 import { ObjectiveResourcePicker } from '@/components/objectives/ObjectiveResourcePicker.tsx';
+import { ProjectSwatch } from '@/components/projects/ProjectSwatch.tsx';
 import { RepositoryMentionTextarea } from '@/components/RepositoryMentionTextarea.tsx';
 import { DueDatePickerButton } from '@/components/scheduling/DueDatePickerButton.tsx';
 import { Button } from '@/components/ui.tsx';
@@ -27,6 +28,7 @@ import { api } from '@/lib/api.ts';
 import { recentDefaultProject } from '@/lib/default-project-window';
 import { buildDueDatetime } from '@/lib/due-datetime.ts';
 import { errorMessage } from '@/lib/error-message.ts';
+import { groupProjectsByWorkspace } from '@/lib/group-projects-by-workspace.ts';
 import {
   executionTargetAvailability,
   objectiveResourceConnection
@@ -132,14 +134,10 @@ export function NewMissionModal({
 
   // Group the chooser by workspace only when more than one workspace has
   // projects to offer.
-  const projectGroups = useMemo(() => {
-    return workspaces
-      .map(workspace => ({
-        workspace,
-        projects: projects.filter(project => project.workspaceId === workspace.id)
-      }))
-      .filter(group => group.projects.length > 0);
-  }, [projects, workspaces]);
+  const projectGroups = useMemo(
+    () => groupProjectsByWorkspace(workspaces, projects),
+    [projects, workspaces]
+  );
   const showWorkspaceGroups = projectGroups.length > 1;
 
   const tagsQ = useProjectTags(selectedProjectId || null);
@@ -454,13 +452,7 @@ export function NewMissionModal({
                     aria-label="Choose project"
                     title="Choose project"
                   >
-                    <span
-                      className="h-3 w-3 shrink-0 rounded-[4px] border"
-                      style={{
-                        backgroundColor: selectedProject?.color ?? undefined,
-                        borderColor: selectedProject?.color ?? undefined
-                      }}
-                    />
+                    <ProjectSwatch color={selectedProject?.color} />
                     <span className="max-w-[140px] truncate">
                       {selectedProject?.name ?? 'No project'}
                     </span>
@@ -477,7 +469,7 @@ export function NewMissionModal({
                         setSelectedTagIds([]);
                       }}
                     >
-                      <span className="h-3 w-3 shrink-0 rounded-[4px] border border-muted-foreground" />
+                      <ProjectSwatch empty />
                       <span className="truncate">No project (Inbox)</span>
                       {!selectedProjectId ? (
                         <Check className="ml-auto h-3 w-3 text-muted-foreground" />
@@ -503,13 +495,7 @@ export function NewMissionModal({
                               setSelectedTagIds([]);
                             }}
                           >
-                            <span
-                              className="h-3 w-3 shrink-0 rounded-[4px] border"
-                              style={{
-                                backgroundColor: project.color ?? undefined,
-                                borderColor: project.color ?? undefined
-                              }}
-                            />
+                            <ProjectSwatch color={project.color} />
                             <span className="truncate">{project.name}</span>
                             {project.id === selectedProjectId && (
                               <Check className="ml-auto h-3 w-3 text-muted-foreground" />

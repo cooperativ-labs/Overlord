@@ -16,6 +16,7 @@ import type { AgentModelSelection } from '@/components/objectives/AgentModelSele
 import { AttachmentThumbnails } from '@/components/objectives/AttachmentThumbnails.tsx';
 import type { AttachmentUploadState } from '@/components/objectives/ObjectiveAttachments.tsx';
 import { ObjectiveResourcePicker } from '@/components/objectives/ObjectiveResourcePicker.tsx';
+import { ProjectSwatch } from '@/components/projects/ProjectSwatch.tsx';
 import { RepositoryMentionTextarea } from '@/components/RepositoryMentionTextarea.tsx';
 import { DueDatePickerButton } from '@/components/scheduling/DueDatePickerButton.tsx';
 import { Button } from '@/components/ui.tsx';
@@ -210,13 +211,7 @@ export function InboxCardShell({
                     : 'Choose project'
                 }
               >
-                <span
-                  className="h-3 w-3 shrink-0 rounded-[4px] border"
-                  style={{
-                    backgroundColor: selectedProject?.color ?? undefined,
-                    borderColor: selectedProject?.color ?? undefined
-                  }}
-                />
+                <ProjectSwatch color={selectedProject?.color} />
                 <span className="max-w-[140px] truncate">
                   {selectedProject?.name ?? 'No project'}
                 </span>
@@ -231,7 +226,7 @@ export function InboxCardShell({
                     onSelectInbox();
                   }}
                 >
-                  <span className="h-3 w-3 shrink-0 rounded-[4px] border border-muted-foreground" />
+                  <ProjectSwatch empty />
                   <span className="truncate">No project (Inbox)</span>
                   {!hasProject ? <Check className="ml-auto h-3 w-3 text-muted-foreground" /> : null}
                 </DropdownMenuItem>
@@ -252,13 +247,7 @@ export function InboxCardShell({
                         className="gap-2 text-xs"
                         onClick={() => onSelectProject(project.id)}
                       >
-                        <span
-                          className="h-3 w-3 shrink-0 rounded-[4px] border"
-                          style={{
-                            backgroundColor: project.color ?? undefined,
-                            borderColor: project.color ?? undefined
-                          }}
-                        />
+                        <ProjectSwatch color={project.color} />
                         <span className="truncate">{project.name}</span>
                         {project.id === projectId ? (
                           <Check className="ml-auto h-3 w-3 text-muted-foreground" />

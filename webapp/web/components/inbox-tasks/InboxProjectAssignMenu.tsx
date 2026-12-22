@@ -1,5 +1,6 @@
 import { Check, ChevronDown, FolderOpen, Loader2 } from 'lucide-react';
 
+import { ProjectSwatch } from '@/components/projects/ProjectSwatch.tsx';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -8,6 +9,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu.tsx';
+import { groupProjectsByWorkspace } from '@/lib/group-projects-by-workspace.ts';
 import { useAccessibleWorkspaces, useAllProjects } from '@/lib/queries.ts';
 import { cn } from '@/lib/utils';
 
@@ -34,12 +36,7 @@ export function InboxProjectAssignMenu({
   const projectsQ = useAllProjects();
   const workspaces = useAccessibleWorkspaces();
   const projects = projectsQ.data.filter(project => project.status === 'active');
-  const groups = workspaces
-    .map(workspace => ({
-      workspace,
-      projects: projects.filter(project => project.workspaceId === workspace.id)
-    }))
-    .filter(group => group.projects.length > 0);
+  const groups = groupProjectsByWorkspace(workspaces, projects);
   const showWorkspaceGroups = groups.length > 1;
 
   return (
@@ -85,13 +82,7 @@ export function InboxProjectAssignMenu({
                   onSelect(project.id);
                 }}
               >
-                <span
-                  className="h-3 w-3 shrink-0 rounded-[4px] border"
-                  style={{
-                    backgroundColor: project.color ?? undefined,
-                    borderColor: project.color ?? undefined
-                  }}
-                />
+                <ProjectSwatch color={project.color} />
                 <span className="truncate">{project.name}</span>
                 {project.id === selectedProjectId ? (
                   <Check className="ml-auto h-3 w-3 text-muted-foreground" />
