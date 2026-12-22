@@ -102,15 +102,20 @@ export function writeOwnerOnlyFileAtomically(target: string, contents: string): 
 
 /**
  * Replace a user-owned config file (Claude `settings.json`, Codex `config.toml`) atomically,
- * keeping its current permission bits; a new file is created owner-only.
+ * keeping its current permission bits; a new file is created owner-only. A symlinked file
+ * (a dotfile manager's) is written through, so the link survives.
  */
 export function writeFileAtomicallyPreservingMode(target: string, contents: string): void {
-  const mode = existsSync(target) ? statSync(target).mode & 0o777 : 0o600;
-  mkdirSync(path.dirname(target), { recursive: true });
-  const temporary = `${target}.${randomUUID()}.tmp`;
+  const exists = existsSync(target);
+  const destination = exists ? realpathSync(target) : target;
+  const mode = exists ? statSync(destination).mode & 0o777 : 0o600;
+  mkdirSync(path.dirname(destination), { recursive: true });
+  const temporary = `${destination}.${randomUUID()}.tmp`;
   try {
     writeFileSync(temporary, contents, { mode });
-    renameSync(temporary, target);
+    // The umask applies to `mode` above; restore the existing bits exactly.
+    chmodSync(temporary, mode);
+    renameSync(temporary, destination);
   } finally {
     rmSync(temporary, { force: true });
   }

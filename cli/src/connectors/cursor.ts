@@ -1,6 +1,8 @@
 import path from 'node:path';
 
-import { asJsonObject, readUserJsonObject, writeJsonFile } from './shared.js';
+import { asRecordOrNull } from '../records.js';
+
+import { readUserJsonObject, writeJsonFile } from './shared.js';
 import { createHarnessWriter } from './writer.js';
 
 const CURSOR_HOOK_COMMANDS = {
@@ -28,7 +30,7 @@ function mergeCursorHooks({ hooksPath, dryRun }: { hooksPath: string; dryRun: bo
     ];
   }
   const hooks: Record<string, unknown> = current.value ?? { version: 1, hooks: {} };
-  const hookEntries = asJsonObject(hooks.hooks) ?? {};
+  const hookEntries = asRecordOrNull(hooks.hooks) ?? {};
   const mergeHook = ({
     event,
     command,
@@ -94,7 +96,7 @@ function mergeCursorPermissions({
     ];
   }
   const settings = current.value ?? {};
-  const permissions = asJsonObject(settings.permissions) ?? {};
+  const permissions = asRecordOrNull(settings.permissions) ?? {};
   const allow = Array.isArray(permissions.allow) ? (permissions.allow as unknown[]) : [];
   if (allow.includes(CURSOR_PROTOCOL_PERMISSION)) return [];
   if (dryRun) return [`Would add ${CURSOR_PROTOCOL_PERMISSION} to ${settingsPath}.`];

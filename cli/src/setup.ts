@@ -35,6 +35,7 @@ import {
 import { CliError } from './errors.js';
 import { printJson, printLine, printStepTitle } from './output.js';
 import { promptLine as promptLineShared } from './prompt.js';
+import { asRecord } from './records.js';
 import type { CliRuntime } from './runtime.js';
 import { openCliRuntime } from './runtime.js';
 import { parseTerminalLaunchChord } from './terminal-launch-chord.js';
@@ -75,10 +76,6 @@ function printHumanResult(result: SetupResult): void {
   for (const warning of result.warnings) {
     printLine(`  warn: ${warning}`);
   }
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
 function launcherForApplicationName(appName: string): string {

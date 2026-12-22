@@ -1,9 +1,10 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.js';
 import { CliError } from './errors.js';
+import { sha256Hex } from './hash.js';
 import { writeOwnerOnlyFileAtomically } from './local-file-storage.js';
 
 /**
@@ -76,10 +77,6 @@ export function attemptsDirectory(): string {
   return path.join(resolveGlobalDataDir(), 'operation-attempts');
 }
 
-function sha256(value: string): string {
-  return createHash('sha256').update(value).digest('hex');
-}
-
 function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === 'object') {
@@ -115,7 +112,7 @@ export function attemptRequestDigest({
         !legacyFilePaths && Object.hasOwn(fileInputs, flag) ? true : value
       ])
   );
-  return `v1:${sha256(JSON.stringify(canonical({ kind, flags: semanticFlags, fileInputs, positional })))}`;
+  return `v1:${sha256Hex(JSON.stringify(canonical({ kind, flags: semanticFlags, fileInputs, positional })))}`;
 }
 
 /** Digest of where the request goes: backend, mission/project and the session (hashed). */
@@ -129,14 +126,14 @@ export function attemptScopeDigest({
   flags: Record<string, string | true>;
 }): string {
   const value = (flag: string) => (typeof flags[flag] === 'string' ? flags[flag] : null);
-  return `v1:${sha256(
+  return `v1:${sha256Hex(
     JSON.stringify([
       backendUrl,
       kind,
       value('--mission-id'),
       value('--objective-id'),
       value('--project-id'),
-      value('--session-key') ? sha256(value('--session-key') as string) : null,
+      value('--session-key') ? sha256Hex(value('--session-key') as string) : null,
       // Publication addresses one delivery; older kinds keep their digest.
       ...(kind === 'publish_summary' ? [value('--delivery-id'), value('--publication-id')] : [])
     ])
@@ -144,7 +141,7 @@ export function attemptScopeDigest({
 }
 
 function recordPath(operationId: string): string {
-  return path.join(attemptsDirectory(), `${sha256(operationId).slice(0, 32)}.json`);
+  return path.join(attemptsDirectory(), `${sha256Hex(operationId).slice(0, 32)}.json`);
 }
 
 export function readAttempt(operationId: string): AttemptRecord | null {

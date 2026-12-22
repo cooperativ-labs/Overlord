@@ -1,9 +1,10 @@
 import { missionDisplayIdFromObjectiveRef } from '@overlord/contract';
-import { createHash } from 'node:crypto';
+import { trimmedOrNull } from '@overlord/core/service/strings';
 import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.js';
+import { sha256Hex } from './hash.js';
 import { readBoundedUtf8File, writeOwnerOnlyFileAtomically } from './local-file-storage.js';
 import { readCachedSessionKey } from './session-key.js';
 
@@ -45,10 +46,6 @@ export type HookBinding = {
   source: 'env' | 'native-session-index';
 };
 
-function digest(material: string): string {
-  return createHash('sha256').update(material).digest('hex');
-}
-
 /** `<global data dir>/native-session-index/<sha256(agent \0 native id)>`. */
 export function nativeSessionIndexPath({
   agent,
@@ -59,7 +56,7 @@ export function nativeSessionIndexPath({
   nativeSessionId: string;
   dataDir?: string;
 }): string {
-  return path.join(dataDir, INDEX_DIR, digest(`${agent.toLowerCase()}\0${nativeSessionId}`));
+  return path.join(dataDir, INDEX_DIR, sha256Hex(`${agent.toLowerCase()}\0${nativeSessionId}`));
 }
 
 /** Written by attach. Holds no secret: the session key stays in the session-key cache. */
@@ -147,11 +144,6 @@ export function harnessNativeSession(
   return null;
 }
 
-function nonEmpty(value: string | null | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : null;
-}
-
 /**
  * Resolve the hook binding, or `null` for an unbound session.
  *
@@ -173,11 +165,12 @@ export function resolveHookBinding({
   objectiveId?: string | null;
   env?: NodeJS.ProcessEnv;
 }): HookBinding | null {
-  const objectiveId = nonEmpty(explicitObjectiveId) ?? nonEmpty(env.OVERLORD_OBJECTIVE_ID);
+  const objectiveId =
+    trimmedOrNull(explicitObjectiveId) ?? trimmedOrNull(env.OVERLORD_OBJECTIVE_ID);
   const missionId =
-    nonEmpty(explicitMissionId) ??
-    nonEmpty(env.OVERLORD_MISSION_ID) ??
-    nonEmpty(env.MISSION_ID) ??
+    trimmedOrNull(explicitMissionId) ??
+    trimmedOrNull(env.OVERLORD_MISSION_ID) ??
+    trimmedOrNull(env.MISSION_ID) ??
     missionDisplayIdFromObjectiveRef(objectiveId);
   if (missionId) {
     return {
@@ -224,7 +217,7 @@ export function nextHookTurnIndex({
   const filePath = path.join(
     dataDir,
     TURN_DIR,
-    digest(`${agent.toLowerCase()}\0${nativeSessionId}`)
+    sha256Hex(`${agent.toLowerCase()}\0${nativeSessionId}`)
   );
   let last = -1;
   try {
@@ -233,7 +226,7 @@ export function nextHookTurnIndex({
       // Retain the sequence of conversations started before this hook moved into the CLI.
       (agent === 'cursor'
         ? readBoundedUtf8File(
-            path.join(dataDir, 'cursor-user-prompt-hook', digest(nativeSessionId)),
+            path.join(dataDir, 'cursor-user-prompt-hook', sha256Hex(nativeSessionId)),
             64
           )
         : null);
@@ -255,7 +248,7 @@ function lastPromptPath(agent: string, nativeSessionId: string): string {
   return path.join(
     resolveGlobalDataDir(),
     PROMPT_DIR,
-    digest(`${agent.toLowerCase()}\0${nativeSessionId}`)
+    sha256Hex(`${agent.toLowerCase()}\0${nativeSessionId}`)
   );
 }
 
@@ -305,7 +298,7 @@ function stopReminderPath(sessionKey: string, objectiveId: string | null): strin
   return path.join(
     resolveGlobalDataDir(),
     STOP_REMINDER_DIR,
-    digest(`${sessionKey}\0${objectiveId ?? ''}`)
+    sha256Hex(`${sessionKey}\0${objectiveId ?? ''}`)
   );
 }
 

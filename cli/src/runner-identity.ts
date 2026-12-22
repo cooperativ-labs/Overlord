@@ -7,12 +7,13 @@ import {
 } from '@overlord/contract';
 import { CLAUDE_WAKE } from '@overlord/core/service/claude-cloud-wake-policy';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.ts';
 import { CliError } from './errors.ts';
+import { writeOwnerOnlyFileAtomically } from './local-file-storage.ts';
 import { getCliVersion } from './version.ts';
 
 export const RUNNER_INSTANCE_STATE_FILENAME = 'runner-instance.json';
@@ -61,8 +62,7 @@ export function resolveRunnerInstanceId(dataDir: string = resolveGlobalDataDir()
   }
   const runnerInstanceId = randomUUID();
   try {
-    mkdirSync(path.dirname(statePath), { recursive: true });
-    writeFileSync(statePath, `${JSON.stringify({ runnerInstanceId }, null, 2)}\n`, { mode: 0o600 });
+    writeOwnerOnlyFileAtomically(statePath, `${JSON.stringify({ runnerInstanceId }, null, 2)}\n`);
   } catch {
     // A read-only home still runs; the identity is simply per-process.
   }

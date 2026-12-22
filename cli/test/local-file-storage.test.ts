@@ -1,10 +1,13 @@
 import assert from 'node:assert/strict';
 import {
+  chmodSync,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   statSync,
+  symlinkSync,
   utimesSync,
   writeFileSync
 } from 'node:fs';
@@ -12,7 +15,11 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
-import { withLocalFileLock, writeOwnerOnlyFileAtomically } from '../src/local-file-storage.ts';
+import {
+  withLocalFileLock,
+  writeFileAtomicallyPreservingMode,
+  writeOwnerOnlyFileAtomically
+} from '../src/local-file-storage.ts';
 
 test('recovers an abandoned lock and leaves only owner-readable atomic state', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'ovld-local-storage-'));
@@ -49,4 +56,19 @@ test('recovers a lock whose recorded owner process no longer exists', () => {
 
   assert.equal(result, 'acquired');
   assert.equal(existsSync(`${target}.lock`), false);
+});
+
+test('writes through a symlinked config and keeps its permission bits', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'ovld-preserving-mode-'));
+  const real = path.join(root, 'dotfiles-config.toml');
+  const link = path.join(root, 'config.toml');
+  writeFileSync(real, 'old\n', { mode: 0o640 });
+  chmodSync(real, 0o640);
+  symlinkSync(real, link);
+
+  writeFileAtomicallyPreservingMode(link, 'new\n');
+
+  assert.equal(lstatSync(link).isSymbolicLink(), true);
+  assert.equal(readFileSync(real, 'utf8'), 'new\n');
+  assert.equal(statSync(real).mode & 0o777, 0o640);
 });
