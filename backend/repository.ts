@@ -267,6 +267,7 @@ import {
   recordProvisioningSuccess
 } from './ext/github/service.ts';
 import {
+  assertLiveActorMembership,
   buildWebappServiceContextForWorkspace,
   DATABASE_DIALECT,
   enqueueWebhookEventRest,
@@ -3529,6 +3530,7 @@ export async function createProject(body: CreateProjectBody): Promise<ProjectDto
       throw new ApiError(400, 'Use a valid 6-digit hex color, like #d4d4d8.');
     }
 
+    await assertLiveActorMembership(tx, targetWorkspaceId, targetWorkspaceUserId);
     const ctx = await buildWebappServiceContextForWorkspace(
       targetWorkspaceId,
       tx,
@@ -3627,6 +3629,7 @@ export async function initializeProject(
       db: tx,
       notFoundMessage: 'Workspace not found or no active membership'
     });
+    await assertLiveActorMembership(tx, workspaceId, workspaceUserId);
     const now = nowIso();
     const projectId = await insertProject({
       ctx: await buildWebappServiceContextForWorkspace(workspaceId, tx, workspaceUserId),

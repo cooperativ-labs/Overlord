@@ -886,6 +886,28 @@ export interface WorkspaceActorScope {
 }
 
 /**
+ * Live check that the actor a change is attributed to still belongs to
+ * `workspaceId`. The request's authorization snapshot can outlive a membership
+ * removed after authentication, so REST writes that go through a core service
+ * (whose change feed trusts its context) call this inside their transaction;
+ * `recordChange` runs it itself.
+ */
+export async function assertLiveActorMembership(
+  client: DatabaseClient,
+  workspaceId: string,
+  actorWorkspaceUserId: string
+): Promise<void> {
+  const matchingMembership = await client.get(
+    `SELECT 1 FROM workspace_users
+      WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
+    [actorWorkspaceUserId, workspaceId]
+  );
+  if (!matchingMembership) {
+    throw new Error('recordChange actor membership does not belong to the supplied workspace');
+  }
+}
+
+/**
  * Append a row to the `entity_changes` feed. This must run inside the same
  * transaction as the domain mutation so the realtime feed never diverges from
  * the data. The realtime poller turns these rows into SSE deltas.
@@ -901,14 +923,7 @@ export async function recordChange(
       ? await findActiveMembershipId(input.workspaceId, profileId, client)
       : null;
   } else if (actorWorkspaceUserId) {
-    const matchingMembership = await client.get(
-      `SELECT 1 FROM workspace_users
-        WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
-      [actorWorkspaceUserId, input.workspaceId]
-    );
-    if (!matchingMembership) {
-      throw new Error('recordChange actor membership does not belong to the supplied workspace');
-    }
+    await assertLiveActorMembership(client, input.workspaceId, actorWorkspaceUserId);
   }
   await insertEntityChange(client, {
     workspaceId: input.workspaceId,

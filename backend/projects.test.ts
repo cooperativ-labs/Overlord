@@ -12,12 +12,22 @@ const { WORKSPACE, operatorWorkspaceUserId } = await bootstrapIntegrationTestDb(
 });
 const primaryWorkspaceId = WORKSPACE.id;
 
-const { db, resolveActorForWorkspace, setActiveWorkspace, setActiveWorkspaceUser } =
-  await import('./db.ts');
+const {
+  db,
+  resolveActiveProfileId,
+  resolveActorForWorkspace,
+  setActiveProfileId,
+  setActiveTokenAuth,
+  setActiveWorkspace,
+  setActiveWorkspaceUser,
+  setAuthorizedWorkspacesContext,
+  withRequestContextAsync
+} = await import('./db.ts');
 const {
   createMission,
   createProject,
   getProject,
+  initializeProject,
   listMissions,
   listProjects,
   listProjectsForWorkspace,
@@ -172,4 +182,86 @@ test('project reads use the project workspace instead of the active workspace', 
     ['Secondary Mission']
   );
   assert.deepEqual(await listProjectStatuses(project.id), secondaryStatuses);
+});
+
+test('createProject records one webapp insert change with the acting member, token and colour', async () => {
+  const project = await withRequestContextAsync(async () => {
+    setActiveTokenAuth({
+      workspaceUserId: operatorWorkspaceUserId,
+      tokenId: 'token-create-project',
+      scopeGrants: null
+    });
+    return createProject({
+      name: 'Attributed Project',
+      workspaceId: primaryWorkspaceId,
+      color: 'D4D4D8'
+    });
+  });
+  assert.equal(project.color, '#d4d4d8');
+  assert.deepEqual(
+    db
+      .prepare(
+        `SELECT operation, entity_revision, workspace_id, project_id, actor_workspace_user_id,
+                actor_token_id, source
+           FROM entity_changes WHERE entity_type = 'project' AND entity_id = ?`
+      )
+      .all(project.id)
+      .map(row => ({ ...(row as object) })),
+    [
+      {
+        operation: 'insert',
+        entity_revision: 1,
+        workspace_id: primaryWorkspaceId,
+        project_id: project.id,
+        actor_workspace_user_id: operatorWorkspaceUserId,
+        actor_token_id: 'token-create-project',
+        source: 'webapp'
+      }
+    ]
+  );
+});
+
+test('project creation is refused when the snapshot membership was removed after authentication', async () => {
+  const countProjects = () =>
+    (db.prepare(`SELECT COUNT(*) AS count FROM projects`).get() as { count: number }).count;
+  const before = countProjects();
+  const profileId = await resolveActiveProfileId();
+  await withRequestContextAsync(async () => {
+    setActiveProfileId(profileId);
+    setAuthorizedWorkspacesContext({
+      organizationId: DEFAULT_TEST_ORGANIZATION_ID,
+      workspaces: [
+        {
+          workspaceId: primaryWorkspaceId,
+          workspaceUserId: operatorWorkspaceUserId,
+          roleKeys: ['ADMIN'],
+          workspace: WORKSPACE
+        }
+      ]
+    });
+    const setDeletedAt = db.prepare(`UPDATE workspace_users SET deleted_at = ? WHERE id = ?`);
+    setDeletedAt.run(new Date().toISOString(), operatorWorkspaceUserId);
+    try {
+      await assert.rejects(
+        createProject({ name: 'Removed Member Project', workspaceId: primaryWorkspaceId }),
+        /actor membership does not belong/
+      );
+      await assert.rejects(
+        initializeProject(
+          {
+            workspaceId: primaryWorkspaceId,
+            idempotencyKey: 'removed-member-initialize',
+            name: 'Removed Member Initialization',
+            description: 'Must not be written.',
+            createGitHubRepository: false
+          },
+          { createPrivateGitHubRepository: async () => assert.fail('unexpected repository call') }
+        ),
+        /actor membership does not belong/
+      );
+    } finally {
+      setDeletedAt.run(null, operatorWorkspaceUserId);
+    }
+  });
+  assert.equal(countProjects(), before);
 });
