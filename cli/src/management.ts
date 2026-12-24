@@ -306,7 +306,6 @@ export async function runLocalCommand({
       writeConfig({
         targetPath: target,
         config: {
-          instanceName: 'Local Overlord',
           backendMode: 'local',
           backendUrl: DEFAULT_LOCAL_BACKEND_URL
         }

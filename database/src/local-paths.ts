@@ -9,6 +9,9 @@ export const LOCAL_STORAGE_DIR = `${LOCAL_DATA_DIR}/storage`;
 /** Directory name of the per-user global Overlord data directory (`~/.ovld`). */
 export const GLOBAL_DATA_DIR_NAME = '.ovld';
 
+/** File name of the Overlord configuration file, in a project or the global data directory. */
+export const CONFIG_FILENAME = 'overlord.toml';
+
 /** File name of the SQLite database stored inside the global data directory. */
 export const GLOBAL_DATABASE_FILENAME = 'Overlord.sqlite';
 
@@ -32,4 +35,9 @@ export function resolveGlobalDataDir(): string {
  */
 export function resolveGlobalDatabasePath(): string {
   return path.join(resolveGlobalDataDir(), GLOBAL_DATABASE_FILENAME);
+}
+
+/** The global `overlord.toml`, used when no project directory provides one. */
+export function resolveGlobalConfigPath(): string {
+  return path.join(resolveGlobalDataDir(), CONFIG_FILENAME);
 }

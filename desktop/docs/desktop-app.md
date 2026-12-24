@@ -180,7 +180,9 @@ clears its stored session and offers a fall-back to Local.
   token in the profile's encrypted store; no session or GitHub token appears in
   the deep link or crosses the preload bridge.
 - **Config sync:** switching backends updates `~/.ovld/overlord.toml`
-  (`backend_url`, `backend_mode`). That does not change CLI auth — run
+  (`backend_url`, `backend_mode`) and keeps everything else in the file. If the
+  file is not valid TOML, the app leaves it unchanged, shows a warning and starts
+  normally. A switch does not change CLI auth — run
   `ovld auth status` after a backend switch to verify URL and login state.
 
 ## 6.1 Quick task window
@@ -265,11 +267,25 @@ report as unavailable.
 
 The shell checks whether the installed `ovld` CLI is behind the latest published
 npm version on startup and every four hours, using `ovld update --check --json`.
-It prefers the `ovld` binary on `PATH` (what terminal sessions use) and falls
-back to the bundled CLI entry when packaged. When an update is available, the
-SPA surfaces an in-app system notification with an **Update now** action (runs
-`ovld update` in the main process) and a copyable `ovld update` command as a
-fallback.
+When an update is available, the SPA surfaces an in-app system notification with
+an **Update now** action (runs `ovld update` in the main process) and a copyable
+`ovld update` command as a fallback. If the CLI has the same version afterwards,
+npm updated another installation and the shell says so. The bundled copy is never
+offered an update: it changes with the app.
+
+### Which CLI the shell runs
+
+`desktop/src/cli-resolver.ts` makes this choice for both updates and runner
+service control: the installed `ovld`, then the bundled copy. An app opened from
+the Dock has a sparse `PATH`, so it also searches the usual install directories
+and then the `PATH` of the user's login shell (five-second limit, cached). An
+installed CLI is used only if `ovld version` works.
+
+`runner service install` always runs through the bundled copy, so the service
+definition records the app's binary and CLI. Other service actions fall back to
+the bundled copy when the installed CLI fails or is too old. **Settings → Desktop**
+and the runner panel show the CLI in use; the runner panel also shows the CLI and
+version the service runs.
 
 ## 7. Launching agents
 

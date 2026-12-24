@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { configureBackend, isHttpUrl } from '../src/backend-config.ts';
 
@@ -132,4 +134,90 @@ test('non-interactive arguments: local default, local url, cloud url, invalid in
     configureBackend({ interactive: false, targetPath, args: { target: 'mars' } }),
     /Usage: ovld config set/
   );
+});
+
+const USER_CONFIG = `# my notes
+instance_name = "Desk"
+backend_mode = "cloud"
+backend_url = "https://old.example.test"
+database_path = "/data/mine.sqlite"
+database_url = "postgres://u:p@h/db"
+default_model = "my-model"
+team_color = "teal"
+
+[agent_catalog.claude]
+label = "Mine"
+
+[[agent_catalog.claude.models]]
+id = "my-model"
+
+[future_table]
+x = 1
+`;
+
+function withBackend(mode: string, url: string): string {
+  return USER_CONFIG.replace('"cloud"', `"${mode}"`).replace('https://old.example.test', url);
+}
+
+test('the setup prompts change only the backend in an existing overlord.toml', async () => {
+  const targetPath = tempConfigPath();
+  writeFileSync(targetPath, USER_CONFIG);
+  await configureBackend({
+    interactive: true,
+    targetPath,
+    prompt: scriptedPrompt(['local', 'http://localhost:4100']).prompt,
+    presentation
+  });
+  assert.equal(readFileSync(targetPath, 'utf8'), withBackend('local', 'http://localhost:4100'));
+});
+
+test('setup refuses a file that is not valid TOML before it asks anything', async () => {
+  const targetPath = tempConfigPath();
+  writeFileSync(targetPath, 'backend_url = "http://a\n');
+  const { prompt, asked } = scriptedPrompt(['local', 'http://localhost:4100']);
+  await assert.rejects(
+    configureBackend({ interactive: true, targetPath, prompt, presentation }),
+    (error: Error) => error.name === 'CliError' && /is not valid TOML/.test(error.message)
+  );
+  assert.deepEqual(asked, []);
+  assert.equal(readFileSync(targetPath, 'utf8'), 'backend_url = "http://a\n');
+});
+
+function runCli(args: string[], cwd: string) {
+  const cliRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  const env: NodeJS.ProcessEnv = {
+    ...process.env,
+    OVLD_HOME: cwd,
+    OVERLORD_ALLOW_CONFIG_WRITE: '1'
+  };
+  delete env.OVERLORD_BACKEND_URL;
+  delete env.OVERLORD_BACKEND_URL_DEV;
+  return spawnSync(process.execPath, [path.join(cliRoot, 'bin', 'ovld.mjs'), ...args], {
+    cwd,
+    env,
+    encoding: 'utf8'
+  });
+}
+
+test('`ovld config set` and `ovld init` keep every other setting', () => {
+  const targetPath = tempConfigPath();
+  const cwd = path.dirname(targetPath);
+  writeFileSync(targetPath, USER_CONFIG);
+
+  const config = runCli(['config', 'set', 'cloud', 'https://new.example.test'], cwd);
+  assert.equal(config.status, 0, config.stderr);
+  assert.equal(readFileSync(targetPath, 'utf8'), withBackend('cloud', 'https://new.example.test'));
+
+  const init = runCli(['init', '--json'], cwd);
+  assert.equal(init.status, 0, init.stderr);
+  assert.equal(readFileSync(targetPath, 'utf8'), withBackend('local', 'http://127.0.0.1:4310'));
+});
+
+test('`ovld init` fails clearly on a file that is not valid TOML', () => {
+  const targetPath = tempConfigPath();
+  writeFileSync(targetPath, 'nope = [\n');
+  const result = runCli(['init'], path.dirname(targetPath));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /is not valid TOML/);
+  assert.equal(readFileSync(targetPath, 'utf8'), 'nope = [\n');
 });

@@ -38,9 +38,10 @@ import {
 import os from 'node:os';
 import path from 'node:path';
 
+import { parseDotenv } from '../database/src/local-env-file.ts';
 import { DEFAULT_UPDATE_FEED_URL } from '../desktop/update-feed.ts';
 
-import { loadRepoEnvForProfile, parseEnvValue } from './load-repo-env.mjs';
+import { loadRepoEnvForProfile } from './load-repo-env.mjs';
 import { fail, repoRoot, run } from './release-helpers.ts';
 
 const desktopDir = path.join(repoRoot, 'desktop');
@@ -159,20 +160,8 @@ function stageFile(from: string, to: string): void {
 }
 
 function parseEnvFile(filePath: string): Map<string, string> {
-  const values = new Map<string, string>();
-  if (!existsSync(filePath)) return values;
-
-  for (const line of readFileSync(filePath, 'utf8').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq === -1) continue;
-    const key = trimmed.slice(0, eq).trim();
-    const value = parseEnvValue(trimmed.slice(eq + 1));
-    values.set(key, value);
-  }
-
-  return values;
+  if (!existsSync(filePath)) return new Map();
+  return new Map(Object.entries(parseDotenv(readFileSync(filePath, 'utf8'))));
 }
 
 function resetReleaseDir(): void {

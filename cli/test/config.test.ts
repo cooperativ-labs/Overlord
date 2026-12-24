@@ -117,6 +117,30 @@ test('defaults to the global database when database_path is unset', () => {
   }
 });
 
+test('a local server without its own overlord.toml ignores the global database settings', () => {
+  // How backend/db.ts resolves its database in the packaged Desktop app: from the app's own
+  // directory, never from $OVLD_HOME/overlord.toml.
+  const home = mkdtempSync(path.join(tmpdir(), 'overlord-home-'));
+  const appRoot = mkdtempSync(path.join(tmpdir(), 'overlord-app-'));
+  writeFileSync(
+    path.join(home, 'overlord.toml'),
+    'database_path = "/data/mine.sqlite"\ndatabase_url = "postgres://u:p@h/db"\n'
+  );
+  const previousHome = process.env.OVLD_HOME;
+  const previousPath = process.env.OVERLORD_SQLITE_PATH;
+  process.env.OVLD_HOME = home;
+  delete process.env.OVERLORD_SQLITE_PATH;
+  try {
+    const config = loadConfig(path.join(appRoot, 'overlord.toml'), 'production');
+    assert.equal(config.databaseUrl, null);
+    assert.equal(resolveDatabasePath(config, appRoot), path.join(home, 'Overlord.sqlite'));
+  } finally {
+    if (previousHome === undefined) delete process.env.OVLD_HOME;
+    else process.env.OVLD_HOME = previousHome;
+    if (previousPath !== undefined) process.env.OVERLORD_SQLITE_PATH = previousPath;
+  }
+});
+
 test('expands a leading ~ in database_path to the home directory', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'overlord-config-'));
   const configPath = path.join(dir, 'overlord.toml');

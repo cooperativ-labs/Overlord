@@ -7,11 +7,10 @@ import type {
   DesktopBackendInfo,
   DesktopBackendProfile,
   DesktopUpdateStatus,
-  OverlordBridge
+  OverlordBridge,
+  RunnerServiceControlResult
 } from '../../packages/core/service/local-target/desktop-bridge-contract.ts';
 import type { CapabilityResult } from '../../packages/core/service/local-target/types.ts';
-
-import type { RunnerServiceControlResult } from './runner-service-control.ts';
 
 export type {
   CliUpdateState,

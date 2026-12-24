@@ -1,55 +1,9 @@
+import { setTomlScalar } from '@overlord/database';
+
 /** Edits to Codex's user-owned `config.toml` and `default.rules`. */
 
 const CODEX_RULES_START = '# overlord:permissions:start';
 const CODEX_RULES_END = '# overlord:permissions:end';
-
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** Add or replace one scalar in a TOML section without touching unrelated user configuration. */
-export function setTomlScalar({
-  content,
-  section,
-  key,
-  value
-}: {
-  content: string;
-  section?: string;
-  key: string;
-  value: string;
-}): string {
-  const assignment = `${key} = ${value}`;
-  const keyPattern = new RegExp(`^([ \\t]*)${escapeRegExp(key)}[ \\t]*=.*$`, 'm');
-
-  if (!section) {
-    const firstSection = content.search(/^[ \t]*\[/m);
-    const prefix = firstSection === -1 ? content : content.slice(0, firstSection);
-    const suffix = firstSection === -1 ? '' : content.slice(firstSection);
-    if (keyPattern.test(prefix)) return content.replace(keyPattern, assignment);
-    return `${assignment}\n${prefix ? `\n${prefix.replace(/^\n+/, '')}` : ''}${suffix}`;
-  }
-
-  const header = new RegExp(`^[ \\t]*\\[${escapeRegExp(section)}\\][ \\t]*(?:#.*)?$`, 'm');
-  const match = header.exec(content);
-  if (!match || match.index === undefined) {
-    const separator = content.trimEnd() ? '\n\n' : '';
-    return `${content.trimEnd()}${separator}[${section}]\n${assignment}\n`;
-  }
-
-  const sectionStart = match.index;
-  const bodyStart = sectionStart + match[0].length;
-  const nextSectionOffset = content.slice(bodyStart).search(/^[ \t]*\[/m);
-  const sectionEnd = nextSectionOffset === -1 ? content.length : bodyStart + nextSectionOffset;
-  const body = content.slice(bodyStart, sectionEnd);
-  if (keyPattern.test(body)) {
-    return `${content.slice(0, bodyStart)}${body.replace(keyPattern, assignment)}${content.slice(sectionEnd)}`;
-  }
-  // Append after the section's last line, keeping the blank lines that separate it from the next.
-  const lastLine = body.replace(/\s+$/, '');
-  const trailing = body.slice(lastLine.length) || '\n';
-  return `${content.slice(0, bodyStart)}${lastLine}\n${assignment}${trailing}${content.slice(sectionEnd)}`;
-}
 
 /**
  * Merge the Overlord permission profile into Codex's global config. The narrowly

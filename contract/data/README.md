@@ -1394,7 +1394,13 @@ every surface (REST, protocol, hosted MCP, automation).
   in the same transaction. Titles: a system-owned title whose instructions are
   longer than 100 characters is requested as `title_status = 'pending'`;
   shorter instructions get the local title in the same statement (create,
-  instruction edit, clearing an authored title). The worker makes one provider
+  instruction edit, clearing an authored title). The local title has one rule
+  (`deriveTitleFromInstruction` in `@overlord/contract`): the first line with
+  content, without its Markdown heading marker, at most 80 characters with a
+  trailing `...` when cut. Creation, later edits, the fallback when no model
+  result exists, unassigned-capture titles and client previews all use it.
+  Stored titles are never compared with a derived one and are not migrated;
+  ownership is `title_source` alone. The worker makes one provider
   call for the fields still wanted, publishes each under its own guard above,
   re-reads the row and tries again while its result is stale, and records
   `title_status = 'failed'` or a `summary_failure_code` when no valid

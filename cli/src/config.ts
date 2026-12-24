@@ -1,10 +1,16 @@
 import {
+  assertOverlordTomlUpdatable,
+  CONFIG_FILENAME,
+  OVERLORD_TOML_DEFAULTS,
+  OverlordTomlParseError,
+  type OverlordTomlValues,
   parseTomlSafe,
-  renderOverlordToml,
+  resolveGlobalConfigPath,
   resolveGlobalDatabasePath,
-  resolveGlobalDataDir
+  resolveGlobalDataDir,
+  updateOverlordToml
 } from '@overlord/database';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -27,7 +33,7 @@ import { CliError } from './errors.ts';
  */
 const CLI_ENV_PROFILE: EnvProfile = detectCliEnvProfile();
 
-export const DEFAULT_LOCAL_BACKEND_URL = 'http://127.0.0.1:4310';
+export const DEFAULT_LOCAL_BACKEND_URL: string = OVERLORD_TOML_DEFAULTS.backendUrl;
 
 /** Ensure backend URLs are fetch-ready; agent pods often inject host:port without a scheme. */
 export function normalizeBackendUrl(value: string): string {
@@ -80,18 +86,10 @@ export type OverlordConfig = {
 };
 
 const DEFAULT_CONFIG: OverlordConfig = {
-  instanceName: 'Local Overlord',
-  backendMode: 'local',
+  ...OVERLORD_TOML_DEFAULTS,
   backendUrl: null,
   databasePath: null,
   databaseUrl: null,
-  webHost: '127.0.0.1',
-  webPort: 4310,
-  sqlStudioEnabled: false,
-  sqlStudioHost: '127.0.0.1',
-  sqlStudioPort: 4311,
-  sqlStudioBinary: 'sql-studio',
-  defaultAgent: 'claude',
   defaultModel: null,
   agentCatalog: null
 };
@@ -160,7 +158,7 @@ export function resolveRepoPath(relativePath: string, startDir = process.cwd()):
 export function findConfigPath(startDir = process.cwd()): string | null {
   let current = path.resolve(startDir);
   while (true) {
-    const candidate = path.join(current, 'overlord.toml');
+    const candidate = path.join(current, CONFIG_FILENAME);
     if (existsSync(candidate)) return candidate;
     const parent = path.dirname(current);
     if (parent === current) break;
@@ -169,13 +167,9 @@ export function findConfigPath(startDir = process.cwd()): string | null {
   return null;
 }
 
-// The per-user data directory (`~/.ovld`, or `OVLD_HOME`) is owned by the
-// database package so the CLI, backend, and desktop shell always agree on it.
-export { resolveGlobalDataDir };
-
-export function resolveGlobalConfigPath(): string {
-  return path.join(resolveGlobalDataDir(), 'overlord.toml');
-}
+// The per-user data directory (`~/.ovld`, or `OVLD_HOME`) and its config path are owned by
+// the database package so the CLI, backend, and desktop shell always agree on them.
+export { resolveGlobalConfigPath, resolveGlobalDataDir };
 
 export function findEffectiveConfigPath(startDir = process.cwd()): string | null {
   const localPath = findConfigPath(startDir);
@@ -204,12 +198,27 @@ export function loadConfig(
   return configFromToml(parseTomlConfig(raw));
 }
 
+function rethrowUnparseableConfig(action: () => void): void {
+  try {
+    action();
+  } catch (error) {
+    if (error instanceof OverlordTomlParseError) throw new CliError({ message: error.message });
+    throw error;
+  }
+}
+
+/** Fail before prompting when `writeConfig` would refuse an existing file that is not valid TOML. */
+export function assertConfigWritable(targetPath: string): void {
+  rethrowUnparseableConfig(() => assertOverlordTomlUpdatable(targetPath));
+}
+
+/** Set the given keys in `overlord.toml`; an existing file keeps everything else. */
 export function writeConfig({
   targetPath,
   config
 }: {
   targetPath: string;
-  config: Partial<OverlordConfig>;
+  config: Partial<OverlordTomlValues>;
 }): void {
   // A containerized CLI must not persist config into the (host-mounted, shared)
   // `overlord.toml`: a context-specific value such as `host.docker.internal`
@@ -224,14 +233,7 @@ export function writeConfig({
     });
   }
 
-  mkdirSync(path.dirname(targetPath), { recursive: true });
-  const merged = { ...DEFAULT_CONFIG, ...config };
-  const contents = renderOverlordToml(
-    { ...merged, backendUrl: merged.backendUrl || DEFAULT_LOCAL_BACKEND_URL },
-    { style: 'documented' }
-  );
-
-  writeFileSync(targetPath, contents);
+  rethrowUnparseableConfig(() => updateOverlordToml({ filePath: targetPath, values: config }));
 }
 
 export function hasExplicitBackendConfig(config: OverlordConfig): boolean {

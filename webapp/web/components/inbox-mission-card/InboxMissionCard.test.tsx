@@ -78,6 +78,27 @@ describe('unassigned Inbox card actions', () => {
     ]);
   });
 
+  it('keeps the stored title when the text is unchanged', async () => {
+    const { calls, mutations } = recordingMutations();
+    const text = `Titled before the default title rule changed ${'x'.repeat(80)}\nmore`;
+    await submitUnassignedInboxItem(
+      {
+        itemId: 'item-1',
+        text,
+        storedText: text,
+        projectId: '',
+        resourceKey: null,
+        shouldLaunch: false,
+        gate: readyGate,
+        selection,
+        explicitLaunchConfigs: {}
+      },
+      mutations
+    );
+
+    assert.deepEqual(calls, [['updateInbox', { id: 'item-1', body: { objectives: [text] } }]]);
+  });
+
   it('promotes, binds the resource, and records the agent choice on save', async () => {
     const { calls, mutations } = recordingMutations();
     const config = { flags: ['--verbose'] } as never;

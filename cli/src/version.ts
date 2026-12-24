@@ -1,32 +1,41 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-function resolvePackageJsonPath(): string {
-  let dir = path.dirname(fileURLToPath(import.meta.url));
+/** Version of the `overlord-cli` package that contains `filePath`, or null. */
+export function readCliPackageVersion(filePath: string): string | null {
+  let dir: string;
+  try {
+    dir = path.dirname(realpathSync(filePath));
+  } catch {
+    return null;
+  }
   while (true) {
-    const candidate = path.join(dir, 'package.json');
-    if (existsSync(candidate)) {
-      const packageJson = JSON.parse(readFileSync(candidate, 'utf8')) as { name?: string };
-      if (packageJson.name === 'overlord-cli') {
-        return candidate;
-      }
-    }
+    const version = readVersionFrom(path.join(dir, 'package.json'));
+    if (version) return version;
     const parent = path.dirname(dir);
-    if (parent === dir) {
-      break;
-    }
+    if (parent === dir) return null;
     dir = parent;
   }
+}
 
-  throw new Error('Cannot locate overlord-cli package.json');
+function readVersionFrom(packageJsonPath: string): string | null {
+  if (!existsSync(packageJsonPath)) return null;
+  try {
+    const manifest = JSON.parse(readFileSync(packageJsonPath, 'utf8')) as {
+      name?: string;
+      version?: string;
+    };
+    return manifest.name === 'overlord-cli' ? (manifest.version ?? null) : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getCliVersion(): string {
-  const packageJson = JSON.parse(readFileSync(resolvePackageJsonPath(), 'utf8')) as {
-    version: string;
-  };
-  return packageJson.version;
+  const version = readCliPackageVersion(fileURLToPath(import.meta.url));
+  if (!version) throw new Error('Cannot locate overlord-cli package.json');
+  return version;
 }
 
 export function runVersionCommand({ json = false }: { json?: boolean } = {}): void {

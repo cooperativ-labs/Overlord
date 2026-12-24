@@ -43,6 +43,15 @@ export type CliUpdateState =
   | 'error'
   | 'unsupported';
 
+/** An `ovld` the shell runs: the one installed on this machine, or the app's own copy. */
+export type DesktopCliInfo = {
+  source: 'installed' | 'bundled';
+  path: string;
+  version: string | null;
+  /** Why the shell passed over an installed CLI, when it did. */
+  note: string | null;
+};
+
 export type CliUpdateStatus = {
   state: CliUpdateState;
   currentVersion: string | null;
@@ -50,6 +59,8 @@ export type CliUpdateStatus = {
   updateAvailable: boolean;
   message: string | null;
   updateCommand: string;
+  /** The CLI in use. Null until the first check; absent in shells that do not report it. */
+  cli?: DesktopCliInfo | null;
 };
 
 /** Parsed result of a `ovld runner service <action>` control command. */
@@ -59,6 +70,8 @@ export type RunnerServiceControlResult = {
   status: Record<string, unknown> | null;
   /** Populated when the command failed or its output could not be parsed. */
   error: string | null;
+  /** The CLI that ran the command. Absent in shells that do not report it. */
+  cli?: DesktopCliInfo | null;
 };
 
 export type DesktopBackendMode = 'local' | 'remote';

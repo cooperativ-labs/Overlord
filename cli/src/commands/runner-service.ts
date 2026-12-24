@@ -4,6 +4,7 @@ import { CliError } from '../errors.js';
 import { printJson, printKeyValue } from '../output.js';
 import {
   buildRunnerServiceEnv,
+  describeRunnerServiceExecutable,
   inspectInstalledLaunchdPlist,
   readRunnerServiceState,
   resolveOvldInvocation,
@@ -53,6 +54,7 @@ export async function runRunnerServiceCommand({
       processType,
       ...(inspected ? { path: inspected.path } : {})
     });
+    const service = runState.installed ? describeRunnerServiceExecutable(state) : null;
     const payload = {
       supported: true,
       kind: manager.kind,
@@ -68,6 +70,7 @@ export async function runRunnerServiceCommand({
       lastError: state.lastError,
       currentPollIntervalMs: state.currentPollIntervalMs,
       publisher,
+      service,
       processType,
       path: inspected?.path ?? null,
       reinstallHint
@@ -79,6 +82,11 @@ export async function runRunnerServiceCommand({
         Installed: runState.installed ? 'yes' : 'no',
         Running: runState.running,
         Publisher: publisher === 'unknown' ? '(unknown)' : publisher,
+        ...(service
+          ? {
+              Runs: `${service.cliPath ?? service.program} (${service.version ?? 'unknown version'})`
+            }
+          : {}),
         ...(processType ? { 'Process type': processType } : {}),
         Backend: state.backendUrl ?? '(unknown)',
         'Last heartbeat': state.lastHeartbeatAt ?? '(never)',

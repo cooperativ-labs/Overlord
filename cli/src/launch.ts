@@ -1,4 +1,8 @@
-import { type AgentLaunchFlagDto, agentLaunchFlagsToArgv } from '@overlord/contract';
+import {
+  type AgentLaunchFlagDto,
+  agentLaunchFlagsToArgv,
+  deriveTitleFromInstruction
+} from '@overlord/contract';
 import { discoverLatchOnThisDevice } from '@overlord/core/service/latch/discovery';
 import {
   type ExecutionProviderSession,
@@ -370,7 +374,7 @@ function objectiveTitleText(objective: Record<string, unknown>): string | null {
   if (typeof title === 'string' && title.trim()) return title.trim();
   const instruction = objectiveInstruction(objective);
   if (!instruction) return null;
-  return instruction.length > 80 ? `${instruction.slice(0, 77).trimEnd()}…` : instruction;
+  return deriveTitleFromInstruction(instruction);
 }
 
 /**

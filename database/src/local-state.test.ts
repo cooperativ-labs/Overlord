@@ -26,23 +26,18 @@ const VALUES = {
   defaultAgent: 'claude'
 };
 
-test('compact overlord.toml bytes match what the desktop has always written', () => {
-  assert.equal(
-    renderOverlordToml(VALUES),
-    '# Overlord instance configuration\ninstance_name = "A \\"x\\""\nbackend_mode = "cloud"\nbackend_url = "https://a.b"\nweb_host = "h"\nweb_port = 1\nsql_studio_enabled = true\nsql_studio_host = "s"\nsql_studio_port = 2\nsql_studio_binary = "b"\ndefault_agent = "claude"\n'
-  );
-});
-
-test('documented overlord.toml keeps the CLI header, optional keys and comments', () => {
-  const text = renderOverlordToml(
-    { ...VALUES, databasePath: '/d', databaseUrl: 'pg://x', defaultModel: 'm' },
-    { style: 'documented' }
-  );
+test('the overlord.toml template keeps its header, optional keys and comments', () => {
+  const text = renderOverlordToml({
+    ...VALUES,
+    databasePath: '/d',
+    databaseUrl: 'pg://x',
+    defaultModel: 'm'
+  });
   assert.ok(text.startsWith('# Overlord local instance configuration\n'));
   assert.match(text, /^database_path = "\/d"$/m);
   assert.match(text, /^database_url = "pg:\/\/x"$/m);
   assert.match(text, /^default_model = "m"$/m);
-  const bare = renderOverlordToml(VALUES, { style: 'documented' });
+  const bare = renderOverlordToml(VALUES);
   assert.match(bare, /^# database_path = ""$/m);
   assert.match(bare, /^# default_model = ""$/m);
 });

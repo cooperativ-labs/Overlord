@@ -1,4 +1,5 @@
 import type { MissionDetailDto, ObjectiveDto, ObjectiveState } from '@overlord/contract';
+import { deriveTitleFromInstruction } from '@overlord/contract';
 import { User } from 'lucide-react';
 import {
   type ComponentProps,
@@ -57,15 +58,11 @@ const ADD_TO_QUEUE_STATES: ObjectiveState[] = [
   'pending_delivery'
 ];
 
-/** The row's title: the objective title, else its first instruction line, else a placeholder. */
+/** The row's title: the objective title, else one derived from its instructions, else a placeholder. */
 export function objectiveRowTitle(objective: Pick<ObjectiveDto, 'title' | 'instructionText'>) {
   const title = objective.title?.trim();
   if (title) return title;
-  const firstLine = objective.instructionText
-    .split('\n')
-    .map(line => line.trim())
-    .find(line => line.length > 0);
-  return firstLine ?? 'Untitled objective';
+  return deriveTitleFromInstruction(objective.instructionText) || 'Untitled objective';
 }
 
 /** The short key after the last `.` of a display id (`coo:1107.v8qc` → `v8qc`). */

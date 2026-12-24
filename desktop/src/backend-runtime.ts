@@ -1,6 +1,10 @@
-import { session } from 'electron';
+import { dialog, session } from 'electron';
 
-import { activeBackendForRenderer, syncOverlordTomlForProfile } from './backend-config.js';
+import {
+  activeBackendForRenderer,
+  attemptConfigWrite,
+  syncOverlordTomlForProfile
+} from './backend-config.js';
 import {
   activateBackendProfile,
   type BackendActivation,
@@ -114,9 +118,24 @@ export function createBackendLifecycleEffects({
     waitForRemoteHealth: ({ backendUrl }) => waitForRemoteHealth({ backendUrl }),
     syncProfileConfig: () => {
       const profile = getBackendProfile(profileId) ?? getBackendProfile(LOCAL_BACKEND_PROFILE_ID)!;
-      syncOverlordTomlForProfile({ profile, shellOrigin });
+      attemptConfigWrite(
+        () => syncOverlordTomlForProfile({ profile, shellOrigin }),
+        reportConfigNotUpdated
+      );
     }
   };
+}
+
+/** Tell the user, without holding up the boot, that `ovld` still points at the previous backend. */
+function reportConfigNotUpdated(message: string): void {
+  console.warn(`[desktop] overlord.toml not updated: ${message}`);
+  void dialog.showMessageBox({
+    type: 'warning',
+    title: 'Overlord',
+    message: 'Overlord could not update the CLI configuration',
+    detail: `${message}\n\nThe app works normally, but ovld in a terminal may use a different backend until this is fixed.`,
+    buttons: ['OK']
+  });
 }
 
 const PENDING_SWITCH_KEY = 'pendingBackendProfileSwitch';

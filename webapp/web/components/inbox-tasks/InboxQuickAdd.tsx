@@ -1,3 +1,4 @@
+import { deriveTitleFromInstruction } from '@overlord/contract';
 import { Loader2, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -42,7 +43,7 @@ export function InboxQuickAdd({
     setError(null);
     try {
       await createInboxItem.mutateAsync({
-        title: trimmed,
+        title: deriveTitleFromInstruction(trimmed),
         objectives: [trimmed],
         dueDatetime
       });

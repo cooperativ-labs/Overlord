@@ -1,4 +1,5 @@
 import { PERMISSIONS } from '@overlord/auth';
+import { deriveTitleFromInstruction } from '@overlord/contract';
 
 import { listObjectiveFileChanges } from '../../packages/core/service/changes.ts';
 import {
@@ -161,7 +162,7 @@ export const missionSubcommands: SubcommandTable = {
         return {
           unassigned: true,
           inboxItem: await createInboxItem({
-            title: strFlag(body, '--title')?.trim() || first,
+            title: strFlag(body, '--title')?.trim() || deriveTitleFromInstruction(first),
             objectives: [first]
           })
         };

@@ -37,12 +37,6 @@ export function slugify(input: string, fallback = 'project'): string {
   return base.length > 0 ? base : fallback;
 }
 
-export function initialTitleFromInstruction(instruction: string): string {
-  const firstLine = instruction.split('\n')[0]?.trim() ?? instruction.trim();
-  if (firstLine.length <= 80) return firstLine;
-  return `${firstLine.slice(0, 77)}...`;
-}
-
 export function generateSessionKey(): { rawKey: string; prefix: string; hash: string } {
   const rawKey = SESSION_KEY_PREFIX + randomBytes(24).toString('base64url');
   const prefix = rawKey.slice(0, SESSION_KEY_PREFIX.length + 8);

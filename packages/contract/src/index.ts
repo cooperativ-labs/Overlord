@@ -57,6 +57,7 @@ export * from './known-risk-guidance.js';
 export * from './launch.js';
 export * from './report-draft.js';
 export * from './repository-reads.js';
+export * from './title.js';
 // Every REST DTO is generated from contract/api/openapi.yaml (ADR 0006). The
 // Search and extension DTOs are re-exported from their own modules.
 export type {

@@ -1,4 +1,5 @@
-import { deriveTitleFromInstructionText } from '../helpers/title.js';
+import { deriveTitleFromInstruction } from '@overlord/contract';
+
 import {
   AI_TITLE_THRESHOLD,
   summarizeObjectiveTitleWithGemini
@@ -16,7 +17,7 @@ export type GenerateObjectiveTitleParams = {
 
 /**
  * Resolves an objective title from instruction text.
- * Short text uses local truncation; longer text optionally calls Gemini.
+ * Short text uses the local title rule; longer text optionally calls Gemini.
  */
 export async function generateObjectiveTitle(
   params: GenerateObjectiveTitleParams
@@ -28,7 +29,7 @@ export async function generateObjectiveTitle(
   }
 
   if (normalized.length <= AI_TITLE_THRESHOLD) {
-    return deriveTitleFromInstructionText(normalized);
+    return deriveTitleFromInstruction(normalized);
   }
 
   if (aiTitleGenerationEnabled) {
@@ -41,7 +42,7 @@ export async function generateObjectiveTitle(
     }
   }
 
-  return deriveTitleFromInstructionText(normalized);
+  return deriveTitleFromInstruction(normalized);
 }
 
 export type GenerateAndSetObjectiveTitleParams = {

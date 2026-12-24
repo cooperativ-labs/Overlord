@@ -1,20 +1,22 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import path from 'node:path';
+import { existsSync } from 'node:fs';
 
-import { resolveGlobalDataDir } from '../../database/src/local-paths.ts';
-import {
-  type OverlordTomlValues,
-  parseTomlSafe,
-  renderOverlordToml
-} from '../../database/src/local-toml.ts';
+import { resolveGlobalConfigPath } from '../../database/src/local-paths.ts';
+import { type OverlordTomlValues, updateOverlordToml } from '../../database/src/local-toml.ts';
 
+import { hostOf, portOf } from './backend-lifecycle.js';
 import type { ActiveBackend, BackendProfile } from './backend-profiles.js';
 
-/** The CLI's global `overlord.toml`, inside the shared per-user data directory. */
-export function globalConfigPath(): string {
-  return path.join(resolveGlobalDataDir(), 'overlord.toml');
+/** Create the global `overlord.toml` on first run; an existing file is left alone. */
+export function ensureGlobalOverlordToml(values: Partial<OverlordTomlValues>): void {
+  const filePath = resolveGlobalConfigPath();
+  if (existsSync(filePath)) return;
+  updateOverlordToml({ filePath, values });
 }
 
+/**
+ * Point the global `overlord.toml` at the active profile. Only `backend_mode` and `backend_url`
+ * change in an existing file. Throws, leaving the file untouched, when it is not valid TOML.
+ */
 export function syncOverlordTomlForProfile({
   profile,
   shellOrigin
@@ -22,68 +24,26 @@ export function syncOverlordTomlForProfile({
   profile: BackendProfile;
   shellOrigin: string;
 }): void {
-  const targetPath = globalConfigPath();
-  mkdirSync(path.dirname(targetPath), { recursive: true });
-
-  const backendMode = profile.mode === 'local' ? 'local' : 'cloud';
-  const backendUrl = profile.mode === 'local' ? shellOrigin : profile.backendUrl;
-  const parsedShell = new URL(shellOrigin);
-  const webHost = parsedShell.hostname;
-  const webPort = parsedShell.port
-    ? Number(parsedShell.port)
-    : parsedShell.protocol === 'https:'
-      ? 443
-      : 80;
-
-  const existing = existsSync(targetPath) ? readExistingConfig(targetPath) : {};
-  const next: OverlordTomlValues = {
-    instanceName: existing.instanceName ?? 'Local Overlord',
-    backendMode,
-    backendUrl,
-    webHost: existing.webHost ?? webHost,
-    webPort: existing.webPort ?? webPort,
-    sqlStudioEnabled: existing.sqlStudioEnabled ?? false,
-    sqlStudioHost: existing.sqlStudioHost ?? '127.0.0.1',
-    sqlStudioPort: existing.sqlStudioPort ?? 4311,
-    sqlStudioBinary: existing.sqlStudioBinary ?? 'sql-studio',
-    defaultAgent: existing.defaultAgent ?? 'claude'
-  };
-
-  writeFileSync(targetPath, renderOverlordToml(next));
+  updateOverlordToml({
+    filePath: resolveGlobalConfigPath(),
+    values:
+      profile.mode === 'local'
+        ? { backendMode: 'local', backendUrl: shellOrigin }
+        : { backendMode: 'cloud', backendUrl: profile.backendUrl },
+    newFileValues: { webHost: hostOf(shellOrigin), webPort: portOf(shellOrigin) }
+  });
 }
 
-export { type OverlordTomlValues, renderOverlordToml };
-
-type ExistingConfig = {
-  instance_name?: string;
-  web_host?: string;
-  web_port?: number;
-  sql_studio_enabled?: boolean;
-  sql_studio_host?: string;
-  sql_studio_port?: number;
-  sql_studio_binary?: string;
-  default_agent?: string;
-};
-
-function readExistingConfig(filePath: string): Partial<OverlordTomlValues> {
-  let text = '';
+/**
+ * Run a global `overlord.toml` write without letting it stop the app: the shell and its embedded
+ * server do not need the file, so a broken or read-only one is reported instead.
+ */
+export function attemptConfigWrite(write: () => void, report: (message: string) => void): void {
   try {
-    text = readFileSync(filePath, 'utf8');
-  } catch {
-    return {};
+    write();
+  } catch (error) {
+    report(error instanceof Error ? error.message : String(error));
   }
-  const toml = parseTomlSafe<ExistingConfig>(text);
-  return {
-    instanceName: toml.instance_name,
-    webHost: toml.web_host,
-    webPort: typeof toml.web_port === 'number' ? toml.web_port : undefined,
-    sqlStudioEnabled:
-      typeof toml.sql_studio_enabled === 'boolean' ? toml.sql_studio_enabled : undefined,
-    sqlStudioHost: toml.sql_studio_host,
-    sqlStudioPort: typeof toml.sql_studio_port === 'number' ? toml.sql_studio_port : undefined,
-    sqlStudioBinary: toml.sql_studio_binary,
-    defaultAgent: toml.default_agent
-  };
 }
 
 export function activeBackendForRenderer(active: ActiveBackend): {

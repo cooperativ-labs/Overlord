@@ -1,4 +1,5 @@
 import type { AgentLaunchConfigDto } from '@overlord/contract';
+import { deriveTitleFromInstruction } from '@overlord/contract';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -361,7 +362,10 @@ export function useQuickTaskBar(defaultProjectId: string | null = null) {
     try {
       if (!selectedProject) {
         if (shouldLaunch) throw new Error('Assign a project before running this task');
-        const item = await createInboxItem.mutateAsync({ title: trimmed, objectives: [trimmed] });
+        const item = await createInboxItem.mutateAsync({
+          title: deriveTitleFromInstruction(trimmed),
+          objectives: [trimmed]
+        });
         if (filesToUpload.length > 0) {
           void uploadPendingInboxAttachments(
             item.id,

@@ -20,6 +20,7 @@ import {
 import { syncSessionTokenToCliAuth } from './cli-auth-sync.js';
 import type { CliUpdater } from './cli-updater.js';
 import { openCodexConversation } from './conversation-opener.js';
+import { desktopCliResolver } from './desktop-cli.js';
 import { readDesktopDeviceIdentity } from './device-identity.js';
 import { createDesktopDiagnostics, performanceTracePath } from './diagnostics.js';
 import { invokeDesktopLocalTarget } from './local-target-bridge.js';
@@ -34,6 +35,15 @@ import {
 } from './quick-task-window.js';
 import { type RunnerServiceAction, runRunnerServiceControl } from './runner-service-control.js';
 import type { DesktopUpdater } from './updater.js';
+
+/** The backend a CLI command should target, or null to leave it to the CLI's own config. */
+function activeBackendUrl(shellOrigin: string): string | null {
+  try {
+    return getPublicActiveBackend({ shellOrigin }).backendUrl;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The minimal, audited IPC surface exposed to the renderer through the
@@ -137,7 +147,8 @@ export function registerIpc({
       payload && typeof payload === 'object' && (payload as { noStart?: unknown }).noStart === true;
     return runRunnerServiceControl({
       action: action as RunnerServiceAction,
-      shellOrigin: getShellOrigin(),
+      resolver: desktopCliResolver,
+      backendUrl: activeBackendUrl(getShellOrigin()),
       extraArgs: action === 'install' && noStart ? ['--no-start'] : []
     });
   });

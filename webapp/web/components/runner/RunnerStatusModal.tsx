@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Loader2, Power, RefreshCw, RotateCw, Square, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
+import { CliIdentity, cliSourceLabel } from '@/components/CliIdentity';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CopyableCode } from '@/components/ui/copyable-code';
@@ -39,6 +40,8 @@ interface ServiceStatus {
   currentPollIntervalMs?: number | null;
   processType?: string | null;
   reinstallHint?: string | null;
+  /** What the service runs. Absent from CLIs that do not report it. */
+  service?: { program: string; cliPath: string | null; version: string | null } | null;
 }
 
 const SERVICE_INSTALL_COMMAND = 'ovld runner service install';
@@ -65,6 +68,7 @@ function ServiceControls() {
   const runnerService = bridge?.runnerService;
   const queryClient = useQueryClient();
   const [status, setStatus] = useState<ServiceStatus | null>(null);
+  const [cli, setCli] = useState<DesktopCliInfo | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +80,7 @@ function ServiceControls() {
       const result = await runnerService.getStatus();
       if (!result.ok) setError(result.error ?? 'Failed to read runner service status.');
       setStatus((result.status as ServiceStatus | null) ?? null);
+      setCli(result.cli ?? null);
       // Keep the sidebar runner box (useRunnerServiceStatus) in step with what
       // the control panel just observed, without waiting for its next poll.
       queryClient.setQueryData(
@@ -171,7 +176,31 @@ function ServiceControls() {
             <dd>{status.processType}</dd>
           </>
         ) : null}
+        {cli ? (
+          <>
+            <dt className="text-muted-foreground">CLI in use</dt>
+            <dd>
+              <CliIdentity
+                label={cliSourceLabel(cli.source)}
+                path={cli.path}
+                version={cli.version}
+              />
+            </dd>
+          </>
+        ) : null}
+        {status?.service ? (
+          <>
+            <dt className="text-muted-foreground">Service runs</dt>
+            <dd>
+              <CliIdentity
+                path={status.service.cliPath ?? status.service.program}
+                version={status.service.version}
+              />
+            </dd>
+          </>
+        ) : null}
       </dl>
+      {cli?.note ? <p className="text-xs text-muted-foreground break-words">{cli.note}</p> : null}
 
       {status?.lastError ? <p className="text-xs text-destructive">{status.lastError}</p> : null}
       {status?.reinstallHint ? (

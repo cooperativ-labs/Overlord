@@ -33,6 +33,28 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.22.0] - 2026-12-24
+
+### Added
+
+- `ovld runner service status --json` reports `service`: the program, CLI path and version the
+  service definition runs. The desktop `runnerService` and `cliUpdates` bridge results may carry
+  `cli`: the source, path and version of the CLI the shell used.
+
+### Changed
+
+- Desktop Shell → CLI: one resolver prefers the `ovld` installed on the machine and falls back to
+  the bundled copy. `ovld runner service install` always runs through the bundled copy, so the
+  persistent service keeps running from the app. `ovld update` is offered only for an installed CLI.
+- `.env` files have one parser for the CLI, desktop, backend and repository scripts. An unquoted
+  `#` starts a comment only after whitespace or directly after `=`, so `a#b` keeps its full value.
+- Every writer of `overlord.toml` changes only the keys it sets and preserves all other content. An
+  existing file that is not valid TOML is never overwritten: CLI commands fail, and the Desktop
+  Shell reports it and starts normally.
+- Titles derived without a model follow one rule across creation, edits, fallbacks, captures and
+  previews: the first line with content, without its heading marker, at most 80 characters. Stored
+  titles are not migrated.
+
 ## [189.21.0] - 2026-12-24
 
 ### Added
