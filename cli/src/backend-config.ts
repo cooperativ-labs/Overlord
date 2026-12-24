@@ -60,10 +60,16 @@ function requireHttpUrl(mode: BackendMode, url: string): void {
 export async function configureBackend(
   options: ConfigureBackendOptions
 ): Promise<BackendConfigResult> {
-  const { DEFAULT_LOCAL_BACKEND_URL, loadConfig, resolveConfigWritePath, writeConfig } =
-    await import('./config.js');
+  const {
+    assertConfigWritable,
+    DEFAULT_LOCAL_BACKEND_URL,
+    loadConfig,
+    resolveConfigWritePath,
+    writeConfig
+  } = await import('./config.js');
 
   const targetPath = options.targetPath ?? resolveConfigWritePath();
+  assertConfigWritable(targetPath);
   const current = loadConfig(targetPath);
 
   let mode: BackendMode;
@@ -117,7 +123,7 @@ export async function configureBackend(
   }
 
   requireHttpUrl(mode, url);
-  writeConfig({ targetPath, config: { ...current, backendMode: mode, backendUrl: url } });
+  writeConfig({ targetPath, config: { backendMode: mode, backendUrl: url } });
   const result: BackendConfigResult = { configPath: targetPath, mode, url };
   options.presentation?.onConfigured?.(result);
   return result;

@@ -1,9 +1,9 @@
 import { semverAtLeast } from '@overlord/core/service/semver';
+import { setTomlScalar } from '@overlord/database';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { parse } from 'smol-toml';
 
-import { setTomlScalar } from './connectors/codex-config.js';
 import { writeFileAtomicallyPreservingMode } from './local-file-storage.js';
 import { asRecordOrNull } from './records.js';
 

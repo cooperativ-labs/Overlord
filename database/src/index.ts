@@ -68,19 +68,27 @@ export {
   parseDotenv,
   resolveEnvFileNames
 } from './local-env-file.js';
+export { writeFileAtomicallyPreservingMode } from './local-file-write.js';
 export {
+  CONFIG_FILENAME,
   GLOBAL_DATA_DIR_NAME,
   GLOBAL_DATABASE_FILENAME,
   LOCAL_DATA_DIR,
   LOCAL_STORAGE_DIR,
+  resolveGlobalConfigPath,
   resolveGlobalDatabasePath,
   resolveGlobalDataDir
 } from './local-paths.js';
 export {
+  assertOverlordTomlUpdatable,
+  OVERLORD_TOML_DEFAULTS,
+  OverlordTomlParseError,
   type OverlordTomlValues,
   parseTomlSafe,
   renderOverlordToml,
-  tomlString
+  setTomlScalar,
+  tomlString,
+  updateOverlordToml
 } from './local-toml.js';
 export { listPostgresMigrationFiles, migratePostgres } from './migrate-postgres.js';
 export {

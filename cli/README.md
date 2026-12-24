@@ -95,6 +95,10 @@ global install.
 | **Hosted backend** | `backend_url` | `ovld config set cloud <url>`                                       |
 
 `ovld config set` without arguments opens the interactive backend selector.
+These commands, `ovld setup` and `ovld init` change only the backend keys in an
+existing `overlord.toml`; all other settings, tables and comments stay. (Comments
+are lost only when the file uses a layout that cannot be edited in place, such as
+a multi-line value for a backend key.) A file that is not valid TOML is refused.
 `ovld config list` shows the resolved target; `ovld doctor` checks that the
 backend is reachable.
 

@@ -6,12 +6,12 @@ import {
   type MenuItemConstructorOptions,
   session
 } from 'electron';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { loadEnvDefaults } from '../../database/src/local-env-file.ts';
+import { OVERLORD_TOML_DEFAULTS } from '../../database/src/local-toml.ts';
 
-import { globalConfigPath, renderOverlordToml } from './backend-config.js';
+import { attemptConfigWrite, ensureGlobalOverlordToml } from './backend-config.js';
 import {
   LOCAL_BACKEND_PROFILE_ID,
   resolveActiveBackend,
@@ -51,8 +51,12 @@ loadDesktopEnvDefaults();
 const PRELOAD = path.join(__dirname, 'preload.cjs');
 const SPLASH = path.join(__dirname, 'splash.html');
 
-const HOST = process.env.OVERLORD_WEB_HOST ?? '127.0.0.1';
-const PREFERRED_PORT = parsePort(process.env.OVERLORD_WEB_PORT, 4310, 'OVERLORD_WEB_PORT');
+const HOST = process.env.OVERLORD_WEB_HOST ?? OVERLORD_TOML_DEFAULTS.webHost;
+const PREFERRED_PORT = parsePort(
+  process.env.OVERLORD_WEB_PORT,
+  OVERLORD_TOML_DEFAULTS.webPort,
+  'OVERLORD_WEB_PORT'
+);
 
 const DEV_CONNECT = process.env.OVERLORD_DESKTOP_DEV === '1';
 const DEV_URL = process.env.OVERLORD_DESKTOP_URL ?? `http://${HOST}:${PREFERRED_PORT}`;
@@ -368,34 +372,30 @@ function loadDesktopEnvDefaults(): void {
 
 function ensurePackagedConfig(): void {
   if (!app.isPackaged) return;
-  const targetPath = globalConfigPath();
-  if (existsSync(targetPath)) return;
-
   const webHost = process.env.OVERLORD_WEB_HOST?.trim() || HOST;
   const webPort = parsePort(process.env.OVERLORD_WEB_PORT, PREFERRED_PORT, 'OVERLORD_WEB_PORT');
-  const sqlStudioHost = process.env.OVERLORD_SQL_STUDIO_HOST?.trim() || '127.0.0.1';
+  const sqlStudioHost =
+    process.env.OVERLORD_SQL_STUDIO_HOST?.trim() || OVERLORD_TOML_DEFAULTS.sqlStudioHost;
   const sqlStudioPort = parsePort(
     process.env.OVERLORD_SQL_STUDIO_PORT,
-    4311,
+    OVERLORD_TOML_DEFAULTS.sqlStudioPort,
     'OVERLORD_SQL_STUDIO_PORT'
   );
-  const sqlStudioBinary = process.env.OVERLORD_SQL_STUDIO_BINARY?.trim() || 'sql-studio';
+  const sqlStudioBinary =
+    process.env.OVERLORD_SQL_STUDIO_BINARY?.trim() || OVERLORD_TOML_DEFAULTS.sqlStudioBinary;
 
-  mkdirSync(path.dirname(targetPath), { recursive: true });
-  writeFileSync(
-    targetPath,
-    renderOverlordToml({
-      instanceName: 'Local Overlord',
-      backendMode: 'local',
-      backendUrl: `http://${webHost === '0.0.0.0' ? '127.0.0.1' : webHost}:${webPort}`,
-      webHost,
-      webPort,
-      sqlStudioEnabled: false,
-      sqlStudioHost,
-      sqlStudioPort,
-      sqlStudioBinary,
-      defaultAgent: 'claude'
-    })
+  attemptConfigWrite(
+    () =>
+      ensureGlobalOverlordToml({
+        backendUrl: `http://${webHost === '0.0.0.0' ? '127.0.0.1' : webHost}:${webPort}`,
+        webHost,
+        webPort,
+        sqlStudioHost,
+        sqlStudioPort,
+        sqlStudioBinary
+      }),
+    // The profile sync that follows on every boot tells the user if the file stays unwritable.
+    message => console.warn(`[desktop] overlord.toml not created: ${message}`)
   );
 }
 

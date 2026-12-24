@@ -180,7 +180,9 @@ clears its stored session and offers a fall-back to Local.
   token in the profile's encrypted store; no session or GitHub token appears in
   the deep link or crosses the preload bridge.
 - **Config sync:** switching backends updates `~/.ovld/overlord.toml`
-  (`backend_url`, `backend_mode`). That does not change CLI auth — run
+  (`backend_url`, `backend_mode`) and keeps everything else in the file. If the
+  file is not valid TOML, the app leaves it unchanged, shows a warning and starts
+  normally. A switch does not change CLI auth — run
   `ovld auth status` after a backend switch to verify URL and login state.
 
 ## 6.1 Quick task window
