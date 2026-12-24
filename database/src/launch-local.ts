@@ -15,6 +15,7 @@ import {
   pruneObsoleteMigrationLedgerSqlite,
   resolveAppliedMigrationSqlite
 } from './migration-ledger.js';
+import { withMigrationLock } from './migration-lock.js';
 import {
   applyLegacyCredentialRetirementSqlite,
   RETIRE_LEGACY_CREDENTIALS_VERSION,
@@ -160,18 +161,20 @@ async function main(): Promise<void> {
   const results: string[] = [];
 
   try {
-    if (hasSchemaMigrationsTable(db)) {
-      pruneObsoleteMigrationLedgerSqlite({
-        db,
-        knownVersions: knownMigrationVersions(listMigrationFiles())
-      });
-    }
+    withMigrationLock(db, () => {
+      if (hasSchemaMigrationsTable(db)) {
+        pruneObsoleteMigrationLedgerSqlite({
+          db,
+          knownVersions: knownMigrationVersions(listMigrationFiles())
+        });
+      }
 
-    const pendingMigrationRecords: Migration[] = [];
-    for (const migration of migrations) {
-      const state = applyMigrationWithPendingRecords(db, migration, pendingMigrationRecords);
-      results.push(`${migration.fileName}: ${state}`);
-    }
+      const pendingMigrationRecords: Migration[] = [];
+      for (const migration of migrations) {
+        const state = applyMigrationWithPendingRecords(db, migration, pendingMigrationRecords);
+        results.push(`${migration.fileName}: ${state}`);
+      }
+    });
 
     const tableCount = db
       .prepare(

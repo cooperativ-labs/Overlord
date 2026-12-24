@@ -16,6 +16,7 @@ import {
   pruneObsoleteMigrationLedgerSqlite,
   resolveAppliedMigrationSqlite
 } from './migration-ledger.js';
+import { withMigrationLock } from './migration-lock.js';
 import {
   applyLegacyCredentialRetirementSqlite,
   RETIRE_LEGACY_CREDENTIALS_VERSION,
@@ -118,17 +119,25 @@ export function openDatabase({ databasePath }: { databasePath: string }): Overlo
   return db;
 }
 
-export function migrateDatabase(
-  db: OverlordDatabase,
-  options: {
-    /**
-     * Test-only: apply migrations strictly older than this version, so an
-     * upgrade test can seed pre-migration data and then finish the run through
-     * this same runner.
-     */
-    stopBeforeVersion?: string;
-  } = {}
-): void {
+interface MigrateDatabaseOptions {
+  /**
+   * Test-only: apply migrations strictly older than this version, so an
+   * upgrade test can seed pre-migration data and then finish the run through
+   * this same runner.
+   */
+  stopBeforeVersion?: string;
+}
+
+/**
+ * Apply every pending migration. Processes that open the same file take turns:
+ * a later one waits, then finds the ledger complete and applies nothing.
+ */
+export function migrateDatabase(db: OverlordDatabase, options: MigrateDatabaseOptions = {}): void {
+  withMigrationLock(db, () => applyPendingMigrations(db, options));
+}
+
+/** Reads the ledger and writes to it, so the caller must hold the migration lock. */
+function applyPendingMigrations(db: OverlordDatabase, options: MigrateDatabaseOptions): void {
   const allMigrationFiles = listSqliteMigrationFiles();
   const knownVersions = knownMigrationVersions(allMigrationFiles);
   const migrationFiles = allMigrationFiles.filter(
