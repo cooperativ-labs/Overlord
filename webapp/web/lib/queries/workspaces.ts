@@ -14,10 +14,11 @@ import { keys } from '../query-keys.ts';
 
 import { useMeta } from './profile.ts';
 
-export const useWorkspaceExecutionTargets = (workspaceId: string) =>
+export const useWorkspaceExecutionTargets = (workspaceId: string | null) =>
   useQuery<WorkspaceExecutionTargetDto[]>({
-    queryKey: keys.workspaceExecutionTargets(workspaceId),
-    queryFn: () => api.getWorkspaceExecutionTargets(workspaceId),
+    queryKey: keys.workspaceExecutionTargets(workspaceId ?? ''),
+    queryFn: () => api.getWorkspaceExecutionTargets(workspaceId ?? ''),
+    enabled: Boolean(workspaceId),
     staleTime: 30_000
   });
 

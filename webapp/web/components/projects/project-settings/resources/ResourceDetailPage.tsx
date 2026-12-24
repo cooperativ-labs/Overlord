@@ -29,6 +29,7 @@ import { Label } from '@/components/ui/label';
 import { errorMessage } from '@/lib/error-message.ts';
 import { ANY_ELIGIBLE_EXECUTION_TARGET_VALUE } from '@/lib/execution-target-selection';
 import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
+import { accessibleSourceTargets } from '@/lib/project-source-targets';
 import { writeLocalProjectMetadata } from '@/lib/project-metadata';
 import {
   useAgentCatalog,
@@ -37,7 +38,8 @@ import {
   useProject,
   useProjectExecutionTarget,
   useProjectResources,
-  useUpdateProjectResource
+  useUpdateProjectResource,
+  useWorkspaceExecutionTargets
 } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
@@ -60,6 +62,7 @@ export function ResourceDetailPage({
   // The launch defaults belong to the project's workspace catalog, which is not
   // necessarily the caller's active workspace, so scope the read explicitly.
   const workspaceId = projectQ.data?.workspaceId ?? null;
+  const workspaceTargetsQ = useWorkspaceExecutionTargets(workspaceId);
   const launchSettingsQ = useLaunchSettings(workspaceId, { enabled: Boolean(workspaceId) });
   const agentCatalogQ = useAgentCatalog(workspaceId, { enabled: Boolean(workspaceId) });
   const updateResource = useUpdateProjectResource(projectId);
@@ -87,15 +90,16 @@ export function ResourceDetailPage({
   }
 
   const eligibleTargets = executionTargetQ.data?.eligibleTargets ?? [];
+  const sourceTargets = accessibleSourceTargets(workspaceTargetsQ.data);
   const localExecutionTargetId = launchSettingsQ.data?.executionTargetId ?? null;
   const deviceLabel = launchSettingsQ.data?.deviceLabel ?? 'This device';
   const activeExecutionTargetId =
     executionTargetQ.data?.selectedExecutionTargetId ?? localExecutionTargetId;
   const addSourceDefaultValue =
-    activeExecutionTargetId &&
-    eligibleTargets.some(target => target.executionTargetId === activeExecutionTargetId)
+    activeExecutionTargetId && sourceTargets.some(target => target.id === activeExecutionTargetId)
       ? activeExecutionTargetId
-      : ANY_ELIGIBLE_EXECUTION_TARGET_VALUE;
+      : (sourceTargets.find(target => target.id === localExecutionTargetId)?.id ??
+        ANY_ELIGIBLE_EXECUTION_TARGET_VALUE);
 
   const nameDirty = nameDraft.trim() !== resource.resourceKey;
 
@@ -328,7 +332,8 @@ export function ResourceDetailPage({
       <AddSourceForm
         projectId={projectId}
         resource={resource}
-        eligibleTargets={eligibleTargets}
+        sourceTargets={sourceTargets}
+        localExecutionTargetId={localExecutionTargetId}
         defaultTargetValue={addSourceDefaultValue}
         onAdded={() => void resourcesQ.refetch()}
       />

@@ -1,11 +1,12 @@
 import type { EligibleExecutionTargetDto } from '@overlord/contract';
 import { Check, ChevronsUpDown, Monitor } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
-import { useProjectRepositoryContext } from '@/components/projects/ProjectRepositoryContext.tsx';
+import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { getDesktopBridge } from '@/lib/desktop-chrome';
 import { errorMessage } from '@/lib/error-message.ts';
 import {
   ANY_ELIGIBLE_EXECUTION_TARGET_VALUE,
@@ -14,7 +15,17 @@ import {
   parseExecutionTargetSelectorValue,
   resolveExecutionTargetSelectorValue
 } from '@/lib/execution-target-selection';
-import { useUpdateProjectExecutionTarget } from '@/lib/queries';
+import { writeLocalProjectMetadata } from '@/lib/project-metadata';
+import { accessibleSourceTargets } from '@/lib/project-source-targets';
+import {
+  useCreateProjectResource,
+  useLaunchSettings,
+  useProject,
+  useProjectExecutionTarget,
+  useProjectResources,
+  useUpdateProjectExecutionTarget,
+  useWorkspaceExecutionTargets
+} from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 function TargetTypeBadge({ type }: { type: string }) {
@@ -83,15 +94,35 @@ export function ProjectExecutionTargetSelector({
   className
 }: ProjectExecutionTargetSelectorProps) {
   const updateExecutionTarget = useUpdateProjectExecutionTarget(projectId);
-  const {
-    eligibleTargets,
-    isLoading: isRepositoryLoading,
-    selectedExecutionTargetId
-  } = useProjectRepositoryContext();
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [linkedTargetId, setLinkedTargetId] = useState<string | null>(null);
+  const connectInProgress = useRef(false);
+  const project = useProject(projectId);
+  const workspaceId = project.data?.workspaceId ?? null;
+  const workspaceTargets = useWorkspaceExecutionTargets(workspaceId);
+  const launchSettings = useLaunchSettings(workspaceId, { enabled: Boolean(workspaceId) });
+  const resources = useProjectResources(projectId);
+  const executionTarget = useProjectExecutionTarget(projectId);
+  const eligibleTargets = executionTarget.data?.eligibleTargets ?? [];
+  const selectedExecutionTargetId = executionTarget.data?.selectedExecutionTargetId ?? null;
+  const createResource = useCreateProjectResource(projectId);
+  const localTargetId = launchSettings.data?.executionTargetId;
+  const primary = resources.data?.find(resource => resource.isPrimary);
+  const chooseDirectory = getDesktopBridge()?.chooseDirectory;
+  const unlinkedTargets = accessibleSourceTargets(workspaceTargets.data).filter(
+    target => !eligibleTargets.some(eligible => eligible.executionTargetId === target.id)
+  );
+  const canSaveLinkedTarget = eligibleTargets.some(
+    target =>
+      target.executionTargetId === linkedTargetId &&
+      target.reachable &&
+      target.primaryResourceConnected
+  );
 
-  if (eligibleTargets.length === 0) {
+  if (!eligibleTargets.length && !unlinkedTargets.length && !linkedTargetId) {
     return null;
   }
 
@@ -102,22 +133,30 @@ export function ProjectExecutionTargetSelector({
 
   const isAny = selectorValue === ANY_ELIGIBLE_EXECUTION_TARGET_VALUE;
   const selectedTarget = eligibleTargets.find(target => target.executionTargetId === selectorValue);
-  const triggerLabel = isAny
-    ? 'Any eligible target'
-    : selectedTarget
-      ? executionTargetOptionLabel(selectedTarget)
-      : 'Execution target';
+  const triggerLabel = !eligibleTargets.length
+    ? 'No eligible computer'
+    : isAny
+      ? 'Any eligible target'
+      : selectedTarget
+        ? executionTargetOptionLabel(selectedTarget)
+        : 'Execution target';
 
-  const disabled = isRepositoryLoading || updateExecutionTarget.isPending;
+  const disabled = executionTarget.isLoading || updateExecutionTarget.isPending || connecting;
   const showAnyOption = eligibleTargets.length > 1;
 
   function handleChange(value: string) {
+    if (disabled) return;
     setOpen(false);
     if (value === selectorValue) return;
+    saveDefault(parseExecutionTargetSelectorValue(value));
+  }
+
+  function saveDefault(executionTargetId: string | null) {
     setError(null);
     updateExecutionTarget.mutate(
-      { executionTargetId: parseExecutionTargetSelectorValue(value) },
+      { executionTargetId },
       {
+        onSuccess: () => setLinkedTargetId(null),
         onError: mutationError => {
           setError(errorMessage(mutationError, 'Failed to update execution target.'));
         }
@@ -125,13 +164,76 @@ export function ProjectExecutionTargetSelector({
     );
   }
 
+  async function connectComputer() {
+    if (!chooseDirectory || !localTargetId || !primary || connectInProgress.current) return;
+    connectInProgress.current = true;
+    setConnecting(true);
+    setError(null);
+    try {
+      const directoryPath = (await chooseDirectory())?.trim();
+      if (!directoryPath) return;
+      const [latestResources, latestTargets] = await Promise.all([
+        resources.refetch({ throwOnError: true }),
+        workspaceTargets.refetch({ throwOnError: true })
+      ]);
+      const currentPrimary = latestResources.data?.find(resource => resource.isPrimary);
+      if (currentPrimary?.id !== primary.id) {
+        throw new Error('The primary resource changed. Open the picker and try again.');
+      }
+      if (
+        !accessibleSourceTargets(latestTargets.data).some(target => target.id === localTargetId)
+      ) {
+        throw new Error('You no longer have access to this execution target.');
+      }
+      if (
+        currentPrimary.sources.some(
+          source =>
+            source.executionTargetId === localTargetId && source.sourceKind === 'local_checkout'
+        )
+      ) {
+        throw new Error('This computer already has a checkout for the primary resource.');
+      }
+      const resource = await createResource.mutateAsync({
+        directoryPath,
+        resourceKey: currentPrimary.resourceKey,
+        workspaceResourceId: currentPrimary.workspaceResourceId,
+        executionTargetId: localTargetId,
+        isPrimary: false
+      });
+      if (resource.id !== currentPrimary.id || !resource.isPrimary) {
+        throw new Error('The primary resource changed while linking this checkout.');
+      }
+      setLinkedTargetId(localTargetId);
+      await Promise.all([
+        executionTarget.refetch({ throwOnError: true }),
+        resources.refetch({ throwOnError: true }),
+        writeLocalProjectMetadata({
+          directoryPath,
+          projectId,
+          projectName: project.data?.name,
+          resource: { ...resource, executionTargetId: localTargetId }
+        })
+      ]);
+    } catch (err) {
+      setError(errorMessage(err, 'Failed to connect this computer.'));
+    } finally {
+      setConnecting(false);
+      connectInProgress.current = false;
+    }
+  }
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={nextOpen => {
+        if (!connectInProgress.current) setOpen(nextOpen);
+      }}
+    >
       <div className={cn('flex shrink-0 items-center gap-1.5', className)}>
         <Label htmlFor={selectId} className="sr-only">
           Execution target
         </Label>
-        <Tooltip open={open ? false : undefined}>
+        <Tooltip open={!open && tooltipOpen} onOpenChange={setTooltipOpen}>
           <TooltipTrigger
             render={
               <PopoverTrigger
@@ -166,42 +268,99 @@ export function ProjectExecutionTargetSelector({
         align="start"
         sideOffset={6}
         className="w-72 max-w-[min(20rem,calc(100vw-2rem))] p-1"
-        role="listbox"
       >
-        {showAnyOption ? (
-          <button
-            type="button"
-            role="option"
-            aria-selected={isAny}
-            onClick={() => handleChange(ANY_ELIGIBLE_EXECUTION_TARGET_VALUE)}
-            className={cn(
-              'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors',
-              'hover:bg-muted focus-visible:bg-muted focus-visible:outline-none',
-              isAny && 'bg-muted/60'
-            )}
-          >
-            <Check
-              className={cn('h-3.5 w-3.5 shrink-0 text-primary', !isAny && 'opacity-0')}
-              aria-hidden
-            />
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">Any eligible target</span>
-              <span className="truncate text-[10px] text-muted-foreground">
-                Let any online device claim work
+        <div role="listbox" aria-label="Eligible execution targets">
+          {showAnyOption ? (
+            <button
+              type="button"
+              role="option"
+              aria-selected={isAny}
+              disabled={disabled}
+              onClick={() => handleChange(ANY_ELIGIBLE_EXECUTION_TARGET_VALUE)}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors',
+                'hover:bg-muted focus-visible:bg-muted focus-visible:outline-none',
+                isAny && 'bg-muted/60'
+              )}
+            >
+              <Check
+                className={cn('h-3.5 w-3.5 shrink-0 text-primary', !isAny && 'opacity-0')}
+                aria-hidden
+              />
+              <span className="flex min-w-0 flex-col">
+                <span className="truncate">Any eligible target</span>
+                <span className="truncate text-[10px] text-muted-foreground">
+                  Let any online device claim work
+                </span>
               </span>
-            </span>
-          </button>
+            </button>
+          ) : null}
+          {showAnyOption ? <div className="my-1 h-px bg-border" /> : null}
+          {eligibleTargets.map(target => (
+            <ExecutionTargetOptionRow
+              key={target.executionTargetId}
+              target={target}
+              selected={!isAny && target.executionTargetId === selectorValue}
+              disabled={disabled || !target.reachable || !target.primaryResourceConnected}
+              onSelect={handleChange}
+            />
+          ))}
+        </div>
+        {unlinkedTargets.map(target => {
+          const isLocalTarget = target.id === localTargetId;
+          const canConnect =
+            isLocalTarget &&
+            chooseDirectory &&
+            primary &&
+            !primary.sources.some(
+              source =>
+                source.sourceKind === 'local_checkout' && source.executionTargetId === target.id
+            );
+          return (
+            <div key={target.id} className="space-y-1 rounded-md px-2 py-1.5 text-sm">
+              <div className="font-medium">{target.label}</div>
+              <p className="text-xs text-muted-foreground">
+                {primary ? 'Primary checkout is not linked' : 'Set up a primary resource first'}
+                {target.reachable ? '' : ' · Offline'}
+              </p>
+              {canConnect ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={disabled}
+                  onClick={() => void connectComputer()}
+                >
+                  {connecting ? 'Connecting…' : 'Connect this computer'}
+                </Button>
+              ) : null}
+            </div>
+          );
+        })}
+        {linkedTargetId ? (
+          <div className="space-y-1 px-2 py-1.5 text-sm">
+            <p role="status">
+              {canSaveLinkedTarget
+                ? 'Checkout linked.'
+                : 'Checkout linked. This computer must be ready to run agents before you can set it as the default.'}
+            </p>
+            {canSaveLinkedTarget ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={disabled}
+                onClick={() => saveDefault(linkedTargetId)}
+              >
+                Set as project default
+              </Button>
+            ) : null}
+          </div>
         ) : null}
-        {showAnyOption ? <div className="my-1 h-px bg-border" /> : null}
-        {eligibleTargets.map(target => (
-          <ExecutionTargetOptionRow
-            key={target.executionTargetId}
-            target={target}
-            selected={!isAny && target.executionTargetId === selectorValue}
-            disabled={!target.reachable || !target.primaryResourceConnected}
-            onSelect={handleChange}
-          />
-        ))}
+        {error ? (
+          <p role="alert" className="px-2 py-1 text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
       </PopoverContent>
     </Popover>
   );

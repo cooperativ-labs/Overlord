@@ -46,7 +46,7 @@ async function insertPrimaryResource({
   projectId: string;
   executionTargetId: string;
   resourcePath: string;
-}): Promise<void> {
+}): Promise<string> {
   const now = nowIso();
   const resourceId = newId();
   await ctx.db.run(
@@ -72,6 +72,7 @@ async function insertPrimaryResource({
       now
     ]
   );
+  return resourceId;
 }
 
 async function seedSecondTarget(
@@ -321,6 +322,103 @@ describe('project execution target selection', () => {
         assert.equal(error.code, 'execution_target_not_eligible');
         return true;
       }
+    );
+  });
+
+  it('keeps workspace setup targets separate from eligibility and scopes saved defaults', async () => {
+    const { ctx, db } = await setup();
+    const project = await createProject({ ctx, name: 'Shared checkout' });
+    const otherProject = await createProject({ ctx, name: 'Other project' });
+    const first = await seedSecondTarget(ctx, 'Computer A');
+    const second = await seedSecondTarget(ctx, 'Computer B');
+    const firstPath = createIsolatedCheckout('ovld-setup-first-');
+    const secondPath = createIsolatedCheckout('ovld-setup-second-');
+    const resourceId = await insertPrimaryResource({
+      ctx,
+      projectId: project.id,
+      executionTargetId: first,
+      resourcePath: firstPath
+    });
+    await insertPrimaryResource({
+      ctx,
+      projectId: otherProject.id,
+      executionTargetId: first,
+      resourcePath: firstPath
+    });
+    assert.deepEqual(
+      (await listWorkspaceExecutionTargets({ ctx }))
+        .filter(target => target.hasCurrentUserAccess)
+        .map(target => target.id),
+      [first, second]
+    );
+    assert.deepEqual(
+      (await listEligibleProjectExecutionTargets({ ctx, projectId: project.id })).map(
+        target => target.executionTargetId
+      ),
+      [first]
+    );
+
+    const now = nowIso();
+    await db.run(
+      `INSERT INTO project_resource_sources
+         (id, workspace_id, project_id, resource_id, execution_target_id, source_kind,
+          descriptor_json, created_at, updated_at, revision)
+       VALUES (?, ?, ?, ?, ?, 'local_checkout', ?, ?, ?, 1)`,
+      [
+        newId(),
+        ctx.workspace.id,
+        project.id,
+        resourceId,
+        second,
+        JSON.stringify({ path: secondPath }),
+        now,
+        now
+      ]
+    );
+    await updateProjectExecutionTargetSelection({
+      ctx,
+      projectId: project.id,
+      executionTargetId: second
+    });
+    const reloaded = await getProjectExecutionTargetSelection({ ctx, projectId: project.id });
+    assert.equal(reloaded.selectedExecutionTargetId, second);
+    assert.deepEqual(
+      reloaded.eligibleTargets.map(target => target.executionTargetId),
+      [first, second]
+    );
+    assert.equal(
+      (
+        await getProjectExecutionTargetSelection({
+          ctx,
+          projectId: otherProject.id
+        })
+      ).selectedExecutionTargetId,
+      first
+    );
+
+    const otherUser = await seedServiceOperator({
+      db,
+      workspaceId: ctx.workspace.id,
+      profileId: 'other-user',
+      workspaceUserId: 'other-member'
+    });
+    for (const target of [first, second]) {
+      await db.run(
+        `INSERT INTO workspace_user_execution_targets
+           (id, workspace_id, workspace_user_id, execution_target_id, access_status,
+            created_at, updated_at, revision)
+         VALUES (?, ?, ?, ?, 'active', ?, ?, 1)`,
+        [newId(), ctx.workspace.id, otherUser, target, now, now]
+      );
+    }
+    const otherSelection = await getProjectExecutionTargetSelection({
+      ctx: { ...ctx, actorWorkspaceUserId: otherUser },
+      projectId: project.id
+    });
+    assert.equal(otherSelection.selectedExecutionTargetId, null);
+    assert.deepEqual(
+      otherSelection.eligibleTargets.map(target => target.executionTargetId),
+      [first, second]
     );
   });
 

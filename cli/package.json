@@ -1,6 +1,6 @@
 {
   "name": "overlord-cli",
-  "version": "0.2612201251.0",
+  "version": "0.2612240916.0",
   "description": "Overlord CLI — management, agent protocol, and runner for OpenOverlord",
   "type": "module",
   "engines": {

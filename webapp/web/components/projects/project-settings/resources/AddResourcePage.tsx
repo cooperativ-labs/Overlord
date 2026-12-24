@@ -24,19 +24,18 @@ import { Switch } from '@/components/ui/switch';
 import { errorMessage } from '@/lib/error-message.ts';
 import {
   ANY_ELIGIBLE_EXECUTION_TARGET_VALUE,
-  executionTargetOptionLabel,
-  executionTargetOptionStatusSuffix,
-  executionTargetSelectorDisplayLabel,
   parseExecutionTargetSelectorValue
 } from '@/lib/execution-target-selection';
 import { useDirectoryPicker } from '@/lib/hooks/use-directory-picker.ts';
+import { accessibleSourceTargets } from '@/lib/project-source-targets';
 import { writeLocalProjectMetadata } from '@/lib/project-metadata';
 import {
   useCreateProjectResource,
   useLaunchSettings,
   useProject,
   useProjectExecutionTarget,
-  useProjectResources
+  useProjectResources,
+  useWorkspaceExecutionTargets
 } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
@@ -62,16 +61,18 @@ export function AddResourcePage({
   const existingResourceKeys = resources.map(resource => resource.resourceKey);
   const isFirstResource = resources.length === 0;
 
-  const eligibleTargets = executionTargetQ.data?.eligibleTargets ?? [];
+  const workspaceTargetsQ = useWorkspaceExecutionTargets(workspaceId);
+  const sourceTargets = accessibleSourceTargets(workspaceTargetsQ.data);
+  const localExecutionTargetId = launchSettingsQ.data?.executionTargetId ?? null;
   const activeExecutionTargetId =
     executionTargetQ.data?.selectedExecutionTargetId ??
     launchSettingsQ.data?.executionTargetId ??
     null;
   const defaultTargetValue =
-    activeExecutionTargetId &&
-    eligibleTargets.some(target => target.executionTargetId === activeExecutionTargetId)
+    activeExecutionTargetId && sourceTargets.some(target => target.id === activeExecutionTargetId)
       ? activeExecutionTargetId
-      : ANY_ELIGIBLE_EXECUTION_TARGET_VALUE;
+      : (sourceTargets.find(target => target.id === localExecutionTargetId)?.id ??
+        ANY_ELIGIBLE_EXECUTION_TARGET_VALUE);
 
   const [name, setName] = useState('');
   const [sourceKind, setSourceKind] = useState<SourceKind>('local_checkout');
@@ -86,9 +87,20 @@ export function AddResourcePage({
   );
   const [error, setError] = useState<string | null>(null);
 
-  const directoryPicker = useDirectoryPicker({ onChoose: setDirectoryPath, onError: setError });
+  const selectedTarget = sourceTargets.find(target => target.id === targetValue);
+  const targetUnavailable = targetValue !== ANY_ELIGIBLE_EXECUTION_TARGET_VALUE && !selectedTarget;
+  const isLocalPath =
+    targetValue === ANY_ELIGIBLE_EXECUTION_TARGET_VALUE || targetValue === localExecutionTargetId;
+  const directoryPicker = useDirectoryPicker({
+    onChoose: setDirectoryPath,
+    onError: setError,
+    enabled: isLocalPath
+  });
 
-  useEffect(() => setTargetValue(defaultTargetValue), [defaultTargetValue]);
+  useEffect(() => {
+    setTargetValue(defaultTargetValue);
+    setDirectoryPath('');
+  }, [defaultTargetValue]);
 
   // Keep the permission consistent with the primary toggle: a primary resource
   // is always read & write.
@@ -97,6 +109,7 @@ export function AddResourcePage({
   const duplicateName = trimmedName.length > 0 && existingResourceKeys.includes(trimmedName);
 
   async function handleCreate() {
+    if (createResource.isPending || directoryPicker.isBrowsing) return;
     if (duplicateName) {
       setError('A resource with this name already exists. Add a source to it instead.');
       return;
@@ -125,6 +138,11 @@ export function AddResourcePage({
       return;
     }
 
+    if (targetUnavailable) {
+      setError('Choose an accessible execution target.');
+      return;
+    }
+    const executionTargetId = parseExecutionTargetSelectorValue(targetValue);
     const trimmedPath = directoryPath.trim();
     if (!trimmedPath) {
       setError('Enter a directory path.');
@@ -135,17 +153,17 @@ export function AddResourcePage({
       const created = await createResource.mutateAsync({
         directoryPath: trimmedPath,
         resourceKey: trimmedName || null,
-        executionTargetId: parseExecutionTargetSelectorValue(targetValue),
+        executionTargetId,
         isPrimary: makePrimary,
         accessMode: effectiveAccessMode
       });
       // coo:368: `read` (reference) resources are never linked into
       // `.overlord/project.json`.
-      if (created.accessMode !== 'read') {
+      if (isLocalPath && created.accessMode !== 'read') {
         await writeLocalProjectMetadata({
           directoryPath: trimmedPath,
           projectId,
-          resource: created
+          resource: { ...created, executionTargetId }
         });
       }
       onCreated(created);
@@ -278,23 +296,27 @@ export function AddResourcePage({
               </Label>
               <Select
                 value={targetValue}
-                onValueChange={value => setTargetValue(value ?? targetValue)}
+                disabled={directoryPicker.isBrowsing || createResource.isPending}
+                onValueChange={value => {
+                  if (!value || value === targetValue) return;
+                  setTargetValue(value);
+                  setDirectoryPath('');
+                  setError(null);
+                }}
               >
                 <SelectTrigger id="add-resource-target" className="h-8">
                   <SelectValue placeholder="Execution target">
-                    {executionTargetSelectorDisplayLabel({
-                      selectorValue: targetValue,
-                      eligibleTargets,
-                      anyLabel: 'Any target'
-                    })}
+                    {targetValue === ANY_ELIGIBLE_EXECUTION_TARGET_VALUE
+                      ? 'Any target'
+                      : (selectedTarget?.label ?? 'Choose an execution target')}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ANY_ELIGIBLE_EXECUTION_TARGET_VALUE}>Any target</SelectItem>
-                  {eligibleTargets.map(target => (
-                    <SelectItem key={target.executionTargetId} value={target.executionTargetId}>
-                      {executionTargetOptionLabel(target)}
-                      {executionTargetOptionStatusSuffix(target)}
+                  {sourceTargets.map(target => (
+                    <SelectItem key={target.id} value={target.id}>
+                      {target.label}
+                      {target.reachable ? '' : ' (offline)'}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -366,7 +388,12 @@ export function AddResourcePage({
         <Button
           type="button"
           className="gap-1.5"
-          disabled={createResource.isPending || duplicateName}
+          disabled={
+            createResource.isPending ||
+            directoryPicker.isBrowsing ||
+            duplicateName ||
+            (sourceKind === 'local_checkout' && targetUnavailable)
+          }
           onClick={() => void handleCreate()}
         >
           <Plus className="size-3.5" />
