@@ -40,7 +40,9 @@ function apnsBody(
           alert: { title: presentation.title, body: presentation.body },
           sound: 'default',
           badge: presentation.badge,
-          'thread-id': presentation.missionId
+          'thread-id': presentation.missionId,
+          // Selects the client-registered UNNotificationCategory, and so its actions.
+          category: presentation.category
         }
       : {
           'content-available': 1,

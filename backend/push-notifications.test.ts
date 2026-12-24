@@ -427,6 +427,7 @@ test('alert and silent payloads carry only the allowlisted APNs fields', () => {
   assert.equal(alert.aps.sound, 'default');
   assert.equal(alert.aps.badge, 3);
   assert.equal(alert.aps['thread-id'], 'mission-1');
+  assert.equal(alert.aps.category, 'mission_awaiting_review');
   assert.deepEqual(alert.data, {
     missionId: 'mission-1',
     objectiveId: 'objective-1',
@@ -441,6 +442,7 @@ test('alert and silent payloads carry only the allowlisted APNs fields', () => {
   assert.equal(silent.aps['content-available'], 1);
   assert.equal(silent.aps.alert, undefined, 'a silent push must not carry a visible alert');
   assert.equal(silent.aps.sound, undefined);
+  assert.equal('category' in silent.aps, false, 'a silent push has no actions to select');
 });
 
 test('closing a mission emits mission_complete exactly once', async () => {

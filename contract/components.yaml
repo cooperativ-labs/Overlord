@@ -5,7 +5,7 @@
 # IMPORTANT: Update this file and those documents together when adding components or surfaces.
 # contractVersion is written only by `yarn version:contract` and must equal contract/VERSION.
 
-contractVersion: '189.20.0'
+contractVersion: '189.21.0'
 
 components:
   protocol:
@@ -522,6 +522,7 @@ interactionSurfaces:
       - 'Notification preferences are caller-profile state addressed by every shared notification-catalog type and its catalog-declared transport, each with mode alert|silent|off. The reserved (all, all) master switch never affects Live Activity delivery. Unknown types, transports, ineligible pairs, modes, or body members are rejected 400. Preference rows are the only per-type request and response shape; backend, webapp, mobile, and database consume the same canonical preference rows.'
       - 'The mobile app never sends mission data or an APNs payload; the backend recomputes the bounded alert snapshot from authorized data at delivery time'
       - 'APNs payloads carry only bounded project name, sanitized mission title and display id, unread-notification badge count (not missions-in-review), mission id, category, and deep link — never tokens, instructions, prompts, summaries, question text, file paths, or event payloads'
+      - 'Alert pushes name the category in aps.category, equal to data.category, to select the actions the client registered for it; silent pushes omit aps.category (ADR 0195)'
 
   agentToProtocol:
     description: 'Agents invoke ovld protocol subcommands via subprocess CLI'

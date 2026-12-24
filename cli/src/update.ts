@@ -68,12 +68,14 @@ function normalizeVersion(raw: string): string {
 
   try {
     const parsed = JSON.parse(trimmed) as unknown;
-    if (typeof parsed === 'string' && parsed.trim()) return parsed.trim();
+    // npm 12 wraps a single version in an array. Earlier releases return a string.
+    const version = Array.isArray(parsed) && parsed.length === 1 ? parsed[0] : parsed;
+    if (typeof version === 'string') return version.trim();
   } catch {
     // Fall back to raw output below.
   }
 
-  return trimmed.replace(/^"+|"+$/g, '');
+  return trimmed;
 }
 
 async function runCapturedCommand({
@@ -168,7 +170,13 @@ export async function runUpdateCommand({ rest }: { rest: string[] }): Promise<vo
   const currentVersion = getCliVersion();
   const packageManager = resolvePackageManager();
   const latestVersion = await readLatestVersion(packageManager);
-  const updateAvailable = (compareSemanticVersions(currentVersion, latestVersion) ?? 0) < 0;
+  const comparison = compareSemanticVersions(currentVersion, latestVersion);
+  if (comparison === null) {
+    throw new CliError({
+      message: `Unable to compare installed version ${currentVersion} with npm version ${latestVersion}.`
+    });
+  }
+  const updateAvailable = comparison < 0;
 
   if (check || (!updateAvailable && !force)) {
     printStatus(
