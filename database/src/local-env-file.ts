@@ -3,11 +3,18 @@ import path from 'node:path';
 
 export type EnvProfile = 'development' | 'production';
 
-/** Minimal .env parser (dotenv-compatible `parse` only — avoids bundling CJS dotenv). */
+/**
+ * The one `.env` parser. Follows dotenv's `parse` except that an unquoted `#`
+ * starts a comment only after whitespace (or directly after `=`), so `a#b` in a
+ * password or URL is never silently truncated.
+ *
+ * Repo scripts load this file with plain `node` before install or build: keep it
+ * free of non-`node:` imports and of TypeScript that Node cannot strip.
+ */
 export function parseDotenv(src: string): Record<string, string> {
   const obj: Record<string, string> = {};
   const line =
-    /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/gm;
+    /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n](?:[^#\r\n]|(?<!\s)#)*)?\s*(?:#.*)?(?:$|$)/gm;
   const lines = src.replace(/\r\n?/g, '\n');
   let match: RegExpExecArray | null;
   while ((match = line.exec(lines)) !== null) {
@@ -47,14 +54,19 @@ export function normalizeEnvFileValue({
  * Backfills `process.env` from the env file for `profile` in `dir`, without
  * overwriting any value already present. Development workflows read `.env.local`
  * only; production/packaged workflows read `.env.prod` only. Missing files are
- * silently skipped.
+ * silently skipped. Keys in `skipKeys` are never loaded.
  */
-export function loadEnvDefaults(dir: string, profile: EnvProfile = 'development'): void {
+export function loadEnvDefaults(
+  dir: string,
+  profile: EnvProfile = 'development',
+  { skipKeys = [] }: { skipKeys?: string[] } = {}
+): void {
   for (const file of resolveEnvFileNames(profile)) {
     const filePath = path.join(dir, file);
     if (!existsSync(filePath)) continue;
     const parsed = parseDotenv(readFileSync(filePath, 'utf8'));
     for (const [key, value] of Object.entries(parsed)) {
+      if (skipKeys.includes(key)) continue;
       if (!process.env[key]?.trim()) {
         process.env[key] = normalizeEnvFileValue({ key, value, baseDir: path.dirname(filePath) });
       }

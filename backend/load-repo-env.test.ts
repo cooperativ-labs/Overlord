@@ -67,6 +67,16 @@ describe('loadRepoEnvForProfile', () => {
     });
   });
 
+  it('reads a file the way the shared parser does', () => {
+    withCleanEnv(() => {
+      const repoRoot = makeRepoWithEnvFile('export OPENROUTER_API_KEY=key#with-hash # comment\n');
+
+      loadRepoEnvForProfile(repoRoot, 'development');
+
+      assert.equal(process.env.OPENROUTER_API_KEY, 'key#with-hash');
+    });
+  });
+
   it('replaces blank exported values with env file values', () => {
     withCleanEnv(() => {
       process.env.OPENROUTER_API_KEY = '   ';

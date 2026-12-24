@@ -27,7 +27,6 @@
     "better-auth": "^1.7.12",
     "better-sqlite3": "^13.0.3",
     "cors": "^2.8.5",
-    "dotenv": "^17.4.2",
     "express": "^4.21.2",
     "resend": "^6.16.0",
     "zod": "^4.6.7"
