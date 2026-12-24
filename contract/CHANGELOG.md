@@ -33,6 +33,14 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.21.0] - 2026-12-24
+
+### Added
+
+- Alert pushes name the notification category in `aps.category`, equal to the existing
+  `data.category`, so iOS and watchOS can show the actions the client registered for it.
+  Silent pushes omit it. No other payload field, route or schema changes (ADR 0195).
+
 ## [189.20.0] - 2026-12-21
 
 ### Added

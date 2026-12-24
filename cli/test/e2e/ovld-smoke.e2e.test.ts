@@ -129,7 +129,20 @@ test('ovld update --check reports the published version without installing', asy
   assert.equal(payload.installed, false);
 });
 
-test('ovld update installs through the configured package manager command', async () => {
+test('ovld update rejects ambiguous npm versions instead of reporting up to date', async () => {
+  const result = await runOvld({
+    args: ['update', '--check'],
+    env: {
+      OVLD_UPDATE_BIN: process.execPath,
+      OVLD_UPDATE_VIEW_ARGS_JSON: JSON.stringify(['-p', "JSON.stringify(['1.0.0', '2.0.0'])"])
+    }
+  });
+
+  assert.notEqual(result.exitCode, 0);
+  assert.match(result.stderr, /Unable to compare/);
+});
+
+test('ovld update installs a newer version from npm 12 array output', async () => {
   const sentinelDir = mkdtempSync(path.join(tmpdir(), 'ovld-update-'));
   const sentinelPath = path.join(sentinelDir, 'install.txt');
 
@@ -137,7 +150,7 @@ test('ovld update installs through the configured package manager command', asyn
     args: ['update'],
     env: {
       OVLD_UPDATE_BIN: process.execPath,
-      OVLD_UPDATE_VIEW_ARGS_JSON: JSON.stringify([mockUpdateRunner, 'view', '999.0.0']),
+      OVLD_UPDATE_VIEW_ARGS_JSON: JSON.stringify(['-p', "JSON.stringify(['999.0.0'], null, 2)"]),
       OVLD_UPDATE_INSTALL_ARGS_JSON: JSON.stringify([mockUpdateRunner, 'install']),
       OVLD_UPDATE_SENTINEL: sentinelPath
     }
