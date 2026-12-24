@@ -118,6 +118,27 @@ test('emailOTP plugin is left off when no sender is configured', () => {
   }
 });
 
+test('SQLite auth opens through the shared opener without migrating', () => {
+  const { path, cleanup } = createMigratedDatabasePath();
+  try {
+    createAuth({ database: { type: 'sqlite', path } });
+    const Database = loadBetterSqlite3();
+    const db = new Database(path);
+    try {
+      assert.equal(db.pragma('journal_mode', { simple: true }), 'wal');
+      assert.equal(
+        db.prepare("SELECT 1 FROM sqlite_schema WHERE name = 'schema_migrations'").get(),
+        undefined,
+        'opening auth must not run the migration runner'
+      );
+    } finally {
+      db.close();
+    }
+  } finally {
+    cleanup();
+  }
+});
+
 test('githubOAuthConfigFromEnv: requires both id and secret', () => {
   const prevId = process.env.GITHUB_CLIENT_ID;
   const prevSecret = process.env.GITHUB_CLIENT_SECRET;

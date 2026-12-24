@@ -1,6 +1,6 @@
 import {
   type AdapterConfig,
-  loadBetterSqlite3,
+  openDatabase,
   postgresSearchPath,
   resolveAdapter
 } from '@overlord/database';
@@ -113,10 +113,11 @@ export function githubOAuthConfigFromEnv(): { clientId: string; clientSecret: st
 
 function createBetterAuthDatabase(config: AuthDatabaseConfig) {
   if (config.type === 'sqlite') {
-    const Database = loadBetterSqlite3();
+    // The shared opener does not run migrations. It sets the same pragmas as the
+    // service layer's connection to this file.
     // better-sqlite3 satisfies the runtime SqliteDatabase contract; the "as any"
     // works around a TypeScript structural mismatch on Statement.all signatures.
-    return new Database(config.path) as any;
+    return openDatabase({ databasePath: config.path }) as any;
   }
 
   const pool =
