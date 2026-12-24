@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
+
+import { getGeminiClient } from '../title-summarizer/gemini-client.js';
 
 import {
   buildComposeDeliveryPrompt,
   COMPOSE_DELIVERY_RESPONSE_SCHEMA,
   type ComposeDeliveryInput,
   composeDeliveryWithGemini,
+  resetGeminiClientForTests,
   SYSTEM_INSTRUCTION
 } from './compose.js';
 
@@ -115,5 +118,41 @@ describe('compose-delivery file evidence', () => {
       SYSTEM_INSTRUCTION,
       /never infer behavior, impact, tests, or verification from a file or path name/
     );
+  });
+});
+
+describe('compose-delivery default Gemini call', () => {
+  it('sends the compose parameters and swallows provider and abort errors', async () => {
+    const env = { OPENROUTER_API_KEY: 'test-key' };
+    resetGeminiClientForTests();
+    const client = getGeminiClient(env)!;
+    const requests: Parameters<typeof client.models.generateContent>[0][] = [];
+    mock.method(
+      client.models,
+      'generateContent',
+      async (request: Parameters<typeof client.models.generateContent>[0]) => {
+        requests.push(request);
+        throw Object.assign(new Error('aborted'), { name: 'AbortError' });
+      }
+    );
+    const warn = mock.method(console, 'warn', () => {});
+
+    try {
+      assert.equal(
+        await composeDeliveryWithGemini({ input: sampleInput, env, logPrefix: '[test]' }),
+        null
+      );
+      assert.deepEqual(requests[0]!.config, {
+        systemInstruction: SYSTEM_INSTRUCTION,
+        temperature: 0.2,
+        maxOutputTokens: 4096,
+        responseMimeType: 'application/json',
+        responseSchema: COMPOSE_DELIVERY_RESPONSE_SCHEMA
+      });
+      assert.equal(warn.mock.calls[0]!.arguments[0], '[test] Gemini call failed:');
+    } finally {
+      mock.restoreAll();
+      resetGeminiClientForTests();
+    }
   });
 });
