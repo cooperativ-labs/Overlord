@@ -6,7 +6,9 @@ import path from 'node:path';
 import test from 'node:test';
 
 import { writeActiveMissionPointer } from '../src/active-mission.ts';
+import { writeActiveSession } from '../src/active-objective-sessions.ts';
 import { writeChannelCredential } from '../src/agent-session/channel.ts';
+import { resetChangeLedger } from '../src/change-ledger.ts';
 import { markStopReminder, nativeSessionIndexPath } from '../src/hook-binding.ts';
 import { globalStatePath } from '../src/local-file-storage.ts';
 import { writeNativeSessionId } from '../src/native-session.ts';
@@ -79,9 +81,7 @@ test('state writers keep their legacy file names and directory canonicalisation'
       objectiveId: ' o1 '
     });
     assert.ok(
-      existsSync(
-        legacyPath(dataDir, 'native-sessions', `${path.resolve(linkDir)}\0m1\0claude\0o1`)
-      )
+      existsSync(legacyPath(dataDir, 'native-sessions', `${path.resolve(linkDir)}\0m1\0claude\0o1`))
     );
 
     // protocol-session-keys keys on canonicalDirectory (realpath).
@@ -102,6 +102,18 @@ test('state writers keep their legacy file names and directory canonicalisation'
     assert.ok(
       existsSync(legacyPath(dataDir, 'protocol-session-keys', `${canonical}\0m1\0o1\0ch-1`))
     );
+
+    // active-objective-sessions and change-ledgers also key on canonicalDirectory.
+    writeActiveSession({
+      workingDirectory: linkDir,
+      missionId: 'm1',
+      objectiveId: 'o1',
+      objectiveAliases: [],
+      sessionKey: 'sk-1'
+    });
+    assert.ok(existsSync(legacyPath(dataDir, 'active-objective-sessions', canonical, '.json')));
+    resetChangeLedger({ workingDirectory: linkDir, objectiveId: ' o2 ', sessionKey: ' sk-2 ' });
+    assert.ok(existsSync(legacyPath(dataDir, 'change-ledgers', `${canonical}\0o2\0sk-2`, '.json')));
 
     writeChannelCredential({ channelId: 'chan-1', token: 'tok' });
     assert.ok(existsSync(legacyPath(dataDir, 'agent-session-channels', 'chan-1')));

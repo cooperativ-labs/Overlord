@@ -57,8 +57,8 @@ export type ResolvedAuthCredential = {
 };
 
 /**
- * The single "env token, else stored token if its backend URL matches" resolver. When
- * `backendUrl` is omitted any stored credential matches.
+ * The single "env token, else stored token if its backend URL matches" resolver. Only
+ * when `backendUrl` is omitted does any stored credential match; an empty URL matches none.
  */
 export function resolveAuthCredential({
   backendUrl,
@@ -74,7 +74,10 @@ export function resolveAuthCredential({
 
   const stored = readStoredAuthCredentials();
   if (!stored) return { source: 'none', token: null, stored: null, storedBackendUrl: null };
-  if (backendUrl && normalizeBaseUrl(stored.backendUrl) !== normalizeBaseUrl(backendUrl)) {
+  if (
+    backendUrl !== undefined &&
+    normalizeBaseUrl(stored.backendUrl) !== normalizeBaseUrl(backendUrl)
+  ) {
     return { source: 'stored_mismatch', token: null, stored, storedBackendUrl: stored.backendUrl };
   }
   return { source: 'stored', token: stored.token, stored, storedBackendUrl: stored.backendUrl };
