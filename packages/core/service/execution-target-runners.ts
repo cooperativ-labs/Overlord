@@ -11,7 +11,7 @@ import {
 } from './execution-targets.js';
 import { enqueueRunQueueDispatchForWorkspace } from './run-queue.js';
 import { trimmedOrNull } from './strings.js';
-import { newId, nowIso } from './util.js';
+import { newId, nowIso, sqlPlaceholders } from './util.js';
 
 /**
  * A local execution target is reachable while one of its runner instances has
@@ -433,7 +433,7 @@ export async function listRunnerRegistrations({
     `SELECT id, execution_target_id, runner_instance_id, relation, label, runner_version,
             supported_agents_json, health, last_heartbeat_at, last_error_code
        FROM execution_target_runner_registrations
-      WHERE workspace_id = ? AND deleted_at IS NULL AND execution_target_id IN (${ids.map(() => '?').join(', ')})
+      WHERE workspace_id = ? AND deleted_at IS NULL AND execution_target_id IN (${sqlPlaceholders(ids.length)})
       ORDER BY last_heartbeat_at DESC, created_at ASC`,
     [ctx.workspace.id, ...ids]
   )) as Array<{
@@ -498,7 +498,7 @@ export async function readRunnerLiveness({
   const unique = [...new Set(executionTargetIds.filter(id => id))];
   if (unique.length === 0) return liveness;
 
-  const placeholders = unique.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(unique.length);
   const rows = (await ctx.db.all(
     `SELECT execution_target_id, relation, health, last_heartbeat_at
        FROM execution_target_runner_registrations

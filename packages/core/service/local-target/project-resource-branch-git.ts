@@ -17,9 +17,9 @@ import { lstatSync } from 'node:fs';
 import path from 'node:path';
 
 import { runInspectionGit } from './git-run.ts';
+import { inside, parseWorktreePorcelain, plural } from './local-git-helpers.ts';
 import { isSafeRefName, parseCommitLog, worktreeLocation } from './project-history-git.ts';
 import {
-  exactRoot,
   failureText,
   gitPathExists,
   gitText,
@@ -40,6 +40,7 @@ import {
   sameHead
 } from './project-resource-write-git.ts';
 import {
+  exactRoot,
   ReadDeadline,
   REPOSITORY_READ_TARGET_BOUNDS,
   type RepositoryReadFailure
@@ -104,33 +105,26 @@ export interface WorktreeRecord {
   prunable: boolean;
 }
 
+/** The non-bare worktrees in `git worktree list --porcelain` output; the first is the main one. */
 export function parseWorktreeRecords(output: string): WorktreeRecord[] {
-  const records: WorktreeRecord[] = [];
-  for (const block of output.split(/\n\n+/)) {
-    const lines = block.split('\n');
-    const pathLine = lines.find(line => line.startsWith('worktree '));
-    if (!pathLine || lines.includes('bare')) continue;
-    const branch = lines.find(line => line.startsWith('branch '))?.slice(7) ?? null;
-    records.push({
-      path: pathLine.slice(9),
-      head: lines.find(line => line.startsWith('HEAD '))?.slice(5) ?? null,
-      branch: branch ? branch.replace(/^refs\/heads\//, '') : null,
-      isMain: records.length === 0,
-      locked: lines.some(line => line === 'locked' || line.startsWith('locked ')),
-      prunable: lines.some(line => line === 'prunable' || line.startsWith('prunable '))
-    });
-  }
-  return records;
+  return parseWorktreePorcelain(output)
+    .filter(entry => !entry.bare)
+    .map((entry, index) => ({
+      path: entry.path,
+      head: entry.head,
+      branch: entry.branch,
+      isMain: index === 0,
+      locked: entry.locked,
+      prunable: entry.prunable
+    }));
 }
 
-async function listWorktrees(cwd: string, deadline: ReadDeadline): Promise<WorktreeRecord[]> {
+export async function listWorktrees(
+  cwd: string,
+  deadline: ReadDeadline
+): Promise<WorktreeRecord[]> {
   const text = await gitText(cwd, ['worktree', 'list', '--porcelain'], deadline, 512 * 1024);
   return text === null ? [] : parseWorktreeRecords(text);
-}
-
-function inside(parent: string, child: string) {
-  const relative = path.relative(parent, child);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
 }
 
 /**
@@ -226,10 +220,6 @@ function pathExists(value: string) {
   } catch {
     return false;
   }
-}
-
-function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
 function short(sha: string | null) {

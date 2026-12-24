@@ -5,6 +5,7 @@ import {
   mintControlPlaneLaunchChannel
 } from '../../packages/core/service/agent-session/index.ts';
 import { asRecord } from '../../packages/core/service/execution-requests.ts';
+import { trimmedOrNull } from '../../packages/core/service/strings.ts';
 import { buildWebappServiceContextForWorkspace, requireDatabaseClient } from '../db.ts';
 import { ApiError } from '../errors.ts';
 import { requireObjectivePermission } from '../rbac.ts';
@@ -28,8 +29,6 @@ export async function mintObjectiveSessionChannel(
   const body = asRecord(rawBody);
   const adapterKey = typeof body.adapterKey === 'string' ? body.adapterKey.trim() : '';
   if (!adapterKey) throw new ApiError(400, 'adapterKey is required');
-  const optional = (value: unknown): string | null =>
-    typeof value === 'string' && value.trim() ? value.trim() : null;
 
   const db = requireDatabaseClient();
   return db.transaction(async tx => {
@@ -43,9 +42,9 @@ export async function mintObjectiveSessionChannel(
       ctx,
       objectiveId,
       adapterKey,
-      adapterVersion: optional(body.adapterVersion),
-      executionRequestId: optional(body.executionRequestId),
-      executionTargetId: optional(body.executionTargetId)
+      adapterVersion: trimmedOrNull(body.adapterVersion),
+      executionRequestId: trimmedOrNull(body.executionRequestId),
+      executionTargetId: trimmedOrNull(body.executionTargetId)
     });
   });
 }

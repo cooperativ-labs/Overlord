@@ -17,8 +17,10 @@ import {
   DialogTitle
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { plural } from '@/lib/plural';
 import { cn } from '@/lib/utils';
 
+import { shortSha, timeSince } from './git-format.ts';
 import {
   type Binding,
   newOperationId,
@@ -29,18 +31,10 @@ import {
   type WriteIntent,
   writeMayHaveLanded
 } from './git-reads.ts';
-import { CommitList, type Notice, relativeTime, resultNotice } from './SyncBar.tsx';
+import { CommitList, type Notice, resultNotice } from './SyncBar.tsx';
 
 export type Branch = RepositoryBranchListData['branches'][number];
 export type Worktree = RepositoryWorktreeListData['worktrees'][number];
-
-function shortSha(sha: string | null | undefined) {
-  return sha ? sha.slice(0, 8) : '—';
-}
-
-function plural(count: number, word: string, many = `${word}s`) {
-  return `${count} ${count === 1 ? word : many}`;
-}
 
 /** The runner's branch-name rule (ADR 0119); Git's own rules are checked there too. */
 export function isPlainBranchName(name: string): boolean {
@@ -360,7 +354,7 @@ export function PublishDialog({
                 <span className="text-xs text-muted-foreground">
                   <span className="font-mono">refs/heads/{branch}</span>
                   {review.remote ? ` on remote ${review.remote}` : ''} · new branch · fetched{' '}
-                  {relativeTime(review.lastFetchedAt)}
+                  {timeSince(review.lastFetchedAt)}
                 </span>
               </div>
             </div>
@@ -614,7 +608,7 @@ export function StaleReviewDialog({
                   />
                   <span className="min-w-0 truncate font-mono text-xs">{branch.name}</span>
                   <span className="ml-auto whitespace-nowrap text-xs text-muted-foreground">
-                    last commit {relativeTime(branch.lastCommitAt, Date.parse(now))}
+                    last commit {timeSince(branch.lastCommitAt, now)}
                   </span>
                 </label>
               </li>

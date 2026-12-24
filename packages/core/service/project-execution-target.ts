@@ -20,7 +20,8 @@ import {
   declareActingDeviceTarget,
   findActingDeviceExecutionTargetId,
   isBackendHostFingerprint,
-  isBrowserDevicePlatform
+  isBrowserDevicePlatform,
+  requireExecutionTargetActor
 } from './execution-targets.js';
 import { launchSessionDefaultsFromProfileMetadata } from './profiles.js';
 import { findPrimaryProjectResource } from './projects.js';
@@ -30,7 +31,7 @@ import {
   type ResolvedLaunchSession,
   resolveLaunchSession
 } from './terminal-profile-types.js';
-import { newId, nowIso } from './util.js';
+import { newId, nowIso, sqlPlaceholders } from './util.js';
 import { readStoredWorkspaceAgentCatalog } from './workspace-agent-catalog.js';
 
 /** `project_user_preferences.preferences_json` key for WS-C target selection. */
@@ -82,17 +83,6 @@ export type WorkspaceExecutionTarget = {
   unavailableReason: string | null;
   runnerRegistrations: RunnerRegistration[];
 };
-
-function requireActor(ctx: ServiceContext): string {
-  if (!ctx.actorWorkspaceUserId) {
-    throw new ServiceError(
-      'No active workspace user to store execution-target preferences for',
-      'no_actor',
-      409
-    );
-  }
-  return ctx.actorWorkspaceUserId;
-}
 
 export type ProjectUserPreferenceRow = {
   id: string;
@@ -408,7 +398,7 @@ export async function updateProjectExecutionTargetSelection({
   executionTargetId: string | null;
 }): Promise<ProjectExecutionTargetSelection> {
   const resolvedProjectId = await resolveProjectId(ctx, projectId);
-  const actorId = requireActor(ctx);
+  const actorId = requireExecutionTargetActor(ctx, 'preferences');
 
   if (executionTargetId !== null) {
     const eligible = await listEligibleProjectExecutionTargets({
@@ -897,7 +887,7 @@ export async function deleteWorkspaceExecutionTarget({
     throw new ServiceError('Execution target not found', 'not_found', 404);
   }
 
-  const placeholders = ACTIVE_QUEUE_STATUSES.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(ACTIVE_QUEUE_STATUSES.length);
   const activeQueue = (await ctx.db.get(
     `SELECT COUNT(*) AS count
        FROM execution_requests

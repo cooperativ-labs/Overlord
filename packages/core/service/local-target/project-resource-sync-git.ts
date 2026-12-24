@@ -22,6 +22,7 @@ import { realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import { runInspectionGit } from './git-run.ts';
+import { plural } from './local-git-helpers.ts';
 import { isSafeRefName, parseCommitLog } from './project-history-git.ts';
 import {
   excerpt,
@@ -35,11 +36,10 @@ import {
   type WriteRun
 } from './project-resource-write-git.ts';
 import {
-  inspectRepositoryRoot,
+  exactRoot,
   ReadDeadline,
   REPOSITORY_READ_TARGET_BOUNDS,
-  type RepositoryReadFailure,
-  type RepositoryRootInfo
+  type RepositoryReadFailure
 } from './repository-read-git.ts';
 import type { RepositoryReadTargetValue } from './types.ts';
 
@@ -87,22 +87,6 @@ export function isSafeRemoteName(name: string): boolean {
 /** An exact branch ref on a remote: `refs/heads/<safe name>`. */
 export function isRemoteBranchRef(ref: string): boolean {
   return ref.startsWith('refs/heads/') && isSafeRefName(ref.slice('refs/heads/'.length));
-}
-
-export async function exactRoot(
-  repoPath: string,
-  deadline: ReadDeadline
-): Promise<RepositoryRootInfo | RepositoryReadFailure> {
-  const root = await inspectRepositoryRoot(repoPath, deadline);
-  if (!root.ok) return root;
-  if (!root.isGitRepository || root.prefix !== '') {
-    return {
-      ok: false,
-      code: 'NOT_GIT_REPOSITORY',
-      message: 'The resource is not a Git checkout.'
-    };
-  }
-  return root;
 }
 
 export async function gitText(
@@ -348,10 +332,6 @@ function agentConflict(paths: Set<string>, agentPaths: readonly AgentEditedPath[
   const more =
     hits.length > AGENT_PATHS_SHOWN ? ` and ${hits.length - AGENT_PATHS_SHOWN} more` : '';
   return `Stopped before touching files an agent is editing: ${shown}${more}. Nothing was changed.`;
-}
-
-function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
 export async function syncProjectResourceGit(

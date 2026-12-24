@@ -2,11 +2,10 @@ import type {
   CreatedGitHubRepositoryDto,
   GitHubRepositoryOwnerDto
 } from '@overlord/contract/ext/github';
-import type { DatabaseClient } from '@overlord/database';
 
 import type { ProfileConnections } from '../../connections/profile.ts';
 import { ConnectionAccessError } from '../../connections/service.ts';
-import { requireDatabaseClient, resolveActiveProfileId } from '../../db.ts';
+import { requireCallerProfileId, requireDatabaseClient } from '../../db.ts';
 import { ApiError } from '../../errors.ts';
 
 // The personal repository authorization lives in the shared account-connections
@@ -40,14 +39,6 @@ type GitHubOrganizationMembership = {
 export function createGitHubUserOAuth(connections: () => ProfileConnections) {
   function githubUserOAuthConfigured(): boolean {
     return connections().available('github');
-  }
-
-  async function activeProfileId(
-    client: DatabaseClient = requireDatabaseClient()
-  ): Promise<string> {
-    const profileId = await resolveActiveProfileId(client);
-    if (!profileId) throw new ApiError(401, 'Authentication required.');
-    return profileId;
   }
 
   function accessError(error: unknown, notConnected: string): unknown {
@@ -137,7 +128,7 @@ export function createGitHubUserOAuth(connections: () => ProfileConnections) {
 
   async function listGitHubRepositoryOwners(): Promise<GitHubRepositoryOwnerDto[]> {
     const client = requireDatabaseClient();
-    const profileId = await activeProfileId(client);
+    const profileId = await requireCallerProfileId(client, 'Authentication required.');
     const store = connections();
     const notConnected = 'Connect GitHub before choosing a repository owner.';
     let access = await connectedToken(profileId, notConnected);
@@ -236,7 +227,7 @@ export function createGitHubUserOAuth(connections: () => ProfileConnections) {
       throw new ApiError(403, 'The selected GitHub owner cannot create private repositories.');
 
     const client = requireDatabaseClient();
-    const profileId = await activeProfileId(client);
+    const profileId = await requireCallerProfileId(client, 'Authentication required.');
     const { accessToken: token } = await connectedToken(
       profileId,
       'Connect GitHub before creating a repository.'

@@ -37,6 +37,7 @@ import { ServiceError } from '../packages/core/service/errors.ts';
 import { asRecord, parseMetadataJson } from '../packages/core/service/execution-requests.ts';
 import { resolveDefaultLocalTargetProvider } from '../packages/core/service/local-target/default-registry.ts';
 import { cancelQueuedLocalTargetMutation } from '../packages/core/service/local-target-mutations.ts';
+import { sqlPlaceholders } from '../packages/core/service/util.ts';
 
 import { queryString } from './http/query.ts';
 import { deferMalformedBody } from './http/request-validation.ts';
@@ -571,7 +572,7 @@ export function createAgentRequestHumanRouter(): Router {
         }
       }
       if (authorized.length === 0) return { requests: [] };
-      const placeholders = authorized.map(() => '?').join(', ');
+      const placeholders = sqlPlaceholders(authorized.length);
       const rows = await client.all<AgentRequestRow>(
         `SELECT ${REQUEST_COLUMNS} FROM agent_requests
           WHERE workspace_id IN (${placeholders}) AND deleted_at IS NULL

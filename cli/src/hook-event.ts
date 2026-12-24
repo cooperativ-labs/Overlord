@@ -7,13 +7,13 @@ import {
   resolveNativeSessionId
 } from '@overlord/core/service/agent-session/pure/codec';
 import { isOverlordInboxAlert } from '@overlord/core/service/inbox-alert';
-import { createHash } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 
 import { findAgentSessionCodec } from './agent-session/codec-registry.generated.js';
 import { parseNativePayload } from './agent-session/event.js';
 import type { BackendClient } from './backend-client.js';
+import { sha256Hex } from './hash.js';
 import {
   hasStopReminder,
   isRepeatedHookPrompt,
@@ -243,10 +243,6 @@ export function stopContinueOutput(agent: string, reason: string): Record<string
   return { decision: STOP_CONTINUE_DECISION[agent] ?? 'block', reason };
 }
 
-function promptDigest(prompt: string): string {
-  return createHash('sha256').update(prompt).digest('hex');
-}
-
 export async function runNativeHookEvent({
   backend,
   agent,
@@ -383,7 +379,7 @@ export async function runNativeHookEvent({
       return skip('harness_notification', hookType);
     }
     const perInvocation = isPerInvocationPromptEvent(rule);
-    const digest = promptDigest(prompt);
+    const digest = sha256Hex(prompt);
     if (perInvocation && nativeSessionId) {
       if (isRepeatedHookPrompt({ agent: normalizedAgent, nativeSessionId, digest })) {
         return skip('repeated_prompt', hookType);

@@ -1,4 +1,5 @@
 import { isRecord } from '../../src/is-record.ts';
+import { nonBlankText } from '../../src/non-blank-text.ts';
 
 /**
  * The delivery result of `overlord_deliver_session` and `overlord_record_work`, reduced to
@@ -32,10 +33,6 @@ const WITHHELD_DETAIL: Record<string, string> = {
   stale_content: 'The mission changed after the baseline was read, so the new text was held back.'
 };
 
-function text(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() !== '' ? value : null;
-}
-
 function count(value: unknown): number {
   return Array.isArray(value) ? value.length : 0;
 }
@@ -50,7 +47,7 @@ function summaryView(raw: unknown): DeliverySummaryView | null {
   const warnings = strings(raw.warnings);
   const closedItems = count(raw.closedItemIds);
   const written = raw.narrativeWritten === true;
-  const withheld = text(publication?.withheldReason);
+  const withheld = nonBlankText(publication?.withheldReason);
   if (written) {
     return {
       tone: warnings.length > 0 ? 'warning' : 'ok',
@@ -74,7 +71,9 @@ function changedFiles(data: Record<string, unknown>): string[] {
   const raw = data.changedFiles ?? data.fileChanges ?? data.files;
   if (!Array.isArray(raw)) return [];
   return raw
-    .map(entry => (typeof entry === 'string' ? entry : isRecord(entry) ? text(entry.path) : null))
+    .map(entry =>
+      typeof entry === 'string' ? entry : isRecord(entry) ? nonBlankText(entry.path) : null
+    )
     .filter((path): path is string => path !== null);
 }
 
@@ -87,7 +86,7 @@ export function deliveryView(data: unknown): DeliveryView | null {
       ['Event', data.eventId]
     ] as const
   ).flatMap(([label, value]) => {
-    const id = text(value);
+    const id = nonBlankText(value);
     return id ? [{ label, value: id }] : [];
   });
   const draft = isRecord(data.reportDraft) ? data.reportDraft : null;
@@ -103,6 +102,6 @@ export function deliveryView(data: unknown): DeliveryView | null {
       : null,
     changedFiles: changedFiles(data),
     ids,
-    instruction: text(data.instruction)
+    instruction: nonBlankText(data.instruction)
   };
 }

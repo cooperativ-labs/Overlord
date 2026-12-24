@@ -42,6 +42,7 @@ import {
   nowIso,
   projectInTokenScope,
   recordChange,
+  requireCallerProfileId,
   requireDatabaseClient,
   resolveActiveProfileId,
   resolveCallerProfileIdOrLoopbackOperator
@@ -897,8 +898,7 @@ export async function ownedInboxItemId(
   inboxItemId: string,
   client: DatabaseClient = requireDatabaseClient()
 ): Promise<string> {
-  const profileId = await resolveActiveProfileId(client);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId(client);
   const row = await client.get<{ id: string }>(
     `SELECT id FROM inbox_items WHERE id = ? AND profile_id = ?`,
     [inboxItemId, profileId]

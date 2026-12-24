@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu';
 import { agentDisplayName } from '@/lib/helpers/agent-icons.ts';
+import { displayNameOf } from '@/lib/member-display';
 import { useUpdateMission, useWorkspaceMembers } from '@/lib/queries.ts';
 
 type MissionPanelHeaderProps = {
@@ -57,9 +58,7 @@ function MissionOriginLine({ mission }: { mission: MissionDetailDto }) {
   const onBehalfOf = (membersQ.data ?? []).find(
     member => member.workspaceUserId === mission.createdByWorkspaceUserId
   );
-  const onBehalfOfLabel = onBehalfOf
-    ? onBehalfOf.displayName?.trim() || onBehalfOf.handle || onBehalfOf.email
-    : null;
+  const onBehalfOfLabel = onBehalfOf ? displayNameOf(onBehalfOf, null) : null;
   const createdFrom = mission.createdFrom;
 
   return (

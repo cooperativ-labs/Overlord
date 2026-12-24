@@ -586,7 +586,12 @@ export function createPostgresSessionClient(client: PgQueryable): DatabaseClient
 
 // ---- Adapter-driven factory ---------------------------------------------
 
-function postgresSearchPath(schema: string | undefined): string | undefined {
+/**
+ * The `pg` connection `options` string that pins `search_path` to `schema`
+ * (then `public`), or `undefined` when no schema is configured. Rejects any
+ * schema that is not a simple identifier, since it is interpolated verbatim.
+ */
+export function postgresSearchPath(schema: string | undefined): string | undefined {
   if (!schema) return undefined;
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
     throw new Error('PostgreSQL schema must be a simple identifier');

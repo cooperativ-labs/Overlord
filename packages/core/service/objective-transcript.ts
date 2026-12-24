@@ -1,4 +1,5 @@
 import type { ObjectiveTranscriptItemDto, ObjectiveTranscriptPageDto } from '@overlord/contract';
+import { isUuid } from '@overlord/contract';
 import type { DatabaseClient } from '@overlord/database';
 
 import {
@@ -7,6 +8,7 @@ import {
 } from './current-objective-attempt.ts';
 import { ServiceError } from './errors.js';
 import { projectTerminalSession } from './terminal-session-projection.ts';
+import { sqlPlaceholders } from './util.js';
 
 type Key = { at: string; id: string };
 type TranscriptRow = Omit<ObjectiveTranscriptItemDto, 'projectColor' | 'currentTerminalSession'> & {
@@ -24,7 +26,6 @@ export type TranscriptRead = {
   after: Key | null;
   ids: string[] | null;
 };
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 function invalid(): never {
   throw new ServiceError('Invalid objective transcript query', 'invalid_request', 400);
@@ -45,7 +46,7 @@ function decode(value: unknown): Key {
       !Number.isFinite(Date.parse(key[1])) ||
       new Date(key[1]).toISOString() !== key[1] ||
       typeof key[2] !== 'string' ||
-      !UUID.test(key[2])
+      !isUuid(key[2])
     )
       invalid();
     const result = { at: key[1], id: key[2] };
@@ -69,7 +70,7 @@ export function parseTranscriptRead(query: Record<string, unknown>): TranscriptR
     if (typeof query.ids !== 'string' || query.ids.length > 3699 || query.limit !== undefined)
       invalid();
     ids = query.ids.split(',');
-    if (ids.length > 100 || ids.some(id => !UUID.test(id)) || new Set(ids).size !== ids.length)
+    if (ids.length > 100 || ids.some(id => !isUuid(id)) || new Set(ids).size !== ids.length)
       invalid();
   }
   return {
@@ -100,15 +101,14 @@ export async function readObjectiveTranscript({
     hasMore: false
   };
   if (!workspaceIds.length || allowedProjectIds?.length === 0) return empty;
-  const marks = (values: readonly unknown[]) => values.map(() => '?').join(',');
   const filterParams: unknown[] = [];
   let filter = '';
   if (allowedProjectIds !== null) {
-    filter += ` AND o.project_id IN (${marks(allowedProjectIds)})`;
+    filter += ` AND o.project_id IN (${sqlPlaceholders(allowedProjectIds.length)})`;
     filterParams.push(...allowedProjectIds);
   }
   if (read.ids) {
-    filter += ` AND o.id IN (${marks(read.ids)})`;
+    filter += ` AND o.id IN (${sqlPlaceholders(read.ids.length)})`;
     filterParams.push(...read.ids);
   }
   const key = read.before ?? read.after;

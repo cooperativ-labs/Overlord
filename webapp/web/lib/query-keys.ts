@@ -1,4 +1,4 @@
-import type { ProjectListLifecycle } from '@overlord/contract';
+import type { ProjectListLifecycle, ProjectResourceReadRequest } from '@overlord/contract';
 
 /**
  * How much of a board's terminal (`complete` / `cancelled`) history is loaded.
@@ -9,6 +9,22 @@ export type MissionBoardScope = 'recent' | 'all-completed';
 
 export const keys = {
   meta: ['meta'] as const,
+  /** Sign-in accounts linked to the signed-in user (auth service, not REST). */
+  linkedAccounts: ['auth', 'linked-accounts'] as const,
+  hostedMcpConnection: (apiBaseUrl: string) => ['hosted-mcp-connection', apiBaseUrl] as const,
+  /** One Git tab read; `request` is a placeholder string while the read is disabled. */
+  projectResourceRead: (
+    accountId: string | null,
+    projectId: string,
+    request: ProjectResourceReadRequest | string | undefined
+  ) => ['project-resource-read', accountId, projectId, request] as const,
+  projectResourceReadCatalog: (accountId: string | null, projectId: string) =>
+    ['project-resource-read-catalog', accountId, projectId] as const,
+  projectResourceWriteReceipt: (
+    accountId: string | null,
+    projectId: string,
+    operationId: string | undefined
+  ) => ['project-resource-write-receipt', accountId, projectId, operationId] as const,
   profile: ['profile'] as const,
   userTokens: ['user-tokens'] as const,
   /** Prefix for invalidating webhook subscriptions across all workspaces. */

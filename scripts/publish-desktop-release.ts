@@ -1,12 +1,18 @@
 /* eslint-disable no-console */
 import { spawnSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
-import { enforceReleaseGate, SKIP_GATE_ENV, SKIP_GATE_FLAG } from './release-gate.mjs';
+import { SKIP_GATE_ENV, SKIP_GATE_FLAG } from './release-gate.mjs';
+import {
+  applyReleaseGate,
+  fail,
+  readPackageVersion,
+  repoRoot,
+  run,
+  runCapture
+} from './release-helpers.ts';
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const desktopReleaseDir = path.join(repoRoot, 'desktop', 'release');
 
 type Args = {
@@ -112,44 +118,6 @@ yarn release:preflight has stamped HEAD (contract/releases/README.md).
 `);
 }
 
-function fail(message: string): never {
-  console.error(`\n✖ ${message}\n`);
-  process.exit(1);
-}
-
-function run(command: string, commandArgs: string[], cwd = repoRoot): void {
-  console.log(`\n→ ${command} ${commandArgs.join(' ')}`);
-  const result = spawnSync(command, commandArgs, { cwd, stdio: 'inherit', env: process.env });
-  if (result.status !== 0) {
-    fail(`Command failed (${result.status}): ${command} ${commandArgs.join(' ')}`);
-  }
-}
-
-function runCapture(command: string, commandArgs: string[], cwd = repoRoot): string | null {
-  const result = spawnSync(command, commandArgs, {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe'],
-    env: process.env
-  });
-  if (result.status !== 0) return null;
-  return result.stdout.trim() || null;
-}
-
-function resolvePackageVersion(): string {
-  const pkg = path.join(repoRoot, 'package.json');
-  if (!existsSync(pkg)) fail(`Could not find ${pkg}`);
-  try {
-    const version = JSON.parse(readFileSync(pkg, 'utf8')).version;
-    if (typeof version !== 'string' || version.length === 0) {
-      fail('Root package.json is missing a string version.');
-    }
-    return version;
-  } catch (error) {
-    fail(`Could not read root package.json version: ${(error as Error).message}`);
-  }
-}
-
 function resolveRepo(explicitRepo: string | null): string {
   if (explicitRepo) return explicitRepo;
 
@@ -200,22 +168,12 @@ function releaseExists(tag: string, repo: string): boolean {
   return result.status === 0;
 }
 
-// Release gate (contract/releases/README.md, ADR 0052): refuses unless the tree
-// is clean and .release/preflight.json names HEAD. A dry run reports a refusal
-// without failing. Returns the arguments without the escape-hatch flag.
-function applyReleaseGate(argv: string[]): string[] {
-  if (argv.includes('--help')) return argv.filter(token => token !== SKIP_GATE_FLAG);
-  try {
-    return enforceReleaseGate({ step: 'desktop:publish', argv, dryRun: argv.includes('--dry-run') })
-      .args;
-  } catch (error) {
-    fail((error as Error).message);
-  }
-}
-
 function main(): void {
-  const args = parseArgs(applyReleaseGate(process.argv.slice(2)));
-  const version = resolvePackageVersion();
+  const args = parseArgs(applyReleaseGate('desktop:publish', process.argv.slice(2)));
+  const version = readPackageVersion(path.join(repoRoot, 'package.json'), {
+    missingVersion: 'Root package.json',
+    unreadable: 'root package.json'
+  });
   const tag = args.tag ?? `v${version}`;
   const title = args.title ?? `Overlord ${tag}`;
   const repo = resolveRepo(args.repo);

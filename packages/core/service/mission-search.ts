@@ -14,6 +14,7 @@ import type {
 } from '@overlord/contract';
 import {
   DEFAULT_SEARCH_ENTITY_TYPES,
+  isUuid,
   MISSION_SEARCH_DATE_FIELDS,
   parseMatchesPerResult,
   parseSearchEntityTypes,
@@ -52,7 +53,6 @@ const SNIPPET_MAX_LENGTH = 160;
 const EXACT_DISPLAY_ID_BOOST = 2;
 const EXACT_TITLE_BOOST = 1;
 const TITLE_MATCH_BOOST = 0.5;
-const PROJECT_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ISO_DATE_BOUND_RE =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
 
@@ -163,18 +163,18 @@ function projectAndStatusSql({
   const params: string[] = [];
   let sql = '';
   if (projectIds.length > 0) {
-    sql += ` AND t.project_id IN (${projectIds.map(() => '?').join(', ')})`;
+    sql += ` AND t.project_id IN (${sqlPlaceholders(projectIds.length)})`;
     params.push(...projectIds);
   }
   if (statusTypes.length > 0) {
-    sql += ` AND t.status_type IN (${statusTypes.map(() => '?').join(', ')})`;
+    sql += ` AND t.status_type IN (${sqlPlaceholders(statusTypes.length)})`;
     params.push(...statusTypes);
   }
   if (resourceKeys.length > 0) {
     sql += ` AND EXISTS (
       SELECT 1 FROM objectives o
        WHERE o.mission_id = t.id AND o.deleted_at IS NULL
-         AND o.resource_key IN (${resourceKeys.map(() => '?').join(', ')})
+         AND o.resource_key IN (${sqlPlaceholders(resourceKeys.length)})
     )`;
     params.push(...resourceKeys);
   }
@@ -984,7 +984,7 @@ export function parseMissionSearchOptions(
   let projectIds: string[] | null = null;
   if (version !== 1) {
     const ids = rawCsv(raw, 'projectIds') ?? rawCsv(raw, 'projectId') ?? [];
-    if (ids.some(id => !PROJECT_UUID_RE.test(id))) {
+    if (ids.some(id => !isUuid(id))) {
       throw new ServiceError(
         `V${version} search accepts only stable project UUIDs in projectIds`,
         'validation_error'

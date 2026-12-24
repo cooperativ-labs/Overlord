@@ -16,6 +16,9 @@ import {
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { AuthenticatedAvatarImage, Avatar, AvatarFallback } from '@/components/ui/avatar';
+import { errorMessage } from '@/lib/error-message';
+import { initialsFor } from '@/lib/initials';
+import { displayNameOf } from '@/lib/member-display';
 
 import { formatAgentHarnessText } from '../lib/agent-harness-text.ts';
 import { formatTimestamp } from '../lib/format-date.ts';
@@ -52,19 +55,7 @@ function eventMeta(type: string): { icon: LucideIcon | null; label: string } {
 }
 
 function actorLabel(event: MissionEventDto): string {
-  return event.actor?.displayName?.trim() || event.actor?.handle || 'User';
-}
-
-function actorInitials(label: string): string {
-  return (
-    label
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map(part => part[0])
-      .join('')
-      .toUpperCase() || 'U'
-  );
+  return displayNameOf(event.actor ?? {}, 'User');
 }
 
 function eventAgentRequestId(event: MissionEventDto): string | null {
@@ -253,7 +244,7 @@ function ActivityEntry({
               <AuthenticatedAvatarImage src={event.actor.avatarUrl} alt={userLabel} />
             ) : null}
             <AvatarFallback className="rounded-full text-[9px]">
-              {actorInitials(userLabel)}
+              {initialsFor(userLabel, 'U')}
             </AvatarFallback>
           </Avatar>
         ) : Icon ? (
@@ -444,7 +435,7 @@ export function LiveActivityFeed({ missionId }: { missionId: string }) {
   if (eventsQ.isError) {
     return (
       <p className="text-sm text-red-400">
-        Could not load activity: {(eventsQ.error as Error)?.message ?? 'unknown error'}
+        Could not load activity: {errorMessage(eventsQ.error, 'unknown error')}
       </p>
     );
   }

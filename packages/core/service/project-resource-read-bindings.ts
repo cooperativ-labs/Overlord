@@ -14,6 +14,7 @@ import { workspaceActorHasPermission, type WorkspacePermissionActor } from './ac
 import type { ServiceContext } from './context.ts';
 import { RUNNER_HEARTBEAT_STALE_MS } from './execution-target-runners.ts';
 import { asRecord, parseMetadataJson } from './records.ts';
+import { sqlPlaceholders } from './util.js';
 
 export const READ_PROJECT_RESOURCE = 'readProjectResource';
 export const PROJECT_RESOURCE_READ_JOB_KEY = 'project-resource-read';
@@ -109,7 +110,7 @@ export async function listProjectResourceReadCatalog(
          FROM execution_target_runner_registrations r
         WHERE r.workspace_id = ? AND r.deleted_at IS NULL AND r.relation = 'native'
           AND r.health IN ('healthy', 'degraded') AND r.last_heartbeat_at >= ?
-          AND r.execution_target_id IN (${targetIds.map(() => '?').join(', ')})`,
+          AND r.execution_target_id IN (${sqlPlaceholders(targetIds.length)})`,
       [
         ctx.workspace.id,
         new Date(Date.now() - RUNNER_HEARTBEAT_STALE_MS).toISOString(),

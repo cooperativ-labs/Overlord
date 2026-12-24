@@ -1,6 +1,6 @@
 import type { Schema } from '../openrouter/index.js';
 import { readGeminiConfigFromEnv } from '../title-summarizer/config.js';
-import { getGeminiClient } from '../title-summarizer/gemini-client.js';
+import { generateGeminiText, getGeminiClient } from '../title-summarizer/gemini-client.js';
 
 import {
   assembleObjectiveSummary,
@@ -178,25 +178,8 @@ function selectField(candidates: Candidate[], clampTitle: boolean): ObjectiveBri
 }
 
 function defaultGenerate(env: NodeJS.ProcessEnv): ObjectiveBriefGenerate | null {
-  const client = getGeminiClient(env);
-  const config = readGeminiConfigFromEnv(env);
-  if (!client || !config) return null;
-  return async ({ prompt, systemInstruction, responseSchema, maxOutputTokens, signal }) => {
-    const response = await client.models.generateContent({
-      model: config.model,
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      config: {
-        systemInstruction,
-        temperature: 0.2,
-        maxOutputTokens,
-        responseMimeType: 'application/json',
-        responseSchema,
-        abortSignal: signal
-      }
-    });
-    const text = (response.text ?? '').trim();
-    return text || null;
-  };
+  if (!getGeminiClient(env) || !readGeminiConfigFromEnv(env)) return null;
+  return args => generateGeminiText({ ...args, env, temperature: 0.2, onError: 'throw' });
 }
 
 /**

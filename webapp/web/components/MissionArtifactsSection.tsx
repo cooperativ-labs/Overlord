@@ -33,6 +33,7 @@ import {
   SelectValue
 } from '@/components/ui/select';
 import { errorMessage } from '@/lib/error-message.ts';
+import { newestFirst } from '@/lib/objective-evidence';
 
 import { formatTimestamp } from '../lib/format-date.ts';
 import {
@@ -333,7 +334,7 @@ function ArtifactCard({
               </label>
               {updateArtifact.isError && (
                 <p className="text-xs text-red-400">
-                  {(updateArtifact.error as Error).message || 'Could not save artifact.'}
+                  {errorMessage(updateArtifact.error, 'Could not save artifact.')}
                 </p>
               )}
               <div className="flex justify-end gap-2">
@@ -469,14 +470,12 @@ function MissionArtifactList({
   if (artifactsQ.isError) {
     return (
       <p className="text-sm text-red-400">
-        Could not load artifacts: {(artifactsQ.error as Error)?.message ?? 'unknown error'}
+        Could not load artifacts: {errorMessage(artifactsQ.error, 'unknown error')}
       </p>
     );
   }
 
-  const artifacts = [...(artifactsQ.data ?? [])].sort((a, b) =>
-    b.createdAt.localeCompare(a.createdAt)
-  );
+  const artifacts = newestFirst(artifactsQ.data ?? [], artifact => artifact.createdAt);
   if (artifacts.length === 0) {
     return hideEmpty ? null : (
       <p className="text-sm italic text-(--color-ink-dim)">No artifacts yet.</p>

@@ -37,6 +37,7 @@ import {
   resolveLaunchConfig,
   resolveLaunchExecutionTarget
 } from '../../packages/core/service/project-execution-target.ts';
+import { sqlPlaceholders } from '../../packages/core/service/util.ts';
 import {
   buildWebappServiceContextForWorkspace,
   findActiveMembershipId,
@@ -90,7 +91,7 @@ export async function listMissionExecutionRequests(
 ): Promise<ExecutionRequestDto[]> {
   const summaries = await selectExecutionRequestSummaries(requireDatabaseClient(), {
     where: `er.mission_id = ?
-          AND er.status IN (${ACTIVE_EXECUTION_REQUEST_STATUSES.map(() => '?').join(', ')})
+          AND er.status IN (${sqlPlaceholders(ACTIVE_EXECUTION_REQUEST_STATUSES.length)})
           AND er.deleted_at IS NULL`,
     params: [missionId, ...ACTIVE_EXECUTION_REQUEST_STATUSES],
     orderBy: 'er.created_at DESC'

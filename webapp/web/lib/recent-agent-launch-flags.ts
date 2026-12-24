@@ -5,6 +5,8 @@ import {
   normalizeAgentLaunchFlags
 } from '@overlord/contract';
 
+import { getActiveBackendId } from './api-base.ts';
+
 const RECENT_AGENT_LAUNCH_FLAGS_STORAGE_PREFIX = 'overlord:recent-agent-launch-flags';
 const MAX_RECENT_FLAGS_PER_AGENT = 3;
 
@@ -12,9 +14,7 @@ type RecentFlagsByAgent = Record<string, AgentLaunchFlagDto[]>;
 
 function storageKey(): string | null {
   if (typeof window === 'undefined') return null;
-  const backendKey = window.localStorage.getItem('overlord:active-backend-key');
-  if (!backendKey) return null;
-  return `${RECENT_AGENT_LAUNCH_FLAGS_STORAGE_PREFIX}:${backendKey}`;
+  return `${RECENT_AGENT_LAUNCH_FLAGS_STORAGE_PREFIX}:${getActiveBackendId()}`;
 }
 
 function readAllRecentFlags(): RecentFlagsByAgent {

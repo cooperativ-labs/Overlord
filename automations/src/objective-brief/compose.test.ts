@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
+
+import { getGeminiClient, resetGeminiClientForTests } from '../title-summarizer/gemini-client.js';
 
 import {
   assembleObjectiveSummary,
@@ -12,6 +14,7 @@ import {
   lintObjectiveSummary,
   normalizeBriefFragment,
   OBJECTIVE_BRIEF_MAX_INPUT_CHARS,
+  OBJECTIVE_BRIEF_MAX_OUTPUT_TOKENS,
   OBJECTIVE_BRIEF_MISSING_DONE_WHEN,
   OBJECTIVE_BRIEF_SYSTEM_INSTRUCTION,
   objectiveBriefResponseSchema,
@@ -112,6 +115,56 @@ describe('objective brief fidelity fixtures (phase 1)', () => {
       }
     });
   }
+});
+
+describe('composeObjectiveBrief default Gemini generator', () => {
+  const env = { OPENROUTER_API_KEY: 'test-key' };
+  const instructionText = `Rewrite the importer. ${'Keep every column mapping the same. '.repeat(10)}`;
+
+  it('sends the brief parameters and propagates abort and provider errors', async () => {
+    resetGeminiClientForTests();
+    const client = getGeminiClient(env)!;
+    const requests: Parameters<typeof client.models.generateContent>[0][] = [];
+    mock.method(
+      client.models,
+      'generateContent',
+      (request: Parameters<typeof client.models.generateContent>[0]) => {
+        requests.push(request);
+        const signal = request.config.abortSignal!;
+        return new Promise<never>((_resolve, reject) => {
+          signal.addEventListener('abort', () =>
+            reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+          );
+        });
+      }
+    );
+
+    try {
+      const controller = new AbortController();
+      const pending = composeObjectiveBrief({
+        instructionText,
+        fields: { title: true, summary: false },
+        env,
+        signal: controller.signal
+      });
+      controller.abort();
+
+      assert.deepEqual(await pending, { kind: 'provider_error', message: 'AbortError' });
+      assert.equal(requests.length, 1);
+      const { abortSignal, ...config } = requests[0]!.config;
+      assert.equal(abortSignal?.aborted, true);
+      assert.deepEqual(config, {
+        systemInstruction: OBJECTIVE_BRIEF_SYSTEM_INSTRUCTION,
+        temperature: 0.2,
+        maxOutputTokens: OBJECTIVE_BRIEF_MAX_OUTPUT_TOKENS,
+        responseMimeType: 'application/json',
+        responseSchema: objectiveBriefResponseSchema({ title: true, summary: false })
+      });
+    } finally {
+      mock.restoreAll();
+      resetGeminiClientForTests();
+    }
+  });
 });
 
 describe('composeObjectiveBrief provider handling', () => {

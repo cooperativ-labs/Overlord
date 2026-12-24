@@ -5,6 +5,7 @@ import {
   resolveObjectiveRef
 } from '../packages/core/service/context.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
+import { sqlPlaceholders } from '../packages/core/service/util.ts';
 
 import {
   buildWebappServiceContextForWorkspace,
@@ -12,6 +13,7 @@ import {
   projectInTokenScope
 } from './db.ts';
 import { ApiError } from './errors.ts';
+import { findMissionByDisplayIdInWorkspaces } from './rbac.ts';
 
 async function resolveObjectiveRefInWorkspace({
   ref,
@@ -63,30 +65,31 @@ export async function resolveObjectiveIdForRest({
       uuidWorkspaceScoped
     });
   }
-  const rows =
-    parsed.kind === 'display_id'
-      ? await db.all<{ workspace_id: string; project_id: string }>(
-          `SELECT workspace_id, project_id FROM missions
-          WHERE display_id = ?
-            AND workspace_id IN (${workspaceIds.map(() => '?').join(', ')})
-            AND deleted_at IS NULL`,
-          [parsed.missionDisplayId, ...workspaceIds]
-        )
-      : await db.all<{ workspace_id: string; project_id: string }>(
-          `SELECT workspace_id, project_id FROM objectives
-          WHERE id = ?
-            AND workspace_id IN (${workspaceIds.map(() => '?').join(', ')})
-            AND deleted_at IS NULL`,
-          [ref, ...workspaceIds]
-        );
-  const visibleRows = rows.filter(row => projectInTokenScope(row.project_id));
-  if (visibleRows.length > 1) {
-    throw new ApiError(409, `Objective reference is ambiguous in this organization: ${ref}`);
+  const ambiguousMessage = `Objective reference is ambiguous in this organization: ${ref}`;
+  let match: { workspace_id: string } | undefined;
+  if (parsed.kind === 'display_id') {
+    match = await findMissionByDisplayIdInWorkspaces({
+      displayId: parsed.missionDisplayId,
+      workspaceIds,
+      db,
+      ambiguousMessage
+    });
+  } else {
+    const rows = await db.all<{ workspace_id: string; project_id: string }>(
+      `SELECT workspace_id, project_id FROM objectives
+        WHERE id = ?
+          AND workspace_id IN (${sqlPlaceholders(workspaceIds.length)})
+          AND deleted_at IS NULL`,
+      [ref, ...workspaceIds]
+    );
+    const visibleRows = rows.filter(row => projectInTokenScope(row.project_id));
+    if (visibleRows.length > 1) throw new ApiError(409, ambiguousMessage);
+    match = visibleRows[0];
   }
-  if (!visibleRows[0]) throw new ApiError(404, 'Objective not found');
+  if (!match) throw new ApiError(404, 'Objective not found');
   return resolveObjectiveRefInWorkspace({
     ref,
-    workspaceId: visibleRows[0].workspace_id,
+    workspaceId: match.workspace_id,
     db,
     uuidWorkspaceScoped
   });

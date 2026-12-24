@@ -1,8 +1,7 @@
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
-import { resolveGlobalDataDir } from './config.js';
+import { globalStatePath, writeOwnerOnlyFileAtomically } from './local-file-storage.js';
 
 /**
  * Reverse lookup: which mission is this working directory on?
@@ -22,8 +21,7 @@ export type ActiveMissionPointer = {
 };
 
 function pointerPath(workingDirectory: string): string {
-  const key = createHash('sha256').update(path.resolve(workingDirectory)).digest('hex');
-  return path.join(resolveGlobalDataDir(), 'active-mission', `${key}.json`);
+  return globalStatePath('active-mission', [path.resolve(workingDirectory)], '.json');
 }
 
 /** Persist the mission currently attached in this working directory. */
@@ -43,14 +41,13 @@ export function writeActiveMissionPointer({
     const trimmedDisplay = displayId.trim();
     if (!trimmedMission || !trimmedDisplay) return;
     const filePath = pointerPath(workingDirectory);
-    mkdirSync(path.dirname(filePath), { recursive: true });
     const payload: ActiveMissionPointer = {
       missionId: trimmedMission,
       displayId: trimmedDisplay,
       title: (title ?? '').trim(),
       updatedAt: new Date().toISOString()
     };
-    writeFileSync(filePath, JSON.stringify(payload), { mode: 0o600 });
+    writeOwnerOnlyFileAtomically(filePath, JSON.stringify(payload));
   } catch {
     // Best-effort: a missing pointer just means later surfaces fall back to
     // MISSION_ID / OVERLORD_MISSION_ID env, same as before this file existed.

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import {
   chmodSync,
   existsSync,
@@ -16,6 +15,9 @@ import path from 'node:path';
 import { managedFileSourceExists, resolveManagedFileContents } from '../connector-core-render.js';
 import { connectorDir, type ConnectorManifest } from '../connector-manifest.js';
 import { CliError } from '../errors.js';
+import { sha256Hex } from '../hash.js';
+import { writeFileAtomicallyPreservingMode } from '../local-file-storage.js';
+import { asRecordOrNull } from '../records.js';
 
 /** Steps every harness writer shares: managed files, the install record and user JSON settings. */
 
@@ -47,10 +49,6 @@ export function expandInstallPath(installPath: string, home: string): string {
 
 function installStatePath(agentKey: string, home: string): string {
   return path.join(home, '.ovld', 'connectors', `${agentKey}.json`);
-}
-
-function sha256(contents: Buffer | string): string {
-  return createHash('sha256').update(contents).digest('hex');
 }
 
 export function findOnPath(command: string): boolean {
@@ -99,17 +97,10 @@ export function describeUnmanagedFiles(installPath: string, unmanaged: readonly 
   );
 }
 
-/** `value` as a JSON object, or null for an array, a scalar or nothing. */
-export function asJsonObject(value: unknown): Record<string, unknown> | null {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null;
-}
-
 export function readJsonObject(filePath: string): Record<string, unknown> | null {
   if (!existsSync(filePath)) return null;
   try {
-    return asJsonObject(JSON.parse(readFileSync(filePath, 'utf8')));
+    return asRecordOrNull(JSON.parse(readFileSync(filePath, 'utf8')));
   } catch {
     return null;
   }
@@ -135,8 +126,7 @@ export function readUserJsonObject(
 }
 
 export function writeJsonFile(filePath: string, value: unknown): void {
-  mkdirSync(path.dirname(filePath), { recursive: true });
-  writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`);
+  writeFileAtomicallyPreservingMode(filePath, `${JSON.stringify(value, null, 2)}\n`);
 }
 
 type ManagedFileStep = { files: ManagedFileResult[]; warnings: string[] };
@@ -175,7 +165,7 @@ export function removeObsoleteManagedFiles({
       continue;
     }
     if (!existsSync(target) || !statSync(target).isFile()) continue;
-    if (sha256(readFileSync(target)) !== recorded.sha256) {
+    if (sha256Hex(readFileSync(target)) !== recorded.sha256) {
       warnings.push(`Preserved modified obsolete managed file: ${recorded.path}`);
       continue;
     }
@@ -223,7 +213,7 @@ export function writeManagedFiles({
     const executable = relativePath.endsWith('.sh');
 
     const targetExists = existsSync(target);
-    const unchanged = targetExists && sha256(readFileSync(target)) === sha256(contents);
+    const unchanged = targetExists && sha256Hex(readFileSync(target)) === sha256Hex(contents);
 
     if (dryRun) {
       files.push({
@@ -262,7 +252,7 @@ export function inspectManagedFiles({
       continue;
     }
     const recorded = state.files.find(file => file.path === relativePath);
-    const actual = sha256(readFileSync(target));
+    const actual = sha256Hex(readFileSync(target));
     const expected = recorded?.sha256;
     if (expected && actual !== expected) {
       problems.push(`Modified or stale managed file: ${relativePath}`);
@@ -307,7 +297,7 @@ export function writeInstallState({
     files: manifest.connector.managedFiles.flatMap(relativePath => {
       const target = path.join(installPath, relativePath);
       if (!existsSync(target)) return [];
-      return [{ path: relativePath, sha256: sha256(readFileSync(target)) }];
+      return [{ path: relativePath, sha256: sha256Hex(readFileSync(target)) }];
     })
   };
   writeJsonFile(installStatePath(agentKey, home), state);

@@ -38,7 +38,7 @@ import { lockMissionObjectiveQueue } from './objective-queue.js';
 import { assertProjectResourceKeyExists } from './projects.js';
 import { parseMetadataJson } from './records.js';
 import { enqueueObjectiveAfterLastQueuedSibling } from './run-queue.js';
-import { initialTitleFromInstruction, newId, nowIso } from './util.js';
+import { initialTitleFromInstruction, newId, nowIso, sqlPlaceholders } from './util.js';
 import { enqueueWebhookEvent } from './webhook-events.js';
 import { enqueueObjectiveBriefComposeJob } from './worker-jobs.js';
 
@@ -815,7 +815,7 @@ export async function listMissions({
   }
 
   if (statusTypes && statusTypes.length > 0) {
-    const placeholders = statusTypes.map(() => '?').join(', ');
+    const placeholders = sqlPlaceholders(statusTypes.length);
     sql += ` AND t.status_type IN (${placeholders})`;
     params.push(...statusTypes);
   }

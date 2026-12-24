@@ -1,3 +1,4 @@
+import { sqlPlaceholders } from '../../packages/core/service/util.ts';
 import { getActiveTokenProjectIds, serviceDatabaseClient } from '../db.ts';
 
 // ---- Human project references -------------------------------------------
@@ -66,7 +67,7 @@ export async function resolveProjectRefChoices({
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return [];
   const db = serviceDatabaseClient();
-  const placeholders = workspaceIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(workspaceIds.length);
   const selectChoice = `SELECT p.id, p.name, p.slug, p.workspace_id, w.name AS workspace_name,
             w.slug AS workspace_slug
        FROM projects p
@@ -74,7 +75,7 @@ export async function resolveProjectRefChoices({
       WHERE p.deleted_at IS NULL AND p.workspace_id IN (${placeholders})${
         allowedProjectIds === null
           ? ''
-          : ` AND p.id IN (${allowedProjectIds.map(() => '?').join(', ')})`
+          : ` AND p.id IN (${sqlPlaceholders(allowedProjectIds.length)})`
       }`;
   const choiceParams = [...workspaceIds, ...(allowedProjectIds ?? [])];
   type ChoiceRow = {

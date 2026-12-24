@@ -1,9 +1,14 @@
-import { createHash } from 'node:crypto';
+import { trimmedOrNull } from '@overlord/core/service/strings';
 import { existsSync, rmSync } from 'node:fs';
-import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.js';
-import { readBoundedUtf8File, writeOwnerOnlyFileAtomically } from './local-file-storage.js';
+import {
+  globalStatePath,
+  hasStateMarker,
+  markStateMarker,
+  readBoundedUtf8File,
+  writeOwnerOnlyFileAtomically
+} from './local-file-storage.js';
 import { asRecordOrNull } from './records.js';
 
 /**
@@ -33,10 +38,6 @@ export type SubagentBinding = {
   sessionKey: string;
 };
 
-function digest(material: string): string {
-  return createHash('sha256').update(material).digest('hex');
-}
-
 /** `<global data dir>/hook-subagent-bindings/<sha256(agent \0 native session \0 agent id)>`. */
 export function subagentBindingPath({
   agent,
@@ -49,11 +50,7 @@ export function subagentBindingPath({
   agentId: string;
   dataDir?: string;
 }): string {
-  return path.join(
-    dataDir,
-    BINDING_DIR,
-    digest(`${agent.toLowerCase()}\0${nativeSessionId}\0${agentId}`)
-  );
+  return globalStatePath(BINDING_DIR, [agent.toLowerCase(), nativeSessionId, agentId], '', dataDir);
 }
 
 function parseBinding(contents: string | null): SubagentBinding | null {
@@ -127,13 +124,12 @@ function reminderPath(
   key: { agent: string; nativeSessionId: string; agentId: string },
   executionRequestId: string
 ): string {
-  return path.join(
-    resolveGlobalDataDir(),
-    REMINDER_DIR,
-    digest(
-      `${key.agent.toLowerCase()}\0${key.nativeSessionId}\0${key.agentId}\0${executionRequestId}`
-    )
-  );
+  return globalStatePath(REMINDER_DIR, [
+    key.agent.toLowerCase(),
+    key.nativeSessionId,
+    key.agentId,
+    executionRequestId
+  ]);
 }
 
 /** The SubagentStop reminder is shown at most once per session, agent and request. */
@@ -141,23 +137,18 @@ export function hasSubagentReminder(
   key: { agent: string; nativeSessionId: string; agentId: string },
   executionRequestId: string
 ): boolean {
-  return existsSync(reminderPath(key, executionRequestId));
+  return hasStateMarker(reminderPath(key, executionRequestId));
 }
 
 export function markSubagentReminder(
   key: { agent: string; nativeSessionId: string; agentId: string },
   executionRequestId: string
 ): boolean {
-  try {
-    writeOwnerOnlyFileAtomically(reminderPath(key, executionRequestId), new Date().toISOString());
-    return true;
-  } catch {
-    return false;
-  }
+  return markStateMarker(reminderPath(key, executionRequestId));
 }
 
 function receiptPath(executionRequestId: string): string {
-  return path.join(resolveGlobalDataDir(), RECEIPT_DIR, digest(executionRequestId));
+  return globalStatePath(RECEIPT_DIR, [executionRequestId]);
 }
 
 /**
@@ -236,10 +227,6 @@ function mcpAttachResult(response: unknown): Record<string, unknown> | null {
   return null;
 }
 
-function stringField(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
 /**
  * The binding an MCP attach call confirms: the response names the same execution request the
  * call asked for, plus a session key and mission. Anything else binds nothing.
@@ -248,22 +235,22 @@ export function bindingFromMcpAttach(
   toolInput: unknown,
   toolResponse: unknown
 ): SubagentBinding | null {
-  const requested = stringField(asRecordOrNull(toolInput)?.executionRequestId);
+  const requested = trimmedOrNull(asRecordOrNull(toolInput)?.executionRequestId);
   if (!requested || !EXECUTION_REQUEST_ID.test(requested)) return null;
   const result = mcpAttachResult(toolResponse);
   if (!result) return null;
-  const confirmed = stringField(asRecordOrNull(result.coordination)?.executionRequestId);
+  const confirmed = trimmedOrNull(asRecordOrNull(result.coordination)?.executionRequestId);
   if (confirmed !== requested) return null;
   const session = asRecordOrNull(result.session);
-  const sessionKey = stringField(session?.sessionKey) ?? stringField(result.sessionKey);
+  const sessionKey = trimmedOrNull(session?.sessionKey) ?? trimmedOrNull(result.sessionKey);
   const mission = asRecordOrNull(result.mission);
-  const missionId = stringField(mission?.displayId) ?? stringField(mission?.id);
+  const missionId = trimmedOrNull(mission?.displayId) ?? trimmedOrNull(mission?.id);
   if (!sessionKey || !missionId) return null;
   const objective = asRecordOrNull(result.objective);
   return {
     executionRequestId: requested,
     missionId,
-    objectiveId: stringField(objective?.displayId) ?? stringField(objective?.id),
+    objectiveId: trimmedOrNull(objective?.displayId) ?? trimmedOrNull(objective?.id),
     sessionKey
   };
 }

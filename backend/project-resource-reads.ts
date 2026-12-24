@@ -22,6 +22,7 @@ import {
   resolveProjectResourceReadSource
 } from '../packages/core/service/project-resource-read-bindings.ts';
 import { repositoryReadLimiter } from '../packages/core/service/repository-reads.ts';
+import { sqlPlaceholders } from '../packages/core/service/util.ts';
 
 import { createCompletionListenerFactory } from './execution/local-target-completion-notify.ts';
 import { buildWebappServiceContextForWorkspace } from './db.ts';
@@ -148,7 +149,7 @@ export async function attributionCandidates(
          JOIN missions m ON m.id = cf.mission_id AND m.deleted_at IS NULL
         WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
           AND cf.deleted_at IS NULL
-          AND cf.file_path IN (${unique.map(() => '?').join(', ')})
+          AND cf.file_path IN (${sqlPlaceholders(unique.length)})
         ORDER BY cf.last_observed_at DESC
         LIMIT ${ATTRIBUTION_LEDGER_LIMIT}`,
       [executionTargetId, executionTargetId, ctx.workspace.id, projectId, resourceId, ...unique]

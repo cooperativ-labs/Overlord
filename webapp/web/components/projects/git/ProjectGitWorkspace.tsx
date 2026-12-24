@@ -5,6 +5,7 @@ import { useCallback, useContext, useState, useSyncExternalStore } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
+import { keys } from '@/lib/query-keys';
 import { ResourceAccountContext } from '@/lib/resource-account';
 import { cn } from '@/lib/utils';
 
@@ -576,7 +577,7 @@ export function ProjectGitWorkspace({
   const accountId = useContext(ResourceAccountContext);
   const online = useSyncExternalStore(subscribeToBrowserConnection, browserIsOnline);
   const catalog = useQuery({
-    queryKey: ['project-resource-read-catalog', accountId, projectId],
+    queryKey: keys.projectResourceReadCatalog(accountId, projectId),
     queryFn: ({ signal }) => api.listProjectResourceReads(projectId, signal),
     gcTime: 0,
     staleTime: 0,

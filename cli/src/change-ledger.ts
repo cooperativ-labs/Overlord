@@ -12,9 +12,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, realpathSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 
-import { resolveGlobalDataDir } from './config.js';
 import {
   canonicalDirectory,
+  globalStatePath,
   readBoundedUtf8File,
   withLocalFileLock,
   writeOwnerOnlyFileAtomically
@@ -126,9 +126,15 @@ function canonicalObjectiveId(objectiveId: string): string {
 }
 
 function ledgerPath(input: LedgerIdentity): string {
-  const material = `${canonicalDirectory(input.workingDirectory)}\0${canonicalObjectiveId(input.objectiveId)}\0${input.sessionKey.trim()}`;
-  const key = createHash('sha256').update(material).digest('hex');
-  return path.join(resolveGlobalDataDir(), 'change-ledgers', `${key}.json`);
+  return globalStatePath(
+    'change-ledgers',
+    [
+      canonicalDirectory(input.workingDirectory),
+      canonicalObjectiveId(input.objectiveId),
+      input.sessionKey.trim()
+    ],
+    '.json'
+  );
 }
 
 function sessionKeyHash(sessionKey: string): string {

@@ -51,6 +51,7 @@ import {
   ensureProjectTmpDir,
   pruneStaleProjectTmp
 } from './project-tmp.js';
+import { asRecord } from './records.js';
 import type { CliRuntime } from './runtime.js';
 import {
   composeAgentTerminalCommand,
@@ -347,10 +348,6 @@ function agentLaunchEnv(agent: string): Record<string, string> {
     };
   }
   return {};
-}
-
-function asRecord(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
 /** Keep the execution intent visible even when context falls back to a file. */

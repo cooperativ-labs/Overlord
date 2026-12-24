@@ -10,6 +10,7 @@ import { createReadStream, existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path';
 import type { Readable } from 'node:stream';
 
+import { parseJsonRecord } from '../packages/core/service/records.ts';
 import type { StorageBuckets } from '../packages/core/types/db.ts';
 
 import { ApiError } from './errors.ts';
@@ -67,23 +68,8 @@ const DEFAULT_PRESIGN_TTL_SECONDS = 300;
 const MIN_PRESIGN_TTL_SECONDS = 60;
 const MAX_PRESIGN_TTL_SECONDS = 300;
 
-function parseSettingsJson(raw: unknown): Record<string, unknown> {
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    return raw as Record<string, unknown>;
-  }
-  if (typeof raw !== 'string' || raw.trim() === '' || raw === '{}') return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
 function readS3BucketSettings(settingsJson: unknown): S3BucketSettings {
-  const settings = parseSettingsJson(settingsJson);
+  const settings = parseJsonRecord(settingsJson);
   return {
     bucketName: typeof settings.bucketName === 'string' ? settings.bucketName : undefined,
     region: typeof settings.region === 'string' ? settings.region : undefined,
@@ -93,7 +79,7 @@ function readS3BucketSettings(settingsJson: unknown): S3BucketSettings {
 }
 
 export function readStorageReadSettings(settingsJson: unknown): StorageReadSettings {
-  const settings = parseSettingsJson(settingsJson);
+  const settings = parseJsonRecord(settingsJson);
   const presignReads = settings.presignReads === true;
   let presignTtlSeconds = DEFAULT_PRESIGN_TTL_SECONDS;
   if (

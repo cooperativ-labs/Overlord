@@ -1,11 +1,13 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { spawnSyncWithoutSecrets } from '../argv-secrets.js';
 import { detectCodexVersion, inspectCodexHookTrust } from '../codex-hook-trust.js';
+import { writeFileAtomicallyPreservingMode } from '../local-file-storage.js';
+import { asRecordOrNull } from '../records.js';
 
 import { mergeCodexConfig, mergeCodexRules } from './codex-config.js';
-import { asJsonObject, readJsonObject, readUserJsonObject, writeJsonFile } from './shared.js';
+import { readJsonObject, readUserJsonObject, writeJsonFile } from './shared.js';
 import { createHarnessWriter, type HarnessConfigureContext } from './writer.js';
 
 const CODEX_MARKETPLACE_NAME = 'overlord-local';
@@ -90,7 +92,7 @@ function configureCodexHarness({
   }
 
   if (marketplaceFile.problem === null) {
-    const currentInterface = asJsonObject(currentMarketplace.interface);
+    const currentInterface = asRecordOrNull(currentMarketplace.interface);
     writeJsonFile(marketplacePath, {
       ...currentMarketplace,
       name: currentMarketplace.name ?? 'overlord-local',
@@ -103,12 +105,11 @@ function configureCodexHarness({
   }
 
   const existingRules = existsSync(rulesPath) ? readFileSync(rulesPath, 'utf8') : '';
-  mkdirSync(path.dirname(rulesPath), { recursive: true });
-  writeFileSync(rulesPath, mergeCodexRules(existingRules));
+  writeFileAtomicallyPreservingMode(rulesPath, mergeCodexRules(existingRules));
 
   if (configureCodexPermissions) {
     const existingConfig = existsSync(configPath) ? readFileSync(configPath, 'utf8') : '';
-    writeFileSync(configPath, mergeCodexConfig(existingConfig));
+    writeFileAtomicallyPreservingMode(configPath, mergeCodexConfig(existingConfig));
   }
 
   // hooks.json is a managed connector file whose commands deliberately use CODEX_PLUGIN_ROOT

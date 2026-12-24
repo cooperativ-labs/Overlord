@@ -880,3 +880,4 @@ export type RotateWebhookSecretResultDto = CreateWebhookSubscriptionResultDto;
 
 export * from './announcements.js';
 export { PROTOCOL_CLI_ONLY_FLAGS, PROTOCOL_COMMANDS, PROTOCOL_FLAGS } from './protocol-commands.js';
+export * from './uuid.js';

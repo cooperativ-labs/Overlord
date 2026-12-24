@@ -17,7 +17,7 @@ import { runQueueDiagnosticCode } from './dispatch-diagnostics.js';
 import { ServiceError } from './errors.js';
 import { lockMissionObjectiveQueue } from './objective-queue.js';
 import { sqlObjectiveStates } from './objective-state-sql.js';
-import { isTruthyFlag, newId, nowIso } from './util.js';
+import { isTruthyFlag, newId, nowIso, sqlPlaceholders } from './util.js';
 import { enqueueWorkerJob } from './worker-jobs.js';
 
 export const RUN_QUEUE_DISPATCH_JOB_TYPE = 'overlord.run-queue.dispatch.v1';
@@ -224,7 +224,7 @@ async function seedRunningPredecessors(
           OR (o.state = 'launching' AND EXISTS (
             SELECT 1 FROM execution_requests er
              WHERE er.objective_id = o.id AND er.deleted_at IS NULL AND ${launchRequestSql('er')}
-               AND er.status IN (${ACTIVE_REQUEST_STATUSES.map(() => '?').join(',')})
+               AND er.status IN (${sqlPlaceholders(ACTIVE_REQUEST_STATUSES.length)})
           ))
         )
         AND NOT EXISTS (
@@ -344,7 +344,7 @@ export async function listProjectRunQueues(
     .filter((value): value is string => Boolean(value));
   const missionRows = missionIds.length
     ? await db.all<{ id: string; display_id: string }>(
-        `SELECT id, display_id FROM missions WHERE id IN (${missionIds.map(() => '?').join(',')})`,
+        `SELECT id, display_id FROM missions WHERE id IN (${sqlPlaceholders(missionIds.length)})`,
         missionIds
       )
     : [];
@@ -1074,7 +1074,7 @@ export async function resetWedgedLaunchingObjective(
          AND NOT EXISTS (
            SELECT 1 FROM execution_requests er
             WHERE er.objective_id = ? AND er.deleted_at IS NULL AND ${launchRequestSql('er')}
-              AND er.status IN (${ACTIVE_REQUEST_STATUSES.map(() => '?').join(',')})
+              AND er.status IN (${sqlPlaceholders(ACTIVE_REQUEST_STATUSES.length)})
          )`,
     [now, objectiveId, objectiveId, ...ACTIVE_REQUEST_STATUSES]
   );
@@ -1480,7 +1480,7 @@ async function lockLiveRunQueues(
   const ids = [...new Set(queueIds)];
   const rows = await db.all<{ id: string }>(
     `SELECT id FROM run_queues
-      WHERE project_id = ? AND deleted_at IS NULL AND id IN (${ids.map(() => '?').join(', ')})
+      WHERE project_id = ? AND deleted_at IS NULL AND id IN (${sqlPlaceholders(ids.length)})
       ORDER BY id${db.dialect === 'postgres' ? ' FOR UPDATE' : ''}`,
     [projectId, ...ids]
   );

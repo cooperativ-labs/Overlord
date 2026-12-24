@@ -211,9 +211,9 @@ import { resolveProjectExecutionTargetForLaunch } from '../packages/core/service
 import { deriveProjectResourceKey } from '../packages/core/service/project-resource-key.ts';
 import { loadProjectResourceLatchHosts } from '../packages/core/service/project-resource-latch-host.ts';
 import {
+  insertProject,
   PROJECT_ATTACH_INSTRUCTIONS_SETTINGS_KEY,
-  readProjectAttachInstructions,
-  seedDefaultProjectStatuses
+  readProjectAttachInstructions
 } from '../packages/core/service/projects.ts';
 import { parseMetadataJson } from '../packages/core/service/records.ts';
 import {
@@ -223,6 +223,7 @@ import {
   retireRunQueueIfEmpty,
   syncRunQueueOrderFromMissionPositions
 } from '../packages/core/service/run-queue.ts';
+import { trimmedOrNull } from '../packages/core/service/strings.ts';
 import {
   loadTargetResourceObservations,
   mergeResourceStatusWithObservation,
@@ -234,6 +235,7 @@ import {
   isTruthyFlag,
   jsonTextFieldSql,
   slugify,
+  sqlPlaceholders,
   toCreatedByKind
 } from '../packages/core/service/util.ts';
 import { enqueueObjectiveBriefComposeJob } from '../packages/core/service/worker-jobs.ts';
@@ -265,6 +267,7 @@ import {
   recordProvisioningSuccess
 } from './ext/github/service.ts';
 import {
+  assertLiveActorMembership,
   buildWebappServiceContextForWorkspace,
   DATABASE_DIALECT,
   enqueueWebhookEventRest,
@@ -279,7 +282,9 @@ import {
   orderByLabelAsc,
   projectInTokenScope,
   recordChange,
+  requireCallerProfileId,
   requireDatabaseClient,
+  requireProjectWorkspaceId,
   resolveActiveProfileId,
   resolveCallerProfileIdOrLoopbackOperator,
   restChangeAttribution
@@ -466,11 +471,6 @@ function isValidBranchName(branch: string): boolean {
   if (branch.startsWith('/') || branch.endsWith('/') || branch.endsWith('.lock')) return false;
   if (branch.startsWith('-') || branch.startsWith('.')) return false;
   return true;
-}
-
-function buildProjectSettingsJson({ color }: { color?: string }): string {
-  if (!color) return '{}';
-  return JSON.stringify({ [PROJECT_COLOR_SETTINGS_KEY]: color });
 }
 
 function mergeProjectSettingsJson(
@@ -1539,7 +1539,7 @@ async function missionHasActiveExecution(missionId: string, workspaceId: string)
     await requireDatabaseClient().get(
       `SELECT 1 FROM execution_requests
           WHERE mission_id = ? AND workspace_id = ?
-            AND status IN (${ACTIVE_EXECUTION_REQUEST_STATUSES.map(() => '?').join(', ')})
+            AND status IN (${sqlPlaceholders(ACTIVE_EXECUTION_REQUEST_STATUSES.length)})
           LIMIT 1`,
       [missionId, workspaceId, ...ACTIVE_EXECUTION_REQUEST_STATUSES]
     )
@@ -1885,7 +1885,7 @@ async function getMissionTags(missionId: string): Promise<ProjectTagDto[]> {
 async function getTagsByMission(missionIds: string[]): Promise<Map<string, ProjectTagDto[]>> {
   const byMission = new Map<string, ProjectTagDto[]>();
   if (missionIds.length === 0) return byMission;
-  const placeholders = missionIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(missionIds.length);
   const rows = (await requireDatabaseClient().all(
     `SELECT tt.mission_id, pt.id, pt.workspace_id, pt.project_id, pt.label, pt.color, pt.active, pt.revision
          FROM mission_tags tt
@@ -2125,9 +2125,7 @@ export async function listProjects(
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return [];
   const projectFilter =
-    allowedProjectIds === null
-      ? ''
-      : ` AND p.id IN (${allowedProjectIds.map(() => '?').join(', ')})`;
+    allowedProjectIds === null ? '' : ` AND p.id IN (${sqlPlaceholders(allowedProjectIds.length)})`;
   const rows = (
     await Promise.all(
       scopes.map(scope =>
@@ -2172,9 +2170,7 @@ export async function listProjectsForWorkspace(
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return [];
   const projectFilter =
-    allowedProjectIds === null
-      ? ''
-      : ` AND p.id IN (${allowedProjectIds.map(() => '?').join(', ')})`;
+    allowedProjectIds === null ? '' : ` AND p.id IN (${sqlPlaceholders(allowedProjectIds.length)})`;
 
   const rows = (await db.all(
     `${selectProjectsSql}${projectListLifecyclePredicate(lifecycle)}${projectFilter} ORDER BY p.status ASC, p.position ASC, p.created_at ASC`,
@@ -2212,7 +2208,7 @@ export async function reorderProjects(body: ReorderProjectsBody): Promise<Projec
 
     const workspaceRows = (await tx.all(
       `SELECT id, workspace_id FROM projects
-         WHERE id IN (${orderedIds.map(() => '?').join(', ')}) AND deleted_at IS NULL`,
+         WHERE id IN (${sqlPlaceholders(orderedIds.length)}) AND deleted_at IS NULL`,
       orderedIds
     )) as Array<{ id: string; workspace_id: string }>;
     if (workspaceRows.length !== orderedIds.length) {
@@ -3534,50 +3530,23 @@ export async function createProject(body: CreateProjectBody): Promise<ProjectDto
       throw new ApiError(400, 'Use a valid 6-digit hex color, like #d4d4d8.');
     }
 
-    const now = nowIso();
-    const id = newId();
-    const slug = body.slug?.trim() ? slugify(body.slug) : slugify(name);
-    const settingsJson = buildProjectSettingsJson({ color: color ?? undefined });
-    const maxPosition = (await tx.get(
-      `SELECT COALESCE(MAX(position), 0) AS max_position FROM projects
-          WHERE workspace_id = ? AND deleted_at IS NULL`,
-      [targetWorkspaceId]
-    )) as { max_position: number };
-    const position = maxPosition.max_position + 1;
-
-    await tx.run(
-      `INSERT INTO projects
-       (id, workspace_id, slug, name, description, status, settings_json,
-        created_by_workspace_user_id, created_at, updated_at, revision, position)
-     VALUES (?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, 1, ?)`,
-      [
-        id,
-        targetWorkspaceId,
-        slug,
-        name,
-        body.description?.trim() || null,
-        settingsJson,
-        targetWorkspaceUserId,
-        now,
-        now,
-        position
-      ]
+    await assertLiveActorMembership(tx, targetWorkspaceId, targetWorkspaceUserId);
+    const ctx = await buildWebappServiceContextForWorkspace(
+      targetWorkspaceId,
+      tx,
+      targetWorkspaceUserId
     );
-
-    await seedDefaultProjectStatuses(tx, { projectId: id, workspaceId: targetWorkspaceId, now });
-
-    await recordChange(
-      {
-        entityType: 'project',
-        entityId: id,
-        operation: 'insert',
-        entityRevision: 1,
-        projectId: id,
-        workspaceId: targetWorkspaceId,
-        actorWorkspaceUserId: targetWorkspaceUserId
-      },
-      tx
-    );
+    const id = await insertProject({
+      ctx,
+      name,
+      description: body.description,
+      slug: body.slug,
+      settings: color ? { [PROJECT_COLOR_SETTINGS_KEY]: color } : {}
+    }).catch(error => {
+      // Core's input validation surfaces as the same bare 400 REST has always sent.
+      if (error instanceof ServiceError) throw new ApiError(error.status, error.message);
+      throw error;
+    });
 
     const primaryResourcePath = body.primaryResource?.directoryPath?.trim() ?? '';
     if (primaryResourcePath) {
@@ -3649,8 +3618,7 @@ export async function initializeProject(
   if (wantsRepository !== Boolean(ownerLogin)) {
     throw new ApiError(400, 'githubOwnerLogin is required only when creating a GitHub repository.');
   }
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required.');
+  const profileId = await requireCallerProfileId(db, 'Authentication required.');
 
   let initialization = await db.transaction(async tx => {
     const existing = await readProjectInitialization(tx, profileId, idempotencyKey);
@@ -3661,42 +3629,14 @@ export async function initializeProject(
       db: tx,
       notFoundMessage: 'Workspace not found or no active membership'
     });
+    await assertLiveActorMembership(tx, workspaceId, workspaceUserId);
     const now = nowIso();
-    const projectId = newId();
-    const maxPosition = (await tx.get(
-      `SELECT COALESCE(MAX(position), 0) AS max_position FROM projects
-        WHERE workspace_id = ? AND deleted_at IS NULL`,
-      [workspaceId]
-    )) as { max_position: number };
-    await tx.run(
-      `INSERT INTO projects (id, workspace_id, slug, name, description, status, settings_json,
-          created_by_workspace_user_id, created_at, updated_at, revision, position)
-       VALUES (?, ?, ?, ?, ?, 'active', '{}', ?, ?, ?, 1, ?)`,
-      [
-        projectId,
-        workspaceId,
-        slugify(name),
-        name,
-        description,
-        workspaceUserId,
-        now,
-        now,
-        maxPosition.max_position + 1
-      ]
-    );
-    await seedDefaultProjectStatuses(tx, { projectId, workspaceId, now });
-    await recordChange(
-      {
-        entityType: 'project',
-        entityId: projectId,
-        operation: 'insert',
-        entityRevision: 1,
-        projectId,
-        workspaceId,
-        actorWorkspaceUserId: workspaceUserId
-      },
-      tx
-    );
+    const projectId = await insertProject({
+      ctx: await buildWebappServiceContextForWorkspace(workspaceId, tx, workspaceUserId),
+      name,
+      description,
+      now
+    });
     const mission = await createMissionTx(
       { projectId, title: name, firstObjective: description },
       tx,
@@ -4086,7 +4026,7 @@ async function getObjectivesByMission(
 ): Promise<Map<string, ObjectiveDto[]>> {
   const byMission = new Map<string, ObjectiveDto[]>();
   if (missionIds.length === 0) return byMission;
-  const placeholders = missionIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(missionIds.length);
   const rows = (await db.all(
     `SELECT o.*, m.display_id AS mission_display_id,
          e.id AS queue_entry_id, e.queue_id, q.name AS queue_name,
@@ -4144,7 +4084,7 @@ function completedMissionWindowSql(
   now: number = Date.now()
 ): { sql: string; params: string[] } {
   if (includeAllCompleted) return { sql: '', params: [] };
-  const placeholders = WINDOWED_MISSION_STATUS_TYPES.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(WINDOWED_MISSION_STATUS_TYPES.length);
   return {
     sql: ` AND (t.status_type NOT IN (${placeholders}) OR t.updated_at >= ?)`,
     params: [
@@ -4198,7 +4138,7 @@ async function hydrateMissionDtos({
 }): Promise<MissionDto[]> {
   if (missionIds.length === 0) return [];
   const rows = (await client.all(
-    `${selectMissionsSql(client.dialect)} AND t.id IN (${missionIds.map(() => '?').join(', ')})`,
+    `${selectMissionsSql(client.dialect)} AND t.id IN (${sqlPlaceholders(missionIds.length)})`,
     [workspaceId, ...missionIds]
   )) as MissionRow[];
   const byId = new Map(rows.map(row => [row.id, row]));
@@ -5145,15 +5085,10 @@ export async function createArtifact(
   return requireDatabaseClient().transaction(async tx => {
     const mission = await getMissionRow(missionRef, tx, PERMISSIONS.ARTIFACT_CREATE);
 
-    let objectiveId: string | null =
-      typeof body.objectiveId === 'string' && body.objectiveId.trim()
-        ? body.objectiveId.trim()
-        : null;
-    let sessionId: string | null =
-      typeof body.sessionId === 'string' && body.sessionId.trim() ? body.sessionId.trim() : null;
+    let objectiveId: string | null = trimmedOrNull(body.objectiveId);
+    let sessionId: string | null = trimmedOrNull(body.sessionId);
 
-    const sessionKey =
-      typeof body.sessionKey === 'string' && body.sessionKey.trim() ? body.sessionKey.trim() : null;
+    const sessionKey = trimmedOrNull(body.sessionKey);
     if (sessionKey) {
       const session = (await tx.get(
         `SELECT id, mission_id, objective_id
@@ -5547,7 +5482,7 @@ async function syncMissionTags(
     return;
   }
 
-  const placeholders = unique.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(unique.length);
   await db.run(
     `DELETE FROM mission_tags WHERE mission_id = ? AND tag_id NOT IN (${placeholders})`,
     [missionId, ...unique]
@@ -5675,12 +5610,6 @@ function toInboxItemDto(row: InboxItemRow): InboxItemDto {
   };
 }
 
-async function activeInboxProfileId(db: DatabaseClient): Promise<string> {
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
-  return profileId;
-}
-
 async function ownedInboxRow(
   db: DatabaseClient,
   profileId: string,
@@ -5697,7 +5626,7 @@ async function ownedInboxRow(
 
 export async function listInboxItems(): Promise<InboxItemDto[]> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const rows = await db.all<InboxItemRow>(
     `SELECT ${INBOX_ITEM_COLUMNS}
        FROM inbox_items WHERE profile_id = ? ORDER BY created_at DESC`,
@@ -5708,12 +5637,12 @@ export async function listInboxItems(): Promise<InboxItemDto[]> {
 
 export async function getInboxItem(id: string): Promise<InboxItemDto> {
   const db = requireDatabaseClient();
-  return toInboxItemDto(await ownedInboxRow(db, await activeInboxProfileId(db), id));
+  return toInboxItemDto(await ownedInboxRow(db, await requireCallerProfileId(db), id));
 }
 
 export async function createInboxItem(body: CreateInboxItemBody): Promise<InboxItemDto> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const input = validateInboxBody(body);
   const now = nowIso();
   const row: InboxItemRow = {
@@ -5739,7 +5668,7 @@ export async function updateInboxItem(
   body: UpdateInboxItemBody
 ): Promise<InboxItemDto> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const existing = await ownedInboxRow(db, profileId, id);
   const input = validateInboxBody({
     title: body.title ?? existing.title,
@@ -5775,7 +5704,7 @@ export async function updateInboxItem(
 
 export async function deleteInboxItem(id: string): Promise<void> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const cleanup = await db.transaction(async tx => {
     await ownedInboxRow(tx, profileId, id);
     const objects = await tombstoneInboxItemAttachmentsTx(tx, { inboxItemId: id });
@@ -5787,7 +5716,7 @@ export async function deleteInboxItem(id: string): Promise<void> {
 
 export async function promoteInboxItem(id: string, projectId: string): Promise<MissionDetailDto> {
   const db = requireDatabaseClient();
-  const profileId = await activeInboxProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   await ownedInboxRow(db, profileId, id);
   // Attachment bytes stored in another workspace are copied into the
   // destination workspace's bucket before the transaction; the row re-point
@@ -7014,7 +6943,7 @@ export async function listInboxMissions(): Promise<InboxMissionsResponse> {
   const allowedProjectIds = getActiveTokenProjectIds();
   if (allowedProjectIds?.length === 0) return { missions: [], generatedAt };
 
-  const workspacePlaceholders = readableWorkspaceIds.map(() => '?').join(', ');
+  const workspacePlaceholders = sqlPlaceholders(readableWorkspaceIds.length);
   const now = new Date();
   const recentCutoff = new Date(now.getTime() - INBOX_MISSION_RECENT_MS).toISOString();
   const dueWindow = inboxDueWindow(now);
@@ -7023,7 +6952,7 @@ export async function listInboxMissions(): Promise<InboxMissionsResponse> {
     selectInboxMissionsSql(workspacePlaceholders, client.dialect) +
     (allowedProjectIds === null
       ? ''
-      : ` AND t.project_id IN (${allowedProjectIds.map(() => '?').join(', ')})`);
+      : ` AND t.project_id IN (${sqlPlaceholders(allowedProjectIds.length)})`);
   const baseParams = [...readableWorkspaceIds, ...(allowedProjectIds ?? [])];
 
   // Past due leads the whole list: a missed date is the most urgent thing on
@@ -7612,7 +7541,7 @@ async function updateObjectiveTx(
         const request = await tx.get(
           `SELECT id FROM execution_requests er
             WHERE objective_id = ? AND deleted_at IS NULL AND ${launchRequestSql('er')}
-              AND status IN (${inFlightStatuses.map(() => '?').join(', ')})
+              AND status IN (${sqlPlaceholders(inFlightStatuses.length)})
             LIMIT 1`,
           [id, ...inFlightStatuses]
         );
@@ -8151,8 +8080,7 @@ async function updateDefaultProjectPreference(
   projectId: string
 ): Promise<DefaultProjectPreferenceDto> {
   return requireDatabaseClient().transaction(async tx => {
-    const profileId = await resolveActiveProfileId(tx);
-    if (!profileId) throw new ApiError(401, 'Authentication required');
+    const profileId = await requireCallerProfileId(tx);
 
     const selectedScope = await requireProjectPermission({
       projectId,
@@ -8542,18 +8470,14 @@ export async function createUserToken(
       if (consent) throw new ApiError(400, 'OAuth consent cannot issue project automation tokens');
       const workspaceIds = new Set<string>();
       for (const projectId of suppliedProjectIds!) {
-        const project = await tx.get<{ workspace_id: string }>(
-          `SELECT workspace_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
-          [projectId]
-        );
-        if (!project) throw new ApiError(404, 'Project not found');
+        const projectWorkspaceId = await requireProjectWorkspaceId(projectId, { db: tx });
         await requireProjectPermission({ projectId, permission: PERMISSIONS.PROJECT_READ, db: tx });
         await requireProjectPermission({
           projectId,
           permission: PERMISSIONS.MISSION_CREATE,
           db: tx
         });
-        workspaceIds.add(project.workspace_id);
+        workspaceIds.add(projectWorkspaceId);
       }
       issuance = { ...issuance, allWorkspaces: false, workspaceIds: [...workspaceIds] };
     }

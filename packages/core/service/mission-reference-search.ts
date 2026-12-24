@@ -11,6 +11,7 @@ import type { DatabaseClient } from '@overlord/database';
 import { createHash } from 'node:crypto';
 
 import { ServiceError } from './errors.js';
+import { sqlPlaceholders, toIsoString } from './util.js';
 
 /**
  * Exhaustive exact-reference lookup within one project (contract v155, C2).
@@ -57,10 +58,6 @@ function decodeCursor(cursor: string, projectId: string, reference: string): str
 /** `%`, `_` and the escape character itself are literal inside the reference. */
 function likePattern(reference: string): string {
   return `%${reference.replace(/[\\%_]/g, ch => `\\${ch}`)}%`;
-}
-
-function timestamp(value: unknown): string {
-  return value instanceof Date ? value.toISOString() : String(value);
 }
 
 export function normalizeMissionReferenceLimit(limit: number | null | undefined): number {
@@ -142,7 +139,7 @@ export async function searchMissionReferencesInProject({
     }>(
       `SELECT id, mission_id, display_key, title, state, position, instruction_text
          FROM objectives
-        WHERE mission_id IN (${page.map(() => '?').join(', ')})
+        WHERE mission_id IN (${sqlPlaceholders(page.length)})
           AND deleted_at IS NULL AND instruction_text LIKE ? ESCAPE '\\'
         ORDER BY mission_id, position, id`,
       [...page.map(m => m.id), pattern]
@@ -177,8 +174,8 @@ export async function searchMissionReferencesInProject({
             statusId: m.status_id,
             projectId: m.project_id,
             workspaceId: m.workspace_id,
-            createdAt: timestamp(m.created_at),
-            updatedAt: timestamp(m.updated_at),
+            createdAt: toIsoString(m.created_at),
+            updatedAt: toIsoString(m.updated_at),
             objectives
           }
         ]

@@ -1,6 +1,7 @@
 import type { ObjectiveDto } from '@overlord/contract';
 
 import { agentDisplayName } from './helpers/agent-icons.ts';
+import { displayNameOf } from './member-display.ts';
 
 export type ObjectiveSummaryFailureCode = NonNullable<ObjectiveDto['summaryFailureCode']>;
 
@@ -160,10 +161,6 @@ export function objectiveSummaryView(objective: ObjectiveBriefFields): Objective
   };
 }
 
-function memberName(member: BriefMember): string {
-  return member.displayName.trim() || member.handle || member.email || 'a person';
-}
-
 /**
  * The provenance line under a summary (plan §4.12): "AI summary", "Written by Claude"
  * (or "Written by agent" when no identifier was recorded), and for a person's edit
@@ -187,7 +184,7 @@ export function summaryProvenanceLabel(
         ? members?.find(m => m.workspaceUserId === objective.summaryAuthorWorkspaceUserId)
         : undefined;
       if (!author) return 'Edited by a person';
-      return author.isOperator ? 'Edited by you' : `Edited by ${memberName(author)}`;
+      return author.isOperator ? 'Edited by you' : `Edited by ${displayNameOf(author, 'a person')}`;
     }
     default:
       return 'Summary';

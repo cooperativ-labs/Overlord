@@ -3,7 +3,7 @@ import { MISSION_ITEM_KINDS, type MissionItemKind } from '@overlord/database';
 import { resolveMissionId, resolveProjectId, type ServiceContext } from './context.js';
 import { ServiceError } from './errors.js';
 import { listMissionItems, type MissionItem } from './mission-items.js';
-import { sqlPlaceholders } from './util.js';
+import { sqlPlaceholders, toIsoString } from './util.js';
 
 /**
  * Session-less read of live open items (protocol `list-items`, MCP
@@ -134,10 +134,6 @@ export async function listOpenItems({
   };
 }
 
-function isoString(value: unknown): string {
-  return value instanceof Date ? value.toISOString() : String(value);
-}
-
 async function withSources(ctx: ServiceContext, items: MissionItem[]): Promise<OpenItemView[]> {
   if (items.length === 0) return [];
   const missionIds = [...new Set(items.map(item => item.missionId))];
@@ -171,7 +167,7 @@ async function withSources(ctx: ServiceContext, items: MissionItem[]): Promise<O
         displayId: mission && key ? `${mission.display_id}.${key}` : null
       },
       deliveryId: item.deliveryId,
-      reportedAt: isoString(item.reportedAt)
+      reportedAt: toIsoString(item.reportedAt)
     };
   });
 }

@@ -157,6 +157,23 @@ export async function inspectRepositoryRoot(
   };
 }
 
+/** The resource root, which must be the top of a Git checkout (`NOT_GIT_REPOSITORY` otherwise). */
+export async function exactRoot(
+  repoPath: string,
+  deadline: ReadDeadline
+): Promise<RepositoryRootInfo | RepositoryReadFailure> {
+  const root = await inspectRepositoryRoot(repoPath, deadline);
+  if (!root.ok) return root;
+  if (!root.isGitRepository || root.prefix !== '') {
+    return {
+      ok: false,
+      code: 'NOT_GIT_REPOSITORY',
+      message: 'The resource is not a Git checkout.'
+    };
+  }
+  return root;
+}
+
 function value<T>(
   root: Pick<RepositoryRootInfo, 'head' | 'branch'>,
   data: T,

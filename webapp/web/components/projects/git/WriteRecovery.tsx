@@ -12,6 +12,8 @@ import {
   DialogTitle
 } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
+import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
+import { keys } from '@/lib/query-keys';
 import { ResourceAccountContext } from '@/lib/resource-account';
 import { cn } from '@/lib/utils';
 
@@ -132,9 +134,9 @@ export function WriteRecovery({
   const { pending, inFlight, clear } = usePendingWrite(pendingKey);
   const [hidden, setHidden] = useState<string | null>(null);
   const [resolution, setResolution] = useState<Resolution | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
   const receipt = useQuery({
-    queryKey: ['project-resource-write-receipt', accountId, projectId, pending?.operationId],
+    queryKey: keys.projectResourceWriteReceipt(accountId, projectId, pending?.operationId),
     queryFn: ({ signal }) =>
       api.getProjectResourceWriteReceipt(projectId, pending!.operationId, signal),
     // While this page still awaits the response, there is nothing to recover yet.
@@ -261,7 +263,7 @@ export function WriteRecovery({
                 type="button"
                 className="mr-auto text-xs font-medium text-sky-700 hover:underline dark:text-sky-400"
                 onClick={() => {
-                  void navigator.clipboard?.writeText(details).then(() => setCopied(true));
+                  void copy(details).catch(() => {});
                 }}
               >
                 {copied ? 'Copied' : 'Copy request details'}

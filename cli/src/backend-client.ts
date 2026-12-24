@@ -1,6 +1,6 @@
 import { normalizeBaseUrl } from '@overlord/contract';
 
-import { readEnvUserToken, readStoredAuthCredentials } from './auth-credentials.js';
+import { resolveAuthCredential } from './auth-credentials.js';
 import { loadConfig, resolveBackendUrl } from './config.js';
 import { clientDeviceIdentity } from './device-identity.js';
 import { CliError, isExecutionRequestAlreadyLinkedPayload } from './errors.js';
@@ -38,25 +38,12 @@ function resolveAuthHeaders({ baseUrl }: { baseUrl: string }): {
   fromStored: boolean;
   storedCredentialBackendUrl: string | null;
 } {
-  const fromEnv = readEnvUserToken();
-  if (fromEnv) {
-    return {
-      headers: { Authorization: `Bearer ${fromEnv}` },
-      fromStored: false,
-      storedCredentialBackendUrl: null
-    };
-  }
-
-  const stored = readStoredAuthCredentials();
-  if (!stored) return { headers: {}, fromStored: false, storedCredentialBackendUrl: null };
-  if (normalizeBaseUrl(stored.backendUrl) !== normalizeBaseUrl(baseUrl)) {
-    return { headers: {}, fromStored: false, storedCredentialBackendUrl: stored.backendUrl };
-  }
-
+  const credential = resolveAuthCredential({ backendUrl: baseUrl });
   return {
-    headers: { Authorization: `Bearer ${stored.token}` },
-    fromStored: true,
-    storedCredentialBackendUrl: null
+    headers: credential.token ? { Authorization: `Bearer ${credential.token}` } : {},
+    fromStored: credential.source === 'stored',
+    storedCredentialBackendUrl:
+      credential.source === 'stored_mismatch' ? credential.storedBackendUrl : null
   };
 }
 

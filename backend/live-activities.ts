@@ -7,7 +7,7 @@ import { enqueueLiveActivityDispatchJob } from '../packages/core/service/live-ac
 import { sqlObjectiveStates } from '../packages/core/service/objective-state-sql.ts';
 import { isTruthyFlag, jsonTextFieldSql, newId, nowIso } from '../packages/core/service/util.ts';
 
-import { requireDatabaseClient, resolveActiveProfileId } from './db.ts';
+import { requireCallerProfileId, requireDatabaseClient } from './db.ts';
 import { ApiError, requiredString } from './errors.ts';
 import { bounded, presentationText, presentationTitle } from './text-presentation.ts';
 
@@ -207,12 +207,6 @@ async function requireOwnWorkspaceId(db: DatabaseClient, profileId: string): Pro
   return workspace.id;
 }
 
-async function requireOwnProfileId(db: DatabaseClient): Promise<string> {
-  const profileId = await resolveActiveProfileId(db);
-  if (!profileId) throw new ApiError(401, 'Authentication required');
-  return profileId;
-}
-
 /**
  * Registers or rotates an opaque ActivityKit push token for the signed-in profile.
  *
@@ -245,7 +239,7 @@ export async function registerLiveActivityPushToken(
   const origin = body.startedByPush === true ? 'push_to_start' : 'local';
 
   const db = requireDatabaseClient();
-  const profileId = await requireOwnProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   const workspaceId = await requireOwnWorkspaceId(db, profileId);
 
   const now = nowIso();
@@ -321,7 +315,7 @@ export async function registerLiveActivityStartToken(body: StartTokenBody): Prom
   const appVersion = appVersionRaw || null;
 
   const db = requireDatabaseClient();
-  const profileId = await requireOwnProfileId(db);
+  const profileId = await requireCallerProfileId(db);
 
   const now = nowIso();
   await db.transaction(async tx => {
@@ -364,7 +358,7 @@ export async function registerLiveActivityStartToken(body: StartTokenBody): Prom
 export async function revokeLiveActivityStartToken(body: { startToken?: unknown }): Promise<void> {
   const startToken = requiredString(body.startToken, 'startToken', START_TOKEN_MAX_LENGTH);
   const db = requireDatabaseClient();
-  const profileId = await requireOwnProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   await db.run(`DELETE FROM live_activity_start_tokens WHERE profile_id = ? AND start_token = ?`, [
     profileId,
     startToken
@@ -376,7 +370,7 @@ export async function revokeLiveActivityPushToken(activityId: string): Promise<v
   const normalizedActivityId = activityId.trim();
   if (!normalizedActivityId) throw new ApiError(400, 'activityId is required');
   const db = requireDatabaseClient();
-  const profileId = await requireOwnProfileId(db);
+  const profileId = await requireCallerProfileId(db);
   await db.run(`DELETE FROM live_activity_push_tokens WHERE profile_id = ? AND activity_id = ?`, [
     profileId,
     normalizedActivityId
