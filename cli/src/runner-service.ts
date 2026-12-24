@@ -26,6 +26,7 @@ import { promisify } from 'node:util';
 
 import { readEnvUserToken } from './auth-credentials.js';
 import { isLoopbackBackendUrl, resolveGlobalDataDir } from './config.js';
+import { readCliPackageVersion } from './version.js';
 
 const execFileAsync = promisify(execFile);
 
@@ -227,6 +228,29 @@ export function patchRunnerServiceState(
 export function applyPollJitter(intervalMs: number, random: () => number = Math.random): number {
   const spread = intervalMs * 0.1;
   return Math.round(intervalMs + (random() * 2 - 1) * spread);
+}
+
+/** What the installed service runs, for status readers. */
+export interface RunnerServiceExecutable {
+  program: string;
+  /** The CLI entry script `program` runs, when the service was not given one executable. */
+  cliPath: string | null;
+  /** Version of that CLI on disk; the supervisor restarts itself when it is replaced. */
+  version: string | null;
+}
+
+export function describeRunnerServiceExecutable({
+  execProgram,
+  execArgs
+}: Pick<RunnerServiceState, 'execProgram' | 'execArgs'>): RunnerServiceExecutable | null {
+  if (!execProgram) return null;
+  const first = execArgs[0];
+  const cliPath = first && path.isAbsolute(first) ? first : null;
+  return {
+    program: execProgram,
+    cliPath,
+    version: readCliPackageVersion(cliPath ?? execProgram)
+  };
 }
 
 // ---- Service invocation resolution -----------------------------------------

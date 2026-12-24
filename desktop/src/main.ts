@@ -33,6 +33,7 @@ import {
   syncSessionTokenToCliAuth
 } from './cli-auth-sync.js';
 import { CliUpdater } from './cli-updater.js';
+import { desktopCliResolver } from './desktop-cli.js';
 import { registerIpc } from './ipc.js';
 import { parseDesktopOAuthHandoffUrl, parseMissionDeepLink } from './oauth-handoff.js';
 import { recordProcessInventory, startProcessInventorySampling } from './process-inventory.js';
@@ -117,7 +118,7 @@ async function boot(): Promise<void> {
     () => mainWindow,
     () => installApplicationMenu(updater!)
   );
-  cliUpdater = new CliUpdater(() => mainWindow);
+  cliUpdater = new CliUpdater(() => mainWindow, desktopCliResolver);
   installApplicationMenu(updater);
   installTray({
     showWindow: () => {

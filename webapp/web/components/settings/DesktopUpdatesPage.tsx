@@ -1,6 +1,7 @@
 import { Download, RefreshCcw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { CliIdentity, cliSourceLabel } from '@/components/CliIdentity';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { getDesktopBridge } from '@/lib/desktop-chrome';
@@ -123,6 +124,98 @@ export function DesktopUpdatesPage() {
               Install
             </Button>
           </div>
+        </div>
+      </div>
+
+      <DesktopCliCard />
+    </div>
+  );
+}
+
+const cliStateLabels: Record<CliUpdateState, string> = {
+  idle: 'Idle',
+  checking: 'Checking',
+  available: 'Update available',
+  'not-available': 'Up to date',
+  updating: 'Updating',
+  error: 'Error',
+  unsupported: 'No separate updates'
+};
+
+/** The `ovld` CLI the desktop app runs. Nothing in a browser or an older shell. */
+function DesktopCliCard() {
+  const cliUpdates = getDesktopBridge()?.cliUpdates;
+  const [status, setStatus] = useState<CliUpdateStatus | null>(null);
+
+  useEffect(() => {
+    if (!cliUpdates) return;
+    let mounted = true;
+    const show = (next: CliUpdateStatus) => {
+      if (mounted) setStatus(next);
+    };
+    cliUpdates
+      .getStatus()
+      .then(show)
+      .catch(() => {});
+    const unsubscribe = cliUpdates.onStatus(show);
+    return () => {
+      mounted = false;
+      unsubscribe();
+    };
+  }, [cliUpdates]);
+
+  if (!cliUpdates || !status || status.cli === undefined) return null;
+  const busy = status.state === 'checking' || status.state === 'updating';
+
+  return (
+    <div className="max-w-xl rounded-lg border border-border bg-card p-4">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-medium">Command-line tool (ovld)</h3>
+            <Badge variant={status.state === 'error' ? 'destructive' : 'secondary'}>
+              {cliStateLabels[status.state]}
+            </Badge>
+          </div>
+          {status.cli ? (
+            <div className="text-xs">
+              <CliIdentity
+                label={cliSourceLabel(status.cli.source)}
+                path={status.cli.path}
+                version={status.cli.version}
+              />
+            </div>
+          ) : null}
+          {status.message ? (
+            <p className="text-sm text-muted-foreground break-words">{status.message}</p>
+          ) : null}
+          {status.cli?.note ? (
+            <p className="text-sm text-muted-foreground break-words">{status.cli.note}</p>
+          ) : null}
+        </div>
+
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            aria-label="Check for CLI updates"
+            onClick={() => void cliUpdates.check()}
+            disabled={busy}
+          >
+            <RefreshCcw className={status.state === 'checking' ? 'animate-spin' : undefined} />
+            Check
+          </Button>
+          {status.updateAvailable ? (
+            <Button
+              type="button"
+              aria-label="Update CLI"
+              onClick={() => void cliUpdates.update()}
+              disabled={busy}
+            >
+              <Download />
+              Update
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

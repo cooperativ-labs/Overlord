@@ -1,27 +1,14 @@
-import { app, type BrowserWindow } from 'electron';
-import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import path from 'node:path';
+import type { BrowserWindow } from 'electron';
 
-import { bundledCliEntry } from './paths.js';
+import type { CliUpdateStatus } from '../../packages/core/service/local-target/desktop-bridge-contract.ts';
 
-export type CliUpdateState =
-  | 'idle'
-  | 'checking'
-  | 'available'
-  | 'not-available'
-  | 'updating'
-  | 'error'
-  | 'unsupported';
-
-export type CliUpdateStatus = {
-  state: CliUpdateState;
-  currentVersion: string | null;
-  latestVersion: string | null;
-  updateAvailable: boolean;
-  message: string | null;
-  updateCommand: string;
-};
+import {
+  type CliResolver,
+  describeCliFailure,
+  preferredCli,
+  type ResolvedCli,
+  runCli
+} from './cli-resolver.js';
 
 type GetWindow = () => BrowserWindow | null;
 
@@ -33,6 +20,8 @@ type OvldCheckPayload = {
 
 const AUTO_CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 const UPDATE_COMMAND = 'ovld update';
+const CHECK_TIMEOUT_MS = 60_000;
+const UPDATE_TIMEOUT_MS = 10 * 60_000;
 
 export class CliUpdater {
   private status: CliUpdateStatus = {
@@ -41,12 +30,16 @@ export class CliUpdater {
     latestVersion: null,
     updateAvailable: false,
     message: null,
-    updateCommand: UPDATE_COMMAND
+    updateCommand: UPDATE_COMMAND,
+    cli: null
   };
 
   private autoCheckTimer: NodeJS.Timeout | null = null;
 
-  constructor(private readonly getWindow: GetWindow) {}
+  constructor(
+    private readonly getWindow: GetWindow,
+    private readonly resolver: CliResolver
+  ) {}
 
   getStatus(): CliUpdateStatus {
     return { ...this.status };
@@ -72,40 +65,34 @@ export class CliUpdater {
     });
 
     try {
-      const invocation = resolveCliInvocation();
-      if (!invocation) {
+      const cli = preferredCli(await this.resolver.resolve({ refresh: true }));
+      if (!cli || cli.info.source === 'bundled') {
+        // `ovld update` installs a global npm package. It cannot change the copy
+        // inside the app, which is replaced by app updates, so offer nothing.
         this.setStatus({
           state: 'unsupported',
-          currentVersion: null,
+          currentVersion: cli?.info.version ?? null,
           latestVersion: null,
           updateAvailable: false,
-          message: 'No Overlord CLI was found on this device.'
+          message: cli
+            ? 'Using the CLI that ships with the app. It updates with the app.'
+            : 'No Overlord CLI was found on this device.',
+          cli: cli?.info ?? null
         });
         return this.getStatus();
       }
 
-      const payload = await runOvldJson<OvldCheckPayload>({
-        invocation,
-        args: ['update', '--check', '--json']
+      this.setStatus({ currentVersion: cli.info.version, cli: cli.info });
+      const payload = await runUpdateCheck(cli);
+      this.setStatus({
+        state: payload.updateAvailable ? 'available' : 'not-available',
+        currentVersion: payload.currentVersion,
+        latestVersion: payload.latestVersion,
+        updateAvailable: payload.updateAvailable,
+        message: payload.updateAvailable
+          ? `CLI ${payload.currentVersion} can be updated to ${payload.latestVersion}.`
+          : `CLI ${payload.currentVersion} is up to date.`
       });
-
-      if (payload.updateAvailable) {
-        this.setStatus({
-          state: 'available',
-          currentVersion: payload.currentVersion,
-          latestVersion: payload.latestVersion,
-          updateAvailable: true,
-          message: `CLI ${payload.currentVersion} can be updated to ${payload.latestVersion}.`
-        });
-      } else {
-        this.setStatus({
-          state: 'not-available',
-          currentVersion: payload.currentVersion,
-          latestVersion: payload.latestVersion,
-          updateAvailable: false,
-          message: `CLI ${payload.currentVersion} is up to date.`
-        });
-      }
     } catch (error) {
       this.setStatus({
         state: 'error',
@@ -118,16 +105,7 @@ export class CliUpdater {
   }
 
   async runUpdate(): Promise<CliUpdateStatus> {
-    if (!this.status.updateAvailable) return this.getStatus();
-
-    const invocation = resolveCliInvocation();
-    if (!invocation) {
-      this.setStatus({
-        state: 'unsupported',
-        message: 'No Overlord CLI was found on this device.'
-      });
-      return this.getStatus();
-    }
+    if (!this.status.updateAvailable || this.status.state === 'updating') return this.getStatus();
 
     this.setStatus({
       state: 'updating',
@@ -135,19 +113,34 @@ export class CliUpdater {
     });
 
     try {
-      await runOvldCommand({
-        invocation,
-        args: ['update', '--json']
+      const { installed } = await this.resolver.resolve();
+      if (!installed) return await this.checkForUpdates();
+
+      const result = await runCli({
+        cli: installed,
+        args: ['update', '--json'],
+        timeoutMs: UPDATE_TIMEOUT_MS
       });
-      return await this.checkForUpdates();
+      if (result.exitCode !== 0) {
+        throw new Error(`Overlord CLI update failed: ${describeCliFailure(result)}`);
+      }
+
+      const checked = await this.checkForUpdates();
+      if (checked.state === 'available') {
+        // npm wrote to another global folder than the one this CLI runs from.
+        this.setStatus({
+          state: 'error',
+          message: `The update finished, but the CLI at ${checked.cli?.path ?? installed.command} is still ${checked.currentVersion}. Update it with the package manager that installed it.`
+        });
+      }
     } catch (error) {
       this.setStatus({
         state: 'error',
         updateAvailable: true,
         message: describe(error)
       });
-      return this.getStatus();
     }
+    return this.getStatus();
   }
 
   private setStatus(next: Partial<CliUpdateStatus>): void {
@@ -162,101 +155,21 @@ export class CliUpdater {
   }
 }
 
-type CliInvocation = {
-  command: string;
-  argsPrefix: string[];
-};
-
-function resolveCliInvocation(): CliInvocation | null {
-  const pathOvld = resolveOvldOnPath();
-  if (pathOvld) {
-    return { command: pathOvld, argsPrefix: [] };
-  }
-
-  const bundled = bundledCliEntry();
-  if (bundled) {
-    return { command: process.execPath, argsPrefix: [bundled] };
-  }
-
-  return null;
-}
-
-function resolveOvldOnPath(): string | null {
-  const pathEnv = process.env.PATH ?? '';
-  const segments = pathEnv.split(pathSeparator());
-  const candidates = process.platform === 'win32' ? ['ovld.cmd', 'ovld.exe', 'ovld'] : ['ovld'];
-
-  for (const segment of segments) {
-    for (const name of candidates) {
-      const candidate = joinPath(segment, name);
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-
-  return null;
-}
-
-function pathSeparator(): string {
-  return process.platform === 'win32' ? ';' : ':';
-}
-
-function joinPath(segment: string, name: string): string {
-  return path.join(segment, name);
-}
-
-async function runOvldJson<T>({
-  invocation,
-  args
-}: {
-  invocation: CliInvocation;
-  args: string[];
-}): Promise<T> {
-  const { stdout, exitCode, stderr } = await runOvldCommand({ invocation, args });
-  if (exitCode !== 0) {
-    const detail = stderr.trim() || stdout.trim() || `exit ${exitCode}`;
-    throw new Error(`Overlord CLI check failed: ${detail}`);
+async function runUpdateCheck(cli: ResolvedCli): Promise<OvldCheckPayload> {
+  const result = await runCli({
+    cli,
+    args: ['update', '--check', '--json'],
+    timeoutMs: CHECK_TIMEOUT_MS
+  });
+  if (result.exitCode !== 0) {
+    throw new Error(`Overlord CLI check failed: ${describeCliFailure(result)}`);
   }
 
   try {
-    return JSON.parse(stdout) as T;
+    return JSON.parse(result.stdout) as OvldCheckPayload;
   } catch {
     throw new Error('Overlord CLI returned invalid JSON.');
   }
-}
-
-function runOvldCommand({
-  invocation,
-  args
-}: {
-  invocation: CliInvocation;
-  args: string[];
-}): Promise<{ exitCode: number; stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(invocation.command, [...invocation.argsPrefix, ...args], {
-      env: {
-        ...process.env,
-        // The bundled-CLI fallback runs the script through the Electron binary;
-        // without this flag Electron opens a new GUI instance instead of the CLI.
-        ELECTRON_RUN_AS_NODE: '1',
-        OVERLORD_DESKTOP_VERSION: app.getVersion()
-      },
-      stdio: ['ignore', 'pipe', 'pipe']
-    });
-
-    let stdout = '';
-    let stderr = '';
-
-    child.stdout.on('data', chunk => {
-      stdout += String(chunk);
-    });
-    child.stderr.on('data', chunk => {
-      stderr += String(chunk);
-    });
-    child.on('error', reject);
-    child.on('close', exitCode => {
-      resolve({ exitCode: exitCode ?? 1, stdout, stderr });
-    });
-  });
 }
 
 function describe(error: unknown): string {

@@ -4,6 +4,7 @@ import type {
   DesktopBackendInfo as SharedDesktopBackendInfo,
   DesktopBackendMode as SharedDesktopBackendMode,
   DesktopBackendProfile as SharedDesktopBackendProfile,
+  DesktopCliInfo as SharedDesktopCliInfo,
   DesktopPerformanceCaptureStatus as SharedDesktopPerformanceCaptureStatus,
   DesktopUpdateState as SharedDesktopUpdateState,
   DesktopUpdateStatus as SharedDesktopUpdateStatus,
@@ -20,6 +21,7 @@ declare global {
   type DesktopUpdateStatus = SharedDesktopUpdateStatus;
   type CliUpdateState = SharedCliUpdateState;
   type CliUpdateStatus = SharedCliUpdateStatus;
+  type DesktopCliInfo = SharedDesktopCliInfo;
   type RunnerServiceControlResult = SharedRunnerServiceControlResult;
   type DesktopBackendMode = SharedDesktopBackendMode;
   type DesktopBackendInfo = SharedDesktopBackendInfo;

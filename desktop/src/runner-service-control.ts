@@ -1,10 +1,6 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import type { RunnerServiceControlResult } from '../../packages/core/service/local-target/desktop-bridge-contract.ts';
 
-import { getPublicActiveBackend } from './backend-runtime.js';
-import { bundledCliEntry } from './paths.js';
-
-const execFileAsync = promisify(execFile);
+import { type CliResolver, describeCliFailure, type ResolvedCli, runCli } from './cli-resolver.js';
 
 /**
  * Desktop → CLI process-supervision surface for the persistent runner service.
@@ -17,76 +13,115 @@ const execFileAsync = promisify(execFile);
 
 export type RunnerServiceAction = 'status' | 'install' | 'start' | 'stop' | 'restart' | 'uninstall';
 
-export interface RunnerServiceControlResult {
-  ok: boolean;
-  /** Parsed `--json` payload from the CLI, when the command produced one. */
-  status: Record<string, unknown> | null;
-  /** Populated when the command failed or its output could not be parsed. */
-  error: string | null;
-}
+const ACTION_TIMEOUT_MS = 30_000;
 
 /**
- * Build the environment passed to the spawned CLI so an install captures the
- * active backend URL. CLI authentication is intentionally separate from the
- * desktop session (loopback Local mode needs neither credential).
+ * Which CLIs may run an action, in order.
+ *
+ * `install` is the only action that writes the service definition, and it records
+ * the program that runs it. The service must keep running from the app's own binary
+ * and CLI copy (macOS then lists it as "Overlord", and the runtime matches the app's
+ * Electron ABI), so only the bundled copy may install. The other actions read or
+ * control the definition that exists: the installed CLI runs them, and the bundled
+ * copy takes over when it is broken or too old. All of them are safe to repeat.
  */
-function resolveControlEnv({ shellOrigin }: { shellOrigin: string }): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
-  // The bundled CLI is executed through the Electron binary (`process.execPath`).
-  // Without this flag Electron boots a second GUI app instance instead of running
-  // the script, so every control call would flash a dock icon and return nothing.
-  env.ELECTRON_RUN_AS_NODE = '1';
+function cliCandidates(
+  action: RunnerServiceAction,
+  { installed, bundled }: { installed: ResolvedCli | null; bundled: ResolvedCli | null }
+): ResolvedCli[] {
+  const candidates = action === 'install' ? [bundled] : [installed, bundled];
+  return candidates.filter(cli => cli !== null);
+}
+
+type Attempt = { ok: true; status: Record<string, unknown> | null } | { ok: false; error: string };
+
+async function attempt({
+  cli,
+  action,
+  args,
+  env,
+  hasFallback
+}: {
+  cli: ResolvedCli;
+  action: RunnerServiceAction;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+  hasFallback: boolean;
+}): Promise<Attempt> {
   try {
-    const active = getPublicActiveBackend({ shellOrigin });
-    env.OVERLORD_BACKEND_URL = active.backendUrl;
-  } catch {
-    // If backend resolution fails, fall back to the inherited environment; the
-    // CLI still resolves its own config from disk.
+    const result = await runCli({ cli, args, env, timeoutMs: ACTION_TIMEOUT_MS });
+    if (result.exitCode !== 0) return { ok: false, error: describeCliFailure(result) };
+    const text = result.stdout.trim();
+    let status: unknown;
+    try {
+      status = JSON.parse(text);
+    } catch {
+      return { ok: false, error: `Unexpected CLI output: ${text.slice(0, 500)}` };
+    }
+    if (!status || typeof status !== 'object' || Array.isArray(status)) {
+      return { ok: false, error: `Unexpected CLI output: ${text.slice(0, 500)}` };
+    }
+    // CLIs from before `service` was reported cannot say what the service runs.
+    if (action === 'status' && hasFallback && !('service' in status)) {
+      return { ok: false, error: 'its status report is from an older version' };
+    }
+    return { ok: true, status: status as Record<string, unknown> };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
-  return env;
 }
 
 /**
- * Run one `ovld runner service <action>` command through the bundled CLI and
- * return its parsed JSON status. Never throws across the IPC boundary — failures
+ * Run one `ovld runner service <action>` command and return its parsed JSON status
+ * with the CLI that produced it. Never throws across the IPC boundary — failures
  * come back as `{ ok: false, error }`.
  */
 export async function runRunnerServiceControl({
   action,
-  shellOrigin,
+  resolver,
+  backendUrl,
   extraArgs = []
 }: {
   action: RunnerServiceAction;
-  shellOrigin: string;
+  resolver: CliResolver;
+  /**
+   * The active backend, captured by an install. CLI authentication is separate from
+   * the desktop session. Null leaves the CLI to its own configuration.
+   */
+  backendUrl: string | null;
   extraArgs?: string[];
 }): Promise<RunnerServiceControlResult> {
-  const cliEntry = bundledCliEntry();
-  const program = cliEntry ? process.execPath : 'ovld';
-  const args = cliEntry
-    ? [cliEntry, 'runner', 'service', action, ...extraArgs, '--json']
-    : ['runner', 'service', action, ...extraArgs, '--json'];
-
+  const args = ['runner', 'service', action, ...extraArgs, '--json'];
+  const env = backendUrl ? { OVERLORD_BACKEND_URL: backendUrl } : {};
   try {
-    const { stdout } = await execFileAsync(program, args, {
-      env: resolveControlEnv({ shellOrigin }),
-      timeout: 30_000,
-      maxBuffer: 4 * 1024 * 1024
-    });
-    const text = stdout.toString().trim();
-    if (!text) return { ok: true, status: null, error: null };
-    try {
-      return { ok: true, status: JSON.parse(text) as Record<string, unknown>, error: null };
-    } catch {
-      return { ok: false, status: null, error: `Unexpected CLI output: ${text.slice(0, 500)}` };
+    const candidates = cliCandidates(action, await resolver.resolve());
+    let note: string | null = null;
+    let failure: RunnerServiceControlResult | null = null;
+    for (const [index, cli] of candidates.entries()) {
+      const hasFallback = index < candidates.length - 1;
+      const outcome = await attempt({ cli, action, args, env, hasFallback });
+      const info = { ...cli.info, note: note ?? cli.info.note };
+      if (outcome.ok) return { ok: true, status: outcome.status, error: null, cli: info };
+      failure = { ok: false, status: null, error: outcome.error, cli: info };
+      note = `The CLI installed at ${cli.info.path} could not run this (${outcome.error.slice(0, 300)}), so the app used its own copy.`;
     }
+    return (
+      failure ?? {
+        ok: false,
+        status: null,
+        error:
+          action === 'install'
+            ? 'The CLI that ships with the Overlord app is missing. Reinstall the app, then install the service again.'
+            : 'No Overlord CLI was found on this device.',
+        cli: null
+      }
+    );
   } catch (error) {
-    // execFile rejects with stderr attached on non-zero exit; surface it.
-    const err = error as { stderr?: Buffer | string; message?: string };
-    const stderr = err.stderr ? err.stderr.toString().trim() : '';
     return {
       ok: false,
       status: null,
-      error: stderr || err.message || 'Runner service command failed.'
+      error: error instanceof Error ? error.message : String(error),
+      cli: null
     };
   }
 }

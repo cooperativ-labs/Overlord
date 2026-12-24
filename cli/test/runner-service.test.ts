@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,7 @@ import {
   buildRunnerServiceEnv,
   captureRunnerSupervisorIdentity,
   composeRunnerServicePath,
+  describeRunnerServiceExecutable,
   emptyRunnerServiceState,
   FALLBACK_POLL_INTERVAL_MS,
   inspectInstalledLaunchdPlist,
@@ -537,4 +538,39 @@ test('runnerServiceReinstallHint nags while ProcessType or PATH is stale, or pub
   assert.ok(stalePath && stalePath.includes('PATH'));
   assert.ok(stalePath.includes('ovld runner service install'));
   assert.ok(!stalePath.includes('ProcessType='));
+});
+
+test('service status names the program, CLI copy and version the service runs', () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'ovld-service-executable-'));
+  try {
+    const cliPath = path.join(dir, 'cli', 'bin', 'ovld.mjs');
+    mkdirSync(path.dirname(cliPath), { recursive: true });
+    writeFileSync(cliPath, '');
+    writeFileSync(
+      path.join(dir, 'cli', 'package.json'),
+      JSON.stringify({ name: 'overlord-cli', version: '3.2.1' })
+    );
+    const execArgs = [cliPath, 'runner', 'supervise'];
+    const program = '/Applications/Overlord.app/Contents/MacOS/Overlord';
+    assert.deepEqual(describeRunnerServiceExecutable({ execProgram: program, execArgs }), {
+      program,
+      cliPath,
+      version: '3.2.1'
+    });
+    rmSync(cliPath);
+    assert.equal(
+      describeRunnerServiceExecutable({ execProgram: program, execArgs })?.version,
+      null
+    );
+    assert.deepEqual(
+      describeRunnerServiceExecutable({
+        execProgram: '/nonexistent/ovld',
+        execArgs: ['runner', 'supervise']
+      }),
+      { program: '/nonexistent/ovld', cliPath: null, version: null }
+    );
+    assert.equal(describeRunnerServiceExecutable(emptyRunnerServiceState()), null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
