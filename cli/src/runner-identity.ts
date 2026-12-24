@@ -13,7 +13,7 @@ import path from 'node:path';
 
 import { resolveGlobalDataDir } from './config.ts';
 import { CliError } from './errors.ts';
-import { writeOwnerOnlyFileAtomically } from './local-file-storage.ts';
+import { writeFileAtomicallyPreservingMode } from './local-file-storage.ts';
 import { getCliVersion } from './version.ts';
 
 export const RUNNER_INSTANCE_STATE_FILENAME = 'runner-instance.json';
@@ -62,7 +62,12 @@ export function resolveRunnerInstanceId(dataDir: string = resolveGlobalDataDir()
   }
   const runnerInstanceId = randomUUID();
   try {
-    writeOwnerOnlyFileAtomically(statePath, `${JSON.stringify({ runnerInstanceId }, null, 2)}\n`);
+    // Not `writeOwnerOnlyFileAtomically`: that sets the parent to 0700, and the parent here is
+    // the data directory itself, which `OVLD_HOME` can point at a directory other things use.
+    writeFileAtomicallyPreservingMode(
+      statePath,
+      `${JSON.stringify({ runnerInstanceId }, null, 2)}\n`
+    );
   } catch {
     // A read-only home still runs; the identity is simply per-process.
   }

@@ -5,6 +5,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   statSync,
   symlinkSync,
@@ -20,6 +21,7 @@ import {
   writeFileAtomicallyPreservingMode,
   writeOwnerOnlyFileAtomically
 } from '../src/local-file-storage.ts';
+import { resolveRunnerInstanceId, runnerInstanceStatePath } from '../src/runner-identity.ts';
 
 test('recovers an abandoned lock and leaves only owner-readable atomic state', () => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'ovld-local-storage-'));
@@ -71,4 +73,39 @@ test('writes through a symlinked config and keeps its permission bits', () => {
   assert.equal(lstatSync(link).isSymbolicLink(), true);
   assert.equal(readFileSync(real, 'utf8'), 'new\n');
   assert.equal(statSync(real).mode & 0o777, 0o640);
+});
+
+test('writes through a chain of links whose final file does not exist yet', () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'ovld-dangling-link-'));
+  const dotfiles = path.join(root, 'dotfiles');
+  mkdirSync(dotfiles);
+  const real = path.join(dotfiles, 'config.toml');
+  const middle = path.join(dotfiles, 'middle.toml');
+  const link = path.join(root, 'config.toml');
+  symlinkSync('config.toml', middle);
+  symlinkSync(path.join('dotfiles', 'middle.toml'), link);
+
+  writeFileAtomicallyPreservingMode(link, 'new\n');
+
+  assert.equal(lstatSync(link).isSymbolicLink(), true);
+  assert.equal(lstatSync(middle).isSymbolicLink(), true);
+  assert.equal(readFileSync(real, 'utf8'), 'new\n');
+  assert.equal(statSync(real).mode & 0o777, 0o600);
+  assert.deepEqual(readdirSync(dotfiles).sort(), ['config.toml', 'middle.toml']);
+});
+
+test('persisting the runner identity leaves the data directory mode alone', () => {
+  const dataDir = mkdtempSync(path.join(os.tmpdir(), 'ovld-runner-data-'));
+  chmodSync(dataDir, 0o755);
+  const previous = process.env.OVERLORD_RUNNER_INSTANCE_ID;
+  delete process.env.OVERLORD_RUNNER_INSTANCE_ID;
+  try {
+    const id = resolveRunnerInstanceId(dataDir);
+
+    assert.equal(resolveRunnerInstanceId(dataDir), id);
+    assert.equal(statSync(dataDir).mode & 0o777, 0o755);
+    assert.equal(statSync(runnerInstanceStatePath(dataDir)).mode & 0o777, 0o600);
+  } finally {
+    if (previous !== undefined) process.env.OVERLORD_RUNNER_INSTANCE_ID = previous;
+  }
 });
