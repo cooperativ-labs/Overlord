@@ -14,8 +14,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 
-// packages/contract/src/objective-ref.ts
+// packages/contract/src/uuid.ts
 var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isUuid(value) {
+  return UUID_RE.test(value);
+}
+
+// packages/contract/src/objective-ref.ts
 var KEY_BODY = '[0-9a-hjkmnp-tv-z]{4,5}';
 var DISPLAY_ID_RE = new RegExp(`^(.+):(\\d+)\\.(${KEY_BODY})$`, 'i');
 var MISSION_DISPLAY_ID_RE = /^([a-z0-9-]+):(\d+)$/i;
@@ -26,7 +31,7 @@ var BARE_KEY_RE = new RegExp(`^${KEY_BODY}$`, 'i');
 function parseObjectiveRef(ref) {
   const trimmed = ref.trim();
   if (trimmed.length === 0) return { kind: 'unknown', ref: trimmed };
-  if (UUID_RE.test(trimmed)) return { kind: 'uuid', id: trimmed.toLowerCase() };
+  if (isUuid(trimmed)) return { kind: 'uuid', id: trimmed.toLowerCase() };
   const display = DISPLAY_ID_RE.exec(trimmed);
   if (display) {
     return {
