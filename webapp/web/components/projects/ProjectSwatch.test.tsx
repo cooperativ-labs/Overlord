@@ -16,7 +16,7 @@ describe('ProjectSwatch', () => {
   });
 
   it('renders the outlined Inbox swatch without inline colours', () => {
-    const { container } = render(<ProjectSwatch empty shrink={false} />);
+    const { container } = render(<ProjectSwatch empty allowShrink />);
     const swatch = container.firstElementChild as HTMLElement;
     assert.equal(swatch.className, 'h-3 w-3 rounded-[4px] border border-muted-foreground');
     assert.equal(swatch.getAttribute('style'), null);

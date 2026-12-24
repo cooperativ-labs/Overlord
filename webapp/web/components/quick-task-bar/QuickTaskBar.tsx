@@ -202,7 +202,7 @@ export function QuickTaskBar({ defaultProjectId = null }: QuickTaskBarProps) {
               )}
             >
               {selectedProject ? (
-                <ProjectSwatch color={selectedProject.color} shrink={false} />
+                <ProjectSwatch color={selectedProject.color} allowShrink />
               ) : (
                 <span className="h-3 w-3 rounded-[4px] border border-border bg-muted" />
               )}

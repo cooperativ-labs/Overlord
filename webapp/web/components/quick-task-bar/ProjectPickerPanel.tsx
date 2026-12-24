@@ -32,7 +32,7 @@ export function ProjectPickerPanel({
           !selectedProjectId && 'bg-muted/60'
         )}
       >
-        <ProjectSwatch empty shrink={false} />
+        <ProjectSwatch empty allowShrink />
         <span className="truncate">No project (Inbox)</span>
       </button>
       {projects.length === 0 ? (
@@ -55,7 +55,7 @@ export function ProjectPickerPanel({
                   project.id === selectedProjectId && 'bg-muted/60'
                 )}
               >
-                <ProjectSwatch color={project.color} shrink={false} />
+                <ProjectSwatch color={project.color} allowShrink />
                 <span className="truncate">{project.name}</span>
               </button>
             ))}
