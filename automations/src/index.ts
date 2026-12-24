@@ -101,7 +101,6 @@ export type {
 export {
   AI_TITLE_THRESHOLD,
   DEFAULT_GEMINI_MODEL,
-  deriveTitleFromInstructionText,
   generateAndSetObjectiveTitle,
   generateGeminiText,
   generateObjectiveTitle,

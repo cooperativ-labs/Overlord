@@ -82,6 +82,7 @@ import type {
 } from '@overlord/contract';
 import {
   ACTIVE_OBJECTIVE_STATES,
+  deriveTitleFromInstruction,
   EXECUTION_BEGUN_OBJECTIVE_STATES,
   isObjectiveStateIn,
   MISSION_EVIDENCE_LIST_LIMIT,
@@ -231,7 +232,6 @@ import {
 } from '../packages/core/service/target-resource-observations.ts';
 import {
   hashSessionKey,
-  initialTitleFromInstruction,
   isTruthyFlag,
   jsonTextFieldSql,
   slugify,
@@ -5427,7 +5427,7 @@ async function createMissionTx(
         ...(item.reasoningEffort !== undefined ? { reasoningEffort: item.reasoningEffort } : {}),
         ...(item.resourceKey !== undefined ? { resourceKey: item.resourceKey } : {})
       })),
-      title: explicitTitle || initialTitleFromInstruction(instruction),
+      title: explicitTitle || deriveTitleFromInstruction(instruction),
       ...(body.statusId ? { statusId: body.statusId } : {}),
       priority,
       dueDatetime: body.dueDatetime ?? null,

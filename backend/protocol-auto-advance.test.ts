@@ -63,6 +63,16 @@ test('protocol creates an inbox item only with explicit unassigned-project inten
   assert.deepEqual(result.inboxItem.objectives, ['Capture this deliberately outside a project']);
 });
 
+test('protocol titles an untitled unassigned capture by the default title rule', async () => {
+  const instructions = '## Capture the follow-up\n\nWith the detail underneath.';
+  const result = (await runProtocolSubcommand('create', {
+    flags: { '--unassigned-to-project': true, '--objective-instructions': instructions }
+  })) as { inboxItem: { title: string; objectives: string[] } };
+
+  assert.equal(result.inboxItem.title, 'Capture the follow-up');
+  assert.deepEqual(result.inboxItem.objectives, [instructions]);
+});
+
 test('protocol rejects the retired --inbox alias', async () => {
   await assert.rejects(
     runProtocolSubcommand('create', {

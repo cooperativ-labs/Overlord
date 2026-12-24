@@ -1,7 +1,7 @@
 export type { GeminiConfig } from './config.js';
 export { DEFAULT_GEMINI_MODEL, isGeminiConfigured, readGeminiConfigFromEnv } from './config.js';
 export { generateGeminiText, getGeminiClient, resetGeminiClientForTests } from './gemini-client.js';
-export { deriveTitleFromInstructionText, normalizeInstructionText } from './helpers/title.js';
+export { normalizeInstructionText } from './helpers/title.js';
 export type {
   GenerateAndSetObjectiveTitleParams,
   GenerateObjectiveTitleParams,

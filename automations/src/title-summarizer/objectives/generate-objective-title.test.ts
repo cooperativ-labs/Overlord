@@ -18,6 +18,14 @@ describe('generateObjectiveTitle', () => {
     assert.equal(title, 'Add retry logic to API client');
   });
 
+  it('derives from the first line only, as the title set at creation did', async () => {
+    const title = await generateObjectiveTitle({
+      instructionText: '\n## Fix the build\nThen tidy up.'
+    });
+
+    assert.equal(title, 'Fix the build');
+  });
+
   it('falls back locally when no Gemini API key is configured', async () => {
     resetGeminiClientForTests();
     const longText = 'Implement '.repeat(30);
@@ -26,8 +34,8 @@ describe('generateObjectiveTitle', () => {
       env: {}
     });
 
-    assert.equal(title.endsWith('…'), true);
-    assert.equal(title.length, 101);
+    assert.equal(title.endsWith('...'), true);
+    assert.equal(title.length, 80);
   });
 
   it('falls back locally when the Gemini API call fails', async () => {
@@ -47,8 +55,8 @@ describe('generateObjectiveTitle', () => {
       // We must actually reach the Gemini call (not short-circuit on a missing key),
       // and its thrown error must be swallowed and produce a local title.
       assert.equal(generateContent.mock.callCount(), 1, 'the Gemini call must be attempted');
-      assert.equal(title.endsWith('…'), true);
-      assert.equal(title.length, 101);
+      assert.equal(title.endsWith('...'), true);
+      assert.equal(title.length, 80);
     } finally {
       mock.restoreAll();
       resetGeminiClientForTests();
@@ -63,7 +71,7 @@ describe('generateObjectiveTitle', () => {
       env: { OPENROUTER_API_KEY: 'test-key' }
     });
 
-    assert.equal(title, `${'y'.repeat(100)}…`);
+    assert.equal(title, `${'y'.repeat(77)}...`);
   });
 });
 

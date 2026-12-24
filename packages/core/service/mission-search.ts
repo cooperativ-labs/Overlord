@@ -14,6 +14,7 @@ import type {
 } from '@overlord/contract';
 import {
   DEFAULT_SEARCH_ENTITY_TYPES,
+  deriveTitleFromInstruction,
   isUuid,
   MISSION_SEARCH_DATE_FIELDS,
   parseMatchesPerResult,
@@ -1371,7 +1372,8 @@ function toObjectiveSearchMatch({
       missionDisplayId,
       displayKey: meta.displayKey
     }),
-    title: meta.title?.trim() || firstLine(meta.instructionText) || 'Objective',
+    title:
+      meta.title?.trim() || deriveTitleFromInstruction(meta.instructionText ?? '') || 'Objective',
     objectiveId: meta.id,
     objectiveState: meta.state,
     relevance,

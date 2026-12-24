@@ -5,6 +5,7 @@ import type {
   UpdateInboxItemBody,
   UpdateObjectiveBody
 } from '@overlord/contract';
+import { deriveTitleFromInstruction } from '@overlord/contract';
 
 import type { AgentModelSelection } from '@/components/objectives/AgentModelSelector.tsx';
 import type {
@@ -51,10 +52,13 @@ export function assertInboxCardCanLaunch({
   }
 }
 
-/** Inbox rows store the first line as the title and the full text as the objective. */
-export function inboxItemTextBody(text: string): UpdateInboxItemBody {
-  const title = text.split('\n')[0]?.trim() || text;
-  return { title, objectives: [text] };
+/**
+ * Inbox rows store a derived title and the full text as the objective. When the
+ * text is unchanged the title is omitted, so the stored one is kept.
+ */
+export function inboxItemTextBody(text: string, storedText?: string): UpdateInboxItemBody {
+  if (text === storedText?.trim()) return { objectives: [text] };
+  return { title: deriveTitleFromInstruction(text), objectives: [text] };
 }
 
 function launchBody({
@@ -87,6 +91,7 @@ export async function submitUnassignedInboxItem(
   {
     itemId,
     text,
+    storedText,
     projectId,
     resourceKey,
     shouldLaunch,
@@ -95,6 +100,8 @@ export async function submitUnassignedInboxItem(
   }: InboxCardAgentChoice & {
     itemId: string;
     text: string;
+    /** The text the row currently stores; unchanged text keeps the row's title. */
+    storedText?: string;
     projectId: string;
     resourceKey: string | null;
     shouldLaunch: boolean;
@@ -103,14 +110,14 @@ export async function submitUnassignedInboxItem(
   mutations: InboxCardMutations
 ): Promise<MissionDetailDto | null> {
   if (!projectId) {
-    await mutations.updateInbox({ id: itemId, body: inboxItemTextBody(text) });
+    await mutations.updateInbox({ id: itemId, body: inboxItemTextBody(text, storedText) });
     return null;
   }
 
   if (shouldLaunch) assertInboxCardCanLaunch(gate);
 
   // Keep the inbox row current before promote so the mission inherits edits.
-  await mutations.updateInbox({ id: itemId, body: inboxItemTextBody(text) });
+  await mutations.updateInbox({ id: itemId, body: inboxItemTextBody(text, storedText) });
   const mission = await mutations.promote({ id: itemId, projectId });
   const objective = mission.objectives[0];
   if (!objective) {

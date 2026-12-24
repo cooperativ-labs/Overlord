@@ -1,4 +1,5 @@
 import type { ObjectiveState, StatusType } from '@overlord/contract';
+import { deriveTitleFromInstruction } from '@overlord/contract';
 import {
   type MissionCard,
   type MissionCardBatch,
@@ -103,7 +104,7 @@ type ObjectiveRow = {
   queue_position: number | null;
 };
 
-/** Title, else summary, else the first non-empty instruction line, cut to a label. */
+/** Title, else summary, else the derived instruction title, cut to a label. */
 export function objectiveLabel(row: {
   title: string | null;
   summary: string | null;
@@ -112,10 +113,7 @@ export function objectiveLabel(row: {
   const source =
     row.title?.trim() ||
     row.summary?.trim() ||
-    row.instruction_head
-      ?.split('\n')
-      .map(line => line.trim())
-      .find(line => line !== '') ||
+    deriveTitleFromInstruction(row.instruction_head ?? '') ||
     'Untitled objective';
   const flat = source.replace(/\s+/g, ' ');
   return flat.length > OBJECTIVE_LABEL_LIMIT

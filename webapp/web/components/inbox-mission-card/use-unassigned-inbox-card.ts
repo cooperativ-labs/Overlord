@@ -81,6 +81,7 @@ export function useUnassignedInboxCard({
         {
           itemId: item.id,
           text,
+          storedText: item.objectives[0],
           projectId,
           resourceKey,
           shouldLaunch,

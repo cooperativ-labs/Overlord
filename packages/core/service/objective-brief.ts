@@ -25,12 +25,12 @@
  * (`overlord.objective.brief.compose.v1`) in the same transaction, and the
  * worker publishes through {@link publishObjectiveBrief}.
  */
+import { AI_TITLE_THRESHOLD, lintAuthoredObjectiveSummary } from '@overlord/automations';
 import {
-  AI_TITLE_THRESHOLD,
-  deriveTitleFromInstructionText,
-  lintAuthoredObjectiveSummary
-} from '@overlord/automations';
-import { isObjectiveStateIn, QUEUED_OBJECTIVE_STATES } from '@overlord/contract';
+  deriveTitleFromInstruction,
+  isObjectiveStateIn,
+  QUEUED_OBJECTIVE_STATES
+} from '@overlord/contract';
 import { bindBool, type DatabaseClient } from '@overlord/database';
 import { createHash } from 'node:crypto';
 
@@ -345,7 +345,7 @@ function requestGeneratedTitle(plan: ObjectiveBriefPlan, instruction: string): v
   }
   plan.patch.title_status = null;
   plan.titleRequested = false;
-  plan.titleDerived = instruction ? deriveTitleFromInstructionText(instruction) : null;
+  plan.titleDerived = instruction ? deriveTitleFromInstruction(instruction) : null;
 }
 
 function summarySourceFor(actor: ObjectiveBriefActor): ObjectiveSummarySource {

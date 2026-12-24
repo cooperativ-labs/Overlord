@@ -1,4 +1,5 @@
 import type { InboxItemDto, MissionDetailDto } from '@overlord/contract';
+import { deriveTitleFromInstruction } from '@overlord/contract';
 import { ChevronDown, ChevronRight, Paperclip, Trash2, Undo2 } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 
@@ -44,7 +45,7 @@ export function InboxTaskRow({
   const [promoteError, setPromoteError] = useState<string | null>(null);
 
   const body = item.objectives[0] ?? '';
-  const title = item.title.trim() || body.split('\n')[0]?.trim() || 'Untitled task';
+  const title = item.title.trim() || deriveTitleFromInstruction(body) || 'Untitled task';
   // Anything past the first line is detail; the collapsed row previews it faintly.
   const detail = body.split('\n').slice(1).join(' ').replace(/\s+/g, ' ').trim();
 

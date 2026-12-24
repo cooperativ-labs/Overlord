@@ -1,4 +1,5 @@
 import type { AgentLaunchConfigDto } from '@overlord/contract';
+import { deriveTitleFromInstruction } from '@overlord/contract';
 import { AlertTriangle, ArrowUp, Check, ChevronDown, Loader2, Play, Plus, Tag } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
@@ -264,7 +265,7 @@ export function NewMissionModal({
       if (!selectedProjectId) {
         if (shouldLaunch) throw new Error('Assign a project before running this task');
         const item = await createInboxItem.mutateAsync({
-          title: text,
+          title: deriveTitleFromInstruction(text),
           objectives: [text],
           dueDatetime
         });

@@ -1,5 +1,6 @@
 import { firstDraft } from '@overlord/automations';
 import {
+  deriveTitleFromInstruction,
   type LaunchAttributionDto,
   launchAttributionDtoSchema,
   type MissionSearchDateField,
@@ -38,7 +39,7 @@ import { lockMissionObjectiveQueue } from './objective-queue.js';
 import { assertProjectResourceKeyExists } from './projects.js';
 import { parseMetadataJson } from './records.js';
 import { enqueueObjectiveAfterLastQueuedSibling } from './run-queue.js';
-import { initialTitleFromInstruction, newId, nowIso, sqlPlaceholders } from './util.js';
+import { newId, nowIso, sqlPlaceholders } from './util.js';
 import { enqueueWebhookEvent } from './webhook-events.js';
 import { enqueueObjectiveBriefComposeJob } from './worker-jobs.js';
 
@@ -458,7 +459,7 @@ export async function insertObjective({
   const now = nowIso();
   const id = newId();
   const resolvedTitle =
-    title?.trim() || (instruction ? initialTitleFromInstruction(instruction) : 'New objective');
+    title?.trim() || deriveTitleFromInstruction(instruction ?? '') || 'New objective';
   // Drafts default to the project's last-used selection so
   // the agent is always recorded in the db; an explicit agent passed by the caller
   // still wins. Executed/complete states are created with whatever the caller set.
@@ -634,7 +635,7 @@ export async function createMissionWithObjectives({
     throw new ServiceError('First objective instruction is required', 'validation_error');
   }
 
-  const missionTitle = explicitTitle || initialTitleFromInstruction(firstInstruction);
+  const missionTitle = explicitTitle || deriveTitleFromInstruction(firstInstruction);
   const status = statusId
     ? await getProjectStatusById(ctx, resolvedProjectId, statusId)
     : statusType === 'review'
