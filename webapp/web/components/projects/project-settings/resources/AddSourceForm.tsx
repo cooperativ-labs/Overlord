@@ -1,4 +1,4 @@
-import type { EligibleExecutionTargetDto, ProjectResourceDto } from '@overlord/contract';
+import type { ProjectResourceDto, WorkspaceExecutionTargetDto } from '@overlord/contract';
 import { FolderOpen, GitBranch, HardDrive, Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
@@ -15,9 +15,6 @@ import {
 import { errorMessage } from '@/lib/error-message.ts';
 import {
   ANY_ELIGIBLE_EXECUTION_TARGET_VALUE,
-  executionTargetOptionLabel,
-  executionTargetOptionStatusSuffix,
-  executionTargetSelectorDisplayLabel,
   parseExecutionTargetSelectorValue
 } from '@/lib/execution-target-selection';
 import { useDirectoryPicker } from '@/lib/hooks/use-directory-picker.ts';
@@ -35,13 +32,15 @@ export const SOURCE_KIND_OPTIONS: { value: SourceKind; label: string; icon: type
 export function AddSourceForm({
   projectId,
   resource,
-  eligibleTargets,
+  sourceTargets,
+  localExecutionTargetId,
   defaultTargetValue,
   onAdded
 }: {
   projectId: string;
   resource: ProjectResourceDto;
-  eligibleTargets: EligibleExecutionTargetDto[];
+  sourceTargets: WorkspaceExecutionTargetDto[];
+  localExecutionTargetId: string | null;
   defaultTargetValue: string;
   onAdded: () => void;
 }) {
@@ -60,34 +59,43 @@ export function AddSourceForm({
   const isLocalTargetInUse = (selectorValue: string) =>
     usedLocalTargetIds.has(parseExecutionTargetSelectorValue(selectorValue));
 
-  // Prefer a target that does not already have a local source so the default
-  // selection is immediately usable.
-  function firstAvailableTargetValue(): string {
-    if (!isLocalTargetInUse(defaultTargetValue)) return defaultTargetValue;
-    if (!usedLocalTargetIds.has(null)) return ANY_ELIGIBLE_EXECUTION_TARGET_VALUE;
-    const available = eligibleTargets.find(
-      target => !usedLocalTargetIds.has(target.executionTargetId)
-    );
-    return available ? available.executionTargetId : defaultTargetValue;
-  }
+  const availableTargetValue =
+    defaultTargetValue !== ANY_ELIGIBLE_EXECUTION_TARGET_VALUE &&
+    !isLocalTargetInUse(defaultTargetValue)
+      ? defaultTargetValue
+      : (sourceTargets.find(target => !usedLocalTargetIds.has(target.id))?.id ??
+        ANY_ELIGIBLE_EXECUTION_TARGET_VALUE);
 
   const [sourceKind, setSourceKind] = useState<SourceKind>('local_checkout');
   const [directoryPath, setDirectoryPath] = useState('');
   const [repoUrl, setRepoUrl] = useState('');
-  const [targetValue, setTargetValue] = useState(() => firstAvailableTargetValue());
+  const [targetValue, setTargetValue] = useState(availableTargetValue);
   const [error, setError] = useState<string | null>(null);
-  const directoryPicker = useDirectoryPicker({ onChoose: setDirectoryPath, onError: setError });
+  const selectedTarget = sourceTargets.find(target => target.id === targetValue);
+  const targetUnavailable = targetValue !== ANY_ELIGIBLE_EXECUTION_TARGET_VALUE && !selectedTarget;
+  const isLocalPath =
+    targetValue === ANY_ELIGIBLE_EXECUTION_TARGET_VALUE || targetValue === localExecutionTargetId;
+  const directoryPicker = useDirectoryPicker({
+    onChoose: setDirectoryPath,
+    onError: setError,
+    enabled: isLocalPath
+  });
 
   useEffect(() => {
-    setTargetValue(firstAvailableTargetValue());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [defaultTargetValue, resource.sources]);
+    setTargetValue(availableTargetValue);
+    setDirectoryPath('');
+  }, [availableTargetValue]);
 
   const selectedTargetInUse = sourceKind === 'local_checkout' && isLocalTargetInUse(targetValue);
   const gitAlreadyExists = sourceKind === 'git' && hasGitSource;
-  const addDisabled = createResource.isPending || selectedTargetInUse || gitAlreadyExists;
+  const addDisabled =
+    createResource.isPending ||
+    selectedTargetInUse ||
+    gitAlreadyExists ||
+    (sourceKind === 'local_checkout' && targetUnavailable);
 
   async function handleAddSource() {
+    if (createResource.isPending || directoryPicker.isBrowsing) return;
     if (sourceKind === 'git') {
       if (hasGitSource) {
         setError('This resource already has a repo source. Edit it instead.');
@@ -104,7 +112,8 @@ export function AddSourceForm({
         await createResource.mutateAsync({
           sourceUrl: trimmedUrl,
           resourceKey: resource.resourceKey,
-          isPrimary: resource.isPrimary
+          workspaceResourceId: resource.workspaceResourceId,
+          isPrimary: false
         });
         setRepoUrl('');
         onAdded();
@@ -114,6 +123,10 @@ export function AddSourceForm({
       return;
     }
 
+    if (targetUnavailable) {
+      setError('Choose an accessible execution target.');
+      return;
+    }
     if (selectedTargetInUse) {
       setError('This execution target already has a local source. Edit it instead.');
       return;
@@ -130,11 +143,16 @@ export function AddSourceForm({
         directoryPath: trimmed,
         resourceKey: resource.resourceKey,
         executionTargetId,
-        isPrimary: resource.isPrimary
+        workspaceResourceId: resource.workspaceResourceId,
+        isPrimary: false
       });
       // coo:368: `read` (reference) resources are never linked into project.json.
-      if (created.accessMode !== 'read') {
-        await writeLocalProjectMetadata({ directoryPath: trimmed, projectId, resource: created });
+      if (isLocalPath && created.accessMode !== 'read') {
+        await writeLocalProjectMetadata({
+          directoryPath: trimmed,
+          projectId,
+          resource: { ...created, executionTargetId }
+        });
       }
       setDirectoryPath('');
       onAdded();
@@ -208,7 +226,7 @@ export function AddSourceForm({
             type="button"
             size="sm"
             className="h-8 gap-1.5"
-            disabled={addDisabled}
+            disabled={addDisabled || directoryPicker.isBrowsing}
             onClick={() => void handleAddSource()}
           >
             <Plus className="size-3.5" />
@@ -253,15 +271,19 @@ export function AddSourceForm({
             </Label>
             <Select
               value={targetValue}
-              onValueChange={value => setTargetValue(value ?? targetValue)}
+              disabled={directoryPicker.isBrowsing || createResource.isPending}
+              onValueChange={value => {
+                if (!value || value === targetValue) return;
+                setTargetValue(value);
+                setDirectoryPath('');
+                setError(null);
+              }}
             >
               <SelectTrigger id={`add-source-target-${resource.id}`} className="h-8">
                 <SelectValue placeholder="Execution target">
-                  {executionTargetSelectorDisplayLabel({
-                    selectorValue: targetValue,
-                    eligibleTargets,
-                    anyLabel: 'Any target'
-                  })}
+                  {targetValue === ANY_ELIGIBLE_EXECUTION_TARGET_VALUE
+                    ? 'Any target'
+                    : (selectedTarget?.label ?? 'Choose an execution target')}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
@@ -271,16 +293,12 @@ export function AddSourceForm({
                 >
                   Any target{usedLocalTargetIds.has(null) ? ' (in use)' : ''}
                 </SelectItem>
-                {eligibleTargets.map(target => {
-                  const inUse = usedLocalTargetIds.has(target.executionTargetId);
+                {sourceTargets.map(target => {
+                  const inUse = usedLocalTargetIds.has(target.id);
                   return (
-                    <SelectItem
-                      key={target.executionTargetId}
-                      value={target.executionTargetId}
-                      disabled={inUse}
-                    >
-                      {executionTargetOptionLabel(target)}
-                      {inUse ? ' (in use)' : executionTargetOptionStatusSuffix(target)}
+                    <SelectItem key={target.id} value={target.id} disabled={inUse}>
+                      {target.label}
+                      {inUse ? ' (in use)' : target.reachable ? '' : ' (offline)'}
                     </SelectItem>
                   );
                 })}
@@ -291,7 +309,7 @@ export function AddSourceForm({
             type="button"
             size="sm"
             className="h-8 gap-1.5"
-            disabled={addDisabled}
+            disabled={addDisabled || directoryPicker.isBrowsing}
             onClick={() => void handleAddSource()}
           >
             <Plus className="size-3.5" />

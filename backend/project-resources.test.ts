@@ -1,5 +1,6 @@
 import { createIsolatedCheckout } from '@overlord/core/service/test-checkout';
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { rmSync } from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -16,6 +17,9 @@ const {
   updateProjectResource,
   updateProjectResourceSource
 } = await import('./repository.ts');
+const { buildWebappServiceContext } = await import('./db.ts');
+const { getProjectExecutionTarget, getWorkspaceExecutionTargets } =
+  await import('./execution/project-execution-target.ts');
 const { getLaunchSettings } = await import('./execution/launch-settings.ts');
 
 test.after(() => {
@@ -66,6 +70,74 @@ test('project resource mutations maintain one primary logical resource per proje
   );
   assert.equal(rows.find(row => row.id === globalResource.id)?.isPrimary, true);
   assert.equal(rows.find(row => row.id === firstLocalResource.id)?.isPrimary, false);
+});
+
+test('links a second accessible computer to the existing primary resource', async () => {
+  const project = await createProject({ name: 'Two computer resource setup' });
+  const checkoutA = createIsolatedCheckout('ovld-source-a-');
+  const checkoutB = createIsolatedCheckout('ovld-source-b-');
+  const primary = await createProjectResource(project.id, {
+    directoryPath: checkoutA,
+    resourceKey: 'checkout',
+    isPrimary: true
+  });
+  assert.ok(primary.executionTargetId);
+  const ctx = buildWebappServiceContext();
+  const now = new Date().toISOString();
+  const deviceId = randomUUID();
+  const targetId = randomUUID();
+  db.prepare(
+    `INSERT INTO devices
+      (id, workspace_id, fingerprint, label, platform, status, created_at, updated_at, revision)
+      VALUES (?, ?, ?, 'Computer B', 'linux', 'active', ?, ?, 1)`
+  ).run(deviceId, project.workspaceId, deviceId, now, now);
+  db.prepare(
+    `INSERT INTO execution_targets
+      (id, workspace_id, device_id, owner_workspace_user_id, type, label, status,
+       connection_json, created_at, updated_at, revision)
+       VALUES (?, ?, ?, ?, 'local', 'Computer B', 'active', '{}', ?, ?, 1)`
+  ).run(targetId, project.workspaceId, deviceId, ctx.actorWorkspaceUserId, now, now);
+  db.prepare(
+    `INSERT INTO workspace_user_execution_targets
+      (id, workspace_id, workspace_user_id, execution_target_id, access_status,
+       created_at, updated_at, revision)
+       VALUES (?, ?, ?, ?, 'active', ?, ?, 1)`
+  ).run(randomUUID(), project.workspaceId, ctx.actorWorkspaceUserId, targetId, now, now);
+
+  const workspaceTargets = await getWorkspaceExecutionTargets(project.workspaceId);
+  assert.equal(workspaceTargets.find(target => target.id === targetId)?.hasCurrentUserAccess, true);
+  assert.deepEqual(
+    (await getProjectExecutionTarget(project.id)).eligibleTargets.map(
+      target => target.executionTargetId
+    ),
+    [primary.executionTargetId]
+  );
+  const linked = await createProjectResource(project.id, {
+    directoryPath: checkoutB,
+    resourceKey: primary.resourceKey,
+    workspaceResourceId: primary.workspaceResourceId,
+    executionTargetId: targetId,
+    isPrimary: false
+  });
+  assert.equal(linked.id, primary.id);
+  assert.equal(linked.isPrimary, true);
+  const [resource, ...others] = await listProjectResources(project.id);
+  assert.equal(others.length, 0);
+  assert.deepEqual(
+    new Map(resource?.sources.map(source => [source.executionTargetId, source.descriptor.path])),
+    new Map([
+      [primary.executionTargetId, checkoutA],
+      [targetId, checkoutB]
+    ])
+  );
+  assert.deepEqual(
+    new Set(
+      (await getProjectExecutionTarget(project.id)).eligibleTargets.map(
+        target => target.executionTargetId
+      )
+    ),
+    new Set([primary.executionTargetId, targetId])
+  );
 });
 
 test('createProjectResource accepts a global git source without execution target', async () => {
