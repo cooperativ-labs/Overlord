@@ -2,7 +2,7 @@ import { createSqliteClient, openInMemoryDatabase } from '@overlord/database';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { createServiceContext } from './context.js';
+import { createServiceContext, type ServiceContext } from './context.js';
 import { ServiceError } from './errors.js';
 import { recordResolvedLaunchConfigEvent } from './execution-requests.js';
 import { recordRunnerHeartbeat } from './execution-target-runners.js';
@@ -1006,4 +1006,44 @@ describe('execution target lifecycle', () => {
       }
     );
   });
+});
+
+describe('project scope in the execution target lookup', () => {
+  const operations = {
+    list: (ctx: ServiceContext, projectId: string) =>
+      listEligibleProjectExecutionTargets({ ctx, projectId }),
+    get: (ctx: ServiceContext, projectId: string) =>
+      getProjectExecutionTargetSelection({ ctx, projectId }),
+    update: (ctx: ServiceContext, projectId: string) =>
+      updateProjectExecutionTargetSelection({ ctx, projectId, executionTargetId: null })
+  };
+
+  async function scopedSetup() {
+    const { ctx } = await setup();
+    const project = await createProject({ ctx, name: 'Scoped' });
+    return { ctx, projectId: project.id };
+  }
+
+  for (const [name, run] of Object.entries(operations)) {
+    it(`${name} allows unrestricted contexts and a scope that includes the project`, async () => {
+      const { ctx, projectId } = await scopedSetup();
+      for (const allowedProjectIds of [undefined, null, [projectId], ['other', projectId]]) {
+        await run({ ...ctx, allowedProjectIds }, projectId);
+      }
+    });
+
+    it(`${name} refuses an out-of-scope project exactly like an unknown one`, async () => {
+      const { ctx, projectId } = await scopedSetup();
+      const unknown = { code: 'not_found', message: 'Project not found', status: 404 };
+      await assert.rejects(run(ctx, newId()), unknown);
+      for (const allowedProjectIds of [[], ['other']]) {
+        await assert.rejects(run({ ...ctx, allowedProjectIds }, projectId), unknown);
+      }
+      const written = (await ctx.db.get(
+        `SELECT COUNT(*) AS n FROM project_user_preferences WHERE project_id = ?`,
+        [projectId]
+      )) as { n: number };
+      assert.equal(Number(written.n), 0);
+    });
+  }
 });

@@ -8,7 +8,7 @@ import { bindBool, type DatabaseClient } from '@overlord/database';
 
 import { isCoLocatedBackend } from './local-target/index.js';
 import { recordChange } from './change-feed.js';
-import type { ServiceContext } from './context.js';
+import { projectAllowed, type ServiceContext } from './context.js';
 import { softDeleteDeviceIfOrphaned, softDeleteOrphanDevices } from './devices.js';
 import { ServiceError } from './errors.js';
 import {
@@ -264,12 +264,16 @@ export async function listWorkspaceExecutionTargets({
   });
 }
 
-async function resolveProjectId(ctx: ServiceContext, projectId: string): Promise<string> {
+/**
+ * Exact-id project lookup in the context's workspace and project scope. An
+ * out-of-scope project is refused exactly like an unknown one.
+ */
+async function requireProjectById(ctx: ServiceContext, projectId: string): Promise<string> {
   const row = (await ctx.db.get(
     `SELECT id FROM projects WHERE id = ? AND workspace_id = ? AND deleted_at IS NULL`,
     [projectId, ctx.workspace.id]
   )) as { id: string } | undefined;
-  if (!row) {
+  if (!row || !projectAllowed(row.id, ctx.allowedProjectIds)) {
     throw new ServiceError('Project not found', 'not_found', 404);
   }
   return row.id;
@@ -287,7 +291,7 @@ export async function listEligibleProjectExecutionTargets({
   ctx: ServiceContext;
   projectId: string;
 }): Promise<EligibleExecutionTarget[]> {
-  const resolvedProjectId = await resolveProjectId(ctx, projectId);
+  const resolvedProjectId = await requireProjectById(ctx, projectId);
   if (!ctx.actorWorkspaceUserId) return [];
 
   const callerExecutionTargetId = await findActingDeviceExecutionTargetId({ ctx });
@@ -374,7 +378,7 @@ export async function getProjectExecutionTargetSelection({
   ctx: ServiceContext;
   projectId: string;
 }): Promise<ProjectExecutionTargetSelection> {
-  await resolveProjectId(ctx, projectId);
+  await requireProjectById(ctx, projectId);
   const eligibleTargets = await listEligibleProjectExecutionTargets({ ctx, projectId });
   const row = await readPreferenceRow(ctx, projectId);
   const storedId = row ? readStoredExecutionTargetId(row.preferences) : null;
@@ -397,7 +401,7 @@ export async function updateProjectExecutionTargetSelection({
   /** `null` clears the explicit selection (launch falls back to single-target or any-target). */
   executionTargetId: string | null;
 }): Promise<ProjectExecutionTargetSelection> {
-  const resolvedProjectId = await resolveProjectId(ctx, projectId);
+  const resolvedProjectId = await requireProjectById(ctx, projectId);
   const actorId = requireExecutionTargetActor(ctx, 'preferences');
 
   if (executionTargetId !== null) {
