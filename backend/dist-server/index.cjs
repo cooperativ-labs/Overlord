@@ -113272,6 +113272,5521 @@ var DEFERRED_WORK_EXAMPLE = {
 var DEFERRED_WORK_GUIDANCE = `${DEFERRED_WORK_CUE} Omit work needed to finish this objective, work already planned, and human rollout steps (use humanActions). The operator can add a suggestion to this mission or create a new mission. Write it so a new agent can act without the originating transcript. Use an imperative title (80 characters), a precise file, function, component, or command in location (200), and an observable result in doneWhen (200). ${DEFERRED_WORK_CHANGE_RULE} The change field allows 400 characters. Use an empty array on delivery when nothing qualifies.`;
 var DEFERRED_WORK_EXAMPLE_TEXT = `Example: ${JSON.stringify(DEFERRED_WORK_EXAMPLE)}`;
 
+// ../packages/contract/dist/generated/api.js
+init_zod();
+function isBinaryBody(value3) {
+  return value3 instanceof Uint8Array || value3 instanceof ArrayBuffer || typeof Blob !== "undefined" && value3 instanceof Blob;
+}
+function hasUniqueItems(items) {
+  return new Set(items.map((item) => JSON.stringify(item))).size === items.length;
+}
+var binaryBodySchema = external_exports.custom(isBinaryBody, {
+  error: "Expected a binary body"
+});
+var jsonValueSchema = external_exports.unknown();
+var errorEnvelopeSchema = external_exports.object({ "error": external_exports.string(), "code": external_exports.exactOptional(external_exports.string()), "detail": external_exports.exactOptional(external_exports.string()), "details": external_exports.exactOptional(jsonValueSchema) });
+var protocolAttachObjectiveSchema = external_exports.strictObject({ "displayId": external_exports.string(), "state": external_exports.string(), "objective": external_exports.string() });
+var protocolAttachDirectiveSchema = external_exports.strictObject({ "id": external_exports.string(), "type": external_exports.enum(["user_follow_up", "decision", "discussion_summary"]), "phase": external_exports.union([external_exports.string(), external_exports.null()]), "summary": external_exports.string(), "createdAt": external_exports.string(), "objectiveId": external_exports.string() });
+var protocolAttachResponseSchema = external_exports.object({ "agentInstructions": external_exports.string(), "mission": jsonValueSchema, "objective": jsonValueSchema, "objectives": external_exports.array(protocolAttachObjectiveSchema), "directives": external_exports.array(protocolAttachDirectiveSchema).max(10), "session": jsonValueSchema, "sessionKey": external_exports.exactOptional(external_exports.string()), "artifacts": external_exports.array(jsonValueSchema), "attachments": external_exports.array(jsonValueSchema), "sharedState": external_exports.array(jsonValueSchema), "projectResources": external_exports.exactOptional(external_exports.array(jsonValueSchema)), "missionSummary": external_exports.exactOptional(jsonValueSchema) });
+var okResponseSchema = external_exports.object({ "ok": external_exports.literal(true) });
+var dateTimeSchema = external_exports.string();
+var statusTypeSchema = external_exports.enum(["draft", "next", "execute", "review", "complete", "blocked", "cancelled"]);
+var missionPrioritySchema = external_exports.enum(["low", "normal", "high", "urgent"]);
+var objectiveStateSchema = external_exports.enum(["draft", "submitted", "launching", "executing", "pending_delivery", "complete"]);
+var createdByKindSchema = external_exports.enum(["human", "agent", "automation"]);
+var objectiveBriefSourceSchema = external_exports.enum(["generated", "agent", "user"]);
+var objectiveBriefStatusSchema = external_exports.enum(["pending", "failed"]);
+var objectiveSummaryFailureCodeSchema = external_exports.enum(["provider_unavailable", "provider_error", "invalid_output", "unfaithful_output"]);
+var objectiveSummaryInputSchema = external_exports.string().nullable();
+var objectiveSummaryRequestBodySchema = external_exports.strictObject({ "mode": external_exports.enum(["summarize", "regenerate", "retry"]) });
+var projectLifecycleSchema = external_exports.enum(["active", "archived"]);
+var projectListLifecycleSchema = external_exports.enum(["active", "archived", "all"]);
+var agentLaunchFlagDtoSchema = external_exports.object({ "name": external_exports.string(), "value": external_exports.exactOptional(external_exports.string().nullable()) });
+var agentLaunchFlagInputSchema = external_exports.union([external_exports.string(), external_exports.object({ "name": external_exports.string(), "value": external_exports.exactOptional(external_exports.string().nullable()) })]);
+var mintSessionChannelBodySchema = external_exports.object({ "adapterKey": external_exports.string(), "adapterVersion": external_exports.exactOptional(external_exports.string()), "executionRequestId": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string()) });
+var sessionChannelBootstrapDtoSchema = external_exports.object({ "channelId": external_exports.string(), "token": external_exports.string(), "expiresAt": dateTimeSchema, "launchKind": external_exports.literal("control_plane"), "launchPromptId": external_exports.string().nullable(), "adapterKey": external_exports.string(), "agentIdentifier": external_exports.string() });
+var agentHarnessModeSchema = external_exports.enum(["hooks", "appServer"]);
+var agentLaunchConfigDtoSchema = external_exports.object({ "preCommand": external_exports.string(), "flags": external_exports.array(agentLaunchFlagDtoSchema), "harnessMode": external_exports.exactOptional(agentHarnessModeSchema) });
+var agentLaunchConfigInputSchema = external_exports.object({ "preCommand": external_exports.exactOptional(external_exports.string()), "flags": external_exports.exactOptional(external_exports.array(agentLaunchFlagInputSchema)) });
+var projectDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "slug": external_exports.string(), "name": external_exports.string(), "description": external_exports.string().nullable(), "color": external_exports.string().nullable(), "defaultBranch": external_exports.string().nullable(), "status": projectLifecycleSchema, "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1), "missionCount": external_exports.int().min(0), "position": external_exports.int().min(0), "preLaunchCommands": external_exports.array(external_exports.string()), "launchEnvVars": external_exports.record(external_exports.string(), external_exports.string()), "attachInstructions": external_exports.exactOptional(external_exports.string().max(4e3).nullable()) });
+var projectStatusDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "key": external_exports.string(), "name": external_exports.string(), "type": statusTypeSchema, "position": external_exports.int().min(0), "isDefault": external_exports.boolean(), "isTerminal": external_exports.boolean() });
+var projectTagDtoSchema = external_exports.object({ "id": external_exports.string(), "projectId": external_exports.string(), "label": external_exports.string(), "color": external_exports.string().nullable(), "active": external_exports.boolean() });
+var projectResourceAccessModeSchema = external_exports.enum(["read", "read_write"]);
+var projectResourceSourceDtoSchema = external_exports.object({ "id": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "sourceKind": external_exports.string(), "descriptor": external_exports.record(external_exports.string(), external_exports.unknown()), "launchDefaults": external_exports.record(external_exports.string(), agentLaunchConfigDtoSchema), "observedRevision": external_exports.string().nullable(), "observedContentDigest": external_exports.string().nullable(), "latchHostLink": external_exports.exactOptional(external_exports.object({ "sourceRevision": external_exports.int().min(1), "state": external_exports.enum(["unlinked", "linked", "ambiguous"]), "canVerify": external_exports.boolean(), "canUnlink": external_exports.boolean(), "hostPublicKey": external_exports.exactOptional(external_exports.string().min(64).max(64)), "sharedRootId": external_exports.exactOptional(external_exports.string().min(64).max(64)), "canUnlinkSharedRoot": external_exports.exactOptional(external_exports.boolean()) })) });
+var projectResourceDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "resourceKey": external_exports.string(), "workspaceResourceId": external_exports.string().nullable(), "type": external_exports.string(), "label": external_exports.string().nullable(), "path": external_exports.string(), "isPrimary": external_exports.boolean(), "accessMode": projectResourceAccessModeSchema, "status": external_exports.enum(["active", "missing", "archived"]), "observedAt": dateTimeSchema.nullable(), "observationSource": external_exports.literal("client").nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1), "sources": external_exports.array(projectResourceSourceDtoSchema) });
+var missionCreatorTokenDtoSchema = external_exports.object({ "tokenId": external_exports.string(), "label": external_exports.string() });
+var objectiveRunQueueEntryDtoSchema = external_exports.object({ "id": external_exports.string(), "queueId": external_exports.string(), "queueName": external_exports.string(), "position": external_exports.int().min(1), "state": external_exports.enum(["waiting", "blocked", "dispatched", "running"]), "blockedReason": external_exports.string().nullable(), "waitingReason": external_exports.enum(["mission_busy", "resource_disconnected", "retry_pending"]).nullable(), "waitingOnObjectiveId": external_exports.string().nullable(), "waitingOnObjectiveDisplayId": external_exports.string().nullable(), "attemptCount": external_exports.int().min(0), "precededBy": external_exports.null() });
+var objectiveDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string(), "position": external_exports.int().min(0), "title": external_exports.string().nullable(), "titleSource": objectiveBriefSourceSchema.nullable(), "titleStatus": objectiveBriefStatusSchema.nullable(), "summary": external_exports.string().nullable(), "summarySource": objectiveBriefSourceSchema.nullable(), "summaryStale": external_exports.boolean(), "summaryStatus": objectiveBriefStatusSchema.nullable(), "summaryFailureCode": objectiveSummaryFailureCodeSchema.nullable(), "summarySuppressed": external_exports.boolean(), "summaryEligible": external_exports.boolean(), "summaryRevision": external_exports.int().min(0), "summaryUpdatedAt": dateTimeSchema.nullable(), "summaryAuthorWorkspaceUserId": external_exports.string().nullable(), "summaryAuthorAgent": external_exports.string().nullable(), "instructionText": external_exports.string(), "state": objectiveStateSchema, "autoAdvance": external_exports.boolean(), "queueEntry": objectiveRunQueueEntryDtoSchema.nullable(), "assignedAgent": external_exports.string().nullable(), "model": external_exports.string().nullable(), "reasoningEffort": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "launchedAt": dateTimeSchema.nullable(), "startedAt": dateTimeSchema.nullable(), "completedAt": dateTimeSchema.nullable(), "reopenedAt": dateTimeSchema.nullable(), "revision": external_exports.int().min(1), "externalSessionId": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "resourceKey": external_exports.string().nullable(), "displayKey": external_exports.string(), "displayId": external_exports.string(), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "createdByWorkspaceUserId": external_exports.string().nullable(), "launchConfigOverrides": external_exports.record(external_exports.string(), external_exports.record(external_exports.string(), agentLaunchConfigDtoSchema)) });
+var missionDtoShape = { "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "displayId": external_exports.string(), "sequenceNumber": external_exports.int().min(1), "title": external_exports.string(), "statusId": external_exports.string(), "previousStatusId": external_exports.exactOptional(external_exports.string().nullable()), "statusEnteredAt": external_exports.exactOptional(dateTimeSchema.nullable()), "statusType": statusTypeSchema, "boardPosition": external_exports.int(), "priority": missionPrioritySchema.nullable(), "assignedWorkspaceUserId": external_exports.string().nullable(), "notes": external_exports.string().nullable(), "scheduleId": external_exports.string().nullable(), "dueDatetime": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1), "objectiveCount": external_exports.int().min(0), "completedObjectiveCount": external_exports.int().min(0), "hasExecutingObjective": external_exports.boolean(), "hasCompletedObjective": external_exports.boolean(), "hasPendingObjectiveWithInstructions": external_exports.boolean(), "hasUnseenBlockingQuestion": external_exports.boolean(), "hasUnseenReturnedToExecute": external_exports.boolean(), "allowParallelObjectives": external_exports.boolean(), "draftObjectiveResourceKey": external_exports.string().nullable(), "tags": external_exports.array(projectTagDtoSchema), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "createdByWorkspaceUserId": external_exports.string().nullable(), "createdByToken": missionCreatorTokenDtoSchema.nullable(), "objectives": external_exports.exactOptional(external_exports.array(objectiveDtoSchema)) };
+var missionDtoSchema = external_exports.object(missionDtoShape);
+var executionRequestDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "executionTargetId": external_exports.string().nullable(), "requestedAgent": external_exports.string().nullable(), "requestedModel": external_exports.string().nullable(), "requestedReasoningEffort": external_exports.string().nullable(), "launchConfig": agentLaunchConfigDtoSchema, "status": external_exports.enum(["queued", "claimed", "launching", "launched", "failed", "cleared", "cancelled", "expired", "delegated"]), "requestedSource": external_exports.string(), "localTargetMutationKind": external_exports.enum(["branch_action", "worktree_purge", "capability_call"]).nullable(), "lastError": external_exports.string().nullable(), "delegationExpiresAt": external_exports.exactOptional(dateTimeSchema), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
+var terminalSessionDtoSchema = external_exports.object({ "executionRequestId": external_exports.string(), "objectiveId": external_exports.string(), "provider": external_exports.literal("latch"), "providerSessionId": external_exports.string(), "sessionName": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "deviceLabel": external_exports.string().nullable(), "agentSessionId": external_exports.string().nullable(), "executable": external_exports.string(), "viewerKind": external_exports.string(), "viewerOpenAs": external_exports.enum(["window", "tab"]), "createdAt": dateTimeSchema, "lastObservedState": external_exports.enum(["running", "exited", "stopping", "lost"]), "endedAt": external_exports.exactOptional(dateTimeSchema.nullable()), "endReason": external_exports.exactOptional(external_exports.string().nullable()) });
+var missionBranchStatusSchema = external_exports.enum(["pending", "created", "published", "merged_unpushed", "merged"]);
+var missionWorktreePreferenceSchema = external_exports.enum(["worktree", "branch"]);
+var missionBranchDtoSchema = external_exports.object({ "name": external_exports.string(), "baseBranch": external_exports.string().nullable(), "worktreePath": external_exports.string().nullable(), "status": missionBranchStatusSchema, "dirty": external_exports.boolean(), "hasUnpushedCommits": external_exports.exactOptional(external_exports.boolean()), "overrideBranch": external_exports.string().nullable(), "worktreeAutomationEnabled": external_exports.boolean(), "worktreePreference": missionWorktreePreferenceSchema.nullable(), "willPrepareBranch": external_exports.boolean(), "willUseWorktree": external_exports.boolean(), "observedAt": external_exports.exactOptional(dateTimeSchema), "observationSource": external_exports.exactOptional(external_exports.literal("client")) });
+var missionCreatedFromDtoSchema = external_exports.object({ "sessionId": external_exports.string(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "agentIdentifier": external_exports.string() });
+var missionConversationLinkDtoSchema = external_exports.strictObject({ "id": external_exports.string(), "provider": external_exports.literal("codex"), "kind": external_exports.literal("codex_local_thread"), "url": external_exports.string().min(52).max(52), "capturedAt": external_exports.string(), "executionTargetId": external_exports.string() });
+var missionDetailDtoSchema = external_exports.object({ ...missionDtoShape, "objectives": external_exports.array(objectiveDtoSchema), "statuses": external_exports.array(projectStatusDtoSchema), "executionRequests": external_exports.array(executionRequestDtoSchema), "terminalSessions": external_exports.array(terminalSessionDtoSchema), "conversationLinksByObjective": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.array(missionConversationLinkDtoSchema))), "branch": missionBranchDtoSchema.nullable(), "createdFrom": missionCreatedFromDtoSchema.nullable() });
+var objectiveAttachmentDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string().nullable(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "inboxItemId": external_exports.string().nullable(), "bucketKey": external_exports.literal("attachments"), "storageKey": external_exports.string(), "filename": external_exports.string(), "contentType": external_exports.string().nullable(), "sizeBytes": external_exports.int().min(1).nullable(), "uploadStatus": external_exports.enum(["prepared", "uploaded", "available", "failed", "deleted"]), "url": external_exports.string(), "createdAt": dateTimeSchema });
+var reportDraftKindSchema = external_exports.enum(["human_action", "tradeoff", "known_risk", "deferred_work", "assumption"]);
+var reportDraftCountsSchema = external_exports.object({ "human_action": external_exports.int().min(0), "tradeoff": external_exports.int().min(0), "known_risk": external_exports.int().min(0), "deferred_work": external_exports.int().min(0), "assumption": external_exports.int().min(0) });
+var reportDraftEntryDtoSchema = external_exports.object({ "entryId": external_exports.string(), "kind": reportDraftKindSchema, "content": external_exports.record(external_exports.string(), external_exports.unknown()), "position": external_exports.int().min(0), "state": external_exports.enum(["active", "withdrawn"]), "withdrawnAt": dateTimeSchema.nullable(), "withdrawnReason": external_exports.string().nullable(), "importedFrom": external_exports.object({ "draftId": external_exports.string(), "entryId": external_exports.string() }).nullable(), "sealedRef": external_exports.string().nullable(), "revision": external_exports.int().min(1), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
+var reportDraftDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "sessionId": external_exports.string(), "state": external_exports.enum(["open", "sealed", "abandoned"]), "revision": external_exports.int().min(1), "batchCount": external_exports.int().min(0).max(1e3), "entryCount": external_exports.int().min(0).max(1e3), "activeCounts": reportDraftCountsSchema, "withdrawnCount": external_exports.int().min(0), "sealedAt": dateTimeSchema.nullable(), "sealedDeliveryId": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "entries": external_exports.array(reportDraftEntryDtoSchema), "withdrawn": external_exports.array(reportDraftEntryDtoSchema) });
+var objectiveReportDraftListSchema = external_exports.object({ "objectiveId": external_exports.string(), "drafts": external_exports.array(reportDraftDtoSchema).max(20) });
+var objectiveAttachmentListSchema = external_exports.array(objectiveAttachmentDtoSchema);
+var rawUploadBodySchema = binaryBodySchema;
+var createProjectBodySchema = external_exports.object({ "name": external_exports.string(), "workspaceId": external_exports.exactOptional(external_exports.string()), "slug": external_exports.exactOptional(external_exports.string()), "description": external_exports.exactOptional(external_exports.string().nullable()), "color": external_exports.exactOptional(external_exports.string()), "primaryResource": external_exports.exactOptional(external_exports.object({ "directoryPath": external_exports.string(), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()) }).nullable()) });
+var initializeProjectBodySchema = external_exports.object({ "workspaceId": external_exports.string(), "idempotencyKey": external_exports.string().max(200), "name": external_exports.string(), "description": external_exports.string(), "createGitHubRepository": external_exports.exactOptional(external_exports.boolean()), "githubOwnerLogin": external_exports.exactOptional(external_exports.string()) });
+var initializeProjectResultDtoSchema = external_exports.object({ "project": projectDtoSchema, "mission": missionDetailDtoSchema, "repositoryProvisioning": external_exports.object({ "status": external_exports.enum(["not_requested", "pending", "failed", "succeeded"]), "retryable": external_exports.boolean(), "ownerLogin": external_exports.string().nullable(), "repository": external_exports.object({ "id": external_exports.string(), "fullName": external_exports.string(), "defaultBranch": external_exports.string(), "private": external_exports.literal(true), "cloneUrl": external_exports.string() }).nullable(), "resource": projectResourceDtoSchema.nullable(), "error": external_exports.string().nullable() }) });
+var reorderProjectsBodySchema = external_exports.object({ "orderedProjectIds": external_exports.array(external_exports.string()).min(1).refine(hasUniqueItems, { error: "Expected unique items" }) });
+var updateProjectBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "description": external_exports.exactOptional(external_exports.string().nullable()), "status": external_exports.exactOptional(projectLifecycleSchema), "color": external_exports.exactOptional(external_exports.string().nullable()), "defaultBranch": external_exports.exactOptional(external_exports.string().nullable()), "preLaunchCommands": external_exports.exactOptional(external_exports.array(external_exports.string())), "launchEnvVars": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.string())), "attachInstructions": external_exports.exactOptional(external_exports.string().max(4e3).nullable()) });
+var repositoryEntryDtoSchema = external_exports.object({ "path": external_exports.string(), "name": external_exports.string(), "type": external_exports.enum(["file", "directory"]), "parentPath": external_exports.string().nullable(), "depth": external_exports.int().min(0) });
+var projectRepositoryDtoSchema = external_exports.object({ "projectId": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "resource": projectResourceDtoSchema.nullable(), "status": external_exports.enum(["ready", "no_resource", "not_git_repository", "unsupported_resource", "unreadable"]), "rootPath": external_exports.string().nullable(), "gitRoot": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "commit": external_exports.string().nullable(), "entries": external_exports.array(repositoryEntryDtoSchema), "truncated": external_exports.boolean(), "scannedAt": dateTimeSchema, "message": external_exports.string().nullable() });
+var createProjectTagBodySchema = external_exports.object({ "label": external_exports.string(), "color": external_exports.exactOptional(external_exports.string().nullable()) });
+var updateProjectTagBodySchema = external_exports.object({ "label": external_exports.exactOptional(external_exports.string()), "color": external_exports.exactOptional(external_exports.string().nullable()), "active": external_exports.exactOptional(external_exports.boolean()) });
+var reorderBoardColumnBodySchema = external_exports.object({ "statusId": external_exports.string(), "orderedMissionIds": external_exports.array(external_exports.string()).refine(hasUniqueItems, { error: "Expected unique items" }) });
+var repositoryReadOperationSchema = external_exports.enum(["observe", "tree", "branches", "worktrees", "git_status", "diff", "read_file", "search_text"]);
+var projectResourceReadCatalogSchema = external_exports.array(external_exports.object({ "id": external_exports.string(), "resourceKey": external_exports.string(), "label": external_exports.string().nullable(), "hasGitSource": external_exports.boolean(), "accessMode": external_exports.enum(["read", "read_write"]), "canWrite": external_exports.boolean(), "sources": external_exports.array(external_exports.object({ "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "targetLabel": external_exports.string(), "availability": external_exports.enum(["ready", "target_offline", "unsupported"]), "supportsWrites": external_exports.boolean(), "supportsSync": external_exports.boolean(), "supportsBranches": external_exports.boolean(), "supportsConflicts": external_exports.boolean() })) }));
+var projectResourceReadRequestSchema = external_exports.union([external_exports.strictObject({ "operation": external_exports.literal("git_status"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("diff"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.string().min(1).max(1024), "scope": external_exports.enum(["staged", "unstaged", "all"]) }), external_exports.strictObject({ "operation": external_exports.literal("list_directory"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.exactOptional(external_exports.string().max(1024)), "offset": external_exports.exactOptional(external_exports.int().min(0).max(9999)) }), external_exports.strictObject({ "operation": external_exports.literal("read_file"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.string().min(1).max(1024) }), external_exports.strictObject({ "operation": external_exports.literal("log"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "ref": external_exports.exactOptional(external_exports.string().min(1).max(255)), "offset": external_exports.exactOptional(external_exports.int().min(0).max(9999)) }), external_exports.strictObject({ "operation": external_exports.literal("commit"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "commit": external_exports.string().min(7).max(64) }), external_exports.strictObject({ "operation": external_exports.enum(["branches", "worktrees", "sync_status"]), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("publish_review"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "branch": external_exports.string().min(1).max(255) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_state"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("change_attribution"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "paths": external_exports.array(external_exports.string().min(1).max(1024)).max(500), "commits": external_exports.array(external_exports.string().min(40).max(64)).max(100) })]);
+var repositoryCommitSummarySchema = external_exports.object({ "sha": external_exports.string(), "parents": external_exports.array(external_exports.string()), "authorName": external_exports.string(), "authoredAt": external_exports.string(), "subject": external_exports.string(), "refs": external_exports.array(external_exports.object({ "name": external_exports.string(), "kind": external_exports.enum(["head", "branch", "remote", "tag"]) })) });
+var repositoryCommitLogDataSchema = external_exports.object({ "ref": external_exports.string().nullable(), "commits": external_exports.array(repositoryCommitSummarySchema).max(50), "nextOffset": external_exports.int().min(0).max(9999).nullable() });
+var repositoryCommitDataSchema = external_exports.object({ "commit": repositoryCommitSummarySchema, "body": external_exports.string(), "files": external_exports.array(external_exports.object({ "path": external_exports.string(), "status": external_exports.string(), "additions": external_exports.int().min(0).nullable(), "deletions": external_exports.int().min(0).nullable() })).max(500), "diff": external_exports.string(), "excludedPaths": external_exports.array(external_exports.string()) });
+var repositoryBranchListDataSchema = external_exports.object({ "branches": external_exports.array(external_exports.object({ "name": external_exports.string(), "kind": external_exports.enum(["local", "remote"]), "head": external_exports.string(), "current": external_exports.boolean(), "upstream": external_exports.string().nullable(), "ahead": external_exports.int().min(0).nullable(), "behind": external_exports.int().min(0).nullable(), "lastCommitAt": external_exports.string().nullable(), "subject": external_exports.string(), "checkedOutElsewhere": external_exports.boolean(), "merged": external_exports.exactOptional(external_exports.boolean()) })).max(500) });
+var repositoryWorktreeListDataSchema = external_exports.object({ "worktrees": external_exports.array(external_exports.object({ "name": external_exports.string(), "location": external_exports.string(), "isMain": external_exports.boolean(), "isCurrent": external_exports.boolean(), "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "detached": external_exports.boolean(), "locked": external_exports.boolean(), "prunable": external_exports.boolean() })).max(200) });
+var repositorySyncStatusDataSchema = external_exports.object({ "worktree": external_exports.object({ "name": external_exports.string(), "isMain": external_exports.boolean() }), "branch": external_exports.string().nullable(), "head": external_exports.string().nullable(), "upstream": external_exports.object({ "name": external_exports.string(), "remote": external_exports.string(), "remoteRef": external_exports.string(), "trackingRef": external_exports.string(), "head": external_exports.string().nullable() }).nullable(), "remotes": external_exports.array(external_exports.string()).max(50), "ahead": external_exports.int().min(0).nullable(), "behind": external_exports.int().min(0).nullable(), "fastForward": external_exports.boolean().nullable(), "outgoing": external_exports.array(repositoryCommitSummarySchema).max(50), "outgoingTruncated": external_exports.boolean(), "incoming": external_exports.array(repositoryCommitSummarySchema).max(50), "incomingTruncated": external_exports.boolean(), "lastFetchedAt": dateTimeSchema.nullable(), "uncommittedCount": external_exports.int().min(0), "operationInProgress": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable() });
+var repositoryPublishReviewDataSchema = external_exports.object({ "branch": external_exports.string(), "head": external_exports.string(), "upstream": external_exports.string().nullable(), "remotes": external_exports.array(external_exports.string()).max(50), "remote": external_exports.string().nullable(), "remoteBranchExists": external_exports.boolean(), "commits": external_exports.array(repositoryCommitSummarySchema).max(50), "commitsTruncated": external_exports.boolean(), "worktree": external_exports.string().nullable(), "lastFetchedAt": dateTimeSchema.nullable() });
+var repositoryConflictStateDataSchema = external_exports.object({ "operation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable(), "branch": external_exports.string().nullable(), "head": external_exports.string().nullable(), "incoming": external_exports.object({ "sha": external_exports.string(), "label": external_exports.string().nullable() }).nullable(), "onto": external_exports.string().nullable(), "step": external_exports.object({ "current": external_exports.int().min(0), "total": external_exports.int().min(0) }).nullable(), "message": external_exports.string().max(200).nullable(), "conflicted": external_exports.array(external_exports.object({ "path": external_exports.string(), "index": external_exports.string().min(1).max(1), "worktree": external_exports.string().min(1).max(1), "markers": external_exports.boolean() })).max(500), "conflictedTruncated": external_exports.boolean(), "stagedCount": external_exports.int().min(0) });
+var projectResourceMissionOwnerSchema = external_exports.object({ "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "objectiveId": external_exports.string(), "objectiveDisplayId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "evidence": external_exports.enum(["change_ledger", "mission_branch"]) });
+var repositoryChangeAttributionDataSchema = external_exports.object({ "files": external_exports.array(external_exports.object({ "path": external_exports.string(), "owners": external_exports.array(projectResourceMissionOwnerSchema).min(1).max(10) })).max(500), "commits": external_exports.array(external_exports.object({ "sha": external_exports.string(), "owners": external_exports.array(projectResourceMissionOwnerSchema).min(1).max(10) })).max(100) });
+var repositoryDirectoryDataSchema = external_exports.object({ "relativePath": external_exports.string(), "entries": external_exports.array(external_exports.object({ "name": external_exports.string(), "relativePath": external_exports.string(), "type": external_exports.enum(["directory", "file"]) })).max(100), "nextOffset": external_exports.int().min(0).max(9999).nullable() });
+var projectResourceReadResultSchema = external_exports.object({ "outcome": external_exports.enum(["ok", "unavailable", "target_offline", "unsupported", "timeout", "denied", "binary", "oversized", "not_found", "not_git_repository"]), "message": external_exports.string().nullable(), "observedAt": dateTimeSchema, "branch": external_exports.string().nullable(), "truncated": external_exports.boolean(), "data": jsonValueSchema });
+var projectResourceWriteEntrySchema = external_exports.strictObject({ "path": external_exports.string().min(1).max(1024), "originalPath": external_exports.string().min(1).max(1024).nullable(), "index": external_exports.string().min(1).max(1), "worktree": external_exports.string().min(1).max(1) });
+var projectResourceWriteRequestSchema = external_exports.union([external_exports.strictObject({ "operation": external_exports.enum(["stage", "unstage"]), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100) }), external_exports.strictObject({ "operation": external_exports.literal("discard"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100), "confirmUntracked": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("commit"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(500), "subject": external_exports.string().min(1).max(200), "description": external_exports.exactOptional(external_exports.string().max(1e4)) }), external_exports.strictObject({ "operation": external_exports.literal("fetch"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128) }), external_exports.strictObject({ "operation": external_exports.literal("pull"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64), "branch": external_exports.string().min(1).max(255), "mode": external_exports.enum(["merge", "rebase"]), "expectedUpstreamHead": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("push"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(40).max(64), "branch": external_exports.string().min(1).max(255), "remote": external_exports.string().min(1).max(100), "remoteRef": external_exports.string().min(12).max(266), "expectedRemoteHead": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("branch_create"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "name": external_exports.string().min(1).max(255), "startPoint": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("branch_switch"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedBranch": external_exports.string().min(1).max(255).nullable(), "expectedHead": external_exports.string().min(7).max(64).nullable(), "keepChanges": external_exports.boolean() }), external_exports.strictObject({ "operation": external_exports.literal("branch_publish"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedHead": external_exports.string().min(40).max(64), "remote": external_exports.string().min(1).max(100) }), external_exports.strictObject({ "operation": external_exports.literal("branch_delete"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedHead": external_exports.string().min(40).max(64), "allowUnmerged": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("worktree_create"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "name": external_exports.string().min(1).max(64), "branch": external_exports.string().min(1).max(255), "newBranch": external_exports.exactOptional(external_exports.boolean()), "startPoint": external_exports.exactOptional(external_exports.string().min(40).max(64)) }), external_exports.strictObject({ "operation": external_exports.literal("worktree_prune"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "location": external_exports.string().min(1).max(4096) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_resolve"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100), "allowMarkers": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_abort"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedOperation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]), "expectedHead": external_exports.string().min(7).max(64).nullable() }), external_exports.strictObject({ "operation": external_exports.literal("conflict_continue"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedOperation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]), "expectedHead": external_exports.string().min(7).max(64).nullable() })]);
+var projectResourceWriteResultSchema = external_exports.object({ "outcome": external_exports.enum(["ok", "precondition_failed", "rejected", "failed", "unavailable", "target_offline", "unsupported", "timeout", "denied", "not_git_repository"]), "message": external_exports.string().nullable(), "operationId": external_exports.string(), "observedAt": dateTimeSchema, "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "commit": external_exports.object({ "sha": external_exports.string(), "subject": external_exports.string() }).nullable() });
+var projectResourceWriteReceiptSchema = external_exports.object({ "operationId": external_exports.string(), "state": external_exports.enum(["pending", "completed", "not_run", "unknown", "not_found"]), "operation": external_exports.string().nullable(), "submittedAt": dateTimeSchema.nullable(), "result": projectResourceWriteResultSchema.nullable() });
+var repositoryReadRequestSchema = external_exports.union([external_exports.object({ "operation": external_exports.enum(["observe", "branches", "worktrees", "git_status"]), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string() }), external_exports.object({ "operation": external_exports.literal("tree"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "relativePath": external_exports.exactOptional(external_exports.string().nullable()), "maxEntries": external_exports.exactOptional(external_exports.int().min(1).nullable()) }), external_exports.object({ "operation": external_exports.literal("diff"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "scope": external_exports.enum(["unstaged", "staged", "all"]), "relativePaths": external_exports.exactOptional(external_exports.array(external_exports.string()).max(50).nullable()) }), external_exports.object({ "operation": external_exports.literal("read_file"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "relativePath": external_exports.string(), "startLine": external_exports.exactOptional(external_exports.int().min(1).nullable()), "endLine": external_exports.exactOptional(external_exports.int().min(1).nullable()) }), external_exports.object({ "operation": external_exports.literal("search_text"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "query": external_exports.string().min(1).max(256), "relativePath": external_exports.exactOptional(external_exports.string().nullable()), "caseSensitive": external_exports.exactOptional(external_exports.boolean()) })]);
+var repositoryReadResultSchema = external_exports.object({ "operationId": external_exports.string(), "operation": repositoryReadOperationSchema, "binding": external_exports.object({ "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string() }), "outcome": external_exports.enum(["ok", "unavailable", "target_offline", "timeout", "denied", "binary", "oversized", "not_found"]), "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "observedAt": dateTimeSchema, "bytes": external_exports.int().min(0), "truncated": external_exports.boolean(), "data": jsonValueSchema });
+var createProjectStatusBodySchema = external_exports.object({ "name": external_exports.string(), "type": statusTypeSchema, "isDefault": external_exports.exactOptional(external_exports.boolean()) });
+var updateProjectStatusBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "isDefault": external_exports.exactOptional(external_exports.boolean()) });
+var reorderProjectStatusesBodySchema = external_exports.object({ "orderedStatusIds": external_exports.array(external_exports.string()).min(1) });
+var projectStatusListSchema = external_exports.array(projectStatusDtoSchema);
+var projectListSchema = external_exports.array(projectDtoSchema);
+var projectTagListSchema = external_exports.array(projectTagDtoSchema);
+var missionListSchema = external_exports.array(missionDtoSchema);
+var projectResourceListSchema = external_exports.array(projectResourceDtoSchema);
+var createProjectResourceBodySchema = external_exports.object({ "directoryPath": external_exports.exactOptional(external_exports.string()), "path": external_exports.exactOptional(external_exports.string()), "sourceUrl": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string().nullable()), "label": external_exports.exactOptional(external_exports.string().nullable()), "isPrimary": external_exports.exactOptional(external_exports.boolean()), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()), "accessMode": external_exports.exactOptional(projectResourceAccessModeSchema), "workspaceResourceId": external_exports.exactOptional(external_exports.string().nullable()) });
+var updateProjectResourceBodySchema = external_exports.object({ "resourceKey": external_exports.exactOptional(external_exports.string().nullable()), "isPrimary": external_exports.exactOptional(external_exports.boolean()), "accessMode": external_exports.exactOptional(projectResourceAccessModeSchema), "workspaceResourceId": external_exports.exactOptional(external_exports.string().nullable()) });
+var updateProjectResourceLatchHostBodySchema = external_exports.strictObject({ "sourceRevision": external_exports.int().min(1), "hostPublicKey": external_exports.string().min(64).max(64).nullable(), "sharedRootId": external_exports.exactOptional(external_exports.string().min(64).max(64).nullable()) });
+var updateProjectResourceSourceBodySchema = external_exports.object({ "launchDefaults": external_exports.record(external_exports.string(), agentLaunchConfigInputSchema) });
+var missionSearchDateFieldSchema = external_exports.enum(["createdAt", "updatedAt", "dueDatetime"]);
+var missionSearchMatchKindSchema = external_exports.enum(["title", "displayId", "objective", "event", "delivery", "constraints", "notes"]);
+var missionSearchAppliedFiltersShape = { "query": external_exports.string().nullable(), "mode": external_exports.enum(["display_id", "any", "all", "phrase", "fallback"]), "projectIds": external_exports.array(external_exports.string()), "resourceKeys": external_exports.array(external_exports.string()), "statusTypes": external_exports.array(external_exports.string()), "dateField": missionSearchDateFieldSchema.nullable(), "from": external_exports.string().nullable(), "to": external_exports.string().nullable(), "coverageFloor": external_exports.int().min(1).nullable() };
+var missionSearchAppliedFiltersSchema = external_exports.object(missionSearchAppliedFiltersShape);
+var missionSearchWorkspaceCountSchema = external_exports.object({ "workspaceId": external_exports.string(), "matched": external_exports.int().min(0), "returned": external_exports.int().min(0) });
+var missionSearchAnchorShape = { "id": external_exports.string(), "displayId": external_exports.string(), "title": external_exports.string(), "statusType": external_exports.string(), "statusId": external_exports.string(), "priority": external_exports.string().nullable(), "projectId": external_exports.string(), "projectName": external_exports.string(), "workspaceId": external_exports.string(), "workspaceName": external_exports.string(), "workspaceSlug": external_exports.string(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "dueDatetime": dateTimeSchema.nullable(), "objectiveCount": external_exports.int().min(0), "relevance": external_exports.number(), "snippet": external_exports.string().nullable(), "matchedTerms": external_exports.array(external_exports.string()), "matchedIn": external_exports.array(missionSearchMatchKindSchema) };
+var missionSearchAnchorSchema = external_exports.object(missionSearchAnchorShape);
+var missionSearchV1ResponseSchema = external_exports.object({ "missions": external_exports.array(missionDtoSchema) });
+var searchMatchSchema = external_exports.object({ "entityType": external_exports.enum(["objective", "delivery"]), "id": external_exports.string(), "displayId": external_exports.string().nullable(), "title": external_exports.string(), "objectiveId": external_exports.string().nullable(), "objectiveState": objectiveStateSchema.nullable(), "relevance": external_exports.number(), "snippet": external_exports.string().nullable(), "matchedTerms": external_exports.array(external_exports.string()), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
+var searchResultV3Schema = external_exports.object({ ...missionSearchAnchorShape, "anchorOnly": external_exports.boolean(), "matches": external_exports.array(searchMatchSchema).max(10), "matchCounts": external_exports.object({ "objective": external_exports.int().min(0), "delivery": external_exports.int().min(0), "event": external_exports.int().min(0) }) });
+var searchAppliedFiltersV3Schema = external_exports.object({ ...missionSearchAppliedFiltersShape, "entityTypes": external_exports.array(external_exports.enum(["mission", "objective", "delivery"])), "objectiveStates": external_exports.array(objectiveStateSchema), "matchesPerResult": external_exports.int().min(1).max(10) });
+var searchResponseV3Schema = external_exports.object({ "version": external_exports.literal(3), "results": external_exports.array(searchResultV3Schema), "appliedFilters": searchAppliedFiltersV3Schema, "totalMatchedBeforeLimit": external_exports.int().min(0), "entityCounts": external_exports.object({ "mission": external_exports.int().min(0), "objective": external_exports.int().min(0), "delivery": external_exports.int().min(0), "event": external_exports.int().min(0) }), "workspaceCounts": external_exports.array(missionSearchWorkspaceCountSchema), "truncatedCandidates": external_exports.boolean() });
+var createMissionBodySchema = external_exports.object({ "projectId": external_exports.string(), "title": external_exports.exactOptional(external_exports.string()), "priority": external_exports.exactOptional(missionPrioritySchema), "dueDatetime": external_exports.exactOptional(external_exports.string().nullable()), "statusId": external_exports.exactOptional(external_exports.string()), "assignedWorkspaceUserId": external_exports.exactOptional(external_exports.string().nullable()), "firstObjective": external_exports.exactOptional(external_exports.string()), "objectives": external_exports.exactOptional(external_exports.array(external_exports.object({ "instructions": external_exports.string(), "title": external_exports.exactOptional(external_exports.string().nullable()), "summary": external_exports.exactOptional(objectiveSummaryInputSchema), "autoAdvance": external_exports.exactOptional(external_exports.boolean()), "agent": external_exports.exactOptional(external_exports.string().nullable()), "model": external_exports.exactOptional(external_exports.string().nullable()), "reasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "resourceKey": external_exports.exactOptional(external_exports.string().nullable()) }))), "tagIds": external_exports.exactOptional(external_exports.array(external_exports.string())) });
+var updateMissionBodySchema = external_exports.object({ "title": external_exports.exactOptional(external_exports.string()), "priority": external_exports.exactOptional(missionPrioritySchema.nullable()), "projectId": external_exports.exactOptional(external_exports.string()), "statusId": external_exports.exactOptional(external_exports.string()), "assignedWorkspaceUserId": external_exports.exactOptional(external_exports.string().nullable()), "notes": external_exports.exactOptional(external_exports.string().nullable()), "branchOverride": external_exports.exactOptional(external_exports.string().nullable()), "worktreePreference": external_exports.exactOptional(missionWorktreePreferenceSchema.nullable()), "allowParallelObjectives": external_exports.exactOptional(external_exports.boolean()), "resetActiveBranch": external_exports.exactOptional(external_exports.boolean()), "tagIds": external_exports.exactOptional(external_exports.array(external_exports.string())), "dueDatetime": external_exports.exactOptional(external_exports.string().nullable()) });
+var objectiveListSchema = external_exports.array(objectiveDtoSchema);
+var reorderObjectivesBodySchema = external_exports.object({ "orderedObjectiveIds": external_exports.array(external_exports.string()).refine(hasUniqueItems, { error: "Expected unique items" }) });
+var missionEventActorDtoSchema = external_exports.object({ "workspaceUserId": external_exports.string(), "displayName": external_exports.string(), "handle": external_exports.string().nullable(), "avatarUrl": external_exports.string().nullable() });
+var launchAttributionDtoSchema = external_exports.object({ "channel": external_exports.enum(["webapp", "cli", "mcp"]), "actorKind": external_exports.enum(["human", "agent", "unknown"]), "coordinatorId": external_exports.exactOptional(external_exports.string()), "initiatingSessionId": external_exports.exactOptional(external_exports.string()) });
+var missionEventDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string().nullable(), "type": external_exports.string(), "phase": external_exports.string().nullable(), "summary": external_exports.string(), "source": external_exports.string(), "actorWorkspaceUserId": external_exports.string().nullable(), "actor": missionEventActorDtoSchema.nullable(), "externalUrl": external_exports.string().nullable(), "launchAttribution": external_exports.exactOptional(launchAttributionDtoSchema), "deliveryId": external_exports.exactOptional(external_exports.string().nullable()), "createdAt": dateTimeSchema });
+var missionEventListSchema = external_exports.array(missionEventDtoSchema);
+var humanActionCategorySchema = external_exports.enum(["environment", "database", "deployment", "codegen", "packaging", "external_service", "other"]);
+var humanActionV1Schema = external_exports.strictObject({ "id": external_exports.string(), "action": external_exports.string(), "reason": external_exports.exactOptional(external_exports.string()), "category": humanActionCategorySchema, "blocking": external_exports.exactOptional(external_exports.boolean()), "command": external_exports.exactOptional(external_exports.string()), "verify": external_exports.exactOptional(external_exports.string()), "link": external_exports.exactOptional(external_exports.string()), "source": external_exports.enum(["agent", "deterministic_rule"]), "sourceRef": external_exports.exactOptional(external_exports.string()) });
+var tradeoffMadeV1Schema = external_exports.strictObject({ "id": external_exports.string(), "decision": external_exports.string(), "alternativesConsidered": external_exports.array(external_exports.string()).max(6), "rationale": external_exports.string(), "impact": external_exports.exactOptional(external_exports.string()), "source": external_exports.literal("agent"), "sourceRef": external_exports.exactOptional(external_exports.string()) });
+var deferredWorkV1Schema = external_exports.strictObject({ "id": external_exports.string(), "title": external_exports.string().max(80), "change": external_exports.string().max(400), "location": external_exports.string().max(200), "doneWhen": external_exports.string().max(200) });
+var deliveryAgentReportV1Schema = external_exports.strictObject({ "humanActions": external_exports.array(humanActionV1Schema).max(12), "tradeoffsMade": external_exports.array(tradeoffMadeV1Schema).max(12), "knownRisks": external_exports.array(external_exports.string()).max(12), "deferredWork": external_exports.array(deferredWorkV1Schema).max(12), "assumptions": external_exports.array(external_exports.string()).max(12) });
+var deliveryPresentationV1Schema = external_exports.strictObject({ "status": external_exports.enum(["deterministic", "pending", "composed", "fallback"]), "markdown": external_exports.string(), "humanActions": external_exports.array(humanActionV1Schema).max(12), "tradeoffsMade": external_exports.array(tradeoffMadeV1Schema).max(12), "knownRisks": external_exports.array(external_exports.string()).max(12), "deferredWork": external_exports.array(deferredWorkV1Schema).max(12), "assumptions": external_exports.array(external_exports.string()).max(12), "generatedBy": external_exports.enum(["deterministic", "gemini"]), "generatedAt": external_exports.exactOptional(external_exports.string()), "model": external_exports.exactOptional(external_exports.string()) });
+var deliveryReportPayloadV1Schema = external_exports.strictObject({ "schemaVersion": external_exports.literal(1), "agentReport": deliveryAgentReportV1Schema, "warnings": external_exports.exactOptional(external_exports.array(external_exports.string()).max(12)), "presentation": deliveryPresentationV1Schema });
+var missionItemResolverDtoSchema = external_exports.object({ "kind": external_exports.enum(["person", "agent"]), "workspaceUserId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "deliveryId": external_exports.string().nullable(), "missionId": external_exports.exactOptional(external_exports.string().nullable()), "missionDisplayId": external_exports.exactOptional(external_exports.string().nullable()), "objectiveDisplayId": external_exports.exactOptional(external_exports.string().nullable()), "sessionId": external_exports.exactOptional(external_exports.string().nullable()), "crossMission": external_exports.exactOptional(external_exports.boolean()) });
+var humanActionResolutionDtoSchema = external_exports.object({ "status": external_exports.enum(["done", "dismissed"]), "resolvedAt": dateTimeSchema, "resolvedByWorkspaceUserId": external_exports.string().nullable(), "outcome": external_exports.enum(["mission_created", "objective_added"]).nullable(), "outcomeRef": external_exports.string().nullable(), "reason": external_exports.string().nullable(), "resolvedBy": missionItemResolverDtoSchema });
+var missionItemDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "deliveryId": external_exports.string(), "kind": external_exports.enum(["risk", "human_action", "suggestion"]), "text": external_exports.string(), "status": external_exports.enum(["open", "done", "dismissed", "superseded"]), "reason": external_exports.string().nullable(), "resolvedBy": missionItemResolverDtoSchema.nullable(), "resolvedAt": dateTimeSchema.nullable(), "outcome": external_exports.enum(["mission_created", "objective_added"]).nullable(), "outcomeRef": external_exports.string().nullable(), "reportedAt": dateTimeSchema, "revision": external_exports.int() });
+var deliveryDeferredWorkItemDtoSchema = external_exports.object({ "actionId": external_exports.string(), "title": external_exports.string(), "change": external_exports.string(), "location": external_exports.string(), "doneWhen": external_exports.string(), "resolution": humanActionResolutionDtoSchema.nullable() });
+var deliveryDtoSchema = external_exports.object({ "closedElsewhere": external_exports.exactOptional(external_exports.array(external_exports.object({ "itemId": external_exports.string(), "kind": external_exports.enum(["risk", "human_action", "suggestion"]), "text": external_exports.string(), "missionDisplayId": external_exports.string(), "status": external_exports.enum(["done", "dismissed"]), "reason": external_exports.string() })).max(50)), "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "sessionId": external_exports.string().nullable(), "summary": external_exports.string(), "verificationSummary": external_exports.string().nullable(), "followUpNotes": external_exports.string().nullable(), "report": deliveryReportPayloadV1Schema, "deliveredAt": dateTimeSchema, "agentIdentifier": external_exports.string().nullable(), "modelIdentifier": external_exports.string().nullable(), "deferredWorkItems": external_exports.array(deliveryDeferredWorkItemDtoSchema) });
+var missionDeliveriesDtoSchema = external_exports.object({ "items": external_exports.array(deliveryDtoSchema).max(200), "total": external_exports.int().min(0), "limit": external_exports.int() });
+var missionSummaryStatusSchema = external_exports.enum(["pending", "composed", "fallback"]);
+var missionSummaryDuplicateDtoSchema = external_exports.object({ "id": external_exports.string(), "deliveryId": external_exports.string(), "objectiveId": external_exports.string(), "deliveredAt": dateTimeSchema });
+var missionSummaryRiskDtoSchema = external_exports.object({ "id": external_exports.string(), "deliveryId": external_exports.string(), "objectiveId": external_exports.string(), "deliveredAt": dateTimeSchema, "text": external_exports.string(), "duplicates": external_exports.exactOptional(external_exports.array(missionSummaryDuplicateDtoSchema)) });
+var missionSummarySuggestionDtoSchema = external_exports.object({ "id": external_exports.string(), "deliveryId": external_exports.string(), "objectiveId": external_exports.string(), "deliveredAt": dateTimeSchema, "actionId": external_exports.string(), "title": external_exports.string(), "state": external_exports.literal("open"), "change": external_exports.string(), "location": external_exports.string(), "doneWhen": external_exports.string(), "resolution": external_exports.null(), "duplicates": external_exports.exactOptional(external_exports.array(missionSummaryDuplicateDtoSchema)) });
+var missionSummaryClosedItemDtoSchema = external_exports.object({ "id": external_exports.string(), "kind": external_exports.enum(["risk", "human_action", "suggestion"]), "text": external_exports.string(), "objectiveId": external_exports.string(), "status": external_exports.enum(["done", "dismissed"]), "reason": external_exports.string().nullable(), "outcome": external_exports.enum(["mission_created", "objective_added"]).nullable(), "outcomeRef": external_exports.string().nullable(), "resolvedBy": missionItemResolverDtoSchema.nullable(), "resolvedAt": dateTimeSchema.nullable() });
+var missionSummaryDtoSchema = external_exports.object({ "missionId": external_exports.string(), "revision": external_exports.int().min(1), "contentRevision": external_exports.int().min(0), "author": external_exports.object({ "kind": external_exports.enum(["deterministic", "gemini", "agent"]), "objectiveId": external_exports.string().nullable(), "deliveryId": external_exports.string().nullable() }), "closedItems": external_exports.array(missionSummaryClosedItemDtoSchema).max(100), "status": missionSummaryStatusSchema, "headline": external_exports.string(), "summary": external_exports.string(), "risks": external_exports.array(missionSummaryRiskDtoSchema), "suggestions": external_exports.array(missionSummarySuggestionDtoSchema), "sourceDeliveryId": external_exports.string().nullable(), "generatedBy": external_exports.enum(["deterministic", "gemini", "agent"]), "generatedAt": dateTimeSchema.nullable(), "model": external_exports.string().nullable() });
+var missionSummaryActionDtoSchema = external_exports.object({ "id": external_exports.string(), "deliveryId": external_exports.string(), "objectiveId": external_exports.string(), "actionId": external_exports.string(), "deliveredAt": dateTimeSchema, "action": external_exports.string(), "reason": external_exports.exactOptional(external_exports.string()), "category": humanActionCategorySchema, "blocking": external_exports.exactOptional(external_exports.boolean()), "command": external_exports.exactOptional(external_exports.string()), "verify": external_exports.exactOptional(external_exports.string()), "link": external_exports.exactOptional(external_exports.string()), "source": external_exports.enum(["agent", "deterministic_rule"]), "sourceRef": external_exports.exactOptional(external_exports.string()) });
+var missionSummarySourceDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "deliveryId": external_exports.string(), "deliveredAt": dateTimeSchema });
+var missionSummaryEvidenceDtoSchema = external_exports.object({ "actions": external_exports.array(missionSummaryActionDtoSchema).max(100), "sources": external_exports.array(missionSummarySourceDtoSchema).max(100), "totals": external_exports.object({ "actions": external_exports.int().min(0), "sources": external_exports.int().min(0), "currentRunDeliveries": external_exports.int().min(0) }), "truncated": external_exports.object({ "actions": external_exports.boolean(), "sources": external_exports.boolean() }) });
+var missionNarrativeDtoSchema = external_exports.object({ "state": external_exports.enum(["absent", "current", "outdated"]), "evidenceRevision": external_exports.int().min(0), "publishedEvidenceRevision": external_exports.int().min(0).nullable(), "deliveryId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "publishedAt": dateTimeSchema.nullable(), "changedAt": dateTimeSchema.nullable(), "outstandingDeliveryId": external_exports.string().nullable() });
+var missionSummaryResponseSchema = external_exports.union([external_exports.object({ "eligible": external_exports.literal(false), "summary": external_exports.null(), "evidence": external_exports.null(), "watermark": external_exports.null(), "narrative": external_exports.null(), "narrativeWatermark": external_exports.null(), "itemsWatermark": external_exports.exactOptional(external_exports.null()), "itemsTruncated": external_exports.exactOptional(external_exports.literal(false)), "seenAt": external_exports.null() }), external_exports.object({ "eligible": external_exports.literal(true), "summary": missionSummaryDtoSchema.nullable(), "evidence": missionSummaryEvidenceDtoSchema, "watermark": dateTimeSchema.nullable(), "narrative": missionNarrativeDtoSchema, "narrativeWatermark": dateTimeSchema.nullable(), "itemsWatermark": external_exports.exactOptional(dateTimeSchema.nullable()), "itemsTruncated": external_exports.exactOptional(external_exports.boolean()), "seenAt": dateTimeSchema.nullable() })]);
+var markMissionSummarySeenBodySchema = external_exports.object({ "watermark": external_exports.string() });
+var coordinationMessageDtoSchema = external_exports.strictObject({ "messageId": external_exports.string(), "sequence": external_exports.string(), "author": external_exports.enum(["coordinator", "worker"]), "authorKind": external_exports.enum(["agent"]), "kind": external_exports.string(), "body": external_exports.string(), "needsReply": external_exports.boolean(), "blocking": external_exports.boolean(), "inReplyTo": external_exports.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "escalationReference": external_exports.string().nullable(), "escalationRequestId": external_exports.string().nullable(), "undeliverableAt": dateTimeSchema.nullable(), "held": external_exports.exactOptional(external_exports.boolean()), "pollingOnly": external_exports.exactOptional(external_exports.boolean()), "wakeStatus": external_exports.exactOptional(external_exports.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": external_exports.boolean(), "completion": external_exports.exactOptional(external_exports.boolean()) });
+var coordinationThreadDtoSchema = external_exports.strictObject({ "threadId": external_exports.string(), "executionRequestId": external_exports.string(), "objectiveId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "objectiveDisplayKey": external_exports.string().nullable(), "requestStatus": external_exports.string(), "completionHeld": external_exports.exactOptional(external_exports.boolean()), "completionWakeStatus": external_exports.exactOptional(external_exports.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unansweredCount": external_exports.int(), "omittedCount": external_exports.int(), "messages": external_exports.array(coordinationMessageDtoSchema) });
+var ownedOrchestrationDtoSchema = external_exports.strictObject({ "orchestrationId": external_exports.string(), "generation": external_exports.int(), "state": external_exports.enum(["open", "closed", "revoked"]), "createdAt": dateTimeSchema, "lastUsedAt": dateTimeSchema.nullable(), "closedAt": dateTimeSchema.nullable(), "revokedAt": dateTimeSchema.nullable(), "threads": external_exports.array(coordinationThreadDtoSchema) });
+var missionCoordinationDtoSchema = external_exports.strictObject({ "coordinated": external_exports.boolean(), "orchestrations": external_exports.array(ownedOrchestrationDtoSchema) });
+var coordinationEscalationDtoSchema = external_exports.strictObject({ "reference": external_exports.string(), "agentRequestId": external_exports.string().nullable(), "orchestrationId": external_exports.string(), "orchestrationState": external_exports.enum(["open", "closed", "revoked"]), "threadId": external_exports.string(), "executionRequestId": external_exports.string(), "objectiveId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "objectiveDisplayKey": external_exports.string().nullable(), "message": coordinationMessageDtoSchema });
+var agentRequestStatusSchema = external_exports.enum(["open", "resolved", "released_to_terminal", "expired", "cancelled"]);
+var coordinationAttentionItemDtoSchema = external_exports.strictObject({ "attention": external_exports.enum(["escalation", "idle_notice", "awaiting_reply"]), "answerable": external_exports.boolean(), "reference": external_exports.string().nullable(), "agentRequestId": external_exports.string().nullable(), "agentRequestStatus": agentRequestStatusSchema.nullable(), "ownerNotifiedAt": dateTimeSchema.nullable(), "orchestrationId": external_exports.string(), "orchestrationState": external_exports.enum(["open", "closed", "revoked"]), "threadId": external_exports.string(), "executionRequestId": external_exports.string(), "objectiveId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "objectiveDisplayKey": external_exports.string().nullable(), "message": coordinationMessageDtoSchema });
+var coordinationAttentionPageDtoSchema = external_exports.strictObject({ "items": external_exports.array(coordinationAttentionItemDtoSchema).max(50), "nextCursor": external_exports.string().nullable(), "totalCount": external_exports.int().min(0) });
+var missionSummarySeenResponseSchema = external_exports.object({ "seenAt": dateTimeSchema });
+var artifactDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string().nullable(), "sessionId": external_exports.string().nullable(), "deliveryId": external_exports.string().nullable(), "type": external_exports.string(), "label": external_exports.string(), "contentText": external_exports.string().nullable(), "contentJson": jsonValueSchema, "externalUrl": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
+var artifactListSchema = external_exports.array(artifactDtoSchema);
+var createArtifactBodySchema = external_exports.object({ "type": external_exports.string(), "label": external_exports.string(), "contentText": external_exports.exactOptional(external_exports.string().nullable()), "externalUrl": external_exports.exactOptional(external_exports.string().nullable()), "objectiveId": external_exports.exactOptional(external_exports.string().nullable()), "sessionId": external_exports.exactOptional(external_exports.string().nullable()), "sessionKey": external_exports.exactOptional(external_exports.string().nullable()) });
+var updateArtifactBodySchema = external_exports.object({ "expectedRevision": external_exports.int().min(1), "label": external_exports.exactOptional(external_exports.string()), "contentText": external_exports.exactOptional(external_exports.string().nullable()), "externalUrl": external_exports.exactOptional(external_exports.string().nullable()) });
+var sharedContextEntryDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "key": external_exports.string(), "value": jsonValueSchema, "valueKind": external_exports.enum(["string", "json"]), "tags": external_exports.array(external_exports.string()), "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
+var sharedContextEntryListSchema = external_exports.array(sharedContextEntryDtoSchema);
+var upsertSharedContextBodySchema = external_exports.object({ "key": external_exports.string(), "value": jsonValueSchema });
+var fileChangeDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "resourceKey": external_exports.string().nullable(), "filePath": external_exports.string(), "source": external_exports.enum(["declared_edit", "agent_declared"]).nullable(), "observedAt": dateTimeSchema, "hookHealth": external_exports.string().nullable() });
+var missionFileChangesDtoSchema = external_exports.strictObject({ "items": external_exports.array(fileChangeDtoSchema).max(200), "total": external_exports.int().min(0), "limit": external_exports.int() });
+var captureHealthEntryDtoSchema = external_exports.object({ "code": external_exports.string(), "firstAt": dateTimeSchema, "lastAt": dateTimeSchema });
+var captureSessionDtoSchema = external_exports.object({ "sessionId": external_exports.string(), "startedAt": dateTimeSchema, "bindingState": external_exports.enum(["bound", "unbound", "unknown"]), "callbackObservedAt": dateTimeSchema.nullable(), "health": external_exports.array(captureHealthEntryDtoSchema).max(16) });
+var objectiveFileChangesDtoSchema = external_exports.object({ "scope": external_exports.literal("server_objective"), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "items": external_exports.array(fileChangeDtoSchema).max(200), "total": external_exports.int().min(0), "limit": external_exports.int(), "truncated": external_exports.boolean(), "capture": external_exports.object({ "sessions": external_exports.array(captureSessionDtoSchema), "warnings": external_exports.array(external_exports.enum(["unbound", "bound_no_callback", "unknown_binding", "tool_activity_uncaptured"])) }), "instruction": external_exports.exactOptional(external_exports.string()) });
+var scheduleWeekDayDtoSchema = external_exports.object({ "dayNum": external_exports.int().min(0).max(6), "times": external_exports.array(external_exports.string()) });
+var scheduleDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "name": external_exports.string().nullable(), "periodType": external_exports.enum(["d", "w", "m"]), "periodInterval": external_exports.int().min(1), "weeksOfMonth": external_exports.array(external_exports.int().min(1).max(5)), "daysOfMonth": external_exports.array(external_exports.int().min(1).max(32)), "daysOfWeek": external_exports.array(scheduleWeekDayDtoSchema), "timezone": external_exports.string(), "startDate": external_exports.string().nullable(), "nextStatusKey": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
+var scheduleInputSchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string().nullable()), "periodType": external_exports.enum(["d", "w", "m"]), "periodInterval": external_exports.int().min(1), "weeksOfMonth": external_exports.exactOptional(external_exports.array(external_exports.int())), "daysOfMonth": external_exports.exactOptional(external_exports.array(external_exports.int())), "daysOfWeek": external_exports.exactOptional(external_exports.array(scheduleWeekDayDtoSchema)), "timezone": external_exports.string(), "startDate": external_exports.exactOptional(external_exports.string().nullable()), "nextStatusKey": external_exports.exactOptional(external_exports.string().nullable()) });
+var missionScheduleDtoSchema = external_exports.object({ "dueDatetime": dateTimeSchema.nullable(), "schedule": scheduleDtoSchema.nullable() });
+var previewScheduleBodySchema = external_exports.object({ "schedule": scheduleInputSchema, "itemDueDatetime": external_exports.exactOptional(external_exports.string().nullable()) });
+var schedulePreviewDtoSchema = external_exports.object({ "dueDatetime": dateTimeSchema });
+var missionBranchListDtoSchema = external_exports.object({ "branches": external_exports.array(external_exports.string()).max(1), "current": external_exports.string().nullable() });
+var branchActionBodySchema = external_exports.object({ "action": external_exports.enum(["integrate", "commit", "push_parent", "publish"]), "message": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string()), "confirmBusy": external_exports.exactOptional(external_exports.boolean()), "clientExecuted": external_exports.exactOptional(external_exports.boolean()), "summary": external_exports.exactOptional(external_exports.string()) });
+var generateCommitMessageBodySchema = external_exports.object({ "diff": external_exports.exactOptional(external_exports.string()) });
+var generateCommitMessageResultDtoSchema = external_exports.object({ "message": external_exports.string() });
+var branchPreparedBodySchema = external_exports.object({ "requestId": external_exports.exactOptional(external_exports.string().nullable()), "branchAutomation": external_exports.object({ "branchName": external_exports.string(), "baseBranch": external_exports.string(), "worktreePath": external_exports.string(), "resourceKey": external_exports.string(), "action": external_exports.enum(["create", "reuse", "new_cycle"]), "cycle": external_exports.exactOptional(external_exports.number()), "isolated": external_exports.exactOptional(external_exports.boolean()) }) });
+var forgetTerminalSessionBodySchema = external_exports.object({ "providerSessionId": external_exports.string(), "executionRequestId": external_exports.exactOptional(external_exports.string().nullable()) });
+var forgetTerminalSessionResultDtoSchema = external_exports.object({ "forgotten": external_exports.boolean(), "executionRequestId": external_exports.string().nullable() });
+var createObjectiveBodySchema = external_exports.object({ "missionId": external_exports.string(), "instructionText": external_exports.string(), "title": external_exports.exactOptional(external_exports.string().nullable()), "summary": external_exports.exactOptional(objectiveSummaryInputSchema), "state": external_exports.exactOptional(objectiveStateSchema), "autoAdvance": external_exports.exactOptional(external_exports.boolean()), "resourceKey": external_exports.exactOptional(external_exports.string().nullable()), "assignedAgent": external_exports.exactOptional(external_exports.string().nullable()), "model": external_exports.exactOptional(external_exports.string().nullable()), "reasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "launchConfigOverride": external_exports.exactOptional(agentLaunchConfigInputSchema.nullable()), "launchConfigAgent": external_exports.exactOptional(external_exports.string()) });
+var updateObjectiveBodySchema = external_exports.object({ "instructionText": external_exports.exactOptional(external_exports.string()), "title": external_exports.exactOptional(external_exports.string().nullable()), "summary": external_exports.exactOptional(objectiveSummaryInputSchema), "expectedSummaryRevision": external_exports.exactOptional(external_exports.int().min(0)), "expectedRevision": external_exports.exactOptional(external_exports.int().min(1)), "state": external_exports.exactOptional(objectiveStateSchema), "autoAdvance": external_exports.exactOptional(external_exports.boolean()), "position": external_exports.exactOptional(external_exports.int().min(0)), "assignedAgent": external_exports.exactOptional(external_exports.string().nullable()), "model": external_exports.exactOptional(external_exports.string().nullable()), "reasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "resourceKey": external_exports.exactOptional(external_exports.string().nullable()), "launchConfigOverride": external_exports.exactOptional(agentLaunchConfigInputSchema.nullable()), "launchConfigAgent": external_exports.exactOptional(external_exports.string()) });
+var launchObjectiveBodySchema = external_exports.object({ "launchChannel": external_exports.exactOptional(external_exports.enum(["cli"])), "agent": external_exports.string(), "model": external_exports.exactOptional(external_exports.string().nullable()), "reasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()), "launchConfigOverride": external_exports.exactOptional(agentLaunchConfigInputSchema.nullable()) });
+var objectivePromptDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "missionId": external_exports.string(), "prompt": external_exports.string() });
+var objectiveLaunchCommandDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "missionId": external_exports.string(), "command": external_exports.string() });
+var objectiveEffectiveLaunchConfigDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "missionId": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "launchConfig": agentLaunchConfigDtoSchema, "source": external_exports.enum(["objective", "resource_source", "user_target", "workspace", "none"]) });
+var resolveMissionItemBodySchema = external_exports.object({ "status": external_exports.enum(["done", "dismissed"]), "reason": external_exports.exactOptional(external_exports.string().max(280).nullable()) });
+var resolveHumanActionBodySchema = external_exports.object({ "status": external_exports.enum(["done", "dismissed"]), "outcome": external_exports.exactOptional(external_exports.enum(["mission_created", "objective_added"])), "outcomeRef": external_exports.exactOptional(external_exports.string().max(64)) });
+var activityFeedMissionObjectiveDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "displayId": external_exports.string(), "title": external_exports.string().nullable(), "state": objectiveStateSchema, "position": external_exports.int().min(0), "assignedAgent": external_exports.string().nullable(), "autoAdvance": external_exports.boolean(), "blocked": external_exports.boolean() });
+var activityFeedMissionItemDtoSchema = external_exports.object({ "id": external_exports.string(), "kind": external_exports.enum(["mission_run", "mission_delivered"]), "occurredAt": dateTimeSchema, "workspaceId": external_exports.string(), "workspaceName": external_exports.string(), "projectId": external_exports.string(), "projectName": external_exports.string(), "projectColor": external_exports.string().nullable(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "objectiveId": external_exports.string().nullable(), "objectiveDisplayId": external_exports.string().nullable(), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "runState": external_exports.enum(["launching", "executing", "delivered"]), "objectives": external_exports.array(activityFeedMissionObjectiveDtoSchema), "activeObjectiveIds": external_exports.array(external_exports.string()), "objectiveTitle": external_exports.string().nullable(), "instructionPreview": external_exports.string(), "summaryPreview": external_exports.string().nullable(), "agentIdentifier": external_exports.string().nullable(), "modelIdentifier": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "resourceKey": external_exports.string().nullable(), "startedAt": dateTimeSchema.nullable(), "latestEventSummary": external_exports.string().nullable(), "latestEventAt": dateTimeSchema.nullable() });
+var activityFeedQuestionItemDtoSchema = external_exports.object({ "id": external_exports.string(), "kind": external_exports.literal("blocking_question"), "occurredAt": dateTimeSchema, "workspaceId": external_exports.string(), "workspaceName": external_exports.string(), "projectId": external_exports.string(), "projectName": external_exports.string(), "projectColor": external_exports.string().nullable(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "objectiveId": external_exports.string().nullable(), "objectiveDisplayId": external_exports.string().nullable(), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "eventId": external_exports.string(), "agentRequestId": external_exports.string().nullable(), "delivery": external_exports.object({ "mode": external_exports.enum(["latch", "read_only"]) }), "question": external_exports.string(), "agentIdentifier": external_exports.string().nullable(), "askedAt": dateTimeSchema });
+var activityFeedDtoSchema = external_exports.object({ "items": external_exports.array(external_exports.union([activityFeedMissionItemDtoSchema, activityFeedQuestionItemDtoSchema])), "generatedAt": dateTimeSchema, "counts": external_exports.object({ "mission_run": external_exports.int().min(0), "blocking_question": external_exports.int().min(0), "mission_delivered": external_exports.int().min(0) }), "nextBefore": dateTimeSchema.nullable() });
+var objectiveTranscriptItemDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "missionRevision": external_exports.int().min(1), "statusType": statusTypeSchema, "projectName": external_exports.string(), "projectColor": external_exports.string().nullable(), "projectRevision": external_exports.int().min(1), "title": external_exports.string().nullable(), "instructionText": external_exports.string(), "state": objectiveStateSchema, "assignedAgent": external_exports.string().nullable(), "resourceKey": external_exports.string().nullable(), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "createdByWorkspaceUserId": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1), "currentTerminalSession": external_exports.exactOptional(external_exports.union([terminalSessionDtoSchema, external_exports.null()])) });
+var objectiveTranscriptPageDtoSchema = external_exports.object({ "items": external_exports.array(objectiveTranscriptItemDtoSchema).max(100), "nextBefore": external_exports.string().nullable(), "nextAfter": external_exports.string().nullable(), "newestCursor": external_exports.string().nullable(), "hasMore": external_exports.boolean() });
+var inboxItemDtoSchema = external_exports.object({ "id": external_exports.string(), "title": external_exports.string(), "objectives": external_exports.array(external_exports.string()).min(1).max(1), "dueDatetime": external_exports.string().nullable(), "priority": missionPrioritySchema.nullable(), "attachmentCount": external_exports.int().min(0), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
+var inboxItemListSchema = external_exports.array(inboxItemDtoSchema);
+var createInboxItemBodySchema = external_exports.object({ "title": external_exports.string(), "objectives": external_exports.array(external_exports.string()).min(1).max(1), "dueDatetime": external_exports.exactOptional(external_exports.string().nullable()), "priority": external_exports.exactOptional(missionPrioritySchema.nullable()) });
+var updateInboxItemBodySchema = external_exports.object({ "title": external_exports.exactOptional(external_exports.string()), "objectives": external_exports.exactOptional(external_exports.array(external_exports.string()).min(1).max(1)), "dueDatetime": external_exports.exactOptional(external_exports.string().nullable()), "priority": external_exports.exactOptional(missionPrioritySchema.nullable()) });
+var promoteInboxItemBodySchema = external_exports.object({ "projectId": external_exports.string() });
+var inboxMissionDtoSchema = external_exports.object({ ...missionDtoShape, "projectName": external_exports.string(), "projectColor": external_exports.string().nullable(), "reasons": external_exports.array(external_exports.enum(["overdue", "due_soon", "agent_next", "recent"])) });
+var inboxMissionsResponseSchema = external_exports.object({ "generatedAt": dateTimeSchema, "missions": external_exports.array(inboxMissionDtoSchema) });
+var profileDtoSchema = external_exports.object({ "userId": external_exports.string(), "displayName": external_exports.string(), "handle": external_exports.string().nullable(), "email": external_exports.string().nullable(), "avatarUrl": external_exports.string().nullable(), "agentInstructions": external_exports.string().nullable(), "editorScheme": external_exports.string().nullable(), "kind": external_exports.string(), "authProvider": external_exports.string().nullable(), "roles": external_exports.array(external_exports.string()), "createdAt": dateTimeSchema });
+var updateProfileBodySchema = external_exports.object({ "displayName": external_exports.exactOptional(external_exports.string()), "avatarUrl": external_exports.exactOptional(external_exports.string().nullable()), "agentInstructions": external_exports.exactOptional(external_exports.string().nullable()), "editorScheme": external_exports.exactOptional(external_exports.string().nullable()) });
+var defaultProjectPreferenceDtoSchema = external_exports.object({ "projectId": external_exports.string().nullable() });
+var setDefaultProjectBodySchema = external_exports.object({ "projectId": external_exports.string() });
+var userTokenStatusSchema = external_exports.enum(["active", "revoked", "expired", "rotated"]);
+var tokenScopeSchema = external_exports.enum(["full", "mission_lifecycle", "project_automation"]);
+var userTokenProjectDtoSchema = external_exports.object({ "id": external_exports.string(), "name": external_exports.string() });
+var userTokenDtoSchema = external_exports.object({ "id": external_exports.string(), "label": external_exports.string(), "tokenPrefix": external_exports.string(), "status": userTokenStatusSchema, "scope": tokenScopeSchema, "scopeGrants": external_exports.array(external_exports.string()), "projects": external_exports.array(userTokenProjectDtoSchema), "expiresAt": dateTimeSchema.nullable(), "lastUsedAt": dateTimeSchema.nullable(), "revokedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema });
+var userTokenListSchema = external_exports.array(userTokenDtoSchema);
+var createUserTokenBodySchema = external_exports.object({ "label": external_exports.string(), "expiresAt": external_exports.exactOptional(external_exports.string().nullable()), "scope": external_exports.exactOptional(tokenScopeSchema.nullable()), "projectIds": external_exports.exactOptional(external_exports.array(external_exports.string()).min(1).refine(hasUniqueItems, { error: "Expected unique items" })) });
+var createUserTokenResultDtoSchema = external_exports.object({ "token": userTokenDtoSchema, "secret": external_exports.string() });
+var updateUserTokenBodySchema = external_exports.object({ "label": external_exports.string() });
+var organizationDtoSchema = external_exports.object({ "id": external_exports.string(), "name": external_exports.string(), "logoUrl": external_exports.string().nullable(), "workspaceCount": external_exports.int().min(0), "isActive": external_exports.boolean(), "createdAt": dateTimeSchema });
+var organizationListSchema = external_exports.array(organizationDtoSchema);
+var workspaceDtoSchema = external_exports.object({ "id": external_exports.string(), "organizationId": external_exports.string(), "slug": external_exports.string(), "name": external_exports.string(), "kind": external_exports.string(), "isActive": external_exports.boolean(), "projectCount": external_exports.int().min(0), "memberCount": external_exports.int().min(0), "sqlStudioEnabled": external_exports.boolean(), "createdAt": dateTimeSchema });
+var workspaceListSchema = external_exports.array(workspaceDtoSchema);
+var metaDtoShape = { "organization": organizationDtoSchema.nullable(), "organizations": external_exports.array(organizationDtoSchema), "workspaces": external_exports.array(workspaceDtoSchema), "workspace": workspaceDtoSchema.nullable(), "defaultProjectId": external_exports.string().nullable() };
+var metaDtoSchema = external_exports.object(metaDtoShape);
+var createOrganizationOnboardingBodySchema = external_exports.object({ "organizationName": external_exports.string(), "workspaceName": external_exports.exactOptional(external_exports.string()), "workspaceSlug": external_exports.exactOptional(external_exports.string()) });
+var updateOrganizationBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "logoUrl": external_exports.exactOptional(external_exports.string().nullable()) });
+var organizationAdminDtoSchema = external_exports.object({ "userId": external_exports.string(), "displayName": external_exports.string(), "handle": external_exports.string().nullable(), "email": external_exports.string().nullable(), "avatarUrl": external_exports.string().nullable() });
+var organizationAdminListSchema = external_exports.array(organizationAdminDtoSchema);
+var addOrganizationAdminBodySchema = external_exports.object({ "userId": external_exports.string() });
+var createWorkspaceBodySchema = external_exports.object({ "organizationId": external_exports.string(), "name": external_exports.string(), "slug": external_exports.exactOptional(external_exports.string()) });
+var updateWorkspaceBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "sqlStudioEnabled": external_exports.exactOptional(external_exports.boolean()) });
+var workspaceRoleKeySchema = external_exports.enum(["ADMIN", "MANAGER", "MEMBER"]);
+var workspaceMemberDtoSchema = external_exports.object({ "workspaceUserId": external_exports.string(), "userId": external_exports.string(), "displayName": external_exports.string(), "handle": external_exports.string().nullable(), "email": external_exports.string().nullable(), "kind": external_exports.string(), "roleKeys": external_exports.array(external_exports.string()), "isAdmin": external_exports.boolean(), "isOperator": external_exports.boolean(), "joinedAt": dateTimeSchema, "avatarUrl": external_exports.string().nullable() });
+var workspaceMemberListSchema = external_exports.array(workspaceMemberDtoSchema);
+var updateWorkspaceMemberRoleBodySchema = external_exports.object({ "roleKey": external_exports.string() });
+var workspaceInvitationStatusSchema = external_exports.enum(["pending", "accepted", "revoked", "expired"]);
+var workspaceInvitationDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "email": external_exports.string(), "roleKey": workspaceRoleKeySchema, "status": workspaceInvitationStatusSchema, "tokenPrefix": external_exports.string(), "expiresAt": dateTimeSchema, "createdAt": dateTimeSchema });
+var workspaceInvitationListSchema = external_exports.array(workspaceInvitationDtoSchema);
+var inviteWorkspaceMemberBodySchema = external_exports.object({ "email": external_exports.string(), "roleKey": external_exports.exactOptional(external_exports.string()) });
+var inviteWorkspaceMemberResultDtoSchema = external_exports.object({ "invitation": workspaceInvitationDtoSchema, "acceptUrl": external_exports.exactOptional(external_exports.string()) });
+var acceptWorkspaceInvitationBodySchema = external_exports.object({ "token": external_exports.string() });
+var authProvidersDtoSchema = external_exports.object({ "email": external_exports.literal(true), "github": external_exports.boolean() });
+var serverMetaDtoSchema = external_exports.object({ ...metaDtoShape, "databasePath": external_exports.string(), "backendMode": external_exports.enum(["local", "cloud"]), "web": external_exports.object({ "host": external_exports.string(), "port": external_exports.int().min(0).max(65535), "url": external_exports.string() }), "sqlStudio": external_exports.object({ "enabled": external_exports.boolean(), "url": external_exports.string().nullable() }), "authProviders": authProvidersDtoSchema, "capabilities": external_exports.object({ "projects": external_exports.literal(true), "missions": external_exports.literal(true), "objectives": external_exports.literal(true), "realtime": external_exports.literal(true), "sqlStudio": external_exports.boolean(), "launchAgents": external_exports.literal(true), "executionTargets": external_exports.literal(false), "localTarget": external_exports.enum(["in_process_server", "unavailable"]), "mcp": external_exports.boolean() }) });
+var authorizedWorkspaceDtoSchema = external_exports.object({ "workspaceId": external_exports.string(), "workspaceUserId": external_exports.string(), "organizationId": external_exports.string(), "slug": external_exports.string(), "name": external_exports.string(), "kind": external_exports.string(), "roleKeys": external_exports.array(external_exports.string()) });
+var authorizedWorkspaceDiscoveryDtoSchema = external_exports.object({ "organizationId": external_exports.string().nullable(), "organizations": external_exports.array(organizationDtoSchema), "workspaces": external_exports.array(authorizedWorkspaceDtoSchema), "selectionRequired": external_exports.boolean() });
+var messageErrorBodySchema = external_exports.object({ "message": external_exports.string(), "code": external_exports.exactOptional(external_exports.string()) });
+var oAuthHandoffExchangeBodySchema = external_exports.object({ "ticket": external_exports.string() });
+var oAuthHandoffExchangeResultDtoSchema = external_exports.object({ "token": external_exports.string() });
+var notificationTypeSchema = external_exports.enum(["mission_awaiting_review", "agent_question", "mission_complete", "mission_failed", "agent_started", "returned_to_execute"]);
+var notificationPreferenceTypeSchema = external_exports.enum(["mission_awaiting_review", "agent_question", "mission_complete", "mission_failed", "agent_started", "returned_to_execute"]);
+var notificationTransportSchema = external_exports.enum(["apns", "realtime", "in_app"]);
+var notificationModeSchema = external_exports.enum(["alert", "silent", "off"]);
+var pushNotificationCategorySchema = external_exports.enum(["mission_awaiting_review", "agent_question", "mission_complete", "mission_failed"]);
+var notificationDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "type": notificationTypeSchema, "missionId": external_exports.string(), "objectiveId": external_exports.string().nullable(), "createdAt": dateTimeSchema, "readAt": dateTimeSchema.nullable(), "revision": external_exports.int().min(1), "presentation": external_exports.object({ "body": external_exports.string() }) });
+var notificationListSchema = external_exports.array(notificationDtoSchema);
+var notificationRevisionBodySchema = external_exports.object({ "expectedRevision": external_exports.int().min(1) });
+var notificationPreferenceDtoSchema = external_exports.object({ "type": notificationPreferenceTypeSchema, "transport": notificationTransportSchema, "mode": notificationModeSchema });
+var notificationPreferencesDtoSchema = external_exports.object({ "enabled": external_exports.boolean(), "preferences": external_exports.array(notificationPreferenceDtoSchema) });
+var updateNotificationPreferencesBodySchema = external_exports.strictObject({ "enabled": external_exports.exactOptional(external_exports.boolean()), "preferences": external_exports.exactOptional(external_exports.array(notificationPreferenceDtoSchema)) });
+var apnsEnvironmentSchema = external_exports.enum(["sandbox", "production"]);
+var registerLiveActivityPushTokenBodySchema = external_exports.object({ "pushToken": external_exports.string(), "environment": apnsEnvironmentSchema, "bundleId": external_exports.string(), "startedByPush": external_exports.exactOptional(external_exports.boolean()) });
+var registerLiveActivityStartTokenBodySchema = external_exports.object({ "startToken": external_exports.string(), "environment": apnsEnvironmentSchema, "bundleId": external_exports.string(), "activityType": external_exports.exactOptional(external_exports.string()), "appVersion": external_exports.exactOptional(external_exports.string()) });
+var revokeLiveActivityStartTokenBodySchema = external_exports.object({ "startToken": external_exports.string() });
+var registerDevicePushTokenBodySchema = external_exports.object({ "deviceToken": external_exports.string(), "environment": apnsEnvironmentSchema, "bundleId": external_exports.string(), "appVersion": external_exports.exactOptional(external_exports.string()) });
+var revokeDevicePushTokenBodySchema = external_exports.object({ "deviceToken": external_exports.string() });
+var webhookEventTypeSchema = external_exports.enum(["mission.delivered", "mission.status_changed", "objective.completed", "mission.blocked", "mission.unblocked"]);
+var webhookPayloadModeSchema = external_exports.enum(["thin", "full"]);
+var webhookDisabledReasonSchema = external_exports.enum(["manual", "failures", "owner_revoked"]);
+var webhookSubscriptionDtoSchema = external_exports.object({ "id": external_exports.string(), "projectId": external_exports.string().nullable(), "name": external_exports.string(), "endpointUrl": external_exports.string(), "isInternal": external_exports.boolean(), "eventTypes": external_exports.array(webhookEventTypeSchema), "payloadMode": webhookPayloadModeSchema, "enabled": external_exports.boolean(), "disabledReason": webhookDisabledReasonSchema.nullable(), "consecutiveFailures": external_exports.int().min(0), "lastSuccessAt": dateTimeSchema.nullable(), "lastFailureAt": dateTimeSchema.nullable(), "createdByWorkspaceUserId": external_exports.string(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
+var webhookSubscriptionListSchema = external_exports.array(webhookSubscriptionDtoSchema);
+var createWebhookSubscriptionBodySchema = external_exports.object({ "workspaceId": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string().nullable()), "name": external_exports.string(), "endpointUrl": external_exports.string(), "eventTypes": external_exports.array(webhookEventTypeSchema).min(1), "payloadMode": external_exports.exactOptional(webhookPayloadModeSchema.nullable()) });
+var updateWebhookSubscriptionBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "endpointUrl": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string().nullable()), "eventTypes": external_exports.exactOptional(external_exports.array(webhookEventTypeSchema).min(1)), "payloadMode": external_exports.exactOptional(webhookPayloadModeSchema), "enabled": external_exports.exactOptional(external_exports.boolean()) });
+var createWebhookSubscriptionResultDtoSchema = external_exports.object({ "subscription": webhookSubscriptionDtoSchema, "secret": external_exports.string() });
+var webhookTestResultDtoSchema = external_exports.object({ "ok": external_exports.literal(true), "responseStatus": external_exports.int() });
+var webhookDeliveryAttemptDtoSchema = external_exports.object({ "id": external_exports.string(), "outboxMessageId": external_exports.string(), "eventType": external_exports.string(), "attemptNumber": external_exports.int().min(1), "responseStatus": external_exports.int().nullable(), "responseSnippet": external_exports.string().nullable(), "error": external_exports.string().nullable(), "durationMs": external_exports.int().min(0).nullable(), "attemptedAt": dateTimeSchema });
+var webhookDeliveryAttemptsPageDtoSchema = external_exports.object({ "attempts": external_exports.array(webhookDeliveryAttemptDtoSchema), "hasMore": external_exports.boolean() });
+var storageBucketKeySchema = external_exports.enum(["user-images", "workspace-images", "organization-images", "attachments"]);
+var rawImageUploadBodySchema = binaryBodySchema;
+var binaryDownloadSchema = binaryBodySchema;
+var storedImageDtoSchema = external_exports.object({ "id": external_exports.string(), "bucketKey": storageBucketKeySchema, "storageKey": external_exports.string(), "filename": external_exports.string(), "contentType": external_exports.enum(["image/png", "image/jpeg", "image/gif", "image/webp"]), "sizeBytes": external_exports.int().min(1).max(8388608), "url": external_exports.string(), "createdAt": dateTimeSchema });
+var entityChangeOperationSchema = external_exports.enum(["insert", "update", "delete", "restore"]);
+var entityChangeDtoSchema = external_exports.object({ "seq": external_exports.int().min(1), "workspaceId": external_exports.string(), "entityType": external_exports.string(), "entityId": external_exports.string(), "operation": entityChangeOperationSchema, "projectId": external_exports.string().nullable(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "changedFields": external_exports.array(external_exports.string()), "occurredAt": dateTimeSchema });
+var syncChangesDtoSchema = external_exports.object({ "changes": external_exports.array(entityChangeDtoSchema), "cursor": external_exports.int().min(0), "hasMore": external_exports.boolean() });
+var realtimeChangeEventDtoSchema = external_exports.object({ "type": external_exports.literal("change"), "changes": external_exports.array(entityChangeDtoSchema), "cursor": external_exports.int().min(0) });
+var realtimeStreamEventSchema = external_exports.union([external_exports.object({ "type": external_exports.literal("hello"), "cursor": external_exports.int().min(0), "replayComplete": external_exports.exactOptional(external_exports.literal(true)) }), realtimeChangeEventDtoSchema, external_exports.object({ "type": external_exports.literal("refresh") }), external_exports.object({ "type": external_exports.literal("snapshot_required"), "cursor": external_exports.int().min(0) })]);
+var oAuthScopeSchema = external_exports.enum(["overlord.workspace.read", "overlord.mission.read", "overlord.mission.write", "overlord.session.write"]);
+var oAuthProtectedResourceMetadataSchema = external_exports.object({ "resource": external_exports.string(), "authorization_servers": external_exports.array(external_exports.string()), "bearer_methods_supported": external_exports.array(external_exports.literal("header")), "resource_documentation": external_exports.string(), "scopes_supported": external_exports.array(oAuthScopeSchema) });
+var oAuthAuthorizationServerMetadataSchema = external_exports.object({ "issuer": external_exports.string(), "authorization_endpoint": external_exports.string(), "token_endpoint": external_exports.string(), "registration_endpoint": external_exports.string(), "revocation_endpoint": external_exports.string(), "response_types_supported": external_exports.array(external_exports.literal("code")), "grant_types_supported": external_exports.array(external_exports.literal("authorization_code")), "code_challenge_methods_supported": external_exports.array(external_exports.literal("S256")), "token_endpoint_auth_methods_supported": external_exports.array(external_exports.literal("none")), "scopes_supported": external_exports.array(oAuthScopeSchema) });
+var oAuthErrorBodySchema = external_exports.object({ "error": external_exports.string(), "error_description": external_exports.string() });
+var oAuthClientRegistrationBodySchema = external_exports.object({ "redirect_uris": external_exports.array(external_exports.string()), "client_name": external_exports.exactOptional(external_exports.string()) });
+var oAuthClientRegistrationDtoSchema = external_exports.object({ "client_id": external_exports.string(), "client_name": external_exports.string(), "redirect_uris": external_exports.array(external_exports.string()), "grant_types": external_exports.array(external_exports.literal("authorization_code")), "response_types": external_exports.array(external_exports.literal("code")), "token_endpoint_auth_method": external_exports.literal("none"), "client_id_issued_at": external_exports.int() });
+var oAuthTokenRequestBodySchema = external_exports.object({ "grant_type": external_exports.literal("authorization_code"), "code": external_exports.string(), "client_id": external_exports.string(), "redirect_uri": external_exports.string(), "code_verifier": external_exports.string(), "resource": external_exports.string() });
+var oAuthTokenResponseDtoSchema = external_exports.object({ "access_token": external_exports.string(), "token_type": external_exports.literal("Bearer"), "expires_in": external_exports.literal(7776e3), "scope": external_exports.string() });
+var oAuthRevokeBodySchema = external_exports.object({ "token": external_exports.exactOptional(external_exports.string()) });
+var oAuthAuthorizationRequestBodyShape = { "response_type": external_exports.exactOptional(external_exports.literal("code")), "client_id": external_exports.exactOptional(external_exports.string()), "redirect_uri": external_exports.exactOptional(external_exports.string()), "code_challenge_method": external_exports.exactOptional(external_exports.literal("S256")), "code_challenge": external_exports.exactOptional(external_exports.string()), "resource": external_exports.exactOptional(external_exports.string()), "scope": external_exports.exactOptional(external_exports.string()), "state": external_exports.exactOptional(external_exports.string()) };
+var oAuthAuthorizationRequestBodySchema = external_exports.object(oAuthAuthorizationRequestBodyShape);
+var oAuthConsentWorkspaceDtoSchema = external_exports.object({ "workspaceId": external_exports.string(), "workspaceUserId": external_exports.string(), "slug": external_exports.string(), "name": external_exports.string(), "kind": external_exports.string(), "roleKeys": external_exports.array(external_exports.string()) });
+var oAuthConsentOrganizationDtoSchema = external_exports.object({ "id": external_exports.string(), "name": external_exports.string(), "workspaces": external_exports.array(oAuthConsentWorkspaceDtoSchema) });
+var oAuthAuthorizationRequestInfoDtoSchema = external_exports.object({ "clientName": external_exports.string(), "redirectUri": external_exports.string(), "redirectHost": external_exports.string(), "resource": external_exports.string(), "scopes": external_exports.array(oAuthScopeSchema), "state": external_exports.string(), "organizations": external_exports.array(oAuthConsentOrganizationDtoSchema) });
+var oAuthApproveBodySchema = external_exports.object({ ...oAuthAuthorizationRequestBodyShape, "decision": external_exports.enum(["approve", "deny"]), "organizationId": external_exports.exactOptional(external_exports.string()), "allWorkspaces": external_exports.exactOptional(external_exports.boolean()), "workspaceIds": external_exports.exactOptional(external_exports.array(external_exports.string())) });
+var oAuthApproveResultDtoSchema = external_exports.object({ "redirectTo": external_exports.string() });
+var jsonRpcIdSchema = external_exports.union([external_exports.string(), external_exports.number(), external_exports.null()]);
+var jsonRpcRequestSchema = external_exports.object({ "jsonrpc": external_exports.literal("2.0"), "id": external_exports.exactOptional(jsonRpcIdSchema), "method": external_exports.string(), "params": external_exports.exactOptional(jsonValueSchema) });
+var jsonRpcResponseSchema = external_exports.union([external_exports.strictObject({ "jsonrpc": external_exports.literal("2.0"), "id": external_exports.exactOptional(jsonRpcIdSchema), "result": jsonValueSchema }), external_exports.strictObject({ "jsonrpc": external_exports.literal("2.0"), "id": jsonRpcIdSchema, "error": external_exports.object({ "code": external_exports.literal([-32600, -32601, -32602, -32e3]), "message": external_exports.string() }) })]);
+var accountConnectionProviderSchema = external_exports.enum(["knowledgebase", "everhour", "github"]);
+var accountConnectionScopeSchema = external_exports.enum(["organization", "profile"]);
+var accountConnectionCredentialKindSchema = external_exports.enum(["oauth", "api_key"]);
+var accountConnectionStateSchema = external_exports.enum(["pending", "connected", "reauthorization_required", "disconnected"]);
+var accountConnectionUnavailableReasonSchema = external_exports.enum(["not_offered_on_edition", "not_configured", "encryption_not_configured"]);
+var accountConnectionDtoSchema = external_exports.object({ "id": external_exports.string(), "provider": accountConnectionProviderSchema, "organizationId": external_exports.string().nullable(), "scope": accountConnectionScopeSchema, "credentialKind": accountConnectionCredentialKindSchema, "account": external_exports.object({ "id": external_exports.string().nullable(), "label": external_exports.string().nullable(), "avatarUrl": external_exports.string().nullable() }).nullable(), "scopes": external_exports.array(external_exports.string()), "lastValidatedAt": dateTimeSchema.nullable(), "serverUrl": external_exports.string(), "state": accountConnectionStateSchema, "authorizedWorkspaces": external_exports.array(external_exports.string()), "lastErrorCode": external_exports.string().nullable(), "connectedAt": dateTimeSchema.nullable(), "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
+var accountConnectionProviderStatusDtoSchema = external_exports.object({ "provider": accountConnectionProviderSchema, "scope": accountConnectionScopeSchema, "credentialKind": accountConnectionCredentialKindSchema, "available": external_exports.boolean(), "reason": accountConnectionUnavailableReasonSchema.nullable() });
+var accountConnectionListResponseSchema = external_exports.object({ "items": external_exports.array(accountConnectionDtoSchema), "providers": external_exports.exactOptional(external_exports.array(accountConnectionProviderStatusDtoSchema)) });
+var startAccountConnectionBodySchema = external_exports.object({ "provider": accountConnectionProviderSchema, "returnTo": external_exports.enum(["mobile", "web"]), "returnPath": external_exports.exactOptional(external_exports.string().max(512).nullable()) });
+var startAccountConnectionResponseSchema = external_exports.object({ "connectionId": external_exports.string(), "authorizeUrl": external_exports.string(), "expiresAt": dateTimeSchema });
+var setAccountConnectionApiKeyBodySchema = external_exports.object({ "provider": accountConnectionProviderSchema, "apiKey": external_exports.string().max(512) });
+var knowledgebaseClientMetadataDtoSchema = external_exports.object({ "client_id": external_exports.string(), "client_name": external_exports.literal("Overlord"), "client_uri": external_exports.string(), "redirect_uris": external_exports.array(external_exports.string()), "grant_types": external_exports.array(external_exports.enum(["authorization_code", "refresh_token"])), "response_types": external_exports.array(external_exports.literal("code")), "token_endpoint_auth_method": external_exports.literal("none"), "scope": external_exports.string() });
+var runQueueEntryStateSchema = external_exports.enum(["waiting", "blocked", "dispatched", "running"]);
+var runQueueWaitingReasonSchema = external_exports.enum(["mission_busy", "resource_disconnected", "retry_pending"]);
+var executionRequestStatusSchema = external_exports.enum(["queued", "claimed", "launching", "launched", "failed", "cleared", "cancelled", "expired", "delegated"]);
+var runQueueEntryDtoSchema = external_exports.object({ "id": external_exports.string(), "queueId": external_exports.string(), "position": external_exports.int().min(1), "state": runQueueEntryStateSchema, "blockedReason": external_exports.string().nullable(), "waitingReason": runQueueWaitingReasonSchema.nullable(), "waitingOnObjectiveId": external_exports.string().nullable(), "waitingOnObjectiveDisplayId": external_exports.string().nullable(), "attemptCount": external_exports.int().min(0), "objectiveId": external_exports.string(), "objectiveDisplayId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "assignedAgent": external_exports.string().nullable(), "resourceKey": external_exports.string().nullable(), "enqueuedAt": dateTimeSchema, "executionRequestId": external_exports.string().nullable(), "executionRequest": external_exports.object({ "status": executionRequestStatusSchema, "lastError": external_exports.string().nullable(), "claimedByDeviceId": external_exports.string().nullable(), "claimedByExecutionTargetId": external_exports.string().nullable(), "executionTargetId": external_exports.string().nullable(), "createdAt": dateTimeSchema, "claimedAt": dateTimeSchema.nullable(), "launchStartedAt": dateTimeSchema.nullable(), "launchCompletedAt": dateTimeSchema.nullable(), "updatedAt": dateTimeSchema }).nullable(), "diagnosticCode": external_exports.enum(["terminal_request_dispatched", "running_without_live_request"]).nullable() });
+var runQueueDtoSchema = external_exports.object({ "id": external_exports.string(), "projectId": external_exports.string(), "name": external_exports.string(), "isDefault": external_exports.boolean(), "missionId": external_exports.string().nullable(), "missionDisplayId": external_exports.string().nullable(), "paused": external_exports.boolean(), "position": external_exports.number(), "entries": external_exports.array(runQueueEntryDtoSchema), "running": runQueueEntryDtoSchema.nullable() });
+var projectRunQueuesDtoSchema = external_exports.object({ "projectId": external_exports.string(), "queues": external_exports.array(runQueueDtoSchema) });
+var createRunQueueBodySchema = external_exports.object({ "name": external_exports.string(), "missionId": external_exports.exactOptional(external_exports.string().nullable()) });
+var reorderProjectRunQueuesBodySchema = external_exports.object({ "orderedQueueIds": external_exports.array(external_exports.string()) });
+var enqueueRunQueueEntryBodySchema = external_exports.object({ "objectiveId": external_exports.string(), "queueId": external_exports.exactOptional(external_exports.string()), "afterEntryId": external_exports.exactOptional(external_exports.string()), "position": external_exports.exactOptional(external_exports.number()), "cascade": external_exports.exactOptional(external_exports.boolean()) });
+var updateRunQueueBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "paused": external_exports.exactOptional(external_exports.boolean()) });
+var deleteRunQueueBodySchema = external_exports.object({ "moveEntriesTo": external_exports.exactOptional(external_exports.string()) });
+var reorderRunQueueBodySchema = external_exports.object({ "orderedEntryIds": external_exports.array(external_exports.string()) });
+var updateRunQueueEntryBodySchema = external_exports.object({ "retry": external_exports.exactOptional(external_exports.boolean()), "queueId": external_exports.exactOptional(external_exports.string()), "afterEntryId": external_exports.exactOptional(external_exports.string()), "position": external_exports.exactOptional(external_exports.number()) });
+var deleteRunQueueEntryBodySchema = external_exports.object({ "force": external_exports.exactOptional(external_exports.boolean()) });
+var runQueueRemovalDtoSchema = external_exports.object({ "removed": external_exports.literal(true), "projectId": external_exports.string() });
+var runQueueEntryRemovalDtoSchema = external_exports.object({ "removed": external_exports.literal(true), "forced": external_exports.boolean(), "objectiveId": external_exports.string(), "previousState": runQueueEntryStateSchema, "objectiveReset": external_exports.boolean(), "clearedExecutionRequests": external_exports.int().min(0), "removedEmptyQueueId": external_exports.string().nullable() });
+var executionTargetRunnerRegistrationDtoSchema = external_exports.object({ "id": external_exports.string(), "executionTargetId": external_exports.string(), "runnerInstanceId": external_exports.string(), "relation": external_exports.enum(["native", "adopted"]), "label": external_exports.string().nullable(), "runnerVersion": external_exports.string().nullable(), "supportedAgents": external_exports.array(external_exports.string()), "health": external_exports.string(), "lastHeartbeatAt": dateTimeSchema.nullable(), "lastErrorCode": external_exports.string().nullable() });
+var workspaceExecutionTargetDtoSchema = external_exports.object({ "id": external_exports.string(), "type": external_exports.string(), "label": external_exports.string(), "status": external_exports.enum(["active", "disabled", "unavailable"]), "ownerDisplayName": external_exports.string().nullable(), "reachable": external_exports.boolean(), "lastSeenAt": dateTimeSchema.nullable(), "activeMemberAccessCount": external_exports.int().min(0), "hasCurrentUserAccess": external_exports.boolean(), "unavailableReason": external_exports.string().nullable(), "runnerRegistrations": external_exports.array(executionTargetRunnerRegistrationDtoSchema) });
+var workspaceExecutionTargetListSchema = external_exports.array(workspaceExecutionTargetDtoSchema);
+var registerExecutionTargetBodySchema = external_exports.object({ "label": external_exports.exactOptional(external_exports.string()) });
+var updateWorkspaceExecutionTargetBodySchema = external_exports.object({ "label": external_exports.exactOptional(external_exports.string()), "status": external_exports.exactOptional(external_exports.enum(["active", "disabled"])) });
+var eligibleExecutionTargetDtoSchema = external_exports.object({ "executionTargetId": external_exports.string(), "type": external_exports.string(), "label": external_exports.string(), "deviceLabel": external_exports.string().nullable(), "reachable": external_exports.boolean(), "primaryResourceConnected": external_exports.boolean() });
+var projectExecutionTargetDtoSchema = external_exports.object({ "selectedExecutionTargetId": external_exports.string().nullable(), "eligibleTargets": external_exports.array(eligibleExecutionTargetDtoSchema) });
+var updateProjectExecutionTargetBodySchema = external_exports.object({ "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()) });
+var targetObservationStateSchema = external_exports.enum(["available", "missing", "unreachable", "permission_denied", "not_git_repository", "unknown"]);
+var reportResourceObservationsBodySchema = external_exports.object({ "observations": external_exports.array(external_exports.object({ "resourceId": external_exports.string(), "state": targetObservationStateSchema, "gitRoot": external_exports.exactOptional(external_exports.string().nullable()), "branch": external_exports.exactOptional(external_exports.string().nullable()), "commit": external_exports.exactOptional(external_exports.string().nullable()), "observedAt": external_exports.string() })).min(1) });
+var reportMissionBranchObservationsBodySchema = external_exports.object({ "observations": external_exports.array(external_exports.object({ "missionId": external_exports.string(), "resourceKey": external_exports.string(), "status": external_exports.enum(["created", "published", "merged_unpushed", "merged"]), "dirty": external_exports.boolean(), "worktreePath": external_exports.exactOptional(external_exports.string().nullable()), "observedAt": external_exports.string() })).min(1) });
+var recordedObservationsDtoSchema = external_exports.object({ "recorded": external_exports.int().min(1) });
+var agentCatalogModelDtoSchema = external_exports.object({ "id": external_exports.string(), "displayName": external_exports.string(), "reasoningOptions": external_exports.array(external_exports.string()), "enabled": external_exports.boolean() });
+var agentCatalogLiveSourceDtoSchema = external_exports.object({ "harnessVersion": external_exports.string().nullable(), "reportedAt": external_exports.string() });
+var agentCatalogAgentDtoSchema = external_exports.object({ "key": external_exports.string(), "label": external_exports.string(), "availableByDefault": external_exports.boolean(), "models": external_exports.array(agentCatalogModelDtoSchema), "defaultModel": external_exports.string().nullable(), "defaultReasoningEffort": external_exports.string().nullable(), "reasoningLabel": external_exports.string(), "liveSource": external_exports.exactOptional(agentCatalogLiveSourceDtoSchema) });
+var agentCatalogDtoSchema = external_exports.object({ "agents": external_exports.array(agentCatalogAgentDtoSchema), "defaultAgent": external_exports.string(), "defaultModel": external_exports.string().nullable() });
+var agentLiveModelsReportBodySchema = external_exports.object({ "agent": external_exports.string(), "harnessVersion": external_exports.exactOptional(external_exports.string().nullable()), "models": external_exports.array(external_exports.object({ "id": external_exports.string(), "displayName": external_exports.exactOptional(external_exports.string()), "reasoningOptions": external_exports.exactOptional(external_exports.array(external_exports.string())), "isDefault": external_exports.exactOptional(external_exports.boolean()), "defaultReasoningEffort": external_exports.exactOptional(external_exports.string().nullable()) })).min(1).max(200) });
+var updateAgentCatalogBodySchema = external_exports.object({ "agents": external_exports.array(external_exports.object({ "key": external_exports.string(), "label": external_exports.string(), "availableByDefault": external_exports.exactOptional(external_exports.boolean()), "models": external_exports.array(external_exports.object({ "id": external_exports.string(), "displayName": external_exports.exactOptional(external_exports.string()), "reasoningOptions": external_exports.exactOptional(external_exports.array(external_exports.string())), "enabled": external_exports.exactOptional(external_exports.boolean()) })).min(1), "defaultModel": external_exports.exactOptional(external_exports.string().nullable()), "defaultReasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "reasoningLabel": external_exports.exactOptional(external_exports.string()) })) });
+var executionProviderDtoSchema = external_exports.object({ "kind": external_exports.enum(["direct", "latch"]), "executable": external_exports.string() });
+var terminalProfileDtoSchema = external_exports.object({ "launcher": external_exports.string().nullable(), "placement": external_exports.string(), "chord": external_exports.string().nullable(), "background": external_exports.boolean(), "executionProvider": executionProviderDtoSchema.nullable(), "openViewerOnLaunch": external_exports.boolean().nullable() });
+var launchSessionDefaultsDtoSchema = external_exports.object({ "executionProvider": executionProviderDtoSchema, "openViewerOnLaunch": external_exports.boolean(), "worktreeBranchAutomationEnabled": external_exports.boolean() });
+var launchSessionSourceSchema = external_exports.enum(["target", "user_default"]);
+var resolvedLaunchSessionDtoSchema = external_exports.object({ "version": external_exports.literal(1), "executionProvider": executionProviderDtoSchema, "viewer": external_exports.object({ "kind": external_exports.enum(["iterm", "terminal", "inline", "custom"]), "launcher": external_exports.string().nullable(), "openOnLaunch": external_exports.boolean(), "openAs": external_exports.enum(["window", "tab"]), "background": external_exports.boolean() }), "executionProviderSource": launchSessionSourceSchema, "viewerOpenSource": launchSessionSourceSchema });
+var launchSettingsDtoSchema = external_exports.object({ "executionTargetId": external_exports.string().nullable(), "deviceLabel": external_exports.string().nullable(), "agentConfigs": external_exports.record(external_exports.string(), agentLaunchConfigDtoSchema), "terminalProfile": terminalProfileDtoSchema, "launchSessionDefaults": launchSessionDefaultsDtoSchema, "resolvedLaunchSession": resolvedLaunchSessionDtoSchema.nullable(), "worktreeBranchAutomationEnabled": external_exports.boolean() });
+var updateAgentLaunchConfigBodySchema = external_exports.object({ "preCommand": external_exports.exactOptional(external_exports.string()), "flags": external_exports.exactOptional(external_exports.array(agentLaunchFlagInputSchema)), "harnessMode": external_exports.exactOptional(agentHarnessModeSchema.nullable()) });
+var updateTerminalProfileBodySchema = external_exports.object({ "launcher": external_exports.exactOptional(external_exports.string().nullable()), "placement": external_exports.exactOptional(external_exports.enum(["window", "tab", "chord"])), "chord": external_exports.exactOptional(external_exports.string().nullable()), "background": external_exports.exactOptional(external_exports.boolean()), "executionProvider": external_exports.exactOptional(executionProviderDtoSchema.nullable()), "openViewerOnLaunch": external_exports.exactOptional(external_exports.boolean().nullable()) });
+var updateLaunchSessionDefaultsBodySchema = external_exports.object({ "executionProvider": external_exports.exactOptional(executionProviderDtoSchema.nullable()), "openViewerOnLaunch": external_exports.exactOptional(external_exports.boolean().nullable()), "worktreeBranchAutomationEnabled": external_exports.exactOptional(external_exports.boolean().nullable()) });
+var updateWorktreeBranchAutomationBodySchema = external_exports.object({ "enabled": external_exports.exactOptional(external_exports.boolean()) });
+var launchPreferenceDtoSchema = external_exports.object({ "selectedAgent": external_exports.string().nullable(), "selectedModel": external_exports.string().nullable(), "selectedReasoningEffort": external_exports.string().nullable() });
+var updateLaunchPreferenceBodySchema = external_exports.object({ "selectedAgent": external_exports.exactOptional(external_exports.string().nullable()), "selectedModel": external_exports.exactOptional(external_exports.string().nullable()), "selectedReasoningEffort": external_exports.exactOptional(external_exports.string().nullable()) });
+var localTargetBridgeCallBodySchema = external_exports.object({ "capability": external_exports.string(), "input": jsonValueSchema });
+var capabilityTargetMetadataDtoSchema = external_exports.object({ "executionTargetId": external_exports.string().nullable(), "deviceLabel": external_exports.string().nullable(), "transport": external_exports.enum(["in_process", "desktop_bridge", "runner_queue", "fake"]) });
+var localTargetErrorCodeSchema = external_exports.enum(["LOCAL_TARGET_REQUIRED", "LOCAL_TARGET_UNREACHABLE", "RESOURCE_MISSING", "NOT_GIT_REPOSITORY", "PERMISSION_DENIED", "GIT_COMMAND_FAILED", "CAPABILITY_NOT_IMPLEMENTED", "LOCAL_TARGET_TIMEOUT", "LOCAL_TARGET_UNSUPPORTED", "TARGET_OPERATION_FAILED", "LATCH_SESSION_ABSENT", "UNKNOWN"]);
+var capabilityResultDtoSchema = external_exports.union([external_exports.object({ "ok": external_exports.literal(true), "value": jsonValueSchema, "target": capabilityTargetMetadataDtoSchema }), external_exports.object({ "ok": external_exports.literal(false), "code": localTargetErrorCodeSchema, "message": external_exports.string(), "details": external_exports.exactOptional(jsonValueSchema), "target": capabilityTargetMetadataDtoSchema })]);
+var worktreeDtoSchema = external_exports.object({ "path": external_exports.string(), "branch": external_exports.string().nullable(), "projectId": external_exports.string(), "projectName": external_exports.string(), "missionId": external_exports.string().nullable(), "missionDisplayId": external_exports.string().nullable(), "status": missionBranchStatusSchema.nullable(), "merged": external_exports.boolean(), "dirty": external_exports.boolean(), "sizeBytes": external_exports.int().min(0).nullable(), "lastModifiedAt": dateTimeSchema.nullable() });
+var worktreeListSchema = external_exports.array(worktreeDtoSchema).max(0);
+var removeWorktreeBodySchema = external_exports.object({ "path": external_exports.string(), "force": external_exports.exactOptional(external_exports.boolean()), "primaryRepoPath": external_exports.exactOptional(external_exports.string()), "clientExecuted": external_exports.exactOptional(external_exports.boolean()), "projectId": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()) });
+var purgeMergedWorktreesBodySchema = external_exports.object({ "projectId": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()), "primaryRepoPath": external_exports.exactOptional(external_exports.string()), "worktreeRoot": external_exports.exactOptional(external_exports.string()) });
+var purgeWorktreesResultDtoSchema = external_exports.object({ "removed": external_exports.array(external_exports.string()), "skipped": external_exports.array(external_exports.object({ "path": external_exports.string(), "reason": external_exports.string() })), "worktrees": external_exports.array(worktreeDtoSchema).max(0) });
+var runnerExecutionRequestDtoShape = { "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "executionTargetId": external_exports.string().nullable(), "requestedAgent": external_exports.string().nullable(), "requestedModel": external_exports.string().nullable(), "requestedReasoningEffort": external_exports.string().nullable(), "launchConfig": agentLaunchConfigDtoSchema, "metadata": external_exports.record(external_exports.string(), jsonValueSchema), "status": executionRequestStatusSchema, "requestedSource": external_exports.string(), "workingDirectory": external_exports.string().nullable(), "lastError": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema };
+var runnerExecutionRequestDtoSchema = external_exports.object(runnerExecutionRequestDtoShape);
+var runnerStatusDtoSchema = external_exports.object({ "queue": external_exports.array(runnerExecutionRequestDtoSchema), "activeCount": external_exports.int().min(0) });
+var runnerClaimedRequestDtoSchema = external_exports.object({ ...runnerExecutionRequestDtoShape, "preLaunchCommands": external_exports.array(external_exports.string()), "launchEnvVars": external_exports.record(external_exports.string(), external_exports.string()) });
+var runnerClaimResponseSchema = external_exports.object({ "request": runnerClaimedRequestDtoSchema.nullable(), "longPoll": external_exports.boolean() });
+var runnerClaimBodySchema = external_exports.object({ "projectId": external_exports.exactOptional(external_exports.string()), "deviceFingerprint": external_exports.exactOptional(external_exports.string()), "deviceLabel": external_exports.exactOptional(external_exports.string()), "devicePlatform": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string()), "runnerInstanceId": external_exports.exactOptional(external_exports.string()), "runnerRelation": external_exports.exactOptional(external_exports.enum(["native", "adopted"])), "runnerLabel": external_exports.exactOptional(external_exports.string()), "runnerVersion": external_exports.exactOptional(external_exports.string()), "capabilities": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "supportedAgents": external_exports.exactOptional(external_exports.array(external_exports.string())) });
+var runnerClearBodySchema = external_exports.object({ "objectiveId": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string()) });
+var runnerClearResultDtoSchema = external_exports.object({ "cleared": external_exports.int().min(0) });
+var runnerLaunchedBodySchema = external_exports.object({ "providerSession": external_exports.exactOptional(external_exports.object({ "provider": external_exports.literal("latch"), "providerSessionId": external_exports.string(), "sessionName": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string()), "agentSessionId": external_exports.exactOptional(external_exports.string()), "createdAt": external_exports.exactOptional(external_exports.string()), "lastObservedState": external_exports.exactOptional(external_exports.string()) })) });
+var runnerFailedBodySchema = external_exports.object({ "error": external_exports.exactOptional(external_exports.string()) });
+var runnerCompletedBodySchema = external_exports.object({ "mutationResult": capabilityResultDtoSchema });
+var protocolRequestBodySchema = external_exports.object({ "args": external_exports.exactOptional(external_exports.array(external_exports.string())), "positional": external_exports.exactOptional(external_exports.array(external_exports.string())), "flags": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.union([external_exports.string(), external_exports.boolean()]))), "fileInputs": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.string())), "externalSessionId": external_exports.exactOptional(external_exports.string().nullable()), "launchChannel": external_exports.exactOptional(external_exports.enum(["mcp"])) });
+var agentSessionChannelStateSchema = external_exports.enum(["preparing", "online", "degraded", "ended", "lost"]);
+var agentRequestKindSchema = external_exports.enum(["question", "permission", "choice", "retry"]);
+var agentSessionChannelSelfDtoSchema = external_exports.object({ "channelId": external_exports.string(), "state": agentSessionChannelStateSchema, "bound": external_exports.boolean(), "missionId": external_exports.string().nullable(), "adapterKey": external_exports.string().nullable(), "capabilities": jsonValueSchema, "leaseExpiresAt": dateTimeSchema.nullable() });
+var agentSessionHeartbeatBodySchema = external_exports.object({ "state": external_exports.exactOptional(external_exports.enum(["online", "degraded"])), "capabilities": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "nativeSessionId": external_exports.exactOptional(external_exports.string()), "adapterVersion": external_exports.exactOptional(external_exports.string()), "codexConversation": external_exports.exactOptional(external_exports.strictObject({ "threadId": external_exports.string().min(36).max(36), "sessionId": external_exports.string().min(36).max(36), "deviceFingerprint": external_exports.string().min(32).max(32) })) });
+var agentSessionHeartbeatDtoSchema = external_exports.object({ "ok": external_exports.literal(true), "leaseExpiresAt": dateTimeSchema, "credentialExpiresAt": dateTimeSchema, "conversationCaptured": external_exports.exactOptional(external_exports.literal(true)), "objectiveState": external_exports.exactOptional(external_exports.string().nullable()), "deliveryState": external_exports.exactOptional(external_exports.string().nullable()) });
+var agentSessionEventInputSchema = external_exports.object({ "eventId": external_exports.string(), "kind": external_exports.string(), "producerSequence": external_exports.exactOptional(external_exports.number()), "occurredAt": external_exports.exactOptional(external_exports.string()), "severity": external_exports.exactOptional(external_exports.string()), "actionability": external_exports.exactOptional(external_exports.string()), "nativeEvent": external_exports.exactOptional(external_exports.string()), "nativeTurnId": external_exports.exactOptional(external_exports.string()), "nativeCallId": external_exports.exactOptional(external_exports.string()), "subagentId": external_exports.exactOptional(external_exports.string()), "correlationId": external_exports.exactOptional(external_exports.string()), "origin": external_exports.exactOptional(external_exports.string()), "summary": external_exports.exactOptional(external_exports.string()), "payload": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)) });
+var appendAgentSessionEventsBodySchema = external_exports.union([external_exports.object({ "events": external_exports.array(agentSessionEventInputSchema).max(100) }), agentSessionEventInputSchema]);
+var appendAgentSessionEventsDtoSchema = external_exports.object({ "accepted": external_exports.array(external_exports.object({ "id": external_exports.string(), "channelSequence": external_exports.int().min(1), "duplicate": external_exports.boolean() })) });
+var agentRequestOptionSchema = external_exports.object({ "optionId": external_exports.string(), "label": external_exports.string(), "kind": external_exports.string() });
+var createAgentRequestBodySchema = external_exports.object({ "kind": external_exports.exactOptional(agentRequestKindSchema), "summary": external_exports.exactOptional(external_exports.string()), "details": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "options": external_exports.exactOptional(external_exports.array(agentRequestOptionSchema)), "allowsFreeText": external_exports.exactOptional(external_exports.boolean()), "nativeRequestId": external_exports.exactOptional(external_exports.string()), "nativeCallId": external_exports.exactOptional(external_exports.string()), "windowExpiresAt": external_exports.exactOptional(external_exports.string()), "windowBasis": external_exports.exactOptional(external_exports.string()) });
+var createdAgentRequestDtoSchema = external_exports.object({ "requestId": external_exports.string(), "status": agentRequestStatusSchema, "revision": external_exports.int().min(1), "windowExpiresAt": external_exports.string().nullable() });
+var agentRequestDtoShape = { "id": external_exports.string(), "channelId": external_exports.string(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "kind": agentRequestKindSchema, "summary": external_exports.string(), "options": external_exports.array(agentRequestOptionSchema), "allowsFreeText": external_exports.boolean(), "status": agentRequestStatusSchema, "resolution": jsonValueSchema, "revision": external_exports.int().min(1), "windowExpiresAt": external_exports.string().nullable(), "releasedReason": external_exports.string().nullable(), "applicationState": external_exports.string(), "resolvedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "escalationReference": external_exports.exactOptional(external_exports.string()) };
+var agentRequestDtoSchema = external_exports.object(agentRequestDtoShape);
+var agentRequestDeliveryDtoSchema = external_exports.object({ "mode": external_exports.enum(["latch", "control_plane", "read_only"]), "reason": external_exports.enum(["no_latch_session", "latch_session_exited", "target_offline", "request_closed", "channel_ended", "not_session_owner"]).nullable(), "state": external_exports.enum(["emitted", "applied", "not_applied", "unknown"]).nullable(), "observedAt": dateTimeSchema.nullable(), "stage": external_exports.string().nullable(), "attempt": external_exports.exactOptional(external_exports.int().min(1).nullable()), "failureCode": external_exports.exactOptional(external_exports.string().nullable()), "failureMessage": external_exports.exactOptional(external_exports.string().max(300).nullable()), "canRedeliver": external_exports.exactOptional(external_exports.boolean()), "confirmationRequired": external_exports.exactOptional(external_exports.boolean()), "sessionState": external_exports.exactOptional(external_exports.string().nullable()) });
+var humanAgentRequestDtoSchema = external_exports.object({ ...agentRequestDtoShape, "delivery": agentRequestDeliveryDtoSchema, "dismissed": external_exports.exactOptional(external_exports.boolean()), "dismissedAt": external_exports.exactOptional(dateTimeSchema.nullable()) });
+var agentRequestUnpagedListResponseSchema = external_exports.strictObject({ "requests": external_exports.array(humanAgentRequestDtoSchema) });
+var agentRequestPageDtoSchema = external_exports.object({ "complete": external_exports.boolean(), "nextCursor": external_exports.string().nullable(), "limit": external_exports.int().min(1).max(200), "status": external_exports.enum(["open"]).nullable() });
+var agentRequestPagedListResponseSchema = external_exports.object({ "requests": external_exports.array(humanAgentRequestDtoSchema), "page": agentRequestPageDtoSchema });
+var agentRequestListResponseSchema = external_exports.union([agentRequestUnpagedListResponseSchema, agentRequestPagedListResponseSchema]);
+var agentRequestLeaseBodySchema = external_exports.object({ "leaseId": external_exports.exactOptional(external_exports.string()) });
+var agentRequestLeaseDtoSchema = external_exports.object({ "leaseId": external_exports.string(), "leaseExpiresAt": dateTimeSchema, "status": agentRequestStatusSchema, "revision": external_exports.int().min(1), "resolution": jsonValueSchema });
+var releaseAgentRequestBodySchema = external_exports.object({ "reason": external_exports.exactOptional(external_exports.string()) });
+var releasedAgentRequestDtoSchema = external_exports.object({ "released": external_exports.boolean(), "status": agentRequestStatusSchema, "resolution": jsonValueSchema });
+var recordAgentRequestApplicationBodySchema = external_exports.object({ "applicationState": external_exports.exactOptional(external_exports.string()) });
+var agentRequestResolvedElsewhereDtoSchema = external_exports.object({ "changed": external_exports.boolean(), "status": agentRequestStatusSchema, "releasedReason": external_exports.string().nullable() });
+var endAgentSessionChannelBodySchema = external_exports.object({ "reason": external_exports.exactOptional(external_exports.string()), "exitCode": external_exports.exactOptional(external_exports.number().nullable()) });
+var resolveAgentRequestBodySchema = external_exports.object({ "expectedRevision": external_exports.int(), "resolution": external_exports.object({ "text": external_exports.exactOptional(external_exports.string()), "optionId": external_exports.exactOptional(external_exports.string()) }).catchall(jsonValueSchema) });
+var redeliverAgentRequestBodySchema = external_exports.object({ "expectedAttempt": external_exports.int().min(1), "confirmUnconfirmed": external_exports.exactOptional(external_exports.boolean()) });
+var redeliverAgentRequestResultDtoSchema = external_exports.object({ "redelivered": external_exports.boolean(), "request": humanAgentRequestDtoSchema });
+var agentRequestDismissalBodySchema = external_exports.object({ "expectedRevision": external_exports.exactOptional(external_exports.int()) });
+var agentRequestDismissalResultDtoSchema = external_exports.object({ "changed": external_exports.boolean(), "request": humanAgentRequestDtoSchema });
+var resolveAgentRequestResultDtoSchema = external_exports.object({ "resolved": external_exports.boolean(), "request": humanAgentRequestDtoSchema });
+var projectEverhourLinkDtoSchema = external_exports.object({ "projectId": external_exports.string(), "everhourProjectName": external_exports.string().nullable(), "everhourProjectId": external_exports.string().nullable() });
+var linkProjectEverhourBodySchema = external_exports.object({ "everhourProjectName": external_exports.exactOptional(external_exports.string().nullable()) });
+var everhourTimeRecordDtoSchema = external_exports.object({ "id": external_exports.string(), "timeSeconds": external_exports.number(), "date": external_exports.string(), "comment": external_exports.string().nullable() });
+var everhourTimerDtoSchema = external_exports.object({ "taskId": external_exports.string(), "startedAt": external_exports.string().nullable(), "durationSeconds": external_exports.number(), "comment": external_exports.string().nullable() });
+var missionEverhourStateDtoSchema = external_exports.object({ "connected": external_exports.boolean(), "projectLinked": external_exports.boolean(), "taskId": external_exports.string().nullable(), "records": external_exports.array(everhourTimeRecordDtoSchema), "totalSeconds": external_exports.number(), "runningTimer": everhourTimerDtoSchema.nullable() });
+var projectEverhourStateDtoSchema = external_exports.object({ "connected": external_exports.boolean(), "projectLinked": external_exports.boolean(), "taskId": external_exports.string().nullable(), "records": external_exports.array(everhourTimeRecordDtoSchema), "totalSeconds": external_exports.number(), "runningTimer": everhourTimerDtoSchema.nullable(), "hasRunningTimerInProject": external_exports.boolean() });
+var createEverhourTimeBodySchema = external_exports.object({ "timeSeconds": external_exports.number(), "date": external_exports.exactOptional(external_exports.string()), "comment": external_exports.exactOptional(external_exports.string().nullable()) });
+var updateEverhourTimeBodySchema = external_exports.object({ "timeSeconds": external_exports.number(), "comment": external_exports.exactOptional(external_exports.string().nullable()) });
+var gitHubRepositoryOwnerDtoSchema = external_exports.object({ "login": external_exports.string(), "type": external_exports.enum(["personal", "organization"]), "avatarUrl": external_exports.string().nullable(), "canCreateRepositories": external_exports.literal(true) });
+var gitHubRepositoryOwnerListSchema = external_exports.array(gitHubRepositoryOwnerDtoSchema).min(1);
+var gitHubIntegrationDtoSchema = external_exports.object({ "configured": external_exports.boolean(), "connected": external_exports.boolean(), "accountLogin": external_exports.string().nullable(), "accountType": external_exports.string().nullable(), "workspaceName": external_exports.string() });
+var gitHubInstallUrlDtoSchema = external_exports.object({ "installUrl": external_exports.string() });
+var gitHubRepoSummaryDtoSchema = external_exports.object({ "id": external_exports.string(), "fullName": external_exports.string(), "defaultBranch": external_exports.string(), "private": external_exports.boolean() });
+var projectGitHubLinkDtoSchema = external_exports.object({ "projectId": external_exports.string(), "repo": gitHubRepoSummaryDtoSchema.nullable() });
+var linkProjectGitHubBodySchema = external_exports.object({ "repoFullName": external_exports.exactOptional(external_exports.string().nullable()) });
+var gitHubPullRequestDtoSchema = external_exports.object({ "number": external_exports.int().min(1), "url": external_exports.string(), "state": external_exports.enum(["open", "closed"]), "headBranch": external_exports.string(), "baseBranch": external_exports.string() });
+var createGitHubPullRequestBodySchema = external_exports.object({ "title": external_exports.exactOptional(external_exports.string()), "body": external_exports.exactOptional(external_exports.string()), "draft": external_exports.exactOptional(external_exports.boolean()) });
+var getAuthDesktopGithubResponse503TextSchema = external_exports.string();
+var getAuthDesktopCallbackQueryParamsSchema = external_exports.object({ "error": external_exports.exactOptional(external_exports.string()) });
+var getAuthDesktopCallbackResponse400TextSchema = external_exports.string();
+var getAuthBrowserCallbackQueryParamsSchema = external_exports.object({ "returnTo": external_exports.string() });
+var getAuthBrowserCallbackResponse400TextSchema = external_exports.string();
+var getAuthBrowserCallbackResponse401TextSchema = external_exports.string();
+var getAuthCallbackGithubRepositoryQueryParamsSchema = external_exports.object({ "code": external_exports.exactOptional(external_exports.string()), "state": external_exports.exactOptional(external_exports.string()), "error": external_exports.exactOptional(external_exports.string()) });
+var getAuthCallbackGithubRepositoryResponse200TextSchema = external_exports.string();
+var getAuthCallbackGithubRepositoryResponse400TextSchema = external_exports.string();
+var postOauthRegisterResponse400Schema = external_exports.union([oAuthErrorBodySchema, errorEnvelopeSchema]);
+var postOauthTokenResponse400Schema = external_exports.union([oAuthErrorBodySchema, errorEnvelopeSchema]);
+var postMcpHeaderParamsSchema = external_exports.object({ "mcp-session-id": external_exports.exactOptional(external_exports.string().max(128)) });
+var postMcpResponse400Schema = external_exports.union([jsonRpcResponseSchema, errorEnvelopeSchema]);
+var getAgentSessionChannelsV1RequestsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postAgentSessionChannelsV1RequestsByIdLeasePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postAgentSessionChannelsV1RequestsByIdReleasePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postAgentSessionChannelsV1RequestsByIdApplicationPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postAgentSessionChannelsV1RequestsByIdResolvedElsewherePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getConnectionsKnowledgebaseCallbackQueryParamsSchema = external_exports.object({ "code": external_exports.exactOptional(external_exports.string()), "state": external_exports.exactOptional(external_exports.string()), "error": external_exports.exactOptional(external_exports.string()) });
+var getConnectionsKnowledgebaseCallbackResponse200TextSchema = external_exports.string();
+var getConnectionsKnowledgebaseCallbackResponse400TextSchema = external_exports.string();
+var getConnectionsQueryParamsSchema = external_exports.object({ "scope": external_exports.exactOptional(external_exports.string()) });
+var deleteConnectionsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchOrganizationsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getOrganizationsByIdAdminsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postOrganizationsByIdAdminsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteOrganizationsByIdAdminsByUserIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "userId": external_exports.string() });
+var deleteWorkspacesByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchWorkspacesByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getWorkspacesByIdMembersPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteWorkspacesByIdMembersByWorkspaceUserIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "workspaceUserId": external_exports.string() });
+var patchWorkspacesByIdMembersByWorkspaceUserIdRolePathParamsSchema = external_exports.object({ "id": external_exports.string(), "workspaceUserId": external_exports.string() });
+var getWorkspacesByIdInvitationsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postWorkspacesByIdInvitationsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteWorkspacesByIdInvitationsByInvitationIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "invitationId": external_exports.string() });
+var getWorkspacesByIdObjectivesCsvPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getWorkspacesByIdObjectivesCsvResponse200TextSchema = external_exports.string();
+var getWorkspacesByIdProjectsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getWorkspacesByIdProjectsQueryParamsSchema = external_exports.object({ "lifecycle": external_exports.exactOptional(projectListLifecycleSchema) });
+var getWorkspacesByIdProjectStatusesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getWorkspacesByIdExecutionTargetsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postWorkspacesByIdExecutionTargetsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postWorkspacesByIdExecutionTargetsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()), "x-overlord-device-label": external_exports.exactOptional(external_exports.string()), "x-overlord-device-platform": external_exports.exactOptional(external_exports.string()) });
+var deleteWorkspacesByIdExecutionTargetsByTargetIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "targetId": external_exports.string() });
+var patchWorkspacesByIdExecutionTargetsByTargetIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "targetId": external_exports.string() });
+var getWorkspacesByIdAgentCatalogPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var putWorkspacesByIdAgentCatalogPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postWorkspacesByIdAgentCatalogRefreshPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postWorkspacesByIdAgentCatalogLiveModelsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteUserTokensByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchUserTokensByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postUserTokensByIdRevokePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getWebhooksQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.string() });
+var deleteWebhooksByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchWebhooksByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postWebhooksByIdRotateSecretPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postWebhooksByIdTestPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getWebhooksByIdDeliveriesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getWebhooksByIdDeliveriesQueryParamsSchema = external_exports.object({ "before": external_exports.exactOptional(external_exports.string()), "limit": external_exports.exactOptional(external_exports.string()) });
+var postWebhooksByIdDeliveriesByOutboxIdRedeliverPathParamsSchema = external_exports.object({ "id": external_exports.string(), "outboxId": external_exports.string() });
+var postUploadsByBucketKeyPathParamsSchema = external_exports.object({ "bucketKey": external_exports.string() });
+var postUploadsByBucketKeyQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.exactOptional(external_exports.string()) });
+var postUploadsByBucketKeyHeaderParamsSchema = external_exports.object({ "x-upload-filename": external_exports.exactOptional(external_exports.string()) });
+var getStorageByBucketKeyByStorageKeyPathParamsSchema = external_exports.object({ "bucketKey": external_exports.string(), "storageKey": external_exports.string() });
+var getRealtimeQueryParamsSchema = external_exports.object({ "after": external_exports.exactOptional(external_exports.string()), "replayComplete": external_exports.exactOptional(external_exports.literal("1")) });
+var getRealtimeHeaderParamsSchema = external_exports.object({ "last-event-id": external_exports.exactOptional(external_exports.string()) });
+var getSyncBaselineResponse200Schema = external_exports.object({ "cursor": external_exports.int().min(0) });
+var getSyncChangesQueryParamsSchema = external_exports.object({ "after": external_exports.string() });
+var getSyncChangesResponse409Schema = external_exports.object({ "error": external_exports.string(), "code": external_exports.literal("snapshot_required"), "cursor": external_exports.int().min(0) });
+var getProjectsQueryParamsSchema = external_exports.object({ "lifecycle": external_exports.exactOptional(projectListLifecycleSchema) });
+var getProjectsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteProjectsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchProjectsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getProjectsByIdRunQueuesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postProjectsByIdRunQueuesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchProjectsByIdRunQueuesOrderPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postProjectsByIdRunQueuesEntriesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteRunQueuesByQueueIdPathParamsSchema = external_exports.object({ "queueId": external_exports.string() });
+var patchRunQueuesByQueueIdPathParamsSchema = external_exports.object({ "queueId": external_exports.string() });
+var patchRunQueuesByQueueIdOrderPathParamsSchema = external_exports.object({ "queueId": external_exports.string() });
+var deleteRunQueuesEntriesByEntryIdPathParamsSchema = external_exports.object({ "entryId": external_exports.string() });
+var patchRunQueuesEntriesByEntryIdPathParamsSchema = external_exports.object({ "entryId": external_exports.string() });
+var getProjectsByIdStatusesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postProjectsByIdStatusesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchProjectsByIdStatusesReorderPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteProjectsByIdStatusesByStatusIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "statusId": external_exports.string() });
+var patchProjectsByIdStatusesByStatusIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "statusId": external_exports.string() });
+var getActivityFeedQueryParamsSchema = external_exports.object({ "before": external_exports.exactOptional(external_exports.string()) });
+var getObjectiveTranscriptQueryParamsSchema = external_exports.object({ "limit": external_exports.exactOptional(external_exports.string()), "before": external_exports.exactOptional(external_exports.string()), "after": external_exports.exactOptional(external_exports.string()), "ids": external_exports.exactOptional(external_exports.string()) });
+var putDeliveriesByDeliveryIdDeferredWorkByActionIdResolutionPathParamsSchema = external_exports.object({ "deliveryId": external_exports.string(), "actionId": external_exports.string() });
+var deleteDeliveriesByDeliveryIdDeferredWorkByActionIdResolutionPathParamsSchema = external_exports.object({ "deliveryId": external_exports.string(), "actionId": external_exports.string() });
+var putMissionItemsByIdResolutionPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteMissionItemsByIdResolutionPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var putMobileLiveActivitiesByActivityIdPushTokenPathParamsSchema = external_exports.object({ "activityId": external_exports.string() });
+var deleteMobileLiveActivitiesByActivityIdPushTokenPathParamsSchema = external_exports.object({ "activityId": external_exports.string() });
+var patchNotificationsByIdReadPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteNotificationsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getProjectsByIdTagsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postProjectsByIdTagsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteProjectsByIdTagsByTagIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "tagId": external_exports.string() });
+var patchProjectsByIdTagsByTagIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "tagId": external_exports.string() });
+var getProjectsByIdResourcesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postProjectsByIdResourcesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteProjectsByIdResourcesByResourceIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string() });
+var patchProjectsByIdResourcesByResourceIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string() });
+var deleteProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string(), "sourceId": external_exports.string() });
+var patchProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string(), "sourceId": external_exports.string() });
+var putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHostPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string(), "sourceId": external_exports.string() });
+var getProjectsByIdResourceReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postProjectsByIdResourceReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postProjectsByIdResourceWritesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getProjectsByIdResourceWritesByOperationIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "operationId": external_exports.string().min(8).max(128) });
+var postProjectsByIdRepositoryReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getProjectsByIdRepositoryPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getProjectsByIdRepositoryQueryParamsSchema = external_exports.object({ "executionTargetId": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string()) });
+var getProjectsByIdMissionsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getProjectsByIdMissionsQueryParamsSchema = external_exports.object({ "includeObjectives": external_exports.exactOptional(external_exports.string()), "includeAllCompleted": external_exports.exactOptional(external_exports.string()) });
+var getProjectsByIdMissionsHeaderParamsSchema = external_exports.object({ "if-none-match": external_exports.exactOptional(external_exports.string()) });
+var getExtEverhourProjectsByProjectIdLinkPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
+var putExtEverhourProjectsByProjectIdLinkPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
+var getExtEverhourProjectsByProjectIdPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
+var postExtEverhourProjectsByProjectIdTimerStartPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
+var postExtEverhourProjectsByProjectIdTimerStopPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
+var postExtEverhourProjectsByProjectIdTimePathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
+var deleteExtEverhourProjectsByProjectIdTimeByRecordIdPathParamsSchema = external_exports.object({ "projectId": external_exports.string(), "recordId": external_exports.string() });
+var patchExtEverhourProjectsByProjectIdTimeByRecordIdPathParamsSchema = external_exports.object({ "projectId": external_exports.string(), "recordId": external_exports.string() });
+var getExtEverhourMissionsByMissionIdPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
+var postExtEverhourMissionsByMissionIdTimerStartPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
+var postExtEverhourMissionsByMissionIdTimerStopPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
+var postExtEverhourMissionsByMissionIdTimePathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
+var deleteExtEverhourMissionsByMissionIdTimeByRecordIdPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "recordId": external_exports.string() });
+var patchExtEverhourMissionsByMissionIdTimeByRecordIdPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "recordId": external_exports.string() });
+var getExtGithubIntegrationQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.string() });
+var deleteExtGithubIntegrationQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.string() });
+var postExtGithubInstallQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.string() });
+var getExtGithubCallbackQueryParamsSchema = external_exports.object({ "installation_id": external_exports.string(), "state": external_exports.string() });
+var getExtGithubCallbackResponse200Schema = external_exports.object({ "connected": external_exports.literal(true) });
+var getExtGithubProjectsByProjectIdLinkPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
+var putExtGithubProjectsByProjectIdLinkPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
+var getExtGithubMissionsByMissionIdPullRequestPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
+var getExtGithubMissionsByMissionIdPullRequestResponse200Schema = external_exports.union([gitHubPullRequestDtoSchema, external_exports.strictObject({ "ok": external_exports.literal(true) })]);
+var postExtGithubMissionsByMissionIdPullRequestPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
+var patchProjectsByIdBoardReorderPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getInboxByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteInboxByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchInboxByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postInboxByIdPromotePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsSearchQueryParamsSchema = external_exports.object({ "q": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string()), "statusTypes": external_exports.exactOptional(external_exports.string()), "limit": external_exports.exactOptional(external_exports.string()) });
+var getSearchV3QueryParamsSchema = external_exports.object({ "q": external_exports.exactOptional(external_exports.string()), "projectIds": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string()), "statusTypes": external_exports.exactOptional(external_exports.string()), "resourceKeys": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string()), "dateField": external_exports.exactOptional(missionSearchDateFieldSchema), "from": external_exports.exactOptional(external_exports.string()), "to": external_exports.exactOptional(external_exports.string()), "limit": external_exports.exactOptional(external_exports.string()), "entityTypes": external_exports.exactOptional(external_exports.string()), "objectiveStates": external_exports.exactOptional(external_exports.string()), "matchesPerResult": external_exports.exactOptional(external_exports.string()) });
+var getMissionsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteMissionsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchMissionsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postMissionsByIdGenerateTitlePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postMissionsByIdGenerateCommitMessagePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdObjectivesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchMissionsByIdObjectivesReorderPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdTerminalSessionsHistoryPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdTerminalSessionsHistoryQueryParamsSchema = external_exports.object({ "limit": external_exports.exactOptional(external_exports.string()), "cursor": external_exports.exactOptional(external_exports.string().min(1).max(128)) });
+var getMissionsByIdTerminalSessionsHistoryResponse200Schema = external_exports.strictObject({ "sessions": external_exports.array(terminalSessionDtoSchema), "nextCursor": external_exports.string().nullable() });
+var postMissionsByIdTerminalSessionsEndPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postMissionsByIdTerminalSessionsEndRequestBodySchema = external_exports.strictObject({ "executionRequestId": external_exports.string().min(1).max(128) });
+var postMissionsByIdTerminalSessionsEndResponse200Schema = external_exports.strictObject({ "executionRequestId": external_exports.string(), "providerSessionId": external_exports.string(), "state": external_exports.enum(["ended", "unconfirmed"]), "lastObservedState": external_exports.enum(["running", "stopping", "lost", "exited"]), "reason": external_exports.enum(["target_offline", "session_unreachable", "stop_unconfirmed"]).nullable(), "message": external_exports.string() });
+var postMissionsByIdTerminalSessionsForgetPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getAgentRequestsQueryParamsSchema = external_exports.object({ "missionId": external_exports.exactOptional(external_exports.string()), "objectiveId": external_exports.exactOptional(external_exports.string()), "status": external_exports.exactOptional(external_exports.enum(["open"])), "limit": external_exports.exactOptional(external_exports.string()), "cursor": external_exports.exactOptional(external_exports.string()) });
+var postAgentRequestsByIdResolvePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postAgentRequestsByIdRedeliverPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postAgentRequestsByIdDismissalPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteAgentRequestsByIdDismissalPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdEventsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdDeliveriesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdSummaryPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionCoordinationPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
+var getMissionAttentionPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
+var getMissionAttentionQueryParamsSchema = external_exports.object({ "limit": external_exports.exactOptional(external_exports.string()), "cursor": external_exports.exactOptional(external_exports.string()) });
+var getMissionEscalationPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "requestId": external_exports.string() });
+var reissueOrchestrationPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "id": external_exports.string() });
+var reissueOrchestrationRequestBodySchema = external_exports.strictObject({ "generation": external_exports.int().min(1) });
+var reissueOrchestrationResponse200Schema = external_exports.strictObject({ "orchestrationId": external_exports.string(), "generation": external_exports.int(), "coordinatorKey": external_exports.string(), "capabilities": external_exports.array(external_exports.string()) });
+var revokeOrchestrationPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "id": external_exports.string() });
+var revokeOrchestrationRequestBodySchema = external_exports.strictObject({});
+var revokeOrchestrationResponse200Schema = external_exports.strictObject({ "orchestrationId": external_exports.string(), "revokedAt": external_exports.string() });
+var putMissionsByIdSummarySeenPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdArtifactsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postMissionsByIdArtifactsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdContextPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var putMissionsByIdContextPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteMissionsByIdArtifactsByArtifactIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "artifactId": external_exports.string() });
+var patchMissionsByIdArtifactsByArtifactIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "artifactId": external_exports.string() });
+var getMissionsByIdFileChangesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdFileChangesQueryParamsSchema = external_exports.object({ "objectiveId": external_exports.exactOptional(external_exports.string()) });
+var getMissionsByIdFileChangesResponse200Schema = external_exports.union([missionFileChangesDtoSchema, objectiveFileChangesDtoSchema]);
+var getMissionsByIdSchedulePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var putMissionsByIdSchedulePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteMissionsByIdSchedulePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var deleteObjectivesByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchObjectivesByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postObjectivesByIdSummaryRequestsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postObjectivesByIdLaunchPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postObjectivesByIdSessionChannelsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getObjectivesByIdPromptPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getObjectivesByIdLaunchCommandPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getObjectivesByIdLaunchCommandQueryParamsSchema = external_exports.object({ "agent": external_exports.string(), "model": external_exports.exactOptional(external_exports.string()), "reasoningEffort": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string()) });
+var getObjectivesByIdEffectiveLaunchConfigPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getObjectivesByIdEffectiveLaunchConfigQueryParamsSchema = external_exports.object({ "agent": external_exports.string(), "executionTargetId": external_exports.exactOptional(external_exports.string()) });
+var getObjectivesByIdReportDraftsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getObjectivesByIdAttachmentsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postObjectivesByIdAttachmentsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postObjectivesByIdAttachmentsHeaderParamsSchema = external_exports.object({ "x-upload-filename": external_exports.exactOptional(external_exports.string()) });
+var deleteObjectivesByIdAttachmentsByAttachmentIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "attachmentId": external_exports.string() });
+var getInboxByIdAttachmentsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postInboxByIdAttachmentsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postInboxByIdAttachmentsHeaderParamsSchema = external_exports.object({ "x-upload-filename": external_exports.exactOptional(external_exports.string()) });
+var deleteInboxByIdAttachmentsByAttachmentIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "attachmentId": external_exports.string() });
+var getWorkspacesByIdLaunchSettingsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getWorkspacesByIdLaunchSettingsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
+var patchWorkspacesByIdLaunchSettingsAgentsByAgentKeyPathParamsSchema = external_exports.object({ "id": external_exports.string(), "agentKey": external_exports.string() });
+var patchWorkspacesByIdLaunchSettingsAgentsByAgentKeyHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
+var patchWorkspacesByIdLaunchSettingsTerminalProfilePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchWorkspacesByIdLaunchSettingsTerminalProfileHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
+var patchWorkspacesByIdLaunchSettingsSessionDefaultsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchWorkspacesByIdLaunchSettingsSessionDefaultsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
+var patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomationPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomationHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
+var getProjectsByIdLaunchPreferencePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var putProjectsByIdLaunchPreferencePathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getProjectsByIdExecutionTargetPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var putProjectsByIdExecutionTargetPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postExecutionTargetsByIdObservationsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postExecutionTargetsByIdObservationsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()), "x-overlord-device-label": external_exports.exactOptional(external_exports.string()), "x-overlord-device-platform": external_exports.exactOptional(external_exports.string()) });
+var postExecutionTargetsByIdMissionBranchObservationsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postExecutionTargetsByIdMissionBranchObservationsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()), "x-overlord-device-label": external_exports.exactOptional(external_exports.string()), "x-overlord-device-platform": external_exports.exactOptional(external_exports.string()) });
+var postProtocolBySubcommandPathParamsSchema = external_exports.object({ "subcommand": external_exports.string() });
+var getRunnerStatusQueryParamsSchema = external_exports.object({ "projectId": external_exports.exactOptional(external_exports.string()) });
+var postRunnerRequestsByIdLaunchingPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postRunnerRequestsByIdLaunchedPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postRunnerRequestsByIdFailedPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postRunnerRequestsByIdCompletedPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postMissionsByIdBranchPreparedPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var postMissionsByIdBranchActionPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var getMissionsByIdBranchesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
+var apiResponses = {
+  BadRequest: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  Unauthorized: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  Forbidden: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  NotFound: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  Conflict: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  PayloadTooLarge: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  TooManyRequests: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  BadGateway: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  InternalError: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  UnsupportedMediaType: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  ServiceUnavailable: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
+  UnprocessableContent: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }
+};
+var apiOperations = {
+  /**
+   * GET /api/auth/desktop/github: Start native GitHub sign-in in the system browser
+   */
+  getAuthDesktopGithub: {
+    operationId: "getAuthDesktopGithub",
+    method: "GET",
+    path: "/api/auth/desktop/github",
+    tags: ["auth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "302": { headers: ["Location", "Set-Cookie"], content: {} }, "404": { headers: [], content: { "application/json": { kind: "json", schema: messageErrorBodySchema } } }, "500": apiResponses.InternalError, "503": { headers: [], content: { "text/plain": { kind: "text", schema: getAuthDesktopGithubResponse503TextSchema } } } }
+  },
+  /**
+   * GET /api/auth/desktop/callback: Finish native GitHub sign-in and hand off to the app
+   */
+  getAuthDesktopCallback: {
+    operationId: "getAuthDesktopCallback",
+    method: "GET",
+    path: "/api/auth/desktop/callback",
+    tags: ["auth"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, {}],
+    parameters: { path: null, query: getAuthDesktopCallbackQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "302": { headers: ["Location"], content: {} }, "400": { headers: [], content: { "text/plain": { kind: "text", schema: getAuthDesktopCallbackResponse400TextSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/auth/browser/callback: Finish hosted-web sign-in and hand off to the web client
+   */
+  getAuthBrowserCallback: {
+    operationId: "getAuthBrowserCallback",
+    method: "GET",
+    path: "/api/auth/browser/callback",
+    tags: ["auth"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, {}],
+    parameters: { path: null, query: getAuthBrowserCallbackQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "302": { headers: ["Location"], content: {} }, "400": { headers: [], content: { "text/html": { kind: "text", schema: getAuthBrowserCallbackResponse400TextSchema } } }, "401": { headers: [], content: { "text/html": { kind: "text", schema: getAuthBrowserCallbackResponse401TextSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/auth/desktop/exchange: Exchange a native sign-in ticket for a session token
+   */
+  postAuthDesktopExchange: {
+    operationId: "postAuthDesktopExchange",
+    method: "POST",
+    path: "/api/auth/desktop/exchange",
+    tags: ["auth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["desktop", "mobile"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: oAuthHandoffExchangeBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthHandoffExchangeResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: messageErrorBodySchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/auth/browser/exchange: Exchange a hosted-web sign-in ticket for a session token
+   */
+  postAuthBrowserExchange: {
+    operationId: "postAuthBrowserExchange",
+    method: "POST",
+    path: "/api/auth/browser/exchange",
+    tags: ["auth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: oAuthHandoffExchangeBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthHandoffExchangeResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: messageErrorBodySchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/auth/callback/github/repository: GitHub repository-access OAuth callback
+   */
+  getAuthCallbackGithubRepository: {
+    operationId: "getAuthCallbackGithubRepository",
+    method: "GET",
+    path: "/api/auth/callback/github/repository",
+    tags: ["auth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: getAuthCallbackGithubRepositoryQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "text/html": { kind: "text", schema: getAuthCallbackGithubRepositoryResponse200TextSchema } } }, "302": { headers: ["Location"], content: {} }, "400": { headers: [], content: { "text/html": { kind: "text", schema: getAuthCallbackGithubRepositoryResponse400TextSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/auth-providers: Login providers this server offers
+   */
+  getAuthProviders: {
+    operationId: "getAuthProviders",
+    method: "GET",
+    path: "/api/auth-providers",
+    tags: ["auth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: authProvidersDtoSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/health: Liveness probe
+   */
+  getHealth: {
+    operationId: "getHealth",
+    method: "GET",
+    path: "/api/health",
+    tags: ["meta"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "desktop"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /.well-known/oauth-protected-resource: OAuth protected-resource metadata (RFC 9728)
+   */
+  getWellKnownOauthProtectedResource: {
+    operationId: "getWellKnownOauthProtectedResource",
+    method: "GET",
+    path: "/.well-known/oauth-protected-resource",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthProtectedResourceMetadataSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /.well-known/oauth-protected-resource/mcp: OAuth protected-resource metadata for /mcp (path-inserted form)
+   */
+  getWellKnownOauthProtectedResourceMcp: {
+    operationId: "getWellKnownOauthProtectedResourceMcp",
+    method: "GET",
+    path: "/.well-known/oauth-protected-resource/mcp",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthProtectedResourceMetadataSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /.well-known/oauth-authorization-server: OAuth authorization-server metadata (RFC 8414)
+   */
+  getWellKnownOauthAuthorizationServer: {
+    operationId: "getWellKnownOauthAuthorizationServer",
+    method: "GET",
+    path: "/.well-known/oauth-authorization-server",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthAuthorizationServerMetadataSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /oauth/authorize: Redirect an authorization request to the web approval page
+   */
+  getOauthAuthorize: {
+    operationId: "getOauthAuthorize",
+    method: "GET",
+    path: "/oauth/authorize",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "302": { headers: ["Location"], content: {} }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /oauth/register: Dynamic client registration (RFC 7591)
+   */
+  postOauthRegister: {
+    operationId: "postOauthRegister",
+    method: "POST",
+    path: "/oauth/register",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: oAuthClientRegistrationBodySchema }, "application/x-www-form-urlencoded": { kind: "form", schema: oAuthClientRegistrationBodySchema } } },
+    responses: { "201": { headers: [], content: { "application/json": { kind: "json", schema: oAuthClientRegistrationDtoSchema } } }, "400": { headers: [], content: { "application/json": { kind: "json", schema: postOauthRegisterResponse400Schema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /oauth/token: Exchange an authorization code for an access token
+   */
+  postOauthToken: {
+    operationId: "postOauthToken",
+    method: "POST",
+    path: "/oauth/token",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/x-www-form-urlencoded": { kind: "form", schema: oAuthTokenRequestBodySchema }, "application/json": { kind: "json", schema: oAuthTokenRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthTokenResponseDtoSchema } } }, "400": { headers: [], content: { "application/json": { kind: "json", schema: postOauthTokenResponse400Schema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /oauth/revoke: Revoke an access token (RFC 7009)
+   */
+  postOauthRevoke: {
+    operationId: "postOauthRevoke",
+    method: "POST",
+    path: "/oauth/revoke",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: false, content: { "application/x-www-form-urlencoded": { kind: "form", schema: oAuthRevokeBodySchema }, "application/json": { kind: "json", schema: oAuthRevokeBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /oauth/authorize/request: Validate an authorization request for the approval page
+   */
+  postOauthAuthorizeRequest: {
+    operationId: "postOauthAuthorizeRequest",
+    method: "POST",
+    path: "/oauth/authorize/request",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: oAuthAuthorizationRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthAuthorizationRequestInfoDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /oauth/authorize/approve: Approve or deny an authorization request
+   */
+  postOauthAuthorizeApprove: {
+    operationId: "postOauthAuthorizeApprove",
+    method: "POST",
+    path: "/oauth/authorize/approve",
+    tags: ["oauth"],
+    deprecated: false,
+    permission: "user_token:self:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: oAuthApproveBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthApproveResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /mcp: Refuse the optional MCP event stream
+   */
+  getMcp: {
+    operationId: "getMcp",
+    method: "GET",
+    path: "/mcp",
+    tags: ["mcp"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "405": { headers: ["Allow"], content: {} } }
+  },
+  /**
+   * POST /mcp: MCP JSON-RPC transport
+   */
+  postMcp: {
+    operationId: "postMcp",
+    method: "POST",
+    path: "/mcp",
+    tags: ["mcp"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external", "mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: postMcpHeaderParamsSchema },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: jsonRpcRequestSchema } } },
+    responses: { "200": { headers: ["Mcp-Session-Id"], content: { "application/json": { kind: "json", schema: jsonRpcResponseSchema } } }, "400": { headers: [], content: { "application/json": { kind: "json", schema: postMcpResponse400Schema } } }, "401": { headers: ["WWW-Authenticate"], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/agent-session-channels/v1/self: Read the calling channel
+   */
+  getAgentSessionChannelsV1Self: {
+    operationId: "getAgentSessionChannelsV1Self",
+    method: "GET",
+    path: "/api/agent-session-channels/v1/self",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["unverified"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentSessionChannelSelfDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-session-channels/v1/heartbeat: Renew the channel lease
+   */
+  postAgentSessionChannelsV1Heartbeat: {
+    operationId: "postAgentSessionChannelsV1Heartbeat",
+    method: "POST",
+    path: "/api/agent-session-channels/v1/heartbeat",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: agentSessionHeartbeatBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentSessionHeartbeatDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-session-channels/v1/events: Append normalized session events
+   */
+  postAgentSessionChannelsV1Events: {
+    operationId: "postAgentSessionChannelsV1Events",
+    method: "POST",
+    path: "/api/agent-session-channels/v1/events",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: appendAgentSessionEventsBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: appendAgentSessionEventsDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-session-channels/v1/requests: Open an agent request on the channel
+   */
+  postAgentSessionChannelsV1Requests: {
+    operationId: "postAgentSessionChannelsV1Requests",
+    method: "POST",
+    path: "/api/agent-session-channels/v1/requests",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createAgentRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: createdAgentRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/agent-session-channels/v1/requests/{id}: Read one of the channel's requests
+   */
+  getAgentSessionChannelsV1RequestsById: {
+    operationId: "getAgentSessionChannelsV1RequestsById",
+    method: "GET",
+    path: "/api/agent-session-channels/v1/requests/{id}",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: getAgentSessionChannelsV1RequestsByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-session-channels/v1/requests/{id}/lease: Acquire or renew the waiter lease on a request
+   */
+  postAgentSessionChannelsV1RequestsByIdLease: {
+    operationId: "postAgentSessionChannelsV1RequestsByIdLease",
+    method: "POST",
+    path: "/api/agent-session-channels/v1/requests/{id}/lease",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: postAgentSessionChannelsV1RequestsByIdLeasePathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: agentRequestLeaseBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestLeaseDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-session-channels/v1/requests/{id}/release: Release a request to the terminal
+   */
+  postAgentSessionChannelsV1RequestsByIdRelease: {
+    operationId: "postAgentSessionChannelsV1RequestsByIdRelease",
+    method: "POST",
+    path: "/api/agent-session-channels/v1/requests/{id}/release",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: postAgentSessionChannelsV1RequestsByIdReleasePathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: releaseAgentRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: releasedAgentRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-session-channels/v1/requests/{id}/application: Record whether a resolution was applied
+   */
+  postAgentSessionChannelsV1RequestsByIdApplication: {
+    operationId: "postAgentSessionChannelsV1RequestsByIdApplication",
+    method: "POST",
+    path: "/api/agent-session-channels/v1/requests/{id}/application",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: postAgentSessionChannelsV1RequestsByIdApplicationPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: recordAgentRequestApplicationBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-session-channels/v1/requests/{id}/resolved-elsewhere: Report that a request was answered in the terminal
+   */
+  postAgentSessionChannelsV1RequestsByIdResolvedElsewhere: {
+    operationId: "postAgentSessionChannelsV1RequestsByIdResolvedElsewhere",
+    method: "POST",
+    path: "/api/agent-session-channels/v1/requests/{id}/resolved-elsewhere",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: postAgentSessionChannelsV1RequestsByIdResolvedElsewherePathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestResolvedElsewhereDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-session-channels/v1/end: End the channel
+   */
+  postAgentSessionChannelsV1End: {
+    operationId: "postAgentSessionChannelsV1End",
+    method: "POST",
+    path: "/api/agent-session-channels/v1/end",
+    tags: ["agent-session-channels"],
+    deprecated: false,
+    permission: "channel-credential",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "channelCredential": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: endAgentSessionChannelBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /oauth/clients/knowledgebase.json: Knowledgebase OAuth client metadata document
+   */
+  getOauthClientsKnowledgebaseJson: {
+    operationId: "getOauthClientsKnowledgebaseJson",
+    method: "GET",
+    path: "/oauth/clients/knowledgebase.json",
+    tags: ["connections"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "cloud",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: knowledgebaseClientMetadataDtoSchema } } }, "400": apiResponses.BadRequest, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/connections/knowledgebase/callback: Knowledgebase OAuth callback
+   */
+  getConnectionsKnowledgebaseCallback: {
+    operationId: "getConnectionsKnowledgebaseCallback",
+    method: "GET",
+    path: "/api/connections/knowledgebase/callback",
+    tags: ["connections"],
+    deprecated: false,
+    permission: "public",
+    permissionCandidates: [],
+    edition: "cloud",
+    consumers: ["external"],
+    extension: null,
+    security: [],
+    parameters: { path: null, query: getConnectionsKnowledgebaseCallbackQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "text/html": { kind: "text", schema: getConnectionsKnowledgebaseCallbackResponse200TextSchema } } }, "302": { headers: ["Location"], content: {} }, "400": { headers: [], content: { "text/html": { kind: "text", schema: getConnectionsKnowledgebaseCallbackResponse400TextSchema }, "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/connections: List the caller's account connections
+   */
+  getConnections: {
+    operationId: "getConnections",
+    method: "GET",
+    path: "/api/connections",
+    tags: ["connections"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getConnectionsQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: accountConnectionListResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/connections: Start an OAuth account connection
+   */
+  postConnections: {
+    operationId: "postConnections",
+    method: "POST",
+    path: "/api/connections",
+    tags: ["connections"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: startAccountConnectionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: startAccountConnectionResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError, "503": apiResponses.ServiceUnavailable }
+  },
+  /**
+   * POST /api/connections/api-keys: Connect or rotate an API-key account connection
+   */
+  postConnectionsApiKeys: {
+    operationId: "postConnectionsApiKeys",
+    method: "POST",
+    path: "/api/connections/api-keys",
+    tags: ["connections"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: setAccountConnectionApiKeyBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: accountConnectionDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "422": apiResponses.UnprocessableContent, "500": apiResponses.InternalError, "502": apiResponses.BadGateway, "503": apiResponses.ServiceUnavailable }
+  },
+  /**
+   * DELETE /api/connections/{id}: Disconnect an account connection
+   */
+  deleteConnectionsById: {
+    operationId: "deleteConnectionsById",
+    method: "DELETE",
+    path: "/api/connections/{id}",
+    tags: ["connections"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteConnectionsByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: accountConnectionDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/meta: Caller and server metadata
+   */
+  getMeta: {
+    operationId: "getMeta",
+    method: "GET",
+    path: "/api/meta",
+    tags: ["meta"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: serverMetaDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/authorized-workspaces: The caller's authorization snapshot
+   */
+  getAuthorizedWorkspaces: {
+    operationId: "getAuthorizedWorkspaces",
+    method: "GET",
+    path: "/api/authorized-workspaces",
+    tags: ["meta"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: authorizedWorkspaceDiscoveryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/onboarding: Create the caller's first organization and workspace
+   */
+  postOnboarding: {
+    operationId: "postOnboarding",
+    method: "POST",
+    path: "/api/onboarding",
+    tags: ["organizations"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createOrganizationOnboardingBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: metaDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/organizations: List the caller's organizations
+   */
+  getOrganizations: {
+    operationId: "getOrganizations",
+    method: "GET",
+    path: "/api/organizations",
+    tags: ["organizations"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/organizations/{id}: Rename an organization or set its logo
+   */
+  patchOrganizationsById: {
+    operationId: "patchOrganizationsById",
+    method: "PATCH",
+    path: "/api/organizations/{id}",
+    tags: ["organizations"],
+    deprecated: false,
+    permission: "organization-admin",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchOrganizationsByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateOrganizationBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/organizations/{id}/admins: List an organization's admins
+   */
+  getOrganizationsByIdAdmins: {
+    operationId: "getOrganizationsByIdAdmins",
+    method: "GET",
+    path: "/api/organizations/{id}/admins",
+    tags: ["organizations"],
+    deprecated: false,
+    permission: "organization-admin",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getOrganizationsByIdAdminsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationAdminListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/organizations/{id}/admins: Make a member an organization admin
+   */
+  postOrganizationsByIdAdmins: {
+    operationId: "postOrganizationsByIdAdmins",
+    method: "POST",
+    path: "/api/organizations/{id}/admins",
+    tags: ["organizations"],
+    deprecated: false,
+    permission: "organization-admin",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postOrganizationsByIdAdminsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: addOrganizationAdminBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationAdminListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/organizations/{id}/admins/{userId}: Remove an organization admin
+   */
+  deleteOrganizationsByIdAdminsByUserId: {
+    operationId: "deleteOrganizationsByIdAdminsByUserId",
+    method: "DELETE",
+    path: "/api/organizations/{id}/admins/{userId}",
+    tags: ["organizations"],
+    deprecated: false,
+    permission: "organization-admin",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteOrganizationsByIdAdminsByUserIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationAdminListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces: List the caller's workspaces
+   */
+  getWorkspaces: {
+    operationId: "getWorkspaces",
+    method: "GET",
+    path: "/api/workspaces",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/workspaces: Create a workspace in an organization
+   */
+  postWorkspaces: {
+    operationId: "postWorkspaces",
+    method: "POST",
+    path: "/api/workspaces",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createWorkspaceBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/workspaces/{id}: Delete a workspace
+   */
+  deleteWorkspacesById: {
+    operationId: "deleteWorkspacesById",
+    method: "DELETE",
+    path: "/api/workspaces/{id}",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace-admin",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteWorkspacesByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/workspaces/{id}: Rename a workspace or toggle SQL Studio
+   */
+  patchWorkspacesById: {
+    operationId: "patchWorkspacesById",
+    method: "PATCH",
+    path: "/api/workspaces/{id}",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace-manager",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchWorkspacesByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorkspaceBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces/{id}/members: List a workspace's members
+   */
+  getWorkspacesByIdMembers: {
+    operationId: "getWorkspacesByIdMembers",
+    method: "GET",
+    path: "/api/workspaces/{id}/members",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace-member",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWorkspacesByIdMembersPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceMemberListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/workspaces/{id}/members/{workspaceUserId}: Remove a member from a workspace
+   */
+  deleteWorkspacesByIdMembersByWorkspaceUserId: {
+    operationId: "deleteWorkspacesByIdMembersByWorkspaceUserId",
+    method: "DELETE",
+    path: "/api/workspaces/{id}/members/{workspaceUserId}",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace-manager",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteWorkspacesByIdMembersByWorkspaceUserIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/workspaces/{id}/members/{workspaceUserId}/role: Set a member's workspace role
+   */
+  patchWorkspacesByIdMembersByWorkspaceUserIdRole: {
+    operationId: "patchWorkspacesByIdMembersByWorkspaceUserIdRole",
+    method: "PATCH",
+    path: "/api/workspaces/{id}/members/{workspaceUserId}/role",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace-manager",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchWorkspacesByIdMembersByWorkspaceUserIdRolePathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorkspaceMemberRoleBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceMemberDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces/{id}/invitations: List a workspace's invitations
+   */
+  getWorkspacesByIdInvitations: {
+    operationId: "getWorkspacesByIdInvitations",
+    method: "GET",
+    path: "/api/workspaces/{id}/invitations",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace-manager",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWorkspacesByIdInvitationsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceInvitationListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/workspaces/{id}/invitations: Invite an email address to a workspace
+   */
+  postWorkspacesByIdInvitations: {
+    operationId: "postWorkspacesByIdInvitations",
+    method: "POST",
+    path: "/api/workspaces/{id}/invitations",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace-manager",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postWorkspacesByIdInvitationsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: inviteWorkspaceMemberBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inviteWorkspaceMemberResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/workspaces/{id}/invitations/{invitationId}: Revoke an invitation
+   */
+  deleteWorkspacesByIdInvitationsByInvitationId: {
+    operationId: "deleteWorkspacesByIdInvitationsByInvitationId",
+    method: "DELETE",
+    path: "/api/workspaces/{id}/invitations/{invitationId}",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace-manager",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteWorkspacesByIdInvitationsByInvitationIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/invitations/accept: Accept a workspace invitation
+   */
+  postInvitationsAccept: {
+    operationId: "postInvitationsAccept",
+    method: "POST",
+    path: "/api/invitations/accept",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: acceptWorkspaceInvitationBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "410": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces/{id}/objectives.csv: Export a workspace's objectives as CSV
+   */
+  getWorkspacesByIdObjectivesCsv: {
+    operationId: "getWorkspacesByIdObjectivesCsv",
+    method: "GET",
+    path: "/api/workspaces/{id}/objectives.csv",
+    tags: ["workspaces"],
+    deprecated: false,
+    permission: "workspace:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWorkspacesByIdObjectivesCsvPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: ["Content-Disposition"], content: { "text/csv": { kind: "text", schema: getWorkspacesByIdObjectivesCsvResponse200TextSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces/{id}/projects: List one workspace's projects
+   */
+  getWorkspacesByIdProjects: {
+    operationId: "getWorkspacesByIdProjects",
+    method: "GET",
+    path: "/api/workspaces/{id}/projects",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWorkspacesByIdProjectsPathParamsSchema, query: getWorkspacesByIdProjectsQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces/{id}/project-statuses: List every project status of a workspace
+   */
+  getWorkspacesByIdProjectStatuses: {
+    operationId: "getWorkspacesByIdProjectStatuses",
+    method: "GET",
+    path: "/api/workspaces/{id}/project-statuses",
+    tags: ["project-statuses"],
+    deprecated: false,
+    permission: "workspace:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWorkspacesByIdProjectStatusesPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces/{id}/execution-targets: List a workspace's execution targets
+   */
+  getWorkspacesByIdExecutionTargets: {
+    operationId: "getWorkspacesByIdExecutionTargets",
+    method: "GET",
+    path: "/api/workspaces/{id}/execution-targets",
+    tags: ["execution-targets"],
+    deprecated: false,
+    permission: "workspace:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWorkspacesByIdExecutionTargetsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceExecutionTargetListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/workspaces/{id}/execution-targets: Register the calling machine as an execution target
+   */
+  postWorkspacesByIdExecutionTargets: {
+    operationId: "postWorkspacesByIdExecutionTargets",
+    method: "POST",
+    path: "/api/workspaces/{id}/execution-targets",
+    tags: ["execution-targets"],
+    deprecated: false,
+    permission: "execution_request:claim",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postWorkspacesByIdExecutionTargetsPathParamsSchema, query: null, header: postWorkspacesByIdExecutionTargetsHeaderParamsSchema },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: registerExecutionTargetBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceExecutionTargetDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/workspaces/{id}/execution-targets/{targetId}: Delete an execution target
+   */
+  deleteWorkspacesByIdExecutionTargetsByTargetId: {
+    operationId: "deleteWorkspacesByIdExecutionTargetsByTargetId",
+    method: "DELETE",
+    path: "/api/workspaces/{id}/execution-targets/{targetId}",
+    tags: ["execution-targets"],
+    deprecated: false,
+    permission: "workspace:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteWorkspacesByIdExecutionTargetsByTargetIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/workspaces/{id}/execution-targets/{targetId}: Rename, disable or enable an execution target
+   */
+  patchWorkspacesByIdExecutionTargetsByTargetId: {
+    operationId: "patchWorkspacesByIdExecutionTargetsByTargetId",
+    method: "PATCH",
+    path: "/api/workspaces/{id}/execution-targets/{targetId}",
+    tags: ["execution-targets"],
+    deprecated: false,
+    permission: "workspace:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchWorkspacesByIdExecutionTargetsByTargetIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorkspaceExecutionTargetBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceExecutionTargetDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces/{id}/agent-catalog: Read a workspace's agent catalog
+   */
+  getWorkspacesByIdAgentCatalog: {
+    operationId: "getWorkspacesByIdAgentCatalog",
+    method: "GET",
+    path: "/api/workspaces/{id}/agent-catalog",
+    tags: ["agent-catalog"],
+    deprecated: false,
+    permission: "launch:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWorkspacesByIdAgentCatalogPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/workspaces/{id}/agent-catalog: Replace a workspace's agent catalog
+   */
+  putWorkspacesByIdAgentCatalog: {
+    operationId: "putWorkspacesByIdAgentCatalog",
+    method: "PUT",
+    path: "/api/workspaces/{id}/agent-catalog",
+    tags: ["agent-catalog"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putWorkspacesByIdAgentCatalogPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateAgentCatalogBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/workspaces/{id}/agent-catalog/refresh: Merge newly shipped agents and models into a workspace's catalog
+   */
+  postWorkspacesByIdAgentCatalogRefresh: {
+    operationId: "postWorkspacesByIdAgentCatalogRefresh",
+    method: "POST",
+    path: "/api/workspaces/{id}/agent-catalog/refresh",
+    tags: ["agent-catalog"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postWorkspacesByIdAgentCatalogRefreshPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/workspaces/{id}/agent-catalog/live-models: Record the models a harness installation reports
+   */
+  postWorkspacesByIdAgentCatalogLiveModels: {
+    operationId: "postWorkspacesByIdAgentCatalogLiveModels",
+    method: "POST",
+    path: "/api/workspaces/{id}/agent-catalog/live-models",
+    tags: ["agent-catalog"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "runner"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postWorkspacesByIdAgentCatalogLiveModelsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: agentLiveModelsReportBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/profile: Read the caller's own profile
+   */
+  getProfile: {
+    operationId: "getProfile",
+    method: "GET",
+    path: "/api/profile",
+    tags: ["profile"],
+    deprecated: false,
+    permission: "profile:self:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: profileDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/profile: Edit the caller's own profile
+   */
+  patchProfile: {
+    operationId: "patchProfile",
+    method: "PATCH",
+    path: "/api/profile",
+    tags: ["profile"],
+    deprecated: false,
+    permission: "profile:self:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProfileBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: profileDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/profile/default-project: Read the caller's default project preference
+   */
+  getProfileDefaultProject: {
+    operationId: "getProfileDefaultProject",
+    method: "GET",
+    path: "/api/profile/default-project",
+    tags: ["profile"],
+    deprecated: false,
+    permission: "profile:self:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: defaultProjectPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/profile/default-project: Set the caller's default project
+   */
+  putProfileDefaultProject: {
+    operationId: "putProfileDefaultProject",
+    method: "PUT",
+    path: "/api/profile/default-project",
+    tags: ["profile"],
+    deprecated: false,
+    permission: "profile:self:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: setDefaultProjectBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: defaultProjectPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/user-tokens: List the caller's personal tokens
+   */
+  getUserTokens: {
+    operationId: "getUserTokens",
+    method: "GET",
+    path: "/api/user-tokens",
+    tags: ["user-tokens"],
+    deprecated: false,
+    permission: "user_token:self:list",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: userTokenListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/user-tokens: Mint a personal token
+   */
+  postUserTokens: {
+    operationId: "postUserTokens",
+    method: "POST",
+    path: "/api/user-tokens",
+    tags: ["user-tokens"],
+    deprecated: false,
+    permission: "user_token:self:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createUserTokenBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: createUserTokenResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/user-tokens/{id}: Delete a revoked personal token
+   */
+  deleteUserTokensById: {
+    operationId: "deleteUserTokensById",
+    method: "DELETE",
+    path: "/api/user-tokens/{id}",
+    tags: ["user-tokens"],
+    deprecated: false,
+    permission: "user_token:self:revoke",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteUserTokensByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/user-tokens/{id}: Rename a personal token
+   */
+  patchUserTokensById: {
+    operationId: "patchUserTokensById",
+    method: "PATCH",
+    path: "/api/user-tokens/{id}",
+    tags: ["user-tokens"],
+    deprecated: false,
+    permission: "user_token:self:rotate",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchUserTokensByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateUserTokenBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: userTokenDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/user-tokens/{id}/revoke: Revoke a personal token
+   */
+  postUserTokensByIdRevoke: {
+    operationId: "postUserTokensByIdRevoke",
+    method: "POST",
+    path: "/api/user-tokens/{id}/revoke",
+    tags: ["user-tokens"],
+    deprecated: false,
+    permission: "user_token:self:revoke",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postUserTokensByIdRevokePathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: userTokenDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/webhooks: List a workspace's webhook subscriptions
+   */
+  getWebhooks: {
+    operationId: "getWebhooks",
+    method: "GET",
+    path: "/api/webhooks",
+    tags: ["webhooks"],
+    deprecated: false,
+    permission: "webhook:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getWebhooksQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: webhookSubscriptionListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/webhooks: Create a webhook subscription
+   */
+  postWebhooks: {
+    operationId: "postWebhooks",
+    method: "POST",
+    path: "/api/webhooks",
+    tags: ["webhooks"],
+    deprecated: false,
+    permission: "webhook:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createWebhookSubscriptionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: createWebhookSubscriptionResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/webhooks/{id}: Delete a webhook subscription
+   */
+  deleteWebhooksById: {
+    operationId: "deleteWebhooksById",
+    method: "DELETE",
+    path: "/api/webhooks/{id}",
+    tags: ["webhooks"],
+    deprecated: false,
+    permission: "webhook:delete",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteWebhooksByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/webhooks/{id}: Update a webhook subscription
+   */
+  patchWebhooksById: {
+    operationId: "patchWebhooksById",
+    method: "PATCH",
+    path: "/api/webhooks/{id}",
+    tags: ["webhooks"],
+    deprecated: false,
+    permission: "webhook:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchWebhooksByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWebhookSubscriptionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: webhookSubscriptionDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/webhooks/{id}/rotate-secret: Rotate a webhook signing secret
+   */
+  postWebhooksByIdRotateSecret: {
+    operationId: "postWebhooksByIdRotateSecret",
+    method: "POST",
+    path: "/api/webhooks/{id}/rotate-secret",
+    tags: ["webhooks"],
+    deprecated: false,
+    permission: "webhook:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postWebhooksByIdRotateSecretPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: createWebhookSubscriptionResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/webhooks/{id}/test: Send a test delivery
+   */
+  postWebhooksByIdTest: {
+    operationId: "postWebhooksByIdTest",
+    method: "POST",
+    path: "/api/webhooks/{id}/test",
+    tags: ["webhooks"],
+    deprecated: false,
+    permission: "webhook:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postWebhooksByIdTestPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: webhookTestResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError, "502": apiResponses.BadGateway }
+  },
+  /**
+   * GET /api/webhooks/{id}/deliveries: A subscription's delivery attempt log
+   */
+  getWebhooksByIdDeliveries: {
+    operationId: "getWebhooksByIdDeliveries",
+    method: "GET",
+    path: "/api/webhooks/{id}/deliveries",
+    tags: ["webhooks"],
+    deprecated: false,
+    permission: "webhook:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWebhooksByIdDeliveriesPathParamsSchema, query: getWebhooksByIdDeliveriesQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: webhookDeliveryAttemptsPageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/webhooks/{id}/deliveries/{outboxId}/redeliver: Re-queue a delivery
+   */
+  postWebhooksByIdDeliveriesByOutboxIdRedeliver: {
+    operationId: "postWebhooksByIdDeliveriesByOutboxIdRedeliver",
+    method: "POST",
+    path: "/api/webhooks/{id}/deliveries/{outboxId}/redeliver",
+    tags: ["webhooks"],
+    deprecated: false,
+    permission: "webhook:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postWebhooksByIdDeliveriesByOutboxIdRedeliverPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/uploads/{bucketKey}: Upload an image
+   */
+  postUploadsByBucketKey: {
+    operationId: "postUploadsByBucketKey",
+    method: "POST",
+    path: "/api/uploads/{bucketKey}",
+    tags: ["storage"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["user_image:self:create", "workspace_image:create", "organization_image:create"],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postUploadsByBucketKeyPathParamsSchema, query: postUploadsByBucketKeyQueryParamsSchema, header: postUploadsByBucketKeyHeaderParamsSchema },
+    requestBody: { required: true, content: { "*/*": { kind: "binary", schema: rawImageUploadBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: storedImageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "415": apiResponses.UnsupportedMediaType, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/storage/{bucketKey}/{storageKey}: Download a stored object
+   */
+  getStorageByBucketKeyByStorageKey: {
+    operationId: "getStorageByBucketKeyByStorageKey",
+    method: "GET",
+    path: "/api/storage/{bucketKey}/{storageKey}",
+    tags: ["storage"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["user_image:read", "workspace_image:read", "organization_image:read", "attachment:read"],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getStorageByBucketKeyByStorageKeyPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: ["Cache-Control", "Content-Disposition", "X-Content-Type-Options"], content: { "*/*": { kind: "binary", schema: binaryDownloadSchema } } }, "302": { headers: ["Location"], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /realtime: Realtime change stream (Server-Sent Events)
+   */
+  getRealtime: {
+    operationId: "getRealtime",
+    method: "GET",
+    path: "/realtime",
+    tags: ["realtime"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getRealtimeQueryParamsSchema, header: getRealtimeHeaderParamsSchema },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "text/event-stream": { kind: "event-stream", event: realtimeStreamEventSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /sync/baseline: Acquire a commit-safe state refresh cursor
+   */
+  getSyncBaseline: {
+    operationId: "getSyncBaseline",
+    method: "GET",
+    path: "/sync/baseline",
+    tags: ["realtime"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: getSyncBaselineResponse200Schema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /sync/changes: Change feed catch-up
+   */
+  getSyncChanges: {
+    operationId: "getSyncChanges",
+    method: "GET",
+    path: "/sync/changes",
+    tags: ["realtime"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getSyncChangesQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: syncChangesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: getSyncChangesResponse409Schema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects: List readable projects across the caller's workspaces
+   */
+  getProjects: {
+    operationId: "getProjects",
+    method: "GET",
+    path: "/api/projects",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getProjectsQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects: Create a project
+   */
+  postProjects: {
+    operationId: "postProjects",
+    method: "POST",
+    path: "/api/projects",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createProjectBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/initialize: Create a project, its first mission and optionally a private GitHub repository
+   */
+  postProjectsInitialize: {
+    operationId: "postProjectsInitialize",
+    method: "POST",
+    path: "/api/projects/initialize",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: initializeProjectBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: initializeProjectResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/projects/reorder: Reorder a workspace's projects
+   */
+  patchProjectsReorder: {
+    operationId: "patchProjectsReorder",
+    method: "PATCH",
+    path: "/api/projects/reorder",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderProjectsBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}: Read a project
+   */
+  getProjectsById: {
+    operationId: "getProjectsById",
+    method: "GET",
+    path: "/api/projects/{id}",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/projects/{id}: Soft-delete a project
+   */
+  deleteProjectsById: {
+    operationId: "deleteProjectsById",
+    method: "DELETE",
+    path: "/api/projects/{id}",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:delete",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteProjectsByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/projects/{id}: Update a project
+   */
+  patchProjectsById: {
+    operationId: "patchProjectsById",
+    method: "PATCH",
+    path: "/api/projects/{id}",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchProjectsByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/run-queues: List a project's Run Queues
+   */
+  getProjectsByIdRunQueues: {
+    operationId: "getProjectsByIdRunQueues",
+    method: "GET",
+    path: "/api/projects/{id}/run-queues",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "objective:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdRunQueuesPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectRunQueuesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/run-queues: Create a Run Queue
+   */
+  postProjectsByIdRunQueues: {
+    operationId: "postProjectsByIdRunQueues",
+    method: "POST",
+    path: "/api/projects/{id}/run-queues",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdRunQueuesPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createRunQueueBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/projects/{id}/run-queues/order: Reorder a project's Run Queues
+   */
+  patchProjectsByIdRunQueuesOrder: {
+    operationId: "patchProjectsByIdRunQueuesOrder",
+    method: "PATCH",
+    path: "/api/projects/{id}/run-queues/order",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchProjectsByIdRunQueuesOrderPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderProjectRunQueuesBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectRunQueuesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/run-queues/entries: Queue an objective
+   */
+  postProjectsByIdRunQueuesEntries: {
+    operationId: "postProjectsByIdRunQueuesEntries",
+    method: "POST",
+    path: "/api/projects/{id}/run-queues/entries",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdRunQueuesEntriesPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: enqueueRunQueueEntryBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueEntryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/run-queues/{queueId}: Delete a Run Queue
+   */
+  deleteRunQueuesByQueueId: {
+    operationId: "deleteRunQueuesByQueueId",
+    method: "DELETE",
+    path: "/api/run-queues/{queueId}",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteRunQueuesByQueueIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: deleteRunQueueBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueRemovalDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/run-queues/{queueId}: Rename, pause or resume a Run Queue
+   */
+  patchRunQueuesByQueueId: {
+    operationId: "patchRunQueuesByQueueId",
+    method: "PATCH",
+    path: "/api/run-queues/{queueId}",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchRunQueuesByQueueIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateRunQueueBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/run-queues/{queueId}/order: Reorder a Run Queue's entries
+   */
+  patchRunQueuesByQueueIdOrder: {
+    operationId: "patchRunQueuesByQueueIdOrder",
+    method: "PATCH",
+    path: "/api/run-queues/{queueId}/order",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchRunQueuesByQueueIdOrderPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderRunQueueBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/run-queues/entries/{entryId}: Remove a Run Queue entry
+   */
+  deleteRunQueuesEntriesByEntryId: {
+    operationId: "deleteRunQueuesEntriesByEntryId",
+    method: "DELETE",
+    path: "/api/run-queues/entries/{entryId}",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteRunQueuesEntriesByEntryIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: deleteRunQueueEntryBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueEntryRemovalDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/run-queues/entries/{entryId}: Move or retry a Run Queue entry
+   */
+  patchRunQueuesEntriesByEntryId: {
+    operationId: "patchRunQueuesEntriesByEntryId",
+    method: "PATCH",
+    path: "/api/run-queues/entries/{entryId}",
+    tags: ["run-queues"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchRunQueuesEntriesByEntryIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateRunQueueEntryBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueEntryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/statuses: List a project's statuses
+   */
+  getProjectsByIdStatuses: {
+    operationId: "getProjectsByIdStatuses",
+    method: "GET",
+    path: "/api/projects/{id}/statuses",
+    tags: ["project-statuses"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdStatusesPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/statuses: Create a project status
+   */
+  postProjectsByIdStatuses: {
+    operationId: "postProjectsByIdStatuses",
+    method: "POST",
+    path: "/api/projects/{id}/statuses",
+    tags: ["project-statuses"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdStatusesPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createProjectStatusBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/projects/{id}/statuses/reorder: Reorder a project's statuses
+   */
+  patchProjectsByIdStatusesReorder: {
+    operationId: "patchProjectsByIdStatusesReorder",
+    method: "PATCH",
+    path: "/api/projects/{id}/statuses/reorder",
+    tags: ["project-statuses"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchProjectsByIdStatusesReorderPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderProjectStatusesBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/projects/{id}/statuses/{statusId}: Delete a project status
+   */
+  deleteProjectsByIdStatusesByStatusId: {
+    operationId: "deleteProjectsByIdStatusesByStatusId",
+    method: "DELETE",
+    path: "/api/projects/{id}/statuses/{statusId}",
+    tags: ["project-statuses"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteProjectsByIdStatusesByStatusIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/projects/{id}/statuses/{statusId}: Rename a status or make it the default
+   */
+  patchProjectsByIdStatusesByStatusId: {
+    operationId: "patchProjectsByIdStatusesByStatusId",
+    method: "PATCH",
+    path: "/api/projects/{id}/statuses/{statusId}",
+    tags: ["project-statuses"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchProjectsByIdStatusesByStatusIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectStatusBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/activity-feed: Cross-workspace, mission-anchored activity feed
+   */
+  getActivityFeed: {
+    operationId: "getActivityFeed",
+    method: "GET",
+    path: "/api/activity-feed",
+    tags: ["activity"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getActivityFeedQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: activityFeedDtoSchema } } }, "304": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/objective-transcript: Full-text objective history across workspaces
+   */
+  getObjectiveTranscript: {
+    operationId: "getObjectiveTranscript",
+    method: "GET",
+    path: "/api/objective-transcript",
+    tags: ["activity"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["mission:read", "objective:read"],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getObjectiveTranscriptQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: objectiveTranscriptPageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/deliveries/{deliveryId}/deferred-work/{actionId}/resolution: Record the operator's decision on a deferred-work item
+   */
+  putDeliveriesByDeliveryIdDeferredWorkByActionIdResolution: {
+    operationId: "putDeliveriesByDeliveryIdDeferredWorkByActionIdResolution",
+    method: "PUT",
+    path: "/api/deliveries/{deliveryId}/deferred-work/{actionId}/resolution",
+    tags: ["deliveries"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putDeliveriesByDeliveryIdDeferredWorkByActionIdResolutionPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: resolveHumanActionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: deliveryDeferredWorkItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/deliveries/{deliveryId}/deferred-work/{actionId}/resolution: Reopen a deferred-work item
+   */
+  deleteDeliveriesByDeliveryIdDeferredWorkByActionIdResolution: {
+    operationId: "deleteDeliveriesByDeliveryIdDeferredWorkByActionIdResolution",
+    method: "DELETE",
+    path: "/api/deliveries/{deliveryId}/deferred-work/{actionId}/resolution",
+    tags: ["deliveries"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteDeliveriesByDeliveryIdDeferredWorkByActionIdResolutionPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: deliveryDeferredWorkItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/mission-items/{id}/resolution: Close a mission item as a person
+   */
+  putMissionItemsByIdResolution: {
+    operationId: "putMissionItemsByIdResolution",
+    method: "PUT",
+    path: "/api/mission-items/{id}/resolution",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putMissionItemsByIdResolutionPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: resolveMissionItemBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/mission-items/{id}/resolution: Restore a closed mission item
+   */
+  deleteMissionItemsByIdResolution: {
+    operationId: "deleteMissionItemsByIdResolution",
+    method: "DELETE",
+    path: "/api/mission-items/{id}/resolution",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteMissionItemsByIdResolutionPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/inbox/missions: Cross-workspace Inbox triage missions
+   */
+  getInboxMissions: {
+    operationId: "getInboxMissions",
+    method: "GET",
+    path: "/api/inbox/missions",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxMissionsResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/mobile/live-activities/{activityId}/push-token: Register a Live Activity update token
+   */
+  putMobileLiveActivitiesByActivityIdPushToken: {
+    operationId: "putMobileLiveActivitiesByActivityIdPushToken",
+    method: "PUT",
+    path: "/api/mobile/live-activities/{activityId}/push-token",
+    tags: ["mobile"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putMobileLiveActivitiesByActivityIdPushTokenPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: registerLiveActivityPushTokenBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/mobile/live-activities/{activityId}/push-token: Remove a Live Activity update token
+   */
+  deleteMobileLiveActivitiesByActivityIdPushToken: {
+    operationId: "deleteMobileLiveActivitiesByActivityIdPushToken",
+    method: "DELETE",
+    path: "/api/mobile/live-activities/{activityId}/push-token",
+    tags: ["mobile"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteMobileLiveActivitiesByActivityIdPushTokenPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/mobile/live-activities/start-token: Register a Live Activity push-to-start token
+   */
+  putMobileLiveActivitiesStartToken: {
+    operationId: "putMobileLiveActivitiesStartToken",
+    method: "PUT",
+    path: "/api/mobile/live-activities/start-token",
+    tags: ["mobile"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: registerLiveActivityStartTokenBodySchema } } },
+    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/mobile/live-activities/start-token/revoke: Withdraw a Live Activity push-to-start token
+   */
+  postMobileLiveActivitiesStartTokenRevoke: {
+    operationId: "postMobileLiveActivitiesStartTokenRevoke",
+    method: "POST",
+    path: "/api/mobile/live-activities/start-token/revoke",
+    tags: ["mobile"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: revokeLiveActivityStartTokenBodySchema } } },
+    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/mobile/push/device-token: Register an APNs device token
+   */
+  putMobilePushDeviceToken: {
+    operationId: "putMobilePushDeviceToken",
+    method: "PUT",
+    path: "/api/mobile/push/device-token",
+    tags: ["mobile"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: registerDevicePushTokenBodySchema } } },
+    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/mobile/push/device-token/revoke: Remove an APNs device token
+   */
+  postMobilePushDeviceTokenRevoke: {
+    operationId: "postMobilePushDeviceTokenRevoke",
+    method: "POST",
+    path: "/api/mobile/push/device-token/revoke",
+    tags: ["mobile"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: revokeDevicePushTokenBodySchema } } },
+    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/profile/notification-preferences: Read the caller's notification preferences
+   */
+  getProfileNotificationPreferences: {
+    operationId: "getProfileNotificationPreferences",
+    method: "GET",
+    path: "/api/profile/notification-preferences",
+    tags: ["notifications"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: notificationPreferencesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/profile/notification-preferences: Update the caller's notification preferences
+   */
+  putProfileNotificationPreferences: {
+    operationId: "putProfileNotificationPreferences",
+    method: "PUT",
+    path: "/api/profile/notification-preferences",
+    tags: ["notifications"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateNotificationPreferencesBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: notificationPreferencesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/notifications: List the caller's notifications
+   */
+  getNotifications: {
+    operationId: "getNotifications",
+    method: "GET",
+    path: "/api/notifications",
+    tags: ["notifications"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: notificationListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/notifications/{id}/read: Mark a notification read
+   */
+  patchNotificationsByIdRead: {
+    operationId: "patchNotificationsByIdRead",
+    method: "PATCH",
+    path: "/api/notifications/{id}/read",
+    tags: ["notifications"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchNotificationsByIdReadPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: notificationRevisionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: notificationDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/notifications/{id}: Dismiss a notification
+   */
+  deleteNotificationsById: {
+    operationId: "deleteNotificationsById",
+    method: "DELETE",
+    path: "/api/notifications/{id}",
+    tags: ["notifications"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteNotificationsByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: notificationRevisionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/tags: List a project's tags
+   */
+  getProjectsByIdTags: {
+    operationId: "getProjectsByIdTags",
+    method: "GET",
+    path: "/api/projects/{id}/tags",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdTagsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectTagListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/tags: Create a project tag
+   */
+  postProjectsByIdTags: {
+    operationId: "postProjectsByIdTags",
+    method: "POST",
+    path: "/api/projects/{id}/tags",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdTagsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createProjectTagBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectTagDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/projects/{id}/tags/{tagId}: Delete a project tag
+   */
+  deleteProjectsByIdTagsByTagId: {
+    operationId: "deleteProjectsByIdTagsByTagId",
+    method: "DELETE",
+    path: "/api/projects/{id}/tags/{tagId}",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteProjectsByIdTagsByTagIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/projects/{id}/tags/{tagId}: Update a project tag
+   */
+  patchProjectsByIdTagsByTagId: {
+    operationId: "patchProjectsByIdTagsByTagId",
+    method: "PATCH",
+    path: "/api/projects/{id}/tags/{tagId}",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchProjectsByIdTagsByTagIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectTagBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectTagDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/resources: List a project's resources
+   */
+  getProjectsByIdResources: {
+    operationId: "getProjectsByIdResources",
+    method: "GET",
+    path: "/api/projects/{id}/resources",
+    tags: ["project-resources"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdResourcesPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/resources: Link a project resource or add a source to one
+   */
+  postProjectsByIdResources: {
+    operationId: "postProjectsByIdResources",
+    method: "POST",
+    path: "/api/projects/{id}/resources",
+    tags: ["project-resources"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdResourcesPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createProjectResourceBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/projects/{id}/resources/{resourceId}: Delete a project resource
+   */
+  deleteProjectsByIdResourcesByResourceId: {
+    operationId: "deleteProjectsByIdResourcesByResourceId",
+    method: "DELETE",
+    path: "/api/projects/{id}/resources/{resourceId}",
+    tags: ["project-resources"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteProjectsByIdResourcesByResourceIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/projects/{id}/resources/{resourceId}: Update a project resource
+   */
+  patchProjectsByIdResourcesByResourceId: {
+    operationId: "patchProjectsByIdResourcesByResourceId",
+    method: "PATCH",
+    path: "/api/projects/{id}/resources/{resourceId}",
+    tags: ["project-resources"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchProjectsByIdResourcesByResourceIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectResourceBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/projects/{id}/resources/{resourceId}/sources/{sourceId}: Disconnect one source from a project resource
+   */
+  deleteProjectsByIdResourcesByResourceIdSourcesBySourceId: {
+    operationId: "deleteProjectsByIdResourcesByResourceIdSourcesBySourceId",
+    method: "DELETE",
+    path: "/api/projects/{id}/resources/{resourceId}/sources/{sourceId}",
+    tags: ["project-resources"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/projects/{id}/resources/{resourceId}/sources/{sourceId}: Replace a resource source's launch defaults
+   */
+  patchProjectsByIdResourcesByResourceIdSourcesBySourceId: {
+    operationId: "patchProjectsByIdResourcesByResourceIdSourcesBySourceId",
+    method: "PATCH",
+    path: "/api/projects/{id}/resources/{resourceId}/sources/{sourceId}",
+    tags: ["project-resources"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectResourceSourceBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/projects/{id}/resources/{resourceId}/sources/{sourceId}/latch-host: Verify or revoke a resource source's Latch host or shared root link
+   */
+  putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHost: {
+    operationId: "putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHost",
+    method: "PUT",
+    path: "/api/projects/{id}/resources/{resourceId}/sources/{sourceId}/latch-host",
+    tags: ["project-resources"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHostPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectResourceLatchHostBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/resource-reads: List project resources and their eligible runner-backed checkout sources
+   */
+  getProjectsByIdResourceReads: {
+    operationId: "getProjectsByIdResourceReads",
+    method: "GET",
+    path: "/api/projects/{id}/resource-reads",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdResourceReadsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceReadCatalogSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/resource-reads: Read Git status, a file diff, history, a commit, branches, worktrees, conflicts, mission attribution, a directory page or a text preview on a project checkout
+   */
+  postProjectsByIdResourceReads: {
+    operationId: "postProjectsByIdResourceReads",
+    method: "POST",
+    path: "/api/projects/{id}/resource-reads",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdResourceReadsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: projectResourceReadRequestSchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceReadResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/resource-writes: Change files, commits, sync, branches or conflicts on a project checkout
+   */
+  postProjectsByIdResourceWrites: {
+    operationId: "postProjectsByIdResourceWrites",
+    method: "POST",
+    path: "/api/projects/{id}/resource-writes",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdResourceWritesPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: projectResourceWriteRequestSchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceWriteResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/resource-writes/{operationId}: Look up the receipt of one of the caller's project resource writes
+   */
+  getProjectsByIdResourceWritesByOperationId: {
+    operationId: "getProjectsByIdResourceWritesByOperationId",
+    method: "GET",
+    path: "/api/projects/{id}/resource-writes/{operationId}",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdResourceWritesByOperationIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceWriteReceiptSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/projects/{id}/repository-reads: Run a bounded read-only repository read on an execution target
+   */
+  postProjectsByIdRepositoryReads: {
+    operationId: "postProjectsByIdRepositoryReads",
+    method: "POST",
+    path: "/api/projects/{id}/repository-reads",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["unverified"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProjectsByIdRepositoryReadsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: repositoryReadRequestSchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: repositoryReadResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/repository: Describe the project's repository resource
+   */
+  getProjectsByIdRepository: {
+    operationId: "getProjectsByIdRepository",
+    method: "GET",
+    path: "/api/projects/{id}/repository",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdRepositoryPathParamsSchema, query: getProjectsByIdRepositoryQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectRepositoryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/local-target/invoke: Run a checkout-local capability on the backend host (development proxy)
+   */
+  postLocalTargetInvoke: {
+    operationId: "postLocalTargetInvoke",
+    method: "POST",
+    path: "/api/local-target/invoke",
+    tags: ["local-target"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "local",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: localTargetBridgeCallBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: capabilityResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/missions: List a project's board missions
+   */
+  getProjectsByIdMissions: {
+    operationId: "getProjectsByIdMissions",
+    method: "GET",
+    path: "/api/projects/{id}/missions",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["mission:read", "objective:read"],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdMissionsPathParamsSchema, query: getProjectsByIdMissionsQueryParamsSchema, header: getProjectsByIdMissionsHeaderParamsSchema },
+    requestBody: null,
+    responses: { "200": { headers: ["ETag"], content: { "application/json": { kind: "json", schema: missionListSchema } } }, "304": { headers: ["ETag"], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /ext/everhour/projects/{projectId}/link: Read a project's Everhour link
+   */
+  getExtEverhourProjectsByProjectIdLink: {
+    operationId: "getExtEverhourProjectsByProjectIdLink",
+    method: "GET",
+    path: "/ext/everhour/projects/{projectId}/link",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getExtEverhourProjectsByProjectIdLinkPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourLinkDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /ext/everhour/projects/{projectId}/link: Link a project to an Everhour project by name, or unlink it
+   */
+  putExtEverhourProjectsByProjectIdLink: {
+    operationId: "putExtEverhourProjectsByProjectIdLink",
+    method: "PUT",
+    path: "/ext/everhour/projects/{projectId}/link",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putExtEverhourProjectsByProjectIdLinkPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: linkProjectEverhourBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourLinkDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * GET /ext/everhour/projects/{projectId}: Read a project's Everhour time state
+   */
+  getExtEverhourProjectsByProjectId: {
+    operationId: "getExtEverhourProjectsByProjectId",
+    method: "GET",
+    path: "/ext/everhour/projects/{projectId}",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getExtEverhourProjectsByProjectIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * POST /ext/everhour/projects/{projectId}/timer/start: Start the project's Everhour timer
+   */
+  postExtEverhourProjectsByProjectIdTimerStart: {
+    operationId: "postExtEverhourProjectsByProjectIdTimerStart",
+    method: "POST",
+    path: "/ext/everhour/projects/{projectId}/timer/start",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExtEverhourProjectsByProjectIdTimerStartPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * POST /ext/everhour/projects/{projectId}/timer/stop: Stop the caller's running Everhour timer
+   */
+  postExtEverhourProjectsByProjectIdTimerStop: {
+    operationId: "postExtEverhourProjectsByProjectIdTimerStop",
+    method: "POST",
+    path: "/ext/everhour/projects/{projectId}/timer/stop",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExtEverhourProjectsByProjectIdTimerStopPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * POST /ext/everhour/projects/{projectId}/time: Add time to the project's general task
+   */
+  postExtEverhourProjectsByProjectIdTime: {
+    operationId: "postExtEverhourProjectsByProjectIdTime",
+    method: "POST",
+    path: "/ext/everhour/projects/{projectId}/time",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExtEverhourProjectsByProjectIdTimePathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createEverhourTimeBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * DELETE /ext/everhour/projects/{projectId}/time/{recordId}: Delete an Everhour time record
+   */
+  deleteExtEverhourProjectsByProjectIdTimeByRecordId: {
+    operationId: "deleteExtEverhourProjectsByProjectIdTimeByRecordId",
+    method: "DELETE",
+    path: "/ext/everhour/projects/{projectId}/time/{recordId}",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteExtEverhourProjectsByProjectIdTimeByRecordIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * PATCH /ext/everhour/projects/{projectId}/time/{recordId}: Change an Everhour time record
+   */
+  patchExtEverhourProjectsByProjectIdTimeByRecordId: {
+    operationId: "patchExtEverhourProjectsByProjectIdTimeByRecordId",
+    method: "PATCH",
+    path: "/ext/everhour/projects/{projectId}/time/{recordId}",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchExtEverhourProjectsByProjectIdTimeByRecordIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateEverhourTimeBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * GET /ext/everhour/missions/{missionId}: Read a mission's Everhour time state
+   */
+  getExtEverhourMissionsByMissionId: {
+    operationId: "getExtEverhourMissionsByMissionId",
+    method: "GET",
+    path: "/ext/everhour/missions/{missionId}",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getExtEverhourMissionsByMissionIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * POST /ext/everhour/missions/{missionId}/timer/start: Start the mission's Everhour timer
+   */
+  postExtEverhourMissionsByMissionIdTimerStart: {
+    operationId: "postExtEverhourMissionsByMissionIdTimerStart",
+    method: "POST",
+    path: "/ext/everhour/missions/{missionId}/timer/start",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExtEverhourMissionsByMissionIdTimerStartPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * POST /ext/everhour/missions/{missionId}/timer/stop: Stop the caller's running Everhour timer
+   */
+  postExtEverhourMissionsByMissionIdTimerStop: {
+    operationId: "postExtEverhourMissionsByMissionIdTimerStop",
+    method: "POST",
+    path: "/ext/everhour/missions/{missionId}/timer/stop",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExtEverhourMissionsByMissionIdTimerStopPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * POST /ext/everhour/missions/{missionId}/time: Add time to the mission's Everhour task
+   */
+  postExtEverhourMissionsByMissionIdTime: {
+    operationId: "postExtEverhourMissionsByMissionIdTime",
+    method: "POST",
+    path: "/ext/everhour/missions/{missionId}/time",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExtEverhourMissionsByMissionIdTimePathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createEverhourTimeBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * DELETE /ext/everhour/missions/{missionId}/time/{recordId}: Delete an Everhour time record
+   */
+  deleteExtEverhourMissionsByMissionIdTimeByRecordId: {
+    operationId: "deleteExtEverhourMissionsByMissionIdTimeByRecordId",
+    method: "DELETE",
+    path: "/ext/everhour/missions/{missionId}/time/{recordId}",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteExtEverhourMissionsByMissionIdTimeByRecordIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * PATCH /ext/everhour/missions/{missionId}/time/{recordId}: Change an Everhour time record
+   */
+  patchExtEverhourMissionsByMissionIdTimeByRecordId: {
+    operationId: "patchExtEverhourMissionsByMissionIdTimeByRecordId",
+    method: "PATCH",
+    path: "/ext/everhour/missions/{missionId}/time/{recordId}",
+    tags: ["everhour"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "everhour",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchExtEverhourMissionsByMissionIdTimeByRecordIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateEverhourTimeBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * GET /ext/github/repository-owners: List the GitHub owners the caller can create private repositories under
+   */
+  getExtGithubRepositoryOwners: {
+    operationId: "getExtGithubRepositoryOwners",
+    method: "GET",
+    path: "/ext/github/repository-owners",
+    tags: ["github"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubRepositoryOwnerListSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * GET /ext/github/integration: Read a workspace's GitHub App installation
+   */
+  getExtGithubIntegration: {
+    operationId: "getExtGithubIntegration",
+    method: "GET",
+    path: "/ext/github/integration",
+    tags: ["github"],
+    deprecated: false,
+    permission: "workspace:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getExtGithubIntegrationQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubIntegrationDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /ext/github/integration: Disconnect a workspace's GitHub App installation
+   */
+  deleteExtGithubIntegration: {
+    operationId: "deleteExtGithubIntegration",
+    method: "DELETE",
+    path: "/ext/github/integration",
+    tags: ["github"],
+    deprecated: false,
+    permission: "workspace:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: deleteExtGithubIntegrationQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubIntegrationDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /ext/github/install: Start a GitHub App installation for a workspace
+   */
+  postExtGithubInstall: {
+    operationId: "postExtGithubInstall",
+    method: "POST",
+    path: "/ext/github/install",
+    tags: ["github"],
+    deprecated: false,
+    permission: "workspace:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: postExtGithubInstallQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubInstallUrlDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /ext/github/callback: Complete a GitHub App installation
+   */
+  getExtGithubCallback: {
+    operationId: "getExtGithubCallback",
+    method: "GET",
+    path: "/ext/github/callback",
+    tags: ["github"],
+    deprecated: false,
+    permission: "workspace:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["external"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getExtGithubCallbackQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getExtGithubCallbackResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * GET /ext/github/projects/{projectId}/link: Read a project's GitHub repository link
+   */
+  getExtGithubProjectsByProjectIdLink: {
+    operationId: "getExtGithubProjectsByProjectIdLink",
+    method: "GET",
+    path: "/ext/github/projects/{projectId}/link",
+    tags: ["github"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getExtGithubProjectsByProjectIdLinkPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectGitHubLinkDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /ext/github/projects/{projectId}/link: Link a project to a GitHub repository, or unlink it
+   */
+  putExtGithubProjectsByProjectIdLink: {
+    operationId: "putExtGithubProjectsByProjectIdLink",
+    method: "PUT",
+    path: "/ext/github/projects/{projectId}/link",
+    tags: ["github"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putExtGithubProjectsByProjectIdLinkPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: linkProjectGitHubBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectGitHubLinkDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * GET /ext/github/missions/{missionId}/pull-request: Read the pull request recorded for a mission
+   */
+  getExtGithubMissionsByMissionIdPullRequest: {
+    operationId: "getExtGithubMissionsByMissionIdPullRequest",
+    method: "GET",
+    path: "/ext/github/missions/{missionId}/pull-request",
+    tags: ["github"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getExtGithubMissionsByMissionIdPullRequestPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getExtGithubMissionsByMissionIdPullRequestResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /ext/github/missions/{missionId}/pull-request: Open a pull request for a mission's branch
+   */
+  postExtGithubMissionsByMissionIdPullRequest: {
+    operationId: "postExtGithubMissionsByMissionIdPullRequest",
+    method: "POST",
+    path: "/ext/github/missions/{missionId}/pull-request",
+    tags: ["github"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: "github",
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExtGithubMissionsByMissionIdPullRequestPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: createGitHubPullRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubPullRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * PATCH /api/projects/{id}/board/reorder: Reorder (and move missions into) one board column
+   */
+  patchProjectsByIdBoardReorder: {
+    operationId: "patchProjectsByIdBoardReorder",
+    method: "PATCH",
+    path: "/api/projects/{id}/board/reorder",
+    tags: ["projects"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchProjectsByIdBoardReorderPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderBoardColumnBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/inbox: List the caller's Inbox captures
+   */
+  getInbox: {
+    operationId: "getInbox",
+    method: "GET",
+    path: "/api/inbox",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxItemListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/inbox: Capture an Inbox item
+   */
+  postInbox: {
+    operationId: "postInbox",
+    method: "POST",
+    path: "/api/inbox",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createInboxItemBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/inbox/{id}: Read an owned Inbox item
+   */
+  getInboxById: {
+    operationId: "getInboxById",
+    method: "GET",
+    path: "/api/inbox/{id}",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getInboxByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/inbox/{id}: Delete an owned Inbox item
+   */
+  deleteInboxById: {
+    operationId: "deleteInboxById",
+    method: "DELETE",
+    path: "/api/inbox/{id}",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteInboxByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/inbox/{id}: Edit an owned Inbox item
+   */
+  patchInboxById: {
+    operationId: "patchInboxById",
+    method: "PATCH",
+    path: "/api/inbox/{id}",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchInboxByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateInboxItemBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/inbox/{id}/promote: Promote an Inbox item into a mission
+   */
+  postInboxByIdPromote: {
+    operationId: "postInboxByIdPromote",
+    method: "POST",
+    path: "/api/inbox/{id}/promote",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "mission:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postInboxByIdPromotePathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: promoteInboxItemBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/search: Mission search, version 1 (frozen)
+   */
+  getMissionsSearch: {
+    operationId: "getMissionsSearch",
+    method: "GET",
+    path: "/api/missions/search",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getMissionsSearchQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSearchV1ResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/search/v3: Mission-anchored search over missions, objectives and deliveries (version 3)
+   */
+  getSearchV3: {
+    operationId: "getSearchV3",
+    method: "GET",
+    path: "/api/search/v3",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getSearchV3QueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: searchResponseV3Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions: Create a mission
+   */
+  postMissions: {
+    operationId: "postMissions",
+    method: "POST",
+    path: "/api/missions",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createMissionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}: Read a mission's detail
+   */
+  getMissionsById: {
+    operationId: "getMissionsById",
+    method: "GET",
+    path: "/api/missions/{id}",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["mission:read", "objective:read"],
+    edition: "both",
+    consumers: ["cli", "desktop", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/missions/{id}: Soft-delete a mission
+   */
+  deleteMissionsById: {
+    operationId: "deleteMissionsById",
+    method: "DELETE",
+    path: "/api/missions/{id}",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:delete",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteMissionsByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/missions/{id}: Update or move a mission
+   */
+  patchMissionsById: {
+    operationId: "patchMissionsById",
+    method: "PATCH",
+    path: "/api/missions/{id}",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchMissionsByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateMissionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{id}/generate-title: Regenerate a mission title
+   */
+  postMissionsByIdGenerateTitle: {
+    operationId: "postMissionsByIdGenerateTitle",
+    method: "POST",
+    path: "/api/missions/{id}/generate-title",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["mission:update", "mission:read", "objective:read"],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postMissionsByIdGenerateTitlePathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError, "502": apiResponses.BadGateway }
+  },
+  /**
+   * POST /api/missions/{id}/generate-commit-message: Draft a commit message from a client-supplied diff
+   */
+  postMissionsByIdGenerateCommitMessage: {
+    operationId: "postMissionsByIdGenerateCommitMessage",
+    method: "POST",
+    path: "/api/missions/{id}/generate-commit-message",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postMissionsByIdGenerateCommitMessagePathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: generateCommitMessageBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: generateCommitMessageResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
+  },
+  /**
+   * GET /api/missions/{id}/objectives: List a mission's objectives
+   */
+  getMissionsByIdObjectives: {
+    operationId: "getMissionsByIdObjectives",
+    method: "GET",
+    path: "/api/missions/{id}/objectives",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "objective:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["unverified"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdObjectivesPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/missions/{id}/objectives/reorder: Reorder a mission's draft queue
+   */
+  patchMissionsByIdObjectivesReorder: {
+    operationId: "patchMissionsByIdObjectivesReorder",
+    method: "PATCH",
+    path: "/api/missions/{id}/objectives/reorder",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "objective:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchMissionsByIdObjectivesReorderPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderObjectivesBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/terminal-sessions/history: Page confirmed ended terminal sessions for a mission
+   */
+  getMissionsByIdTerminalSessionsHistory: {
+    operationId: "getMissionsByIdTerminalSessionsHistory",
+    method: "GET",
+    path: "/api/missions/{id}/terminal-sessions/history",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp", "desktop", "mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdTerminalSessionsHistoryPathParamsSchema, query: getMissionsByIdTerminalSessionsHistoryQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getMissionsByIdTerminalSessionsHistoryResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{id}/terminal-sessions/end: End a mission's mapped Latch terminal session
+   */
+  postMissionsByIdTerminalSessionsEnd: {
+    operationId: "postMissionsByIdTerminalSessionsEnd",
+    method: "POST",
+    path: "/api/missions/{id}/terminal-sessions/end",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp", "desktop", "mobile"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
+    parameters: { path: postMissionsByIdTerminalSessionsEndPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: postMissionsByIdTerminalSessionsEndRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: postMissionsByIdTerminalSessionsEndResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{id}/terminal-sessions/forget: Forget a mission's mapped Latch terminal session
+   */
+  postMissionsByIdTerminalSessionsForget: {
+    operationId: "postMissionsByIdTerminalSessionsForget",
+    method: "POST",
+    path: "/api/missions/{id}/terminal-sessions/forget",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "session:attach",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postMissionsByIdTerminalSessionsForgetPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: forgetTerminalSessionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: forgetTerminalSessionResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/agent-requests: List agent requests
+   */
+  getAgentRequests: {
+    operationId: "getAgentRequests",
+    method: "GET",
+    path: "/api/agent-requests",
+    tags: ["agent-requests"],
+    deprecated: false,
+    permission: "session:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getAgentRequestsQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestListResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-requests/{id}/resolve: Answer an agent question or approval
+   */
+  postAgentRequestsByIdResolve: {
+    operationId: "postAgentRequestsByIdResolve",
+    method: "POST",
+    path: "/api/agent-requests/{id}/resolve",
+    tags: ["agent-requests"],
+    deprecated: false,
+    permission: "session:attach",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postAgentRequestsByIdResolvePathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: resolveAgentRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: resolveAgentRequestResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "410": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-requests/{id}/redeliver: Send a recorded answer to its agent again
+   */
+  postAgentRequestsByIdRedeliver: {
+    operationId: "postAgentRequestsByIdRedeliver",
+    method: "POST",
+    path: "/api/agent-requests/{id}/redeliver",
+    tags: ["agent-requests"],
+    deprecated: false,
+    permission: "session:attach",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postAgentRequestsByIdRedeliverPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: redeliverAgentRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: redeliverAgentRequestResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "410": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/agent-requests/{id}/dismissal: Dismiss the caller's notification for an open agent request
+   */
+  postAgentRequestsByIdDismissal: {
+    operationId: "postAgentRequestsByIdDismissal",
+    method: "POST",
+    path: "/api/agent-requests/{id}/dismissal",
+    tags: ["agent-requests"],
+    deprecated: false,
+    permission: "session:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postAgentRequestsByIdDismissalPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: agentRequestDismissalBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestDismissalResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/agent-requests/{id}/dismissal: Restore the caller's notification for an agent request
+   */
+  deleteAgentRequestsByIdDismissal: {
+    operationId: "deleteAgentRequestsByIdDismissal",
+    method: "DELETE",
+    path: "/api/agent-requests/{id}/dismissal",
+    tags: ["agent-requests"],
+    deprecated: false,
+    permission: "session:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteAgentRequestsByIdDismissalPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestDismissalResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/events: List a mission's workflow events
+   */
+  getMissionsByIdEvents: {
+    operationId: "getMissionsByIdEvents",
+    method: "GET",
+    path: "/api/missions/{id}/events",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "event:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdEventsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEventListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/deliveries: List a mission's deliveries
+   */
+  getMissionsByIdDeliveries: {
+    operationId: "getMissionsByIdDeliveries",
+    method: "GET",
+    path: "/api/missions/{id}/deliveries",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdDeliveriesPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDeliveriesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/summary: Read the operator mission summary
+   */
+  getMissionsByIdSummary: {
+    operationId: "getMissionsByIdSummary",
+    method: "GET",
+    path: "/api/missions/{id}/summary",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdSummaryPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSummaryResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{missionId}/orchestrations: Read the caller's view of a mission's agent coordination
+   */
+  getMissionCoordination: {
+    operationId: "getMissionCoordination",
+    method: "GET",
+    path: "/api/missions/{missionId}/orchestrations",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
+    parameters: { path: getMissionCoordinationPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionCoordinationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{missionId}/attention: List the owner's unresolved coordination questions
+   */
+  getMissionAttention: {
+    operationId: "getMissionAttention",
+    method: "GET",
+    path: "/api/missions/{missionId}/attention",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
+    parameters: { path: getMissionAttentionPathParamsSchema, query: getMissionAttentionQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: coordinationAttentionPageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{missionId}/escalations/{requestId}: Read the private question linked to an escalated human request
+   */
+  getMissionEscalation: {
+    operationId: "getMissionEscalation",
+    method: "GET",
+    path: "/api/missions/{missionId}/escalations/{requestId}",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
+    parameters: { path: getMissionEscalationPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: coordinationEscalationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{missionId}/orchestrations/{id}/reissue: Reissue an owned coordinator key
+   */
+  reissueOrchestration: {
+    operationId: "reissueOrchestration",
+    method: "POST",
+    path: "/api/missions/{missionId}/orchestrations/{id}/reissue",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
+    parameters: { path: reissueOrchestrationPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reissueOrchestrationRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: reissueOrchestrationResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{missionId}/orchestrations/{id}/revoke: Revoke an owned coordinator key
+   */
+  revokeOrchestration: {
+    operationId: "revokeOrchestration",
+    method: "POST",
+    path: "/api/missions/{missionId}/orchestrations/{id}/revoke",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
+    parameters: { path: revokeOrchestrationPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: revokeOrchestrationRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: revokeOrchestrationResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/missions/{id}/summary/seen: Acknowledge displayed summary evidence
+   */
+  putMissionsByIdSummarySeen: {
+    operationId: "putMissionsByIdSummarySeen",
+    method: "PUT",
+    path: "/api/missions/{id}/summary/seen",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putMissionsByIdSummarySeenPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: markMissionSummarySeenBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSummarySeenResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/artifacts: List a mission's artifacts
+   */
+  getMissionsByIdArtifacts: {
+    operationId: "getMissionsByIdArtifacts",
+    method: "GET",
+    path: "/api/missions/{id}/artifacts",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "artifact:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdArtifactsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: artifactListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{id}/artifacts: Create a mission artifact without a delivery
+   */
+  postMissionsByIdArtifacts: {
+    operationId: "postMissionsByIdArtifacts",
+    method: "POST",
+    path: "/api/missions/{id}/artifacts",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "artifact:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postMissionsByIdArtifactsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createArtifactBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: artifactDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/context: List a mission's shared context
+   */
+  getMissionsByIdContext: {
+    operationId: "getMissionsByIdContext",
+    method: "GET",
+    path: "/api/missions/{id}/context",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdContextPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: sharedContextEntryListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/missions/{id}/context: Upsert one shared-context entry
+   */
+  putMissionsByIdContext: {
+    operationId: "putMissionsByIdContext",
+    method: "PUT",
+    path: "/api/missions/{id}/context",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putMissionsByIdContextPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: upsertSharedContextBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: sharedContextEntryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/missions/{id}/artifacts/{artifactId}: Delete a mission artifact
+   */
+  deleteMissionsByIdArtifactsByArtifactId: {
+    operationId: "deleteMissionsByIdArtifactsByArtifactId",
+    method: "DELETE",
+    path: "/api/missions/{id}/artifacts/{artifactId}",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteMissionsByIdArtifactsByArtifactIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/missions/{id}/artifacts/{artifactId}: Edit an artifact's human-facing fields
+   */
+  patchMissionsByIdArtifactsByArtifactId: {
+    operationId: "patchMissionsByIdArtifactsByArtifactId",
+    method: "PATCH",
+    path: "/api/missions/{id}/artifacts/{artifactId}",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchMissionsByIdArtifactsByArtifactIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateArtifactBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: artifactDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/file-changes: List a mission's or one objective's changed files
+   */
+  getMissionsByIdFileChanges: {
+    operationId: "getMissionsByIdFileChanges",
+    method: "GET",
+    path: "/api/missions/{id}/file-changes",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdFileChangesPathParamsSchema, query: getMissionsByIdFileChangesQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getMissionsByIdFileChangesResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/schedule/preview: Preview a schedule's next due date
+   */
+  postMissionsSchedulePreview: {
+    operationId: "postMissionsSchedulePreview",
+    method: "POST",
+    path: "/api/missions/schedule/preview",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: previewScheduleBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: schedulePreviewDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/schedule: Read a mission's schedule
+   */
+  getMissionsByIdSchedule: {
+    operationId: "getMissionsByIdSchedule",
+    method: "GET",
+    path: "/api/missions/{id}/schedule",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdSchedulePathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionScheduleDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/missions/{id}/schedule: Create or replace a mission's schedule
+   */
+  putMissionsByIdSchedule: {
+    operationId: "putMissionsByIdSchedule",
+    method: "PUT",
+    path: "/api/missions/{id}/schedule",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putMissionsByIdSchedulePathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: scheduleInputSchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionScheduleDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/missions/{id}/schedule: Unlink a mission's schedule
+   */
+  deleteMissionsByIdSchedule: {
+    operationId: "deleteMissionsByIdSchedule",
+    method: "DELETE",
+    path: "/api/missions/{id}/schedule",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteMissionsByIdSchedulePathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/objectives: Add an objective to a mission
+   */
+  postObjectives: {
+    operationId: "postObjectives",
+    method: "POST",
+    path: "/api/objectives",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "objective:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createObjectiveBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/objectives/{id}: Soft-delete an objective
+   */
+  deleteObjectivesById: {
+    operationId: "deleteObjectivesById",
+    method: "DELETE",
+    path: "/api/objectives/{id}",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "objective:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteObjectivesByIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/objectives/{id}: Update an objective
+   */
+  patchObjectivesById: {
+    operationId: "patchObjectivesById",
+    method: "PATCH",
+    path: "/api/objectives/{id}",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "objective:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchObjectivesByIdPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateObjectiveBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/objectives/{id}/summary-requests: Request a generated objective summary (Summarize, Regenerate or Retry)
+   */
+  postObjectivesByIdSummaryRequests: {
+    operationId: "postObjectivesByIdSummaryRequests",
+    method: "POST",
+    path: "/api/objectives/{id}/summary-requests",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "objective:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postObjectivesByIdSummaryRequestsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: objectiveSummaryRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/objectives/{id}/launch: Queue an execution request for an objective
+   */
+  postObjectivesByIdLaunch: {
+    operationId: "postObjectivesByIdLaunch",
+    method: "POST",
+    path: "/api/objectives/{id}/launch",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "execution_request:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postObjectivesByIdLaunchPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: launchObjectiveBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: executionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/objectives/{id}/session-channels: Mint the session channel for a control-plane launch
+   */
+  postObjectivesByIdSessionChannels: {
+    operationId: "postObjectivesByIdSessionChannels",
+    method: "POST",
+    path: "/api/objectives/{id}/session-channels",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "session:attach",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postObjectivesByIdSessionChannelsPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: mintSessionChannelBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: sessionChannelBootstrapDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/objectives/{id}/prompt: Copyable prompt for running an objective manually
+   */
+  getObjectivesByIdPrompt: {
+    operationId: "getObjectivesByIdPrompt",
+    method: "GET",
+    path: "/api/objectives/{id}/prompt",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "objective:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getObjectivesByIdPromptPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectivePromptDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/objectives/{id}/launch-command: Paste-ready ovld launch command
+   */
+  getObjectivesByIdLaunchCommand: {
+    operationId: "getObjectivesByIdLaunchCommand",
+    method: "GET",
+    path: "/api/objectives/{id}/launch-command",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "objective:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getObjectivesByIdLaunchCommandPathParamsSchema, query: getObjectivesByIdLaunchCommandQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveLaunchCommandDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/objectives/{id}/effective-launch-config: Resolved launch mechanics for an objective
+   */
+  getObjectivesByIdEffectiveLaunchConfig: {
+    operationId: "getObjectivesByIdEffectiveLaunchConfig",
+    method: "GET",
+    path: "/api/objectives/{id}/effective-launch-config",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "objective:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getObjectivesByIdEffectiveLaunchConfigPathParamsSchema, query: getObjectivesByIdEffectiveLaunchConfigQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveEffectiveLaunchConfigDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/objectives/{id}/report-drafts: List an objective's provisional report drafts
+   */
+  getObjectivesByIdReportDrafts: {
+    operationId: "getObjectivesByIdReportDrafts",
+    method: "GET",
+    path: "/api/objectives/{id}/report-drafts",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getObjectivesByIdReportDraftsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveReportDraftListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/objectives/{id}/attachments: List an objective's attachments
+   */
+  getObjectivesByIdAttachments: {
+    operationId: "getObjectivesByIdAttachments",
+    method: "GET",
+    path: "/api/objectives/{id}/attachments",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "attachment:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getObjectivesByIdAttachmentsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/objectives/{id}/attachments: Upload a file to an objective
+   */
+  postObjectivesByIdAttachments: {
+    operationId: "postObjectivesByIdAttachments",
+    method: "POST",
+    path: "/api/objectives/{id}/attachments",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "attachment:create",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postObjectivesByIdAttachmentsPathParamsSchema, query: null, header: postObjectivesByIdAttachmentsHeaderParamsSchema },
+    requestBody: { required: true, content: { "*/*": { kind: "binary", schema: rawUploadBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/objectives/{id}/attachments/{attachmentId}: Delete an objective attachment
+   */
+  deleteObjectivesByIdAttachmentsByAttachmentId: {
+    operationId: "deleteObjectivesByIdAttachmentsByAttachmentId",
+    method: "DELETE",
+    path: "/api/objectives/{id}/attachments/{attachmentId}",
+    tags: ["objectives"],
+    deprecated: false,
+    permission: "attachment:delete",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteObjectivesByIdAttachmentsByAttachmentIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/inbox/{id}/attachments: List an owned Inbox item's attachments
+   */
+  getInboxByIdAttachments: {
+    operationId: "getInboxByIdAttachments",
+    method: "GET",
+    path: "/api/inbox/{id}/attachments",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getInboxByIdAttachmentsPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/inbox/{id}/attachments: Upload a file to an owned Inbox item
+   */
+  postInboxByIdAttachments: {
+    operationId: "postInboxByIdAttachments",
+    method: "POST",
+    path: "/api/inbox/{id}/attachments",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postInboxByIdAttachmentsPathParamsSchema, query: null, header: postInboxByIdAttachmentsHeaderParamsSchema },
+    requestBody: { required: true, content: { "*/*": { kind: "binary", schema: rawUploadBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * DELETE /api/inbox/{id}/attachments/{attachmentId}: Delete an owned Inbox item's attachment
+   */
+  deleteInboxByIdAttachmentsByAttachmentId: {
+    operationId: "deleteInboxByIdAttachmentsByAttachmentId",
+    method: "DELETE",
+    path: "/api/inbox/{id}/attachments/{attachmentId}",
+    tags: ["inbox"],
+    deprecated: false,
+    permission: "owner",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: deleteInboxByIdAttachmentsByAttachmentIdPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/workspaces/{id}/launch-settings: Read the caller's launch settings
+   */
+  getWorkspacesByIdLaunchSettings: {
+    operationId: "getWorkspacesByIdLaunchSettings",
+    method: "GET",
+    path: "/api/workspaces/{id}/launch-settings",
+    tags: ["launch-settings"],
+    deprecated: false,
+    permission: "launch:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "desktop", "mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getWorkspacesByIdLaunchSettingsPathParamsSchema, query: null, header: getWorkspacesByIdLaunchSettingsHeaderParamsSchema },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/workspaces/{id}/launch-settings/agents/{agentKey}: Set the caller's launch mechanics for one agent
+   */
+  patchWorkspacesByIdLaunchSettingsAgentsByAgentKey: {
+    operationId: "patchWorkspacesByIdLaunchSettingsAgentsByAgentKey",
+    method: "PATCH",
+    path: "/api/workspaces/{id}/launch-settings/agents/{agentKey}",
+    tags: ["launch-settings"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchWorkspacesByIdLaunchSettingsAgentsByAgentKeyPathParamsSchema, query: null, header: patchWorkspacesByIdLaunchSettingsAgentsByAgentKeyHeaderParamsSchema },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateAgentLaunchConfigBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/workspaces/{id}/launch-settings/terminal-profile: Set the caller's terminal profile for the acting machine
+   */
+  patchWorkspacesByIdLaunchSettingsTerminalProfile: {
+    operationId: "patchWorkspacesByIdLaunchSettingsTerminalProfile",
+    method: "PATCH",
+    path: "/api/workspaces/{id}/launch-settings/terminal-profile",
+    tags: ["launch-settings"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["cli", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchWorkspacesByIdLaunchSettingsTerminalProfilePathParamsSchema, query: null, header: patchWorkspacesByIdLaunchSettingsTerminalProfileHeaderParamsSchema },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateTerminalProfileBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/workspaces/{id}/launch-settings/session-defaults: Set the caller's launch-session defaults
+   */
+  patchWorkspacesByIdLaunchSettingsSessionDefaults: {
+    operationId: "patchWorkspacesByIdLaunchSettingsSessionDefaults",
+    method: "PATCH",
+    path: "/api/workspaces/{id}/launch-settings/session-defaults",
+    tags: ["launch-settings"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchWorkspacesByIdLaunchSettingsSessionDefaultsPathParamsSchema, query: null, header: patchWorkspacesByIdLaunchSettingsSessionDefaultsHeaderParamsSchema },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateLaunchSessionDefaultsBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * PATCH /api/workspaces/{id}/launch-settings/worktree-branch-automation: Turn the caller's worktree and branch automation on or off
+   */
+  patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomation: {
+    operationId: "patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomation",
+    method: "PATCH",
+    path: "/api/workspaces/{id}/launch-settings/worktree-branch-automation",
+    tags: ["launch-settings"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["unverified"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomationPathParamsSchema, query: null, header: patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomationHeaderParamsSchema },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorktreeBranchAutomationBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/launch-preference: Read the caller's launch preference for a project
+   */
+  getProjectsByIdLaunchPreference: {
+    operationId: "getProjectsByIdLaunchPreference",
+    method: "GET",
+    path: "/api/projects/{id}/launch-preference",
+    tags: ["launch-settings"],
+    deprecated: false,
+    permission: "launch:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdLaunchPreferencePathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/projects/{id}/launch-preference: Update the caller's launch preference for a project
+   */
+  putProjectsByIdLaunchPreference: {
+    operationId: "putProjectsByIdLaunchPreference",
+    method: "PUT",
+    path: "/api/projects/{id}/launch-preference",
+    tags: ["launch-settings"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putProjectsByIdLaunchPreferencePathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateLaunchPreferenceBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/projects/{id}/execution-target: Read the caller's execution target selection for a project
+   */
+  getProjectsByIdExecutionTarget: {
+    operationId: "getProjectsByIdExecutionTarget",
+    method: "GET",
+    path: "/api/projects/{id}/execution-target",
+    tags: ["execution-targets"],
+    deprecated: false,
+    permission: "launch:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getProjectsByIdExecutionTargetPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectExecutionTargetDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * PUT /api/projects/{id}/execution-target: Set the caller's execution target for a project
+   */
+  putProjectsByIdExecutionTarget: {
+    operationId: "putProjectsByIdExecutionTarget",
+    method: "PUT",
+    path: "/api/projects/{id}/execution-target",
+    tags: ["execution-targets"],
+    deprecated: false,
+    permission: "launch:configure",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["mobile", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: putProjectsByIdExecutionTargetPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectExecutionTargetBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectExecutionTargetDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/execution-targets/{id}/observations: Report resource observations from an execution target
+   */
+  postExecutionTargetsByIdObservations: {
+    operationId: "postExecutionTargetsByIdObservations",
+    method: "POST",
+    path: "/api/execution-targets/{id}/observations",
+    tags: ["execution-targets"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["launch:configure", "execution_request:claim"],
+    edition: "both",
+    consumers: ["runner", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExecutionTargetsByIdObservationsPathParamsSchema, query: null, header: postExecutionTargetsByIdObservationsHeaderParamsSchema },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reportResourceObservationsBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: recordedObservationsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/execution-targets/{id}/mission-branch-observations: Report mission branch observations from an execution target
+   */
+  postExecutionTargetsByIdMissionBranchObservations: {
+    operationId: "postExecutionTargetsByIdMissionBranchObservations",
+    method: "POST",
+    path: "/api/execution-targets/{id}/mission-branch-observations",
+    tags: ["execution-targets"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["launch:configure", "execution_request:claim"],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postExecutionTargetsByIdMissionBranchObservationsPathParamsSchema, query: null, header: postExecutionTargetsByIdMissionBranchObservationsHeaderParamsSchema },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reportMissionBranchObservationsBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: recordedObservationsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/protocol/{subcommand}: Run an agent protocol subcommand
+   */
+  postProtocolBySubcommand: {
+    operationId: "postProtocolBySubcommand",
+    method: "POST",
+    path: "/api/protocol/{subcommand}",
+    tags: ["protocol"],
+    deprecated: false,
+    permission: "unknown",
+    permissionCandidates: ["artifact:create", "artifact:read", "event:create", "execution_request:claim", "execution_request:create", "mission:create", "mission:read", "mission:update", "objective:read", "objective:submit", "objective:update", "project:create", "project:read", "project:update", "session:attach"],
+    edition: "both",
+    consumers: ["cli"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postProtocolBySubcommandPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: protocolRequestBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: jsonValueSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/runner/status: List active execution requests
+   */
+  getRunnerStatus: {
+    operationId: "getRunnerStatus",
+    method: "GET",
+    path: "/api/runner/status",
+    tags: ["runner"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["runner", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: getRunnerStatusQueryParamsSchema, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerStatusDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/runner/claim: Claim the next queued execution request
+   */
+  postRunnerClaim: {
+    operationId: "postRunnerClaim",
+    method: "POST",
+    path: "/api/runner/claim",
+    tags: ["runner"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["runner"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: runnerClaimBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerClaimResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/runner/clear: Clear active execution requests
+   */
+  postRunnerClear: {
+    operationId: "postRunnerClear",
+    method: "POST",
+    path: "/api/runner/clear",
+    tags: ["runner"],
+    deprecated: false,
+    permission: "authenticated",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["runner", "webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: runnerClearBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerClearResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/runner/requests/{id}/launching: Mark an execution request launching
+   */
+  postRunnerRequestsByIdLaunching: {
+    operationId: "postRunnerRequestsByIdLaunching",
+    method: "POST",
+    path: "/api/runner/requests/{id}/launching",
+    tags: ["runner"],
+    deprecated: false,
+    permission: "execution_request:claim",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["runner"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postRunnerRequestsByIdLaunchingPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerExecutionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/runner/requests/{id}/launched: Mark an execution request launched
+   */
+  postRunnerRequestsByIdLaunched: {
+    operationId: "postRunnerRequestsByIdLaunched",
+    method: "POST",
+    path: "/api/runner/requests/{id}/launched",
+    tags: ["runner"],
+    deprecated: false,
+    permission: "execution_request:claim",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["runner"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postRunnerRequestsByIdLaunchedPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: runnerLaunchedBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerExecutionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/runner/requests/{id}/failed: Mark an execution request failed
+   */
+  postRunnerRequestsByIdFailed: {
+    operationId: "postRunnerRequestsByIdFailed",
+    method: "POST",
+    path: "/api/runner/requests/{id}/failed",
+    tags: ["runner"],
+    deprecated: false,
+    permission: "execution_request:claim",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["runner"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postRunnerRequestsByIdFailedPathParamsSchema, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: runnerFailedBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerExecutionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/runner/requests/{id}/completed: Report the result of a local-target mutation
+   */
+  postRunnerRequestsByIdCompleted: {
+    operationId: "postRunnerRequestsByIdCompleted",
+    method: "POST",
+    path: "/api/runner/requests/{id}/completed",
+    tags: ["runner"],
+    deprecated: false,
+    permission: "execution_request:claim",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["runner"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postRunnerRequestsByIdCompletedPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: runnerCompletedBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerExecutionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{id}/branch-prepared: Record a runner-prepared branch
+   */
+  postMissionsByIdBranchPrepared: {
+    operationId: "postMissionsByIdBranchPrepared",
+    method: "POST",
+    path: "/api/missions/{id}/branch-prepared",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "execution_request:claim",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["runner"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postMissionsByIdBranchPreparedPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: branchPreparedBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/missions/{id}/branch/action: Run an on-demand branch action
+   */
+  postMissionsByIdBranchAction: {
+    operationId: "postMissionsByIdBranchAction",
+    method: "POST",
+    path: "/api/missions/{id}/branch/action",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: postMissionsByIdBranchActionPathParamsSchema, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: branchActionBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/missions/{id}/branches: The mission's selectable branches
+   */
+  getMissionsByIdBranches: {
+    operationId: "getMissionsByIdBranches",
+    method: "GET",
+    path: "/api/missions/{id}/branches",
+    tags: ["missions"],
+    deprecated: false,
+    permission: "mission:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: getMissionsByIdBranchesPathParamsSchema, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionBranchListDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
+  },
+  /**
+   * GET /api/worktrees: List Overlord-managed worktrees
+   */
+  getWorktrees: {
+    operationId: "getWorktrees",
+    method: "GET",
+    path: "/api/worktrees",
+    tags: ["worktrees"],
+    deprecated: false,
+    permission: "project:read",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: null,
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: worktreeListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/worktrees/remove: Remove one managed worktree
+   */
+  postWorktreesRemove: {
+    operationId: "postWorktreesRemove",
+    method: "POST",
+    path: "/api/worktrees/remove",
+    tags: ["worktrees"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: true, content: { "application/json": { kind: "json", schema: removeWorktreeBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: purgeWorktreesResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  },
+  /**
+   * POST /api/worktrees/purge-merged: Remove every clean, merged managed worktree of a project
+   */
+  postWorktreesPurgeMerged: {
+    operationId: "postWorktreesPurgeMerged",
+    method: "POST",
+    path: "/api/worktrees/purge-merged",
+    tags: ["worktrees"],
+    deprecated: false,
+    permission: "project:update",
+    permissionCandidates: [],
+    edition: "both",
+    consumers: ["webapp"],
+    extension: null,
+    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
+    parameters: { path: null, query: null, header: null },
+    requestBody: { required: false, content: { "application/json": { kind: "json", schema: purgeMergedWorktreesBodySchema } } },
+    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: purgeWorktreesResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
+  }
+};
+
 // ../packages/contract/dist/known-risk-guidance.js
 var KNOWN_RISK_INCLUSION_RULE = "Known risks are only credible, consequential failures the delivered change creates or materially increases: a functional regression or data loss; a security or authorization issue, including an intentional change to who can access or modify something, or to which identity or permissions govern an action, that merits review; or a meaningful performance, capacity, or operating-cost regression under realistic workloads. Report one only if knowing it could change whether the PM ships, narrows the rollout, or prioritizes follow-up.";
 var KNOWN_RISK_ENTRY_RULE = "Each entry concisely says what could happen, who or what is affected, what makes it plausible, whether it was observed or inferred, and what decision or follow-up it warrants.";
@@ -114250,7 +119765,7 @@ var PROTOCOL_COMMANDS = {
   },
   "hook-event": {
     transport: "protocol",
-    summary: "Record a connector lifecycle hook (UserPromptSubmit, Stop, Interrupt)",
+    summary: "Record a connector lifecycle hook (UserPromptSubmit, Stop, Interrupt; native SubagentStop reminder)",
     requiredFlags: [["--hook-type"]],
     optionalFlags: ["--prompt", "--prompt-file", "--mission-id", "--objective-id", "--session-key", "--external-session-id", "--turn-index", "--interrupt-source", "--interrupt-reason", "--interrupt-via", "--agent", "--payload-file", "--hook-output"],
     cliOnlyFlags: [],
@@ -114829,7 +120344,7 @@ var DELIVERY_REPORT_MAX_DETAIL_LENGTH = 800;
 var DELIVERY_REPORT_MAX_COMMAND_LENGTH = 600;
 var DELIVERY_REPORT_MAX_LINK_LENGTH = 400;
 var DELIVERY_REPORT_MAX_WARNINGS = 12;
-var humanActionCategorySchema = external_exports.enum([
+var humanActionCategorySchema2 = external_exports.enum([
   "environment",
   "database",
   "deployment",
@@ -114854,7 +120369,7 @@ var normalizedHumanActionSchema = external_exports.strictObject({
   id: itemIdSchema,
   action: actionTextSchema,
   reason: conciseTextSchema.optional(),
-  category: humanActionCategorySchema,
+  category: humanActionCategorySchema2,
   blocking: external_exports.boolean().optional(),
   command: commandTextSchema.optional(),
   verify: conciseTextSchema.optional(),
@@ -138295,7 +143810,7 @@ var weekDaySchema = external_exports.object({
   dayNum: dayNumberSchema,
   times: external_exports.array(external_exports.string({ error: "Time is required." }).regex(TIME_PATTERN, { error: "Time must be in HH:mm or HH:mm:ss format." })).min(1, { error: "At least one time is required per day." })
 });
-var scheduleInputSchema = external_exports.object({
+var scheduleInputSchema2 = external_exports.object({
   name: external_exports.string().trim().min(1).optional(),
   periodType: external_exports.enum(["d", "w", "m"], { error: "Period type must be d, w, or m." }),
   periodInterval: external_exports.number({ error: "Period interval is required." }).int({ error: "Period interval must be an integer." }).min(1, { error: "Period interval must be at least 1." }),
@@ -138412,7 +143927,7 @@ function buildCandidateUtc(timezone, date6, time4) {
   }, timezone);
 }
 function normalizeSchedule(schedule) {
-  const parsed = scheduleInputSchema.safeParse({
+  const parsed = scheduleInputSchema2.safeParse({
     name: schedule.name ?? void 0,
     periodType: schedule.periodType,
     periodInterval: schedule.periodInterval,
@@ -138631,5520 +144146,6 @@ function generateDate({ schedule, itemDueDatetime }) {
 // ../automations/dist/scheduling-engine/index.js
 var generateDateFromSchedule = ({ schedule, itemDueDatetime }) => {
   return generateDate(itemDueDatetime === void 0 ? { schedule } : { schedule, itemDueDatetime });
-};
-
-// ../packages/contract/dist/generated/api.js
-init_zod();
-function isBinaryBody(value3) {
-  return value3 instanceof Uint8Array || value3 instanceof ArrayBuffer || typeof Blob !== "undefined" && value3 instanceof Blob;
-}
-function hasUniqueItems(items) {
-  return new Set(items.map((item) => JSON.stringify(item))).size === items.length;
-}
-var binaryBodySchema = external_exports.custom(isBinaryBody, {
-  error: "Expected a binary body"
-});
-var jsonValueSchema = external_exports.unknown();
-var errorEnvelopeSchema = external_exports.object({ "error": external_exports.string(), "code": external_exports.exactOptional(external_exports.string()), "detail": external_exports.exactOptional(external_exports.string()), "details": external_exports.exactOptional(jsonValueSchema) });
-var protocolAttachObjectiveSchema = external_exports.strictObject({ "displayId": external_exports.string(), "state": external_exports.string(), "objective": external_exports.string() });
-var protocolAttachDirectiveSchema = external_exports.strictObject({ "id": external_exports.string(), "type": external_exports.enum(["user_follow_up", "decision", "discussion_summary"]), "phase": external_exports.union([external_exports.string(), external_exports.null()]), "summary": external_exports.string(), "createdAt": external_exports.string(), "objectiveId": external_exports.string() });
-var protocolAttachResponseSchema = external_exports.object({ "agentInstructions": external_exports.string(), "mission": jsonValueSchema, "objective": jsonValueSchema, "objectives": external_exports.array(protocolAttachObjectiveSchema), "directives": external_exports.array(protocolAttachDirectiveSchema).max(10), "session": jsonValueSchema, "sessionKey": external_exports.exactOptional(external_exports.string()), "artifacts": external_exports.array(jsonValueSchema), "attachments": external_exports.array(jsonValueSchema), "sharedState": external_exports.array(jsonValueSchema), "projectResources": external_exports.exactOptional(external_exports.array(jsonValueSchema)), "missionSummary": external_exports.exactOptional(jsonValueSchema) });
-var okResponseSchema = external_exports.object({ "ok": external_exports.literal(true) });
-var dateTimeSchema = external_exports.string();
-var statusTypeSchema = external_exports.enum(["draft", "next", "execute", "review", "complete", "blocked", "cancelled"]);
-var missionPrioritySchema = external_exports.enum(["low", "normal", "high", "urgent"]);
-var objectiveStateSchema = external_exports.enum(["draft", "submitted", "launching", "executing", "pending_delivery", "complete"]);
-var createdByKindSchema = external_exports.enum(["human", "agent", "automation"]);
-var objectiveBriefSourceSchema = external_exports.enum(["generated", "agent", "user"]);
-var objectiveBriefStatusSchema = external_exports.enum(["pending", "failed"]);
-var objectiveSummaryFailureCodeSchema = external_exports.enum(["provider_unavailable", "provider_error", "invalid_output", "unfaithful_output"]);
-var objectiveSummaryInputSchema = external_exports.string().nullable();
-var objectiveSummaryRequestBodySchema = external_exports.strictObject({ "mode": external_exports.enum(["summarize", "regenerate", "retry"]) });
-var projectLifecycleSchema = external_exports.enum(["active", "archived"]);
-var projectListLifecycleSchema = external_exports.enum(["active", "archived", "all"]);
-var agentLaunchFlagDtoSchema = external_exports.object({ "name": external_exports.string(), "value": external_exports.exactOptional(external_exports.string().nullable()) });
-var agentLaunchFlagInputSchema = external_exports.union([external_exports.string(), external_exports.object({ "name": external_exports.string(), "value": external_exports.exactOptional(external_exports.string().nullable()) })]);
-var mintSessionChannelBodySchema = external_exports.object({ "adapterKey": external_exports.string(), "adapterVersion": external_exports.exactOptional(external_exports.string()), "executionRequestId": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string()) });
-var sessionChannelBootstrapDtoSchema = external_exports.object({ "channelId": external_exports.string(), "token": external_exports.string(), "expiresAt": dateTimeSchema, "launchKind": external_exports.literal("control_plane"), "launchPromptId": external_exports.string().nullable(), "adapterKey": external_exports.string(), "agentIdentifier": external_exports.string() });
-var agentHarnessModeSchema = external_exports.enum(["hooks", "appServer"]);
-var agentLaunchConfigDtoSchema = external_exports.object({ "preCommand": external_exports.string(), "flags": external_exports.array(agentLaunchFlagDtoSchema), "harnessMode": external_exports.exactOptional(agentHarnessModeSchema) });
-var agentLaunchConfigInputSchema = external_exports.object({ "preCommand": external_exports.exactOptional(external_exports.string()), "flags": external_exports.exactOptional(external_exports.array(agentLaunchFlagInputSchema)) });
-var projectDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "slug": external_exports.string(), "name": external_exports.string(), "description": external_exports.string().nullable(), "color": external_exports.string().nullable(), "defaultBranch": external_exports.string().nullable(), "status": projectLifecycleSchema, "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1), "missionCount": external_exports.int().min(0), "position": external_exports.int().min(0), "preLaunchCommands": external_exports.array(external_exports.string()), "launchEnvVars": external_exports.record(external_exports.string(), external_exports.string()), "attachInstructions": external_exports.exactOptional(external_exports.string().max(4e3).nullable()) });
-var projectStatusDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "key": external_exports.string(), "name": external_exports.string(), "type": statusTypeSchema, "position": external_exports.int().min(0), "isDefault": external_exports.boolean(), "isTerminal": external_exports.boolean() });
-var projectTagDtoSchema = external_exports.object({ "id": external_exports.string(), "projectId": external_exports.string(), "label": external_exports.string(), "color": external_exports.string().nullable(), "active": external_exports.boolean() });
-var projectResourceAccessModeSchema = external_exports.enum(["read", "read_write"]);
-var projectResourceSourceDtoSchema = external_exports.object({ "id": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "sourceKind": external_exports.string(), "descriptor": external_exports.record(external_exports.string(), external_exports.unknown()), "launchDefaults": external_exports.record(external_exports.string(), agentLaunchConfigDtoSchema), "observedRevision": external_exports.string().nullable(), "observedContentDigest": external_exports.string().nullable(), "latchHostLink": external_exports.exactOptional(external_exports.object({ "sourceRevision": external_exports.int().min(1), "state": external_exports.enum(["unlinked", "linked", "ambiguous"]), "canVerify": external_exports.boolean(), "canUnlink": external_exports.boolean(), "hostPublicKey": external_exports.exactOptional(external_exports.string().min(64).max(64)), "sharedRootId": external_exports.exactOptional(external_exports.string().min(64).max(64)), "canUnlinkSharedRoot": external_exports.exactOptional(external_exports.boolean()) })) });
-var projectResourceDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "resourceKey": external_exports.string(), "workspaceResourceId": external_exports.string().nullable(), "type": external_exports.string(), "label": external_exports.string().nullable(), "path": external_exports.string(), "isPrimary": external_exports.boolean(), "accessMode": projectResourceAccessModeSchema, "status": external_exports.enum(["active", "missing", "archived"]), "observedAt": dateTimeSchema.nullable(), "observationSource": external_exports.literal("client").nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1), "sources": external_exports.array(projectResourceSourceDtoSchema) });
-var missionCreatorTokenDtoSchema = external_exports.object({ "tokenId": external_exports.string(), "label": external_exports.string() });
-var objectiveRunQueueEntryDtoSchema = external_exports.object({ "id": external_exports.string(), "queueId": external_exports.string(), "queueName": external_exports.string(), "position": external_exports.int().min(1), "state": external_exports.enum(["waiting", "blocked", "dispatched", "running"]), "blockedReason": external_exports.string().nullable(), "waitingReason": external_exports.enum(["mission_busy", "resource_disconnected", "retry_pending"]).nullable(), "waitingOnObjectiveId": external_exports.string().nullable(), "waitingOnObjectiveDisplayId": external_exports.string().nullable(), "attemptCount": external_exports.int().min(0), "precededBy": external_exports.null() });
-var objectiveDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string(), "position": external_exports.int().min(0), "title": external_exports.string().nullable(), "titleSource": objectiveBriefSourceSchema.nullable(), "titleStatus": objectiveBriefStatusSchema.nullable(), "summary": external_exports.string().nullable(), "summarySource": objectiveBriefSourceSchema.nullable(), "summaryStale": external_exports.boolean(), "summaryStatus": objectiveBriefStatusSchema.nullable(), "summaryFailureCode": objectiveSummaryFailureCodeSchema.nullable(), "summarySuppressed": external_exports.boolean(), "summaryEligible": external_exports.boolean(), "summaryRevision": external_exports.int().min(0), "summaryUpdatedAt": dateTimeSchema.nullable(), "summaryAuthorWorkspaceUserId": external_exports.string().nullable(), "summaryAuthorAgent": external_exports.string().nullable(), "instructionText": external_exports.string(), "state": objectiveStateSchema, "autoAdvance": external_exports.boolean(), "queueEntry": objectiveRunQueueEntryDtoSchema.nullable(), "assignedAgent": external_exports.string().nullable(), "model": external_exports.string().nullable(), "reasoningEffort": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "launchedAt": dateTimeSchema.nullable(), "startedAt": dateTimeSchema.nullable(), "completedAt": dateTimeSchema.nullable(), "reopenedAt": dateTimeSchema.nullable(), "revision": external_exports.int().min(1), "externalSessionId": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "resourceKey": external_exports.string().nullable(), "displayKey": external_exports.string(), "displayId": external_exports.string(), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "createdByWorkspaceUserId": external_exports.string().nullable(), "launchConfigOverrides": external_exports.record(external_exports.string(), external_exports.record(external_exports.string(), agentLaunchConfigDtoSchema)) });
-var missionDtoShape = { "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "displayId": external_exports.string(), "sequenceNumber": external_exports.int().min(1), "title": external_exports.string(), "statusId": external_exports.string(), "previousStatusId": external_exports.exactOptional(external_exports.string().nullable()), "statusEnteredAt": external_exports.exactOptional(dateTimeSchema.nullable()), "statusType": statusTypeSchema, "boardPosition": external_exports.int(), "priority": missionPrioritySchema.nullable(), "assignedWorkspaceUserId": external_exports.string().nullable(), "notes": external_exports.string().nullable(), "scheduleId": external_exports.string().nullable(), "dueDatetime": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1), "objectiveCount": external_exports.int().min(0), "completedObjectiveCount": external_exports.int().min(0), "hasExecutingObjective": external_exports.boolean(), "hasCompletedObjective": external_exports.boolean(), "hasPendingObjectiveWithInstructions": external_exports.boolean(), "hasUnseenBlockingQuestion": external_exports.boolean(), "hasUnseenReturnedToExecute": external_exports.boolean(), "allowParallelObjectives": external_exports.boolean(), "draftObjectiveResourceKey": external_exports.string().nullable(), "tags": external_exports.array(projectTagDtoSchema), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "createdByWorkspaceUserId": external_exports.string().nullable(), "createdByToken": missionCreatorTokenDtoSchema.nullable(), "objectives": external_exports.exactOptional(external_exports.array(objectiveDtoSchema)) };
-var missionDtoSchema = external_exports.object(missionDtoShape);
-var executionRequestDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "executionTargetId": external_exports.string().nullable(), "requestedAgent": external_exports.string().nullable(), "requestedModel": external_exports.string().nullable(), "requestedReasoningEffort": external_exports.string().nullable(), "launchConfig": agentLaunchConfigDtoSchema, "status": external_exports.enum(["queued", "claimed", "launching", "launched", "failed", "cleared", "cancelled", "expired", "delegated"]), "requestedSource": external_exports.string(), "localTargetMutationKind": external_exports.enum(["branch_action", "worktree_purge", "capability_call"]).nullable(), "lastError": external_exports.string().nullable(), "delegationExpiresAt": external_exports.exactOptional(dateTimeSchema), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
-var terminalSessionDtoSchema = external_exports.object({ "executionRequestId": external_exports.string(), "objectiveId": external_exports.string(), "provider": external_exports.literal("latch"), "providerSessionId": external_exports.string(), "sessionName": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "deviceLabel": external_exports.string().nullable(), "agentSessionId": external_exports.string().nullable(), "executable": external_exports.string(), "viewerKind": external_exports.string(), "viewerOpenAs": external_exports.enum(["window", "tab"]), "createdAt": dateTimeSchema, "lastObservedState": external_exports.enum(["running", "exited", "stopping", "lost"]), "endedAt": external_exports.exactOptional(dateTimeSchema.nullable()), "endReason": external_exports.exactOptional(external_exports.string().nullable()) });
-var missionBranchStatusSchema = external_exports.enum(["pending", "created", "published", "merged_unpushed", "merged"]);
-var missionWorktreePreferenceSchema = external_exports.enum(["worktree", "branch"]);
-var missionBranchDtoSchema = external_exports.object({ "name": external_exports.string(), "baseBranch": external_exports.string().nullable(), "worktreePath": external_exports.string().nullable(), "status": missionBranchStatusSchema, "dirty": external_exports.boolean(), "hasUnpushedCommits": external_exports.exactOptional(external_exports.boolean()), "overrideBranch": external_exports.string().nullable(), "worktreeAutomationEnabled": external_exports.boolean(), "worktreePreference": missionWorktreePreferenceSchema.nullable(), "willPrepareBranch": external_exports.boolean(), "willUseWorktree": external_exports.boolean(), "observedAt": external_exports.exactOptional(dateTimeSchema), "observationSource": external_exports.exactOptional(external_exports.literal("client")) });
-var missionCreatedFromDtoSchema = external_exports.object({ "sessionId": external_exports.string(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "agentIdentifier": external_exports.string() });
-var missionConversationLinkDtoSchema = external_exports.strictObject({ "id": external_exports.string(), "provider": external_exports.literal("codex"), "kind": external_exports.literal("codex_local_thread"), "url": external_exports.string().min(52).max(52), "capturedAt": external_exports.string(), "executionTargetId": external_exports.string() });
-var missionDetailDtoSchema = external_exports.object({ ...missionDtoShape, "objectives": external_exports.array(objectiveDtoSchema), "statuses": external_exports.array(projectStatusDtoSchema), "executionRequests": external_exports.array(executionRequestDtoSchema), "terminalSessions": external_exports.array(terminalSessionDtoSchema), "conversationLinksByObjective": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.array(missionConversationLinkDtoSchema))), "branch": missionBranchDtoSchema.nullable(), "createdFrom": missionCreatedFromDtoSchema.nullable() });
-var objectiveAttachmentDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string().nullable(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "inboxItemId": external_exports.string().nullable(), "bucketKey": external_exports.literal("attachments"), "storageKey": external_exports.string(), "filename": external_exports.string(), "contentType": external_exports.string().nullable(), "sizeBytes": external_exports.int().min(1).nullable(), "uploadStatus": external_exports.enum(["prepared", "uploaded", "available", "failed", "deleted"]), "url": external_exports.string(), "createdAt": dateTimeSchema });
-var reportDraftKindSchema = external_exports.enum(["human_action", "tradeoff", "known_risk", "deferred_work", "assumption"]);
-var reportDraftCountsSchema = external_exports.object({ "human_action": external_exports.int().min(0), "tradeoff": external_exports.int().min(0), "known_risk": external_exports.int().min(0), "deferred_work": external_exports.int().min(0), "assumption": external_exports.int().min(0) });
-var reportDraftEntryDtoSchema = external_exports.object({ "entryId": external_exports.string(), "kind": reportDraftKindSchema, "content": external_exports.record(external_exports.string(), external_exports.unknown()), "position": external_exports.int().min(0), "state": external_exports.enum(["active", "withdrawn"]), "withdrawnAt": dateTimeSchema.nullable(), "withdrawnReason": external_exports.string().nullable(), "importedFrom": external_exports.object({ "draftId": external_exports.string(), "entryId": external_exports.string() }).nullable(), "sealedRef": external_exports.string().nullable(), "revision": external_exports.int().min(1), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
-var reportDraftDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "sessionId": external_exports.string(), "state": external_exports.enum(["open", "sealed", "abandoned"]), "revision": external_exports.int().min(1), "batchCount": external_exports.int().min(0).max(1e3), "entryCount": external_exports.int().min(0).max(1e3), "activeCounts": reportDraftCountsSchema, "withdrawnCount": external_exports.int().min(0), "sealedAt": dateTimeSchema.nullable(), "sealedDeliveryId": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "entries": external_exports.array(reportDraftEntryDtoSchema), "withdrawn": external_exports.array(reportDraftEntryDtoSchema) });
-var objectiveReportDraftListSchema = external_exports.object({ "objectiveId": external_exports.string(), "drafts": external_exports.array(reportDraftDtoSchema).max(20) });
-var objectiveAttachmentListSchema = external_exports.array(objectiveAttachmentDtoSchema);
-var rawUploadBodySchema = binaryBodySchema;
-var createProjectBodySchema = external_exports.object({ "name": external_exports.string(), "workspaceId": external_exports.exactOptional(external_exports.string()), "slug": external_exports.exactOptional(external_exports.string()), "description": external_exports.exactOptional(external_exports.string().nullable()), "color": external_exports.exactOptional(external_exports.string()), "primaryResource": external_exports.exactOptional(external_exports.object({ "directoryPath": external_exports.string(), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()) }).nullable()) });
-var initializeProjectBodySchema = external_exports.object({ "workspaceId": external_exports.string(), "idempotencyKey": external_exports.string().max(200), "name": external_exports.string(), "description": external_exports.string(), "createGitHubRepository": external_exports.exactOptional(external_exports.boolean()), "githubOwnerLogin": external_exports.exactOptional(external_exports.string()) });
-var initializeProjectResultDtoSchema = external_exports.object({ "project": projectDtoSchema, "mission": missionDetailDtoSchema, "repositoryProvisioning": external_exports.object({ "status": external_exports.enum(["not_requested", "pending", "failed", "succeeded"]), "retryable": external_exports.boolean(), "ownerLogin": external_exports.string().nullable(), "repository": external_exports.object({ "id": external_exports.string(), "fullName": external_exports.string(), "defaultBranch": external_exports.string(), "private": external_exports.literal(true), "cloneUrl": external_exports.string() }).nullable(), "resource": projectResourceDtoSchema.nullable(), "error": external_exports.string().nullable() }) });
-var reorderProjectsBodySchema = external_exports.object({ "orderedProjectIds": external_exports.array(external_exports.string()).min(1).refine(hasUniqueItems, { error: "Expected unique items" }) });
-var updateProjectBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "description": external_exports.exactOptional(external_exports.string().nullable()), "status": external_exports.exactOptional(projectLifecycleSchema), "color": external_exports.exactOptional(external_exports.string().nullable()), "defaultBranch": external_exports.exactOptional(external_exports.string().nullable()), "preLaunchCommands": external_exports.exactOptional(external_exports.array(external_exports.string())), "launchEnvVars": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.string())), "attachInstructions": external_exports.exactOptional(external_exports.string().max(4e3).nullable()) });
-var repositoryEntryDtoSchema = external_exports.object({ "path": external_exports.string(), "name": external_exports.string(), "type": external_exports.enum(["file", "directory"]), "parentPath": external_exports.string().nullable(), "depth": external_exports.int().min(0) });
-var projectRepositoryDtoSchema = external_exports.object({ "projectId": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "resource": projectResourceDtoSchema.nullable(), "status": external_exports.enum(["ready", "no_resource", "not_git_repository", "unsupported_resource", "unreadable"]), "rootPath": external_exports.string().nullable(), "gitRoot": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "commit": external_exports.string().nullable(), "entries": external_exports.array(repositoryEntryDtoSchema), "truncated": external_exports.boolean(), "scannedAt": dateTimeSchema, "message": external_exports.string().nullable() });
-var createProjectTagBodySchema = external_exports.object({ "label": external_exports.string(), "color": external_exports.exactOptional(external_exports.string().nullable()) });
-var updateProjectTagBodySchema = external_exports.object({ "label": external_exports.exactOptional(external_exports.string()), "color": external_exports.exactOptional(external_exports.string().nullable()), "active": external_exports.exactOptional(external_exports.boolean()) });
-var reorderBoardColumnBodySchema = external_exports.object({ "statusId": external_exports.string(), "orderedMissionIds": external_exports.array(external_exports.string()).refine(hasUniqueItems, { error: "Expected unique items" }) });
-var repositoryReadOperationSchema = external_exports.enum(["observe", "tree", "branches", "worktrees", "git_status", "diff", "read_file", "search_text"]);
-var projectResourceReadCatalogSchema = external_exports.array(external_exports.object({ "id": external_exports.string(), "resourceKey": external_exports.string(), "label": external_exports.string().nullable(), "hasGitSource": external_exports.boolean(), "accessMode": external_exports.enum(["read", "read_write"]), "canWrite": external_exports.boolean(), "sources": external_exports.array(external_exports.object({ "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "targetLabel": external_exports.string(), "availability": external_exports.enum(["ready", "target_offline", "unsupported"]), "supportsWrites": external_exports.boolean(), "supportsSync": external_exports.boolean(), "supportsBranches": external_exports.boolean(), "supportsConflicts": external_exports.boolean() })) }));
-var projectResourceReadRequestSchema = external_exports.union([external_exports.strictObject({ "operation": external_exports.literal("git_status"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("diff"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.string().min(1).max(1024), "scope": external_exports.enum(["staged", "unstaged", "all"]) }), external_exports.strictObject({ "operation": external_exports.literal("list_directory"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.exactOptional(external_exports.string().max(1024)), "offset": external_exports.exactOptional(external_exports.int().min(0).max(9999)) }), external_exports.strictObject({ "operation": external_exports.literal("read_file"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "relativePath": external_exports.string().min(1).max(1024) }), external_exports.strictObject({ "operation": external_exports.literal("log"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "ref": external_exports.exactOptional(external_exports.string().min(1).max(255)), "offset": external_exports.exactOptional(external_exports.int().min(0).max(9999)) }), external_exports.strictObject({ "operation": external_exports.literal("commit"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "commit": external_exports.string().min(7).max(64) }), external_exports.strictObject({ "operation": external_exports.enum(["branches", "worktrees", "sync_status"]), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("publish_review"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "branch": external_exports.string().min(1).max(255) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_state"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string() }), external_exports.strictObject({ "operation": external_exports.literal("change_attribution"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "paths": external_exports.array(external_exports.string().min(1).max(1024)).max(500), "commits": external_exports.array(external_exports.string().min(40).max(64)).max(100) })]);
-var repositoryCommitSummarySchema = external_exports.object({ "sha": external_exports.string(), "parents": external_exports.array(external_exports.string()), "authorName": external_exports.string(), "authoredAt": external_exports.string(), "subject": external_exports.string(), "refs": external_exports.array(external_exports.object({ "name": external_exports.string(), "kind": external_exports.enum(["head", "branch", "remote", "tag"]) })) });
-var repositoryCommitLogDataSchema = external_exports.object({ "ref": external_exports.string().nullable(), "commits": external_exports.array(repositoryCommitSummarySchema).max(50), "nextOffset": external_exports.int().min(0).max(9999).nullable() });
-var repositoryCommitDataSchema = external_exports.object({ "commit": repositoryCommitSummarySchema, "body": external_exports.string(), "files": external_exports.array(external_exports.object({ "path": external_exports.string(), "status": external_exports.string(), "additions": external_exports.int().min(0).nullable(), "deletions": external_exports.int().min(0).nullable() })).max(500), "diff": external_exports.string(), "excludedPaths": external_exports.array(external_exports.string()) });
-var repositoryBranchListDataSchema = external_exports.object({ "branches": external_exports.array(external_exports.object({ "name": external_exports.string(), "kind": external_exports.enum(["local", "remote"]), "head": external_exports.string(), "current": external_exports.boolean(), "upstream": external_exports.string().nullable(), "ahead": external_exports.int().min(0).nullable(), "behind": external_exports.int().min(0).nullable(), "lastCommitAt": external_exports.string().nullable(), "subject": external_exports.string(), "checkedOutElsewhere": external_exports.boolean(), "merged": external_exports.exactOptional(external_exports.boolean()) })).max(500) });
-var repositoryWorktreeListDataSchema = external_exports.object({ "worktrees": external_exports.array(external_exports.object({ "name": external_exports.string(), "location": external_exports.string(), "isMain": external_exports.boolean(), "isCurrent": external_exports.boolean(), "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "detached": external_exports.boolean(), "locked": external_exports.boolean(), "prunable": external_exports.boolean() })).max(200) });
-var repositorySyncStatusDataSchema = external_exports.object({ "worktree": external_exports.object({ "name": external_exports.string(), "isMain": external_exports.boolean() }), "branch": external_exports.string().nullable(), "head": external_exports.string().nullable(), "upstream": external_exports.object({ "name": external_exports.string(), "remote": external_exports.string(), "remoteRef": external_exports.string(), "trackingRef": external_exports.string(), "head": external_exports.string().nullable() }).nullable(), "remotes": external_exports.array(external_exports.string()).max(50), "ahead": external_exports.int().min(0).nullable(), "behind": external_exports.int().min(0).nullable(), "fastForward": external_exports.boolean().nullable(), "outgoing": external_exports.array(repositoryCommitSummarySchema).max(50), "outgoingTruncated": external_exports.boolean(), "incoming": external_exports.array(repositoryCommitSummarySchema).max(50), "incomingTruncated": external_exports.boolean(), "lastFetchedAt": dateTimeSchema.nullable(), "uncommittedCount": external_exports.int().min(0), "operationInProgress": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable() });
-var repositoryPublishReviewDataSchema = external_exports.object({ "branch": external_exports.string(), "head": external_exports.string(), "upstream": external_exports.string().nullable(), "remotes": external_exports.array(external_exports.string()).max(50), "remote": external_exports.string().nullable(), "remoteBranchExists": external_exports.boolean(), "commits": external_exports.array(repositoryCommitSummarySchema).max(50), "commitsTruncated": external_exports.boolean(), "worktree": external_exports.string().nullable(), "lastFetchedAt": dateTimeSchema.nullable() });
-var repositoryConflictStateDataSchema = external_exports.object({ "operation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]).nullable(), "branch": external_exports.string().nullable(), "head": external_exports.string().nullable(), "incoming": external_exports.object({ "sha": external_exports.string(), "label": external_exports.string().nullable() }).nullable(), "onto": external_exports.string().nullable(), "step": external_exports.object({ "current": external_exports.int().min(0), "total": external_exports.int().min(0) }).nullable(), "message": external_exports.string().max(200).nullable(), "conflicted": external_exports.array(external_exports.object({ "path": external_exports.string(), "index": external_exports.string().min(1).max(1), "worktree": external_exports.string().min(1).max(1), "markers": external_exports.boolean() })).max(500), "conflictedTruncated": external_exports.boolean(), "stagedCount": external_exports.int().min(0) });
-var projectResourceMissionOwnerSchema = external_exports.object({ "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "objectiveId": external_exports.string(), "objectiveDisplayId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "evidence": external_exports.enum(["change_ledger", "mission_branch"]) });
-var repositoryChangeAttributionDataSchema = external_exports.object({ "files": external_exports.array(external_exports.object({ "path": external_exports.string(), "owners": external_exports.array(projectResourceMissionOwnerSchema).min(1).max(10) })).max(500), "commits": external_exports.array(external_exports.object({ "sha": external_exports.string(), "owners": external_exports.array(projectResourceMissionOwnerSchema).min(1).max(10) })).max(100) });
-var repositoryDirectoryDataSchema = external_exports.object({ "relativePath": external_exports.string(), "entries": external_exports.array(external_exports.object({ "name": external_exports.string(), "relativePath": external_exports.string(), "type": external_exports.enum(["directory", "file"]) })).max(100), "nextOffset": external_exports.int().min(0).max(9999).nullable() });
-var projectResourceReadResultSchema = external_exports.object({ "outcome": external_exports.enum(["ok", "unavailable", "target_offline", "unsupported", "timeout", "denied", "binary", "oversized", "not_found", "not_git_repository"]), "message": external_exports.string().nullable(), "observedAt": dateTimeSchema, "branch": external_exports.string().nullable(), "truncated": external_exports.boolean(), "data": jsonValueSchema });
-var projectResourceWriteEntrySchema = external_exports.strictObject({ "path": external_exports.string().min(1).max(1024), "originalPath": external_exports.string().min(1).max(1024).nullable(), "index": external_exports.string().min(1).max(1), "worktree": external_exports.string().min(1).max(1) });
-var projectResourceWriteRequestSchema = external_exports.union([external_exports.strictObject({ "operation": external_exports.enum(["stage", "unstage"]), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100) }), external_exports.strictObject({ "operation": external_exports.literal("discard"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100), "confirmUntracked": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("commit"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(500), "subject": external_exports.string().min(1).max(200), "description": external_exports.exactOptional(external_exports.string().max(1e4)) }), external_exports.strictObject({ "operation": external_exports.literal("fetch"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128) }), external_exports.strictObject({ "operation": external_exports.literal("pull"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64), "branch": external_exports.string().min(1).max(255), "mode": external_exports.enum(["merge", "rebase"]), "expectedUpstreamHead": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("push"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(40).max(64), "branch": external_exports.string().min(1).max(255), "remote": external_exports.string().min(1).max(100), "remoteRef": external_exports.string().min(12).max(266), "expectedRemoteHead": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("branch_create"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "name": external_exports.string().min(1).max(255), "startPoint": external_exports.string().min(40).max(64) }), external_exports.strictObject({ "operation": external_exports.literal("branch_switch"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedBranch": external_exports.string().min(1).max(255).nullable(), "expectedHead": external_exports.string().min(7).max(64).nullable(), "keepChanges": external_exports.boolean() }), external_exports.strictObject({ "operation": external_exports.literal("branch_publish"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedHead": external_exports.string().min(40).max(64), "remote": external_exports.string().min(1).max(100) }), external_exports.strictObject({ "operation": external_exports.literal("branch_delete"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "branch": external_exports.string().min(1).max(255), "expectedHead": external_exports.string().min(40).max(64), "allowUnmerged": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("worktree_create"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "name": external_exports.string().min(1).max(64), "branch": external_exports.string().min(1).max(255), "newBranch": external_exports.exactOptional(external_exports.boolean()), "startPoint": external_exports.exactOptional(external_exports.string().min(40).max(64)) }), external_exports.strictObject({ "operation": external_exports.literal("worktree_prune"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "location": external_exports.string().min(1).max(4096) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_resolve"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedHead": external_exports.string().min(7).max(64).nullable(), "entries": external_exports.array(projectResourceWriteEntrySchema).min(1).max(100), "allowMarkers": external_exports.exactOptional(external_exports.boolean()) }), external_exports.strictObject({ "operation": external_exports.literal("conflict_abort"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedOperation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]), "expectedHead": external_exports.string().min(7).max(64).nullable() }), external_exports.strictObject({ "operation": external_exports.literal("conflict_continue"), "resourceKey": external_exports.string().min(1), "sourceId": external_exports.string(), "sourceRevision": external_exports.int().min(1), "executionTargetId": external_exports.string(), "operationId": external_exports.string().min(8).max(128), "expectedOperation": external_exports.enum(["merge", "rebase", "cherry_pick", "revert"]), "expectedHead": external_exports.string().min(7).max(64).nullable() })]);
-var projectResourceWriteResultSchema = external_exports.object({ "outcome": external_exports.enum(["ok", "precondition_failed", "rejected", "failed", "unavailable", "target_offline", "unsupported", "timeout", "denied", "not_git_repository"]), "message": external_exports.string().nullable(), "operationId": external_exports.string(), "observedAt": dateTimeSchema, "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "commit": external_exports.object({ "sha": external_exports.string(), "subject": external_exports.string() }).nullable() });
-var projectResourceWriteReceiptSchema = external_exports.object({ "operationId": external_exports.string(), "state": external_exports.enum(["pending", "completed", "not_run", "unknown", "not_found"]), "operation": external_exports.string().nullable(), "submittedAt": dateTimeSchema.nullable(), "result": projectResourceWriteResultSchema.nullable() });
-var repositoryReadRequestSchema = external_exports.union([external_exports.object({ "operation": external_exports.enum(["observe", "branches", "worktrees", "git_status"]), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string() }), external_exports.object({ "operation": external_exports.literal("tree"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "relativePath": external_exports.exactOptional(external_exports.string().nullable()), "maxEntries": external_exports.exactOptional(external_exports.int().min(1).nullable()) }), external_exports.object({ "operation": external_exports.literal("diff"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "scope": external_exports.enum(["unstaged", "staged", "all"]), "relativePaths": external_exports.exactOptional(external_exports.array(external_exports.string()).max(50).nullable()) }), external_exports.object({ "operation": external_exports.literal("read_file"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "relativePath": external_exports.string(), "startLine": external_exports.exactOptional(external_exports.int().min(1).nullable()), "endLine": external_exports.exactOptional(external_exports.int().min(1).nullable()) }), external_exports.object({ "operation": external_exports.literal("search_text"), "operationId": external_exports.string().min(8).max(128), "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string(), "query": external_exports.string().min(1).max(256), "relativePath": external_exports.exactOptional(external_exports.string().nullable()), "caseSensitive": external_exports.exactOptional(external_exports.boolean()) })]);
-var repositoryReadResultSchema = external_exports.object({ "operationId": external_exports.string(), "operation": repositoryReadOperationSchema, "binding": external_exports.object({ "executionTargetId": external_exports.string(), "projectId": external_exports.string(), "resourceKey": external_exports.string() }), "outcome": external_exports.enum(["ok", "unavailable", "target_offline", "timeout", "denied", "binary", "oversized", "not_found"]), "head": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "observedAt": dateTimeSchema, "bytes": external_exports.int().min(0), "truncated": external_exports.boolean(), "data": jsonValueSchema });
-var createProjectStatusBodySchema = external_exports.object({ "name": external_exports.string(), "type": statusTypeSchema, "isDefault": external_exports.exactOptional(external_exports.boolean()) });
-var updateProjectStatusBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "isDefault": external_exports.exactOptional(external_exports.boolean()) });
-var reorderProjectStatusesBodySchema = external_exports.object({ "orderedStatusIds": external_exports.array(external_exports.string()).min(1) });
-var projectStatusListSchema = external_exports.array(projectStatusDtoSchema);
-var projectListSchema = external_exports.array(projectDtoSchema);
-var projectTagListSchema = external_exports.array(projectTagDtoSchema);
-var missionListSchema = external_exports.array(missionDtoSchema);
-var projectResourceListSchema = external_exports.array(projectResourceDtoSchema);
-var createProjectResourceBodySchema = external_exports.object({ "directoryPath": external_exports.exactOptional(external_exports.string()), "path": external_exports.exactOptional(external_exports.string()), "sourceUrl": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string().nullable()), "label": external_exports.exactOptional(external_exports.string().nullable()), "isPrimary": external_exports.exactOptional(external_exports.boolean()), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()), "accessMode": external_exports.exactOptional(projectResourceAccessModeSchema), "workspaceResourceId": external_exports.exactOptional(external_exports.string().nullable()) });
-var updateProjectResourceBodySchema = external_exports.object({ "resourceKey": external_exports.exactOptional(external_exports.string().nullable()), "isPrimary": external_exports.exactOptional(external_exports.boolean()), "accessMode": external_exports.exactOptional(projectResourceAccessModeSchema), "workspaceResourceId": external_exports.exactOptional(external_exports.string().nullable()) });
-var updateProjectResourceLatchHostBodySchema = external_exports.strictObject({ "sourceRevision": external_exports.int().min(1), "hostPublicKey": external_exports.string().min(64).max(64).nullable(), "sharedRootId": external_exports.exactOptional(external_exports.string().min(64).max(64).nullable()) });
-var updateProjectResourceSourceBodySchema = external_exports.object({ "launchDefaults": external_exports.record(external_exports.string(), agentLaunchConfigInputSchema) });
-var missionSearchDateFieldSchema = external_exports.enum(["createdAt", "updatedAt", "dueDatetime"]);
-var missionSearchMatchKindSchema = external_exports.enum(["title", "displayId", "objective", "event", "delivery", "constraints", "notes"]);
-var missionSearchAppliedFiltersShape = { "query": external_exports.string().nullable(), "mode": external_exports.enum(["display_id", "any", "all", "phrase", "fallback"]), "projectIds": external_exports.array(external_exports.string()), "resourceKeys": external_exports.array(external_exports.string()), "statusTypes": external_exports.array(external_exports.string()), "dateField": missionSearchDateFieldSchema.nullable(), "from": external_exports.string().nullable(), "to": external_exports.string().nullable(), "coverageFloor": external_exports.int().min(1).nullable() };
-var missionSearchAppliedFiltersSchema = external_exports.object(missionSearchAppliedFiltersShape);
-var missionSearchWorkspaceCountSchema = external_exports.object({ "workspaceId": external_exports.string(), "matched": external_exports.int().min(0), "returned": external_exports.int().min(0) });
-var missionSearchAnchorShape = { "id": external_exports.string(), "displayId": external_exports.string(), "title": external_exports.string(), "statusType": external_exports.string(), "statusId": external_exports.string(), "priority": external_exports.string().nullable(), "projectId": external_exports.string(), "projectName": external_exports.string(), "workspaceId": external_exports.string(), "workspaceName": external_exports.string(), "workspaceSlug": external_exports.string(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "dueDatetime": dateTimeSchema.nullable(), "objectiveCount": external_exports.int().min(0), "relevance": external_exports.number(), "snippet": external_exports.string().nullable(), "matchedTerms": external_exports.array(external_exports.string()), "matchedIn": external_exports.array(missionSearchMatchKindSchema) };
-var missionSearchAnchorSchema = external_exports.object(missionSearchAnchorShape);
-var missionSearchV1ResponseSchema = external_exports.object({ "missions": external_exports.array(missionDtoSchema) });
-var searchMatchSchema = external_exports.object({ "entityType": external_exports.enum(["objective", "delivery"]), "id": external_exports.string(), "displayId": external_exports.string().nullable(), "title": external_exports.string(), "objectiveId": external_exports.string().nullable(), "objectiveState": objectiveStateSchema.nullable(), "relevance": external_exports.number(), "snippet": external_exports.string().nullable(), "matchedTerms": external_exports.array(external_exports.string()), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
-var searchResultV3Schema = external_exports.object({ ...missionSearchAnchorShape, "anchorOnly": external_exports.boolean(), "matches": external_exports.array(searchMatchSchema).max(10), "matchCounts": external_exports.object({ "objective": external_exports.int().min(0), "delivery": external_exports.int().min(0), "event": external_exports.int().min(0) }) });
-var searchAppliedFiltersV3Schema = external_exports.object({ ...missionSearchAppliedFiltersShape, "entityTypes": external_exports.array(external_exports.enum(["mission", "objective", "delivery"])), "objectiveStates": external_exports.array(objectiveStateSchema), "matchesPerResult": external_exports.int().min(1).max(10) });
-var searchResponseV3Schema = external_exports.object({ "version": external_exports.literal(3), "results": external_exports.array(searchResultV3Schema), "appliedFilters": searchAppliedFiltersV3Schema, "totalMatchedBeforeLimit": external_exports.int().min(0), "entityCounts": external_exports.object({ "mission": external_exports.int().min(0), "objective": external_exports.int().min(0), "delivery": external_exports.int().min(0), "event": external_exports.int().min(0) }), "workspaceCounts": external_exports.array(missionSearchWorkspaceCountSchema), "truncatedCandidates": external_exports.boolean() });
-var createMissionBodySchema = external_exports.object({ "projectId": external_exports.string(), "title": external_exports.exactOptional(external_exports.string()), "priority": external_exports.exactOptional(missionPrioritySchema), "dueDatetime": external_exports.exactOptional(external_exports.string().nullable()), "statusId": external_exports.exactOptional(external_exports.string()), "assignedWorkspaceUserId": external_exports.exactOptional(external_exports.string().nullable()), "firstObjective": external_exports.exactOptional(external_exports.string()), "objectives": external_exports.exactOptional(external_exports.array(external_exports.object({ "instructions": external_exports.string(), "title": external_exports.exactOptional(external_exports.string().nullable()), "summary": external_exports.exactOptional(objectiveSummaryInputSchema), "autoAdvance": external_exports.exactOptional(external_exports.boolean()), "agent": external_exports.exactOptional(external_exports.string().nullable()), "model": external_exports.exactOptional(external_exports.string().nullable()), "reasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "resourceKey": external_exports.exactOptional(external_exports.string().nullable()) }))), "tagIds": external_exports.exactOptional(external_exports.array(external_exports.string())) });
-var updateMissionBodySchema = external_exports.object({ "title": external_exports.exactOptional(external_exports.string()), "priority": external_exports.exactOptional(missionPrioritySchema.nullable()), "projectId": external_exports.exactOptional(external_exports.string()), "statusId": external_exports.exactOptional(external_exports.string()), "assignedWorkspaceUserId": external_exports.exactOptional(external_exports.string().nullable()), "notes": external_exports.exactOptional(external_exports.string().nullable()), "branchOverride": external_exports.exactOptional(external_exports.string().nullable()), "worktreePreference": external_exports.exactOptional(missionWorktreePreferenceSchema.nullable()), "allowParallelObjectives": external_exports.exactOptional(external_exports.boolean()), "resetActiveBranch": external_exports.exactOptional(external_exports.boolean()), "tagIds": external_exports.exactOptional(external_exports.array(external_exports.string())), "dueDatetime": external_exports.exactOptional(external_exports.string().nullable()) });
-var objectiveListSchema = external_exports.array(objectiveDtoSchema);
-var reorderObjectivesBodySchema = external_exports.object({ "orderedObjectiveIds": external_exports.array(external_exports.string()).refine(hasUniqueItems, { error: "Expected unique items" }) });
-var missionEventActorDtoSchema = external_exports.object({ "workspaceUserId": external_exports.string(), "displayName": external_exports.string(), "handle": external_exports.string().nullable(), "avatarUrl": external_exports.string().nullable() });
-var missionEventDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string().nullable(), "type": external_exports.string(), "phase": external_exports.string().nullable(), "summary": external_exports.string(), "source": external_exports.string(), "actorWorkspaceUserId": external_exports.string().nullable(), "actor": missionEventActorDtoSchema.nullable(), "externalUrl": external_exports.string().nullable(), "deliveryId": external_exports.exactOptional(external_exports.string().nullable()), "createdAt": dateTimeSchema });
-var missionEventListSchema = external_exports.array(missionEventDtoSchema);
-var humanActionCategorySchema2 = external_exports.enum(["environment", "database", "deployment", "codegen", "packaging", "external_service", "other"]);
-var humanActionV1Schema = external_exports.strictObject({ "id": external_exports.string(), "action": external_exports.string(), "reason": external_exports.exactOptional(external_exports.string()), "category": humanActionCategorySchema2, "blocking": external_exports.exactOptional(external_exports.boolean()), "command": external_exports.exactOptional(external_exports.string()), "verify": external_exports.exactOptional(external_exports.string()), "link": external_exports.exactOptional(external_exports.string()), "source": external_exports.enum(["agent", "deterministic_rule"]), "sourceRef": external_exports.exactOptional(external_exports.string()) });
-var tradeoffMadeV1Schema = external_exports.strictObject({ "id": external_exports.string(), "decision": external_exports.string(), "alternativesConsidered": external_exports.array(external_exports.string()).max(6), "rationale": external_exports.string(), "impact": external_exports.exactOptional(external_exports.string()), "source": external_exports.literal("agent"), "sourceRef": external_exports.exactOptional(external_exports.string()) });
-var deferredWorkV1Schema = external_exports.strictObject({ "id": external_exports.string(), "title": external_exports.string().max(80), "change": external_exports.string().max(400), "location": external_exports.string().max(200), "doneWhen": external_exports.string().max(200) });
-var deliveryAgentReportV1Schema = external_exports.strictObject({ "humanActions": external_exports.array(humanActionV1Schema).max(12), "tradeoffsMade": external_exports.array(tradeoffMadeV1Schema).max(12), "knownRisks": external_exports.array(external_exports.string()).max(12), "deferredWork": external_exports.array(deferredWorkV1Schema).max(12), "assumptions": external_exports.array(external_exports.string()).max(12) });
-var deliveryPresentationV1Schema = external_exports.strictObject({ "status": external_exports.enum(["deterministic", "pending", "composed", "fallback"]), "markdown": external_exports.string(), "humanActions": external_exports.array(humanActionV1Schema).max(12), "tradeoffsMade": external_exports.array(tradeoffMadeV1Schema).max(12), "knownRisks": external_exports.array(external_exports.string()).max(12), "deferredWork": external_exports.array(deferredWorkV1Schema).max(12), "assumptions": external_exports.array(external_exports.string()).max(12), "generatedBy": external_exports.enum(["deterministic", "gemini"]), "generatedAt": external_exports.exactOptional(external_exports.string()), "model": external_exports.exactOptional(external_exports.string()) });
-var deliveryReportPayloadV1Schema = external_exports.strictObject({ "schemaVersion": external_exports.literal(1), "agentReport": deliveryAgentReportV1Schema, "warnings": external_exports.exactOptional(external_exports.array(external_exports.string()).max(12)), "presentation": deliveryPresentationV1Schema });
-var missionItemResolverDtoSchema = external_exports.object({ "kind": external_exports.enum(["person", "agent"]), "workspaceUserId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "deliveryId": external_exports.string().nullable(), "missionId": external_exports.exactOptional(external_exports.string().nullable()), "missionDisplayId": external_exports.exactOptional(external_exports.string().nullable()), "objectiveDisplayId": external_exports.exactOptional(external_exports.string().nullable()), "sessionId": external_exports.exactOptional(external_exports.string().nullable()), "crossMission": external_exports.exactOptional(external_exports.boolean()) });
-var humanActionResolutionDtoSchema = external_exports.object({ "status": external_exports.enum(["done", "dismissed"]), "resolvedAt": dateTimeSchema, "resolvedByWorkspaceUserId": external_exports.string().nullable(), "outcome": external_exports.enum(["mission_created", "objective_added"]).nullable(), "outcomeRef": external_exports.string().nullable(), "reason": external_exports.string().nullable(), "resolvedBy": missionItemResolverDtoSchema });
-var missionItemDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "deliveryId": external_exports.string(), "kind": external_exports.enum(["risk", "human_action", "suggestion"]), "text": external_exports.string(), "status": external_exports.enum(["open", "done", "dismissed", "superseded"]), "reason": external_exports.string().nullable(), "resolvedBy": missionItemResolverDtoSchema.nullable(), "resolvedAt": dateTimeSchema.nullable(), "outcome": external_exports.enum(["mission_created", "objective_added"]).nullable(), "outcomeRef": external_exports.string().nullable(), "reportedAt": dateTimeSchema, "revision": external_exports.int() });
-var deliveryDeferredWorkItemDtoSchema = external_exports.object({ "actionId": external_exports.string(), "title": external_exports.string(), "change": external_exports.string(), "location": external_exports.string(), "doneWhen": external_exports.string(), "resolution": humanActionResolutionDtoSchema.nullable() });
-var deliveryDtoSchema = external_exports.object({ "closedElsewhere": external_exports.exactOptional(external_exports.array(external_exports.object({ "itemId": external_exports.string(), "kind": external_exports.enum(["risk", "human_action", "suggestion"]), "text": external_exports.string(), "missionDisplayId": external_exports.string(), "status": external_exports.enum(["done", "dismissed"]), "reason": external_exports.string() })).max(50)), "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "sessionId": external_exports.string().nullable(), "summary": external_exports.string(), "verificationSummary": external_exports.string().nullable(), "followUpNotes": external_exports.string().nullable(), "report": deliveryReportPayloadV1Schema, "deliveredAt": dateTimeSchema, "agentIdentifier": external_exports.string().nullable(), "modelIdentifier": external_exports.string().nullable(), "deferredWorkItems": external_exports.array(deliveryDeferredWorkItemDtoSchema) });
-var missionDeliveriesDtoSchema = external_exports.object({ "items": external_exports.array(deliveryDtoSchema).max(200), "total": external_exports.int().min(0), "limit": external_exports.int() });
-var missionSummaryStatusSchema = external_exports.enum(["pending", "composed", "fallback"]);
-var missionSummaryDuplicateDtoSchema = external_exports.object({ "id": external_exports.string(), "deliveryId": external_exports.string(), "objectiveId": external_exports.string(), "deliveredAt": dateTimeSchema });
-var missionSummaryRiskDtoSchema = external_exports.object({ "id": external_exports.string(), "deliveryId": external_exports.string(), "objectiveId": external_exports.string(), "deliveredAt": dateTimeSchema, "text": external_exports.string(), "duplicates": external_exports.exactOptional(external_exports.array(missionSummaryDuplicateDtoSchema)) });
-var missionSummarySuggestionDtoSchema = external_exports.object({ "id": external_exports.string(), "deliveryId": external_exports.string(), "objectiveId": external_exports.string(), "deliveredAt": dateTimeSchema, "actionId": external_exports.string(), "title": external_exports.string(), "state": external_exports.literal("open"), "change": external_exports.string(), "location": external_exports.string(), "doneWhen": external_exports.string(), "resolution": external_exports.null(), "duplicates": external_exports.exactOptional(external_exports.array(missionSummaryDuplicateDtoSchema)) });
-var missionSummaryClosedItemDtoSchema = external_exports.object({ "id": external_exports.string(), "kind": external_exports.enum(["risk", "human_action", "suggestion"]), "text": external_exports.string(), "objectiveId": external_exports.string(), "status": external_exports.enum(["done", "dismissed"]), "reason": external_exports.string().nullable(), "outcome": external_exports.enum(["mission_created", "objective_added"]).nullable(), "outcomeRef": external_exports.string().nullable(), "resolvedBy": missionItemResolverDtoSchema.nullable(), "resolvedAt": dateTimeSchema.nullable() });
-var missionSummaryDtoSchema = external_exports.object({ "missionId": external_exports.string(), "revision": external_exports.int().min(1), "contentRevision": external_exports.int().min(0), "author": external_exports.object({ "kind": external_exports.enum(["deterministic", "gemini", "agent"]), "objectiveId": external_exports.string().nullable(), "deliveryId": external_exports.string().nullable() }), "closedItems": external_exports.array(missionSummaryClosedItemDtoSchema).max(100), "status": missionSummaryStatusSchema, "headline": external_exports.string(), "summary": external_exports.string(), "risks": external_exports.array(missionSummaryRiskDtoSchema), "suggestions": external_exports.array(missionSummarySuggestionDtoSchema), "sourceDeliveryId": external_exports.string().nullable(), "generatedBy": external_exports.enum(["deterministic", "gemini", "agent"]), "generatedAt": dateTimeSchema.nullable(), "model": external_exports.string().nullable() });
-var missionSummaryActionDtoSchema = external_exports.object({ "id": external_exports.string(), "deliveryId": external_exports.string(), "objectiveId": external_exports.string(), "actionId": external_exports.string(), "deliveredAt": dateTimeSchema, "action": external_exports.string(), "reason": external_exports.exactOptional(external_exports.string()), "category": humanActionCategorySchema2, "blocking": external_exports.exactOptional(external_exports.boolean()), "command": external_exports.exactOptional(external_exports.string()), "verify": external_exports.exactOptional(external_exports.string()), "link": external_exports.exactOptional(external_exports.string()), "source": external_exports.enum(["agent", "deterministic_rule"]), "sourceRef": external_exports.exactOptional(external_exports.string()) });
-var missionSummarySourceDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "deliveryId": external_exports.string(), "deliveredAt": dateTimeSchema });
-var missionSummaryEvidenceDtoSchema = external_exports.object({ "actions": external_exports.array(missionSummaryActionDtoSchema).max(100), "sources": external_exports.array(missionSummarySourceDtoSchema).max(100), "totals": external_exports.object({ "actions": external_exports.int().min(0), "sources": external_exports.int().min(0), "currentRunDeliveries": external_exports.int().min(0) }), "truncated": external_exports.object({ "actions": external_exports.boolean(), "sources": external_exports.boolean() }) });
-var missionNarrativeDtoSchema = external_exports.object({ "state": external_exports.enum(["absent", "current", "outdated"]), "evidenceRevision": external_exports.int().min(0), "publishedEvidenceRevision": external_exports.int().min(0).nullable(), "deliveryId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "publishedAt": dateTimeSchema.nullable(), "changedAt": dateTimeSchema.nullable(), "outstandingDeliveryId": external_exports.string().nullable() });
-var missionSummaryResponseSchema = external_exports.union([external_exports.object({ "eligible": external_exports.literal(false), "summary": external_exports.null(), "evidence": external_exports.null(), "watermark": external_exports.null(), "narrative": external_exports.null(), "narrativeWatermark": external_exports.null(), "itemsWatermark": external_exports.exactOptional(external_exports.null()), "itemsTruncated": external_exports.exactOptional(external_exports.literal(false)), "seenAt": external_exports.null() }), external_exports.object({ "eligible": external_exports.literal(true), "summary": missionSummaryDtoSchema.nullable(), "evidence": missionSummaryEvidenceDtoSchema, "watermark": dateTimeSchema.nullable(), "narrative": missionNarrativeDtoSchema, "narrativeWatermark": dateTimeSchema.nullable(), "itemsWatermark": external_exports.exactOptional(dateTimeSchema.nullable()), "itemsTruncated": external_exports.exactOptional(external_exports.boolean()), "seenAt": dateTimeSchema.nullable() })]);
-var markMissionSummarySeenBodySchema = external_exports.object({ "watermark": external_exports.string() });
-var coordinationMessageDtoSchema = external_exports.strictObject({ "messageId": external_exports.string(), "sequence": external_exports.string(), "author": external_exports.enum(["coordinator", "worker"]), "authorKind": external_exports.enum(["agent"]), "kind": external_exports.string(), "body": external_exports.string(), "needsReply": external_exports.boolean(), "blocking": external_exports.boolean(), "inReplyTo": external_exports.string().nullable(), "storedAt": dateTimeSchema, "fetchedAt": dateTimeSchema.nullable(), "acknowledgedAt": dateTimeSchema.nullable(), "answeredAt": dateTimeSchema.nullable(), "escalatedAt": dateTimeSchema.nullable(), "escalationReference": external_exports.string().nullable(), "escalationRequestId": external_exports.string().nullable(), "undeliverableAt": dateTimeSchema.nullable(), "held": external_exports.exactOptional(external_exports.boolean()), "pollingOnly": external_exports.exactOptional(external_exports.boolean()), "wakeStatus": external_exports.exactOptional(external_exports.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unanswered": external_exports.boolean(), "completion": external_exports.exactOptional(external_exports.boolean()) });
-var coordinationThreadDtoSchema = external_exports.strictObject({ "threadId": external_exports.string(), "executionRequestId": external_exports.string(), "objectiveId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "objectiveDisplayKey": external_exports.string().nullable(), "requestStatus": external_exports.string(), "completionHeld": external_exports.exactOptional(external_exports.boolean()), "completionWakeStatus": external_exports.exactOptional(external_exports.enum(["pending", "sent", "failed", "uncertain", "cancelled", "runner_unavailable", "account_changed"])), "unansweredCount": external_exports.int(), "omittedCount": external_exports.int(), "messages": external_exports.array(coordinationMessageDtoSchema) });
-var ownedOrchestrationDtoSchema = external_exports.strictObject({ "orchestrationId": external_exports.string(), "generation": external_exports.int(), "state": external_exports.enum(["open", "closed", "revoked"]), "createdAt": dateTimeSchema, "lastUsedAt": dateTimeSchema.nullable(), "closedAt": dateTimeSchema.nullable(), "revokedAt": dateTimeSchema.nullable(), "threads": external_exports.array(coordinationThreadDtoSchema) });
-var missionCoordinationDtoSchema = external_exports.strictObject({ "coordinated": external_exports.boolean(), "orchestrations": external_exports.array(ownedOrchestrationDtoSchema) });
-var coordinationEscalationDtoSchema = external_exports.strictObject({ "reference": external_exports.string(), "agentRequestId": external_exports.string().nullable(), "orchestrationId": external_exports.string(), "orchestrationState": external_exports.enum(["open", "closed", "revoked"]), "threadId": external_exports.string(), "executionRequestId": external_exports.string(), "objectiveId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "objectiveDisplayKey": external_exports.string().nullable(), "message": coordinationMessageDtoSchema });
-var agentRequestStatusSchema = external_exports.enum(["open", "resolved", "released_to_terminal", "expired", "cancelled"]);
-var coordinationAttentionItemDtoSchema = external_exports.strictObject({ "attention": external_exports.enum(["escalation", "idle_notice", "awaiting_reply"]), "answerable": external_exports.boolean(), "reference": external_exports.string().nullable(), "agentRequestId": external_exports.string().nullable(), "agentRequestStatus": agentRequestStatusSchema.nullable(), "ownerNotifiedAt": dateTimeSchema.nullable(), "orchestrationId": external_exports.string(), "orchestrationState": external_exports.enum(["open", "closed", "revoked"]), "threadId": external_exports.string(), "executionRequestId": external_exports.string(), "objectiveId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "objectiveDisplayKey": external_exports.string().nullable(), "message": coordinationMessageDtoSchema });
-var coordinationAttentionPageDtoSchema = external_exports.strictObject({ "items": external_exports.array(coordinationAttentionItemDtoSchema).max(50), "nextCursor": external_exports.string().nullable(), "totalCount": external_exports.int().min(0) });
-var missionSummarySeenResponseSchema = external_exports.object({ "seenAt": dateTimeSchema });
-var artifactDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string().nullable(), "sessionId": external_exports.string().nullable(), "deliveryId": external_exports.string().nullable(), "type": external_exports.string(), "label": external_exports.string(), "contentText": external_exports.string().nullable(), "contentJson": jsonValueSchema, "externalUrl": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
-var artifactListSchema = external_exports.array(artifactDtoSchema);
-var createArtifactBodySchema = external_exports.object({ "type": external_exports.string(), "label": external_exports.string(), "contentText": external_exports.exactOptional(external_exports.string().nullable()), "externalUrl": external_exports.exactOptional(external_exports.string().nullable()), "objectiveId": external_exports.exactOptional(external_exports.string().nullable()), "sessionId": external_exports.exactOptional(external_exports.string().nullable()), "sessionKey": external_exports.exactOptional(external_exports.string().nullable()) });
-var updateArtifactBodySchema = external_exports.object({ "expectedRevision": external_exports.int().min(1), "label": external_exports.exactOptional(external_exports.string()), "contentText": external_exports.exactOptional(external_exports.string().nullable()), "externalUrl": external_exports.exactOptional(external_exports.string().nullable()) });
-var sharedContextEntryDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "key": external_exports.string(), "value": jsonValueSchema, "valueKind": external_exports.enum(["string", "json"]), "tags": external_exports.array(external_exports.string()), "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
-var sharedContextEntryListSchema = external_exports.array(sharedContextEntryDtoSchema);
-var upsertSharedContextBodySchema = external_exports.object({ "key": external_exports.string(), "value": jsonValueSchema });
-var fileChangeDtoSchema = external_exports.object({ "id": external_exports.string(), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "resourceKey": external_exports.string().nullable(), "filePath": external_exports.string(), "source": external_exports.enum(["declared_edit", "agent_declared"]).nullable(), "observedAt": dateTimeSchema, "hookHealth": external_exports.string().nullable() });
-var missionFileChangesDtoSchema = external_exports.strictObject({ "items": external_exports.array(fileChangeDtoSchema).max(200), "total": external_exports.int().min(0), "limit": external_exports.int() });
-var captureHealthEntryDtoSchema = external_exports.object({ "code": external_exports.string(), "firstAt": dateTimeSchema, "lastAt": dateTimeSchema });
-var captureSessionDtoSchema = external_exports.object({ "sessionId": external_exports.string(), "startedAt": dateTimeSchema, "bindingState": external_exports.enum(["bound", "unbound", "unknown"]), "callbackObservedAt": dateTimeSchema.nullable(), "health": external_exports.array(captureHealthEntryDtoSchema).max(16) });
-var objectiveFileChangesDtoSchema = external_exports.object({ "scope": external_exports.literal("server_objective"), "missionId": external_exports.string(), "objectiveId": external_exports.string(), "items": external_exports.array(fileChangeDtoSchema).max(200), "total": external_exports.int().min(0), "limit": external_exports.int(), "truncated": external_exports.boolean(), "capture": external_exports.object({ "sessions": external_exports.array(captureSessionDtoSchema), "warnings": external_exports.array(external_exports.enum(["unbound", "bound_no_callback", "unknown_binding", "tool_activity_uncaptured"])) }), "instruction": external_exports.exactOptional(external_exports.string()) });
-var scheduleWeekDayDtoSchema = external_exports.object({ "dayNum": external_exports.int().min(0).max(6), "times": external_exports.array(external_exports.string()) });
-var scheduleDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "name": external_exports.string().nullable(), "periodType": external_exports.enum(["d", "w", "m"]), "periodInterval": external_exports.int().min(1), "weeksOfMonth": external_exports.array(external_exports.int().min(1).max(5)), "daysOfMonth": external_exports.array(external_exports.int().min(1).max(32)), "daysOfWeek": external_exports.array(scheduleWeekDayDtoSchema), "timezone": external_exports.string(), "startDate": external_exports.string().nullable(), "nextStatusKey": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
-var scheduleInputSchema2 = external_exports.object({ "name": external_exports.exactOptional(external_exports.string().nullable()), "periodType": external_exports.enum(["d", "w", "m"]), "periodInterval": external_exports.int().min(1), "weeksOfMonth": external_exports.exactOptional(external_exports.array(external_exports.int())), "daysOfMonth": external_exports.exactOptional(external_exports.array(external_exports.int())), "daysOfWeek": external_exports.exactOptional(external_exports.array(scheduleWeekDayDtoSchema)), "timezone": external_exports.string(), "startDate": external_exports.exactOptional(external_exports.string().nullable()), "nextStatusKey": external_exports.exactOptional(external_exports.string().nullable()) });
-var missionScheduleDtoSchema = external_exports.object({ "dueDatetime": dateTimeSchema.nullable(), "schedule": scheduleDtoSchema.nullable() });
-var previewScheduleBodySchema = external_exports.object({ "schedule": scheduleInputSchema2, "itemDueDatetime": external_exports.exactOptional(external_exports.string().nullable()) });
-var schedulePreviewDtoSchema = external_exports.object({ "dueDatetime": dateTimeSchema });
-var missionBranchListDtoSchema = external_exports.object({ "branches": external_exports.array(external_exports.string()).max(1), "current": external_exports.string().nullable() });
-var branchActionBodySchema = external_exports.object({ "action": external_exports.enum(["integrate", "commit", "push_parent", "publish"]), "message": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string()), "confirmBusy": external_exports.exactOptional(external_exports.boolean()), "clientExecuted": external_exports.exactOptional(external_exports.boolean()), "summary": external_exports.exactOptional(external_exports.string()) });
-var generateCommitMessageBodySchema = external_exports.object({ "diff": external_exports.exactOptional(external_exports.string()) });
-var generateCommitMessageResultDtoSchema = external_exports.object({ "message": external_exports.string() });
-var branchPreparedBodySchema = external_exports.object({ "requestId": external_exports.exactOptional(external_exports.string().nullable()), "branchAutomation": external_exports.object({ "branchName": external_exports.string(), "baseBranch": external_exports.string(), "worktreePath": external_exports.string(), "resourceKey": external_exports.string(), "action": external_exports.enum(["create", "reuse", "new_cycle"]), "cycle": external_exports.exactOptional(external_exports.number()), "isolated": external_exports.exactOptional(external_exports.boolean()) }) });
-var forgetTerminalSessionBodySchema = external_exports.object({ "providerSessionId": external_exports.string(), "executionRequestId": external_exports.exactOptional(external_exports.string().nullable()) });
-var forgetTerminalSessionResultDtoSchema = external_exports.object({ "forgotten": external_exports.boolean(), "executionRequestId": external_exports.string().nullable() });
-var createObjectiveBodySchema = external_exports.object({ "missionId": external_exports.string(), "instructionText": external_exports.string(), "title": external_exports.exactOptional(external_exports.string().nullable()), "summary": external_exports.exactOptional(objectiveSummaryInputSchema), "state": external_exports.exactOptional(objectiveStateSchema), "autoAdvance": external_exports.exactOptional(external_exports.boolean()), "resourceKey": external_exports.exactOptional(external_exports.string().nullable()), "assignedAgent": external_exports.exactOptional(external_exports.string().nullable()), "model": external_exports.exactOptional(external_exports.string().nullable()), "reasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "launchConfigOverride": external_exports.exactOptional(agentLaunchConfigInputSchema.nullable()), "launchConfigAgent": external_exports.exactOptional(external_exports.string()) });
-var updateObjectiveBodySchema = external_exports.object({ "instructionText": external_exports.exactOptional(external_exports.string()), "title": external_exports.exactOptional(external_exports.string().nullable()), "summary": external_exports.exactOptional(objectiveSummaryInputSchema), "expectedSummaryRevision": external_exports.exactOptional(external_exports.int().min(0)), "expectedRevision": external_exports.exactOptional(external_exports.int().min(1)), "state": external_exports.exactOptional(objectiveStateSchema), "autoAdvance": external_exports.exactOptional(external_exports.boolean()), "position": external_exports.exactOptional(external_exports.int().min(0)), "assignedAgent": external_exports.exactOptional(external_exports.string().nullable()), "model": external_exports.exactOptional(external_exports.string().nullable()), "reasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "resourceKey": external_exports.exactOptional(external_exports.string().nullable()), "launchConfigOverride": external_exports.exactOptional(agentLaunchConfigInputSchema.nullable()), "launchConfigAgent": external_exports.exactOptional(external_exports.string()) });
-var launchObjectiveBodySchema = external_exports.object({ "agent": external_exports.string(), "model": external_exports.exactOptional(external_exports.string().nullable()), "reasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()), "launchConfigOverride": external_exports.exactOptional(agentLaunchConfigInputSchema.nullable()) });
-var objectivePromptDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "missionId": external_exports.string(), "prompt": external_exports.string() });
-var objectiveLaunchCommandDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "missionId": external_exports.string(), "command": external_exports.string() });
-var objectiveEffectiveLaunchConfigDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "missionId": external_exports.string(), "executionTargetId": external_exports.string().nullable(), "launchConfig": agentLaunchConfigDtoSchema, "source": external_exports.enum(["objective", "resource_source", "user_target", "workspace", "none"]) });
-var resolveMissionItemBodySchema = external_exports.object({ "status": external_exports.enum(["done", "dismissed"]), "reason": external_exports.exactOptional(external_exports.string().max(280).nullable()) });
-var resolveHumanActionBodySchema = external_exports.object({ "status": external_exports.enum(["done", "dismissed"]), "outcome": external_exports.exactOptional(external_exports.enum(["mission_created", "objective_added"])), "outcomeRef": external_exports.exactOptional(external_exports.string().max(64)) });
-var activityFeedMissionObjectiveDtoSchema = external_exports.object({ "objectiveId": external_exports.string(), "displayId": external_exports.string(), "title": external_exports.string().nullable(), "state": objectiveStateSchema, "position": external_exports.int().min(0), "assignedAgent": external_exports.string().nullable(), "autoAdvance": external_exports.boolean(), "blocked": external_exports.boolean() });
-var activityFeedMissionItemDtoSchema = external_exports.object({ "id": external_exports.string(), "kind": external_exports.enum(["mission_run", "mission_delivered"]), "occurredAt": dateTimeSchema, "workspaceId": external_exports.string(), "workspaceName": external_exports.string(), "projectId": external_exports.string(), "projectName": external_exports.string(), "projectColor": external_exports.string().nullable(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "objectiveId": external_exports.string().nullable(), "objectiveDisplayId": external_exports.string().nullable(), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "runState": external_exports.enum(["launching", "executing", "delivered"]), "objectives": external_exports.array(activityFeedMissionObjectiveDtoSchema), "activeObjectiveIds": external_exports.array(external_exports.string()), "objectiveTitle": external_exports.string().nullable(), "instructionPreview": external_exports.string(), "summaryPreview": external_exports.string().nullable(), "agentIdentifier": external_exports.string().nullable(), "modelIdentifier": external_exports.string().nullable(), "branch": external_exports.string().nullable(), "resourceKey": external_exports.string().nullable(), "startedAt": dateTimeSchema.nullable(), "latestEventSummary": external_exports.string().nullable(), "latestEventAt": dateTimeSchema.nullable() });
-var activityFeedQuestionItemDtoSchema = external_exports.object({ "id": external_exports.string(), "kind": external_exports.literal("blocking_question"), "occurredAt": dateTimeSchema, "workspaceId": external_exports.string(), "workspaceName": external_exports.string(), "projectId": external_exports.string(), "projectName": external_exports.string(), "projectColor": external_exports.string().nullable(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "objectiveId": external_exports.string().nullable(), "objectiveDisplayId": external_exports.string().nullable(), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "eventId": external_exports.string(), "agentRequestId": external_exports.string().nullable(), "delivery": external_exports.object({ "mode": external_exports.enum(["latch", "read_only"]) }), "question": external_exports.string(), "agentIdentifier": external_exports.string().nullable(), "askedAt": dateTimeSchema });
-var activityFeedDtoSchema = external_exports.object({ "items": external_exports.array(external_exports.union([activityFeedMissionItemDtoSchema, activityFeedQuestionItemDtoSchema])), "generatedAt": dateTimeSchema, "counts": external_exports.object({ "mission_run": external_exports.int().min(0), "blocking_question": external_exports.int().min(0), "mission_delivered": external_exports.int().min(0) }), "nextBefore": dateTimeSchema.nullable() });
-var objectiveTranscriptItemDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "missionRevision": external_exports.int().min(1), "statusType": statusTypeSchema, "projectName": external_exports.string(), "projectColor": external_exports.string().nullable(), "projectRevision": external_exports.int().min(1), "title": external_exports.string().nullable(), "instructionText": external_exports.string(), "state": objectiveStateSchema, "assignedAgent": external_exports.string().nullable(), "resourceKey": external_exports.string().nullable(), "createdByKind": createdByKindSchema, "createdByAgent": external_exports.string().nullable(), "createdByWorkspaceUserId": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1), "currentTerminalSession": external_exports.exactOptional(external_exports.union([terminalSessionDtoSchema, external_exports.null()])) });
-var objectiveTranscriptPageDtoSchema = external_exports.object({ "items": external_exports.array(objectiveTranscriptItemDtoSchema).max(100), "nextBefore": external_exports.string().nullable(), "nextAfter": external_exports.string().nullable(), "newestCursor": external_exports.string().nullable(), "hasMore": external_exports.boolean() });
-var inboxItemDtoSchema = external_exports.object({ "id": external_exports.string(), "title": external_exports.string(), "objectives": external_exports.array(external_exports.string()).min(1).max(1), "dueDatetime": external_exports.string().nullable(), "priority": missionPrioritySchema.nullable(), "attachmentCount": external_exports.int().min(0), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema });
-var inboxItemListSchema = external_exports.array(inboxItemDtoSchema);
-var createInboxItemBodySchema = external_exports.object({ "title": external_exports.string(), "objectives": external_exports.array(external_exports.string()).min(1).max(1), "dueDatetime": external_exports.exactOptional(external_exports.string().nullable()), "priority": external_exports.exactOptional(missionPrioritySchema.nullable()) });
-var updateInboxItemBodySchema = external_exports.object({ "title": external_exports.exactOptional(external_exports.string()), "objectives": external_exports.exactOptional(external_exports.array(external_exports.string()).min(1).max(1)), "dueDatetime": external_exports.exactOptional(external_exports.string().nullable()), "priority": external_exports.exactOptional(missionPrioritySchema.nullable()) });
-var promoteInboxItemBodySchema = external_exports.object({ "projectId": external_exports.string() });
-var inboxMissionDtoSchema = external_exports.object({ ...missionDtoShape, "projectName": external_exports.string(), "projectColor": external_exports.string().nullable(), "reasons": external_exports.array(external_exports.enum(["overdue", "due_soon", "agent_next", "recent"])) });
-var inboxMissionsResponseSchema = external_exports.object({ "generatedAt": dateTimeSchema, "missions": external_exports.array(inboxMissionDtoSchema) });
-var profileDtoSchema = external_exports.object({ "userId": external_exports.string(), "displayName": external_exports.string(), "handle": external_exports.string().nullable(), "email": external_exports.string().nullable(), "avatarUrl": external_exports.string().nullable(), "agentInstructions": external_exports.string().nullable(), "editorScheme": external_exports.string().nullable(), "kind": external_exports.string(), "authProvider": external_exports.string().nullable(), "roles": external_exports.array(external_exports.string()), "createdAt": dateTimeSchema });
-var updateProfileBodySchema = external_exports.object({ "displayName": external_exports.exactOptional(external_exports.string()), "avatarUrl": external_exports.exactOptional(external_exports.string().nullable()), "agentInstructions": external_exports.exactOptional(external_exports.string().nullable()), "editorScheme": external_exports.exactOptional(external_exports.string().nullable()) });
-var defaultProjectPreferenceDtoSchema = external_exports.object({ "projectId": external_exports.string().nullable() });
-var setDefaultProjectBodySchema = external_exports.object({ "projectId": external_exports.string() });
-var userTokenStatusSchema = external_exports.enum(["active", "revoked", "expired", "rotated"]);
-var tokenScopeSchema = external_exports.enum(["full", "mission_lifecycle", "project_automation"]);
-var userTokenProjectDtoSchema = external_exports.object({ "id": external_exports.string(), "name": external_exports.string() });
-var userTokenDtoSchema = external_exports.object({ "id": external_exports.string(), "label": external_exports.string(), "tokenPrefix": external_exports.string(), "status": userTokenStatusSchema, "scope": tokenScopeSchema, "scopeGrants": external_exports.array(external_exports.string()), "projects": external_exports.array(userTokenProjectDtoSchema), "expiresAt": dateTimeSchema.nullable(), "lastUsedAt": dateTimeSchema.nullable(), "revokedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema });
-var userTokenListSchema = external_exports.array(userTokenDtoSchema);
-var createUserTokenBodySchema = external_exports.object({ "label": external_exports.string(), "expiresAt": external_exports.exactOptional(external_exports.string().nullable()), "scope": external_exports.exactOptional(tokenScopeSchema.nullable()), "projectIds": external_exports.exactOptional(external_exports.array(external_exports.string()).min(1).refine(hasUniqueItems, { error: "Expected unique items" })) });
-var createUserTokenResultDtoSchema = external_exports.object({ "token": userTokenDtoSchema, "secret": external_exports.string() });
-var updateUserTokenBodySchema = external_exports.object({ "label": external_exports.string() });
-var organizationDtoSchema = external_exports.object({ "id": external_exports.string(), "name": external_exports.string(), "logoUrl": external_exports.string().nullable(), "workspaceCount": external_exports.int().min(0), "isActive": external_exports.boolean(), "createdAt": dateTimeSchema });
-var organizationListSchema = external_exports.array(organizationDtoSchema);
-var workspaceDtoSchema = external_exports.object({ "id": external_exports.string(), "organizationId": external_exports.string(), "slug": external_exports.string(), "name": external_exports.string(), "kind": external_exports.string(), "isActive": external_exports.boolean(), "projectCount": external_exports.int().min(0), "memberCount": external_exports.int().min(0), "sqlStudioEnabled": external_exports.boolean(), "createdAt": dateTimeSchema });
-var workspaceListSchema = external_exports.array(workspaceDtoSchema);
-var metaDtoShape = { "organization": organizationDtoSchema.nullable(), "organizations": external_exports.array(organizationDtoSchema), "workspaces": external_exports.array(workspaceDtoSchema), "workspace": workspaceDtoSchema.nullable(), "defaultProjectId": external_exports.string().nullable() };
-var metaDtoSchema = external_exports.object(metaDtoShape);
-var createOrganizationOnboardingBodySchema = external_exports.object({ "organizationName": external_exports.string(), "workspaceName": external_exports.exactOptional(external_exports.string()), "workspaceSlug": external_exports.exactOptional(external_exports.string()) });
-var updateOrganizationBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "logoUrl": external_exports.exactOptional(external_exports.string().nullable()) });
-var organizationAdminDtoSchema = external_exports.object({ "userId": external_exports.string(), "displayName": external_exports.string(), "handle": external_exports.string().nullable(), "email": external_exports.string().nullable(), "avatarUrl": external_exports.string().nullable() });
-var organizationAdminListSchema = external_exports.array(organizationAdminDtoSchema);
-var addOrganizationAdminBodySchema = external_exports.object({ "userId": external_exports.string() });
-var createWorkspaceBodySchema = external_exports.object({ "organizationId": external_exports.string(), "name": external_exports.string(), "slug": external_exports.exactOptional(external_exports.string()) });
-var updateWorkspaceBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "sqlStudioEnabled": external_exports.exactOptional(external_exports.boolean()) });
-var workspaceRoleKeySchema = external_exports.enum(["ADMIN", "MANAGER", "MEMBER"]);
-var workspaceMemberDtoSchema = external_exports.object({ "workspaceUserId": external_exports.string(), "userId": external_exports.string(), "displayName": external_exports.string(), "handle": external_exports.string().nullable(), "email": external_exports.string().nullable(), "kind": external_exports.string(), "roleKeys": external_exports.array(external_exports.string()), "isAdmin": external_exports.boolean(), "isOperator": external_exports.boolean(), "joinedAt": dateTimeSchema, "avatarUrl": external_exports.string().nullable() });
-var workspaceMemberListSchema = external_exports.array(workspaceMemberDtoSchema);
-var updateWorkspaceMemberRoleBodySchema = external_exports.object({ "roleKey": external_exports.string() });
-var workspaceInvitationStatusSchema = external_exports.enum(["pending", "accepted", "revoked", "expired"]);
-var workspaceInvitationDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "email": external_exports.string(), "roleKey": workspaceRoleKeySchema, "status": workspaceInvitationStatusSchema, "tokenPrefix": external_exports.string(), "expiresAt": dateTimeSchema, "createdAt": dateTimeSchema });
-var workspaceInvitationListSchema = external_exports.array(workspaceInvitationDtoSchema);
-var inviteWorkspaceMemberBodySchema = external_exports.object({ "email": external_exports.string(), "roleKey": external_exports.exactOptional(external_exports.string()) });
-var inviteWorkspaceMemberResultDtoSchema = external_exports.object({ "invitation": workspaceInvitationDtoSchema, "acceptUrl": external_exports.exactOptional(external_exports.string()) });
-var acceptWorkspaceInvitationBodySchema = external_exports.object({ "token": external_exports.string() });
-var authProvidersDtoSchema = external_exports.object({ "email": external_exports.literal(true), "github": external_exports.boolean() });
-var serverMetaDtoSchema = external_exports.object({ ...metaDtoShape, "databasePath": external_exports.string(), "backendMode": external_exports.enum(["local", "cloud"]), "web": external_exports.object({ "host": external_exports.string(), "port": external_exports.int().min(0).max(65535), "url": external_exports.string() }), "sqlStudio": external_exports.object({ "enabled": external_exports.boolean(), "url": external_exports.string().nullable() }), "authProviders": authProvidersDtoSchema, "capabilities": external_exports.object({ "projects": external_exports.literal(true), "missions": external_exports.literal(true), "objectives": external_exports.literal(true), "realtime": external_exports.literal(true), "sqlStudio": external_exports.boolean(), "launchAgents": external_exports.literal(true), "executionTargets": external_exports.literal(false), "localTarget": external_exports.enum(["in_process_server", "unavailable"]), "mcp": external_exports.boolean() }) });
-var authorizedWorkspaceDtoSchema = external_exports.object({ "workspaceId": external_exports.string(), "workspaceUserId": external_exports.string(), "organizationId": external_exports.string(), "slug": external_exports.string(), "name": external_exports.string(), "kind": external_exports.string(), "roleKeys": external_exports.array(external_exports.string()) });
-var authorizedWorkspaceDiscoveryDtoSchema = external_exports.object({ "organizationId": external_exports.string().nullable(), "organizations": external_exports.array(organizationDtoSchema), "workspaces": external_exports.array(authorizedWorkspaceDtoSchema), "selectionRequired": external_exports.boolean() });
-var messageErrorBodySchema = external_exports.object({ "message": external_exports.string(), "code": external_exports.exactOptional(external_exports.string()) });
-var oAuthHandoffExchangeBodySchema = external_exports.object({ "ticket": external_exports.string() });
-var oAuthHandoffExchangeResultDtoSchema = external_exports.object({ "token": external_exports.string() });
-var notificationTypeSchema = external_exports.enum(["mission_awaiting_review", "agent_question", "mission_complete", "mission_failed", "agent_started", "returned_to_execute"]);
-var notificationPreferenceTypeSchema = external_exports.enum(["mission_awaiting_review", "agent_question", "mission_complete", "mission_failed", "agent_started", "returned_to_execute"]);
-var notificationTransportSchema = external_exports.enum(["apns", "realtime", "in_app"]);
-var notificationModeSchema = external_exports.enum(["alert", "silent", "off"]);
-var pushNotificationCategorySchema = external_exports.enum(["mission_awaiting_review", "agent_question", "mission_complete", "mission_failed"]);
-var notificationDtoSchema = external_exports.object({ "id": external_exports.string(), "workspaceId": external_exports.string(), "type": notificationTypeSchema, "missionId": external_exports.string(), "objectiveId": external_exports.string().nullable(), "createdAt": dateTimeSchema, "readAt": dateTimeSchema.nullable(), "revision": external_exports.int().min(1), "presentation": external_exports.object({ "body": external_exports.string() }) });
-var notificationListSchema = external_exports.array(notificationDtoSchema);
-var notificationRevisionBodySchema = external_exports.object({ "expectedRevision": external_exports.int().min(1) });
-var notificationPreferenceDtoSchema = external_exports.object({ "type": notificationPreferenceTypeSchema, "transport": notificationTransportSchema, "mode": notificationModeSchema });
-var notificationPreferencesDtoSchema = external_exports.object({ "enabled": external_exports.boolean(), "preferences": external_exports.array(notificationPreferenceDtoSchema) });
-var updateNotificationPreferencesBodySchema = external_exports.strictObject({ "enabled": external_exports.exactOptional(external_exports.boolean()), "preferences": external_exports.exactOptional(external_exports.array(notificationPreferenceDtoSchema)) });
-var apnsEnvironmentSchema = external_exports.enum(["sandbox", "production"]);
-var registerLiveActivityPushTokenBodySchema = external_exports.object({ "pushToken": external_exports.string(), "environment": apnsEnvironmentSchema, "bundleId": external_exports.string(), "startedByPush": external_exports.exactOptional(external_exports.boolean()) });
-var registerLiveActivityStartTokenBodySchema = external_exports.object({ "startToken": external_exports.string(), "environment": apnsEnvironmentSchema, "bundleId": external_exports.string(), "activityType": external_exports.exactOptional(external_exports.string()), "appVersion": external_exports.exactOptional(external_exports.string()) });
-var revokeLiveActivityStartTokenBodySchema = external_exports.object({ "startToken": external_exports.string() });
-var registerDevicePushTokenBodySchema = external_exports.object({ "deviceToken": external_exports.string(), "environment": apnsEnvironmentSchema, "bundleId": external_exports.string(), "appVersion": external_exports.exactOptional(external_exports.string()) });
-var revokeDevicePushTokenBodySchema = external_exports.object({ "deviceToken": external_exports.string() });
-var webhookEventTypeSchema = external_exports.enum(["mission.delivered", "mission.status_changed", "objective.completed", "mission.blocked", "mission.unblocked"]);
-var webhookPayloadModeSchema = external_exports.enum(["thin", "full"]);
-var webhookDisabledReasonSchema = external_exports.enum(["manual", "failures", "owner_revoked"]);
-var webhookSubscriptionDtoSchema = external_exports.object({ "id": external_exports.string(), "projectId": external_exports.string().nullable(), "name": external_exports.string(), "endpointUrl": external_exports.string(), "isInternal": external_exports.boolean(), "eventTypes": external_exports.array(webhookEventTypeSchema), "payloadMode": webhookPayloadModeSchema, "enabled": external_exports.boolean(), "disabledReason": webhookDisabledReasonSchema.nullable(), "consecutiveFailures": external_exports.int().min(0), "lastSuccessAt": dateTimeSchema.nullable(), "lastFailureAt": dateTimeSchema.nullable(), "createdByWorkspaceUserId": external_exports.string(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
-var webhookSubscriptionListSchema = external_exports.array(webhookSubscriptionDtoSchema);
-var createWebhookSubscriptionBodySchema = external_exports.object({ "workspaceId": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string().nullable()), "name": external_exports.string(), "endpointUrl": external_exports.string(), "eventTypes": external_exports.array(webhookEventTypeSchema).min(1), "payloadMode": external_exports.exactOptional(webhookPayloadModeSchema.nullable()) });
-var updateWebhookSubscriptionBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "endpointUrl": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string().nullable()), "eventTypes": external_exports.exactOptional(external_exports.array(webhookEventTypeSchema).min(1)), "payloadMode": external_exports.exactOptional(webhookPayloadModeSchema), "enabled": external_exports.exactOptional(external_exports.boolean()) });
-var createWebhookSubscriptionResultDtoSchema = external_exports.object({ "subscription": webhookSubscriptionDtoSchema, "secret": external_exports.string() });
-var webhookTestResultDtoSchema = external_exports.object({ "ok": external_exports.literal(true), "responseStatus": external_exports.int() });
-var webhookDeliveryAttemptDtoSchema = external_exports.object({ "id": external_exports.string(), "outboxMessageId": external_exports.string(), "eventType": external_exports.string(), "attemptNumber": external_exports.int().min(1), "responseStatus": external_exports.int().nullable(), "responseSnippet": external_exports.string().nullable(), "error": external_exports.string().nullable(), "durationMs": external_exports.int().min(0).nullable(), "attemptedAt": dateTimeSchema });
-var webhookDeliveryAttemptsPageDtoSchema = external_exports.object({ "attempts": external_exports.array(webhookDeliveryAttemptDtoSchema), "hasMore": external_exports.boolean() });
-var storageBucketKeySchema = external_exports.enum(["user-images", "workspace-images", "organization-images", "attachments"]);
-var rawImageUploadBodySchema = binaryBodySchema;
-var binaryDownloadSchema = binaryBodySchema;
-var storedImageDtoSchema = external_exports.object({ "id": external_exports.string(), "bucketKey": storageBucketKeySchema, "storageKey": external_exports.string(), "filename": external_exports.string(), "contentType": external_exports.enum(["image/png", "image/jpeg", "image/gif", "image/webp"]), "sizeBytes": external_exports.int().min(1).max(8388608), "url": external_exports.string(), "createdAt": dateTimeSchema });
-var entityChangeOperationSchema = external_exports.enum(["insert", "update", "delete", "restore"]);
-var entityChangeDtoSchema = external_exports.object({ "seq": external_exports.int().min(1), "workspaceId": external_exports.string(), "entityType": external_exports.string(), "entityId": external_exports.string(), "operation": entityChangeOperationSchema, "projectId": external_exports.string().nullable(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "changedFields": external_exports.array(external_exports.string()), "occurredAt": dateTimeSchema });
-var syncChangesDtoSchema = external_exports.object({ "changes": external_exports.array(entityChangeDtoSchema), "cursor": external_exports.int().min(0), "hasMore": external_exports.boolean() });
-var realtimeChangeEventDtoSchema = external_exports.object({ "type": external_exports.literal("change"), "changes": external_exports.array(entityChangeDtoSchema), "cursor": external_exports.int().min(0) });
-var realtimeStreamEventSchema = external_exports.union([external_exports.object({ "type": external_exports.literal("hello"), "cursor": external_exports.int().min(0), "replayComplete": external_exports.exactOptional(external_exports.literal(true)) }), realtimeChangeEventDtoSchema, external_exports.object({ "type": external_exports.literal("refresh") }), external_exports.object({ "type": external_exports.literal("snapshot_required"), "cursor": external_exports.int().min(0) })]);
-var oAuthScopeSchema = external_exports.enum(["overlord.workspace.read", "overlord.mission.read", "overlord.mission.write", "overlord.session.write"]);
-var oAuthProtectedResourceMetadataSchema = external_exports.object({ "resource": external_exports.string(), "authorization_servers": external_exports.array(external_exports.string()), "bearer_methods_supported": external_exports.array(external_exports.literal("header")), "resource_documentation": external_exports.string(), "scopes_supported": external_exports.array(oAuthScopeSchema) });
-var oAuthAuthorizationServerMetadataSchema = external_exports.object({ "issuer": external_exports.string(), "authorization_endpoint": external_exports.string(), "token_endpoint": external_exports.string(), "registration_endpoint": external_exports.string(), "revocation_endpoint": external_exports.string(), "response_types_supported": external_exports.array(external_exports.literal("code")), "grant_types_supported": external_exports.array(external_exports.literal("authorization_code")), "code_challenge_methods_supported": external_exports.array(external_exports.literal("S256")), "token_endpoint_auth_methods_supported": external_exports.array(external_exports.literal("none")), "scopes_supported": external_exports.array(oAuthScopeSchema) });
-var oAuthErrorBodySchema = external_exports.object({ "error": external_exports.string(), "error_description": external_exports.string() });
-var oAuthClientRegistrationBodySchema = external_exports.object({ "redirect_uris": external_exports.array(external_exports.string()), "client_name": external_exports.exactOptional(external_exports.string()) });
-var oAuthClientRegistrationDtoSchema = external_exports.object({ "client_id": external_exports.string(), "client_name": external_exports.string(), "redirect_uris": external_exports.array(external_exports.string()), "grant_types": external_exports.array(external_exports.literal("authorization_code")), "response_types": external_exports.array(external_exports.literal("code")), "token_endpoint_auth_method": external_exports.literal("none"), "client_id_issued_at": external_exports.int() });
-var oAuthTokenRequestBodySchema = external_exports.object({ "grant_type": external_exports.literal("authorization_code"), "code": external_exports.string(), "client_id": external_exports.string(), "redirect_uri": external_exports.string(), "code_verifier": external_exports.string(), "resource": external_exports.string() });
-var oAuthTokenResponseDtoSchema = external_exports.object({ "access_token": external_exports.string(), "token_type": external_exports.literal("Bearer"), "expires_in": external_exports.literal(7776e3), "scope": external_exports.string() });
-var oAuthRevokeBodySchema = external_exports.object({ "token": external_exports.exactOptional(external_exports.string()) });
-var oAuthAuthorizationRequestBodyShape = { "response_type": external_exports.exactOptional(external_exports.literal("code")), "client_id": external_exports.exactOptional(external_exports.string()), "redirect_uri": external_exports.exactOptional(external_exports.string()), "code_challenge_method": external_exports.exactOptional(external_exports.literal("S256")), "code_challenge": external_exports.exactOptional(external_exports.string()), "resource": external_exports.exactOptional(external_exports.string()), "scope": external_exports.exactOptional(external_exports.string()), "state": external_exports.exactOptional(external_exports.string()) };
-var oAuthAuthorizationRequestBodySchema = external_exports.object(oAuthAuthorizationRequestBodyShape);
-var oAuthConsentWorkspaceDtoSchema = external_exports.object({ "workspaceId": external_exports.string(), "workspaceUserId": external_exports.string(), "slug": external_exports.string(), "name": external_exports.string(), "kind": external_exports.string(), "roleKeys": external_exports.array(external_exports.string()) });
-var oAuthConsentOrganizationDtoSchema = external_exports.object({ "id": external_exports.string(), "name": external_exports.string(), "workspaces": external_exports.array(oAuthConsentWorkspaceDtoSchema) });
-var oAuthAuthorizationRequestInfoDtoSchema = external_exports.object({ "clientName": external_exports.string(), "redirectUri": external_exports.string(), "redirectHost": external_exports.string(), "resource": external_exports.string(), "scopes": external_exports.array(oAuthScopeSchema), "state": external_exports.string(), "organizations": external_exports.array(oAuthConsentOrganizationDtoSchema) });
-var oAuthApproveBodySchema = external_exports.object({ ...oAuthAuthorizationRequestBodyShape, "decision": external_exports.enum(["approve", "deny"]), "organizationId": external_exports.exactOptional(external_exports.string()), "allWorkspaces": external_exports.exactOptional(external_exports.boolean()), "workspaceIds": external_exports.exactOptional(external_exports.array(external_exports.string())) });
-var oAuthApproveResultDtoSchema = external_exports.object({ "redirectTo": external_exports.string() });
-var jsonRpcIdSchema = external_exports.union([external_exports.string(), external_exports.number(), external_exports.null()]);
-var jsonRpcRequestSchema = external_exports.object({ "jsonrpc": external_exports.literal("2.0"), "id": external_exports.exactOptional(jsonRpcIdSchema), "method": external_exports.string(), "params": external_exports.exactOptional(jsonValueSchema) });
-var jsonRpcResponseSchema = external_exports.union([external_exports.strictObject({ "jsonrpc": external_exports.literal("2.0"), "id": external_exports.exactOptional(jsonRpcIdSchema), "result": jsonValueSchema }), external_exports.strictObject({ "jsonrpc": external_exports.literal("2.0"), "id": jsonRpcIdSchema, "error": external_exports.object({ "code": external_exports.literal([-32600, -32601, -32602, -32e3]), "message": external_exports.string() }) })]);
-var accountConnectionProviderSchema = external_exports.enum(["knowledgebase", "everhour", "github"]);
-var accountConnectionScopeSchema = external_exports.enum(["organization", "profile"]);
-var accountConnectionCredentialKindSchema = external_exports.enum(["oauth", "api_key"]);
-var accountConnectionStateSchema = external_exports.enum(["pending", "connected", "reauthorization_required", "disconnected"]);
-var accountConnectionUnavailableReasonSchema = external_exports.enum(["not_offered_on_edition", "not_configured", "encryption_not_configured"]);
-var accountConnectionDtoSchema = external_exports.object({ "id": external_exports.string(), "provider": accountConnectionProviderSchema, "organizationId": external_exports.string().nullable(), "scope": accountConnectionScopeSchema, "credentialKind": accountConnectionCredentialKindSchema, "account": external_exports.object({ "id": external_exports.string().nullable(), "label": external_exports.string().nullable(), "avatarUrl": external_exports.string().nullable() }).nullable(), "scopes": external_exports.array(external_exports.string()), "lastValidatedAt": dateTimeSchema.nullable(), "serverUrl": external_exports.string(), "state": accountConnectionStateSchema, "authorizedWorkspaces": external_exports.array(external_exports.string()), "lastErrorCode": external_exports.string().nullable(), "connectedAt": dateTimeSchema.nullable(), "updatedAt": dateTimeSchema, "revision": external_exports.int().min(1) });
-var accountConnectionProviderStatusDtoSchema = external_exports.object({ "provider": accountConnectionProviderSchema, "scope": accountConnectionScopeSchema, "credentialKind": accountConnectionCredentialKindSchema, "available": external_exports.boolean(), "reason": accountConnectionUnavailableReasonSchema.nullable() });
-var accountConnectionListResponseSchema = external_exports.object({ "items": external_exports.array(accountConnectionDtoSchema), "providers": external_exports.exactOptional(external_exports.array(accountConnectionProviderStatusDtoSchema)) });
-var startAccountConnectionBodySchema = external_exports.object({ "provider": accountConnectionProviderSchema, "returnTo": external_exports.enum(["mobile", "web"]), "returnPath": external_exports.exactOptional(external_exports.string().max(512).nullable()) });
-var startAccountConnectionResponseSchema = external_exports.object({ "connectionId": external_exports.string(), "authorizeUrl": external_exports.string(), "expiresAt": dateTimeSchema });
-var setAccountConnectionApiKeyBodySchema = external_exports.object({ "provider": accountConnectionProviderSchema, "apiKey": external_exports.string().max(512) });
-var knowledgebaseClientMetadataDtoSchema = external_exports.object({ "client_id": external_exports.string(), "client_name": external_exports.literal("Overlord"), "client_uri": external_exports.string(), "redirect_uris": external_exports.array(external_exports.string()), "grant_types": external_exports.array(external_exports.enum(["authorization_code", "refresh_token"])), "response_types": external_exports.array(external_exports.literal("code")), "token_endpoint_auth_method": external_exports.literal("none"), "scope": external_exports.string() });
-var runQueueEntryStateSchema = external_exports.enum(["waiting", "blocked", "dispatched", "running"]);
-var runQueueWaitingReasonSchema = external_exports.enum(["mission_busy", "resource_disconnected", "retry_pending"]);
-var executionRequestStatusSchema = external_exports.enum(["queued", "claimed", "launching", "launched", "failed", "cleared", "cancelled", "expired", "delegated"]);
-var runQueueEntryDtoSchema = external_exports.object({ "id": external_exports.string(), "queueId": external_exports.string(), "position": external_exports.int().min(1), "state": runQueueEntryStateSchema, "blockedReason": external_exports.string().nullable(), "waitingReason": runQueueWaitingReasonSchema.nullable(), "waitingOnObjectiveId": external_exports.string().nullable(), "waitingOnObjectiveDisplayId": external_exports.string().nullable(), "attemptCount": external_exports.int().min(0), "objectiveId": external_exports.string(), "objectiveDisplayId": external_exports.string(), "objectiveTitle": external_exports.string().nullable(), "missionId": external_exports.string(), "missionDisplayId": external_exports.string(), "missionTitle": external_exports.string(), "assignedAgent": external_exports.string().nullable(), "resourceKey": external_exports.string().nullable(), "enqueuedAt": dateTimeSchema, "executionRequestId": external_exports.string().nullable(), "executionRequest": external_exports.object({ "status": executionRequestStatusSchema, "lastError": external_exports.string().nullable(), "claimedByDeviceId": external_exports.string().nullable(), "claimedByExecutionTargetId": external_exports.string().nullable(), "executionTargetId": external_exports.string().nullable(), "createdAt": dateTimeSchema, "claimedAt": dateTimeSchema.nullable(), "launchStartedAt": dateTimeSchema.nullable(), "launchCompletedAt": dateTimeSchema.nullable(), "updatedAt": dateTimeSchema }).nullable(), "diagnosticCode": external_exports.enum(["terminal_request_dispatched", "running_without_live_request"]).nullable() });
-var runQueueDtoSchema = external_exports.object({ "id": external_exports.string(), "projectId": external_exports.string(), "name": external_exports.string(), "isDefault": external_exports.boolean(), "missionId": external_exports.string().nullable(), "missionDisplayId": external_exports.string().nullable(), "paused": external_exports.boolean(), "position": external_exports.number(), "entries": external_exports.array(runQueueEntryDtoSchema), "running": runQueueEntryDtoSchema.nullable() });
-var projectRunQueuesDtoSchema = external_exports.object({ "projectId": external_exports.string(), "queues": external_exports.array(runQueueDtoSchema) });
-var createRunQueueBodySchema = external_exports.object({ "name": external_exports.string(), "missionId": external_exports.exactOptional(external_exports.string().nullable()) });
-var reorderProjectRunQueuesBodySchema = external_exports.object({ "orderedQueueIds": external_exports.array(external_exports.string()) });
-var enqueueRunQueueEntryBodySchema = external_exports.object({ "objectiveId": external_exports.string(), "queueId": external_exports.exactOptional(external_exports.string()), "afterEntryId": external_exports.exactOptional(external_exports.string()), "position": external_exports.exactOptional(external_exports.number()), "cascade": external_exports.exactOptional(external_exports.boolean()) });
-var updateRunQueueBodySchema = external_exports.object({ "name": external_exports.exactOptional(external_exports.string()), "paused": external_exports.exactOptional(external_exports.boolean()) });
-var deleteRunQueueBodySchema = external_exports.object({ "moveEntriesTo": external_exports.exactOptional(external_exports.string()) });
-var reorderRunQueueBodySchema = external_exports.object({ "orderedEntryIds": external_exports.array(external_exports.string()) });
-var updateRunQueueEntryBodySchema = external_exports.object({ "retry": external_exports.exactOptional(external_exports.boolean()), "queueId": external_exports.exactOptional(external_exports.string()), "afterEntryId": external_exports.exactOptional(external_exports.string()), "position": external_exports.exactOptional(external_exports.number()) });
-var deleteRunQueueEntryBodySchema = external_exports.object({ "force": external_exports.exactOptional(external_exports.boolean()) });
-var runQueueRemovalDtoSchema = external_exports.object({ "removed": external_exports.literal(true), "projectId": external_exports.string() });
-var runQueueEntryRemovalDtoSchema = external_exports.object({ "removed": external_exports.literal(true), "forced": external_exports.boolean(), "objectiveId": external_exports.string(), "previousState": runQueueEntryStateSchema, "objectiveReset": external_exports.boolean(), "clearedExecutionRequests": external_exports.int().min(0), "removedEmptyQueueId": external_exports.string().nullable() });
-var executionTargetRunnerRegistrationDtoSchema = external_exports.object({ "id": external_exports.string(), "executionTargetId": external_exports.string(), "runnerInstanceId": external_exports.string(), "relation": external_exports.enum(["native", "adopted"]), "label": external_exports.string().nullable(), "runnerVersion": external_exports.string().nullable(), "supportedAgents": external_exports.array(external_exports.string()), "health": external_exports.string(), "lastHeartbeatAt": dateTimeSchema.nullable(), "lastErrorCode": external_exports.string().nullable() });
-var workspaceExecutionTargetDtoSchema = external_exports.object({ "id": external_exports.string(), "type": external_exports.string(), "label": external_exports.string(), "status": external_exports.enum(["active", "disabled", "unavailable"]), "ownerDisplayName": external_exports.string().nullable(), "reachable": external_exports.boolean(), "lastSeenAt": dateTimeSchema.nullable(), "activeMemberAccessCount": external_exports.int().min(0), "hasCurrentUserAccess": external_exports.boolean(), "unavailableReason": external_exports.string().nullable(), "runnerRegistrations": external_exports.array(executionTargetRunnerRegistrationDtoSchema) });
-var workspaceExecutionTargetListSchema = external_exports.array(workspaceExecutionTargetDtoSchema);
-var registerExecutionTargetBodySchema = external_exports.object({ "label": external_exports.exactOptional(external_exports.string()) });
-var updateWorkspaceExecutionTargetBodySchema = external_exports.object({ "label": external_exports.exactOptional(external_exports.string()), "status": external_exports.exactOptional(external_exports.enum(["active", "disabled"])) });
-var eligibleExecutionTargetDtoSchema = external_exports.object({ "executionTargetId": external_exports.string(), "type": external_exports.string(), "label": external_exports.string(), "deviceLabel": external_exports.string().nullable(), "reachable": external_exports.boolean(), "primaryResourceConnected": external_exports.boolean() });
-var projectExecutionTargetDtoSchema = external_exports.object({ "selectedExecutionTargetId": external_exports.string().nullable(), "eligibleTargets": external_exports.array(eligibleExecutionTargetDtoSchema) });
-var updateProjectExecutionTargetBodySchema = external_exports.object({ "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()) });
-var targetObservationStateSchema = external_exports.enum(["available", "missing", "unreachable", "permission_denied", "not_git_repository", "unknown"]);
-var reportResourceObservationsBodySchema = external_exports.object({ "observations": external_exports.array(external_exports.object({ "resourceId": external_exports.string(), "state": targetObservationStateSchema, "gitRoot": external_exports.exactOptional(external_exports.string().nullable()), "branch": external_exports.exactOptional(external_exports.string().nullable()), "commit": external_exports.exactOptional(external_exports.string().nullable()), "observedAt": external_exports.string() })).min(1) });
-var reportMissionBranchObservationsBodySchema = external_exports.object({ "observations": external_exports.array(external_exports.object({ "missionId": external_exports.string(), "resourceKey": external_exports.string(), "status": external_exports.enum(["created", "published", "merged_unpushed", "merged"]), "dirty": external_exports.boolean(), "worktreePath": external_exports.exactOptional(external_exports.string().nullable()), "observedAt": external_exports.string() })).min(1) });
-var recordedObservationsDtoSchema = external_exports.object({ "recorded": external_exports.int().min(1) });
-var agentCatalogModelDtoSchema = external_exports.object({ "id": external_exports.string(), "displayName": external_exports.string(), "reasoningOptions": external_exports.array(external_exports.string()), "enabled": external_exports.boolean() });
-var agentCatalogLiveSourceDtoSchema = external_exports.object({ "harnessVersion": external_exports.string().nullable(), "reportedAt": external_exports.string() });
-var agentCatalogAgentDtoSchema = external_exports.object({ "key": external_exports.string(), "label": external_exports.string(), "availableByDefault": external_exports.boolean(), "models": external_exports.array(agentCatalogModelDtoSchema), "defaultModel": external_exports.string().nullable(), "defaultReasoningEffort": external_exports.string().nullable(), "reasoningLabel": external_exports.string(), "liveSource": external_exports.exactOptional(agentCatalogLiveSourceDtoSchema) });
-var agentCatalogDtoSchema = external_exports.object({ "agents": external_exports.array(agentCatalogAgentDtoSchema), "defaultAgent": external_exports.string(), "defaultModel": external_exports.string().nullable() });
-var agentLiveModelsReportBodySchema = external_exports.object({ "agent": external_exports.string(), "harnessVersion": external_exports.exactOptional(external_exports.string().nullable()), "models": external_exports.array(external_exports.object({ "id": external_exports.string(), "displayName": external_exports.exactOptional(external_exports.string()), "reasoningOptions": external_exports.exactOptional(external_exports.array(external_exports.string())), "isDefault": external_exports.exactOptional(external_exports.boolean()), "defaultReasoningEffort": external_exports.exactOptional(external_exports.string().nullable()) })).min(1).max(200) });
-var updateAgentCatalogBodySchema = external_exports.object({ "agents": external_exports.array(external_exports.object({ "key": external_exports.string(), "label": external_exports.string(), "availableByDefault": external_exports.exactOptional(external_exports.boolean()), "models": external_exports.array(external_exports.object({ "id": external_exports.string(), "displayName": external_exports.exactOptional(external_exports.string()), "reasoningOptions": external_exports.exactOptional(external_exports.array(external_exports.string())), "enabled": external_exports.exactOptional(external_exports.boolean()) })).min(1), "defaultModel": external_exports.exactOptional(external_exports.string().nullable()), "defaultReasoningEffort": external_exports.exactOptional(external_exports.string().nullable()), "reasoningLabel": external_exports.exactOptional(external_exports.string()) })) });
-var executionProviderDtoSchema = external_exports.object({ "kind": external_exports.enum(["direct", "latch"]), "executable": external_exports.string() });
-var terminalProfileDtoSchema = external_exports.object({ "launcher": external_exports.string().nullable(), "placement": external_exports.string(), "chord": external_exports.string().nullable(), "background": external_exports.boolean(), "executionProvider": executionProviderDtoSchema.nullable(), "openViewerOnLaunch": external_exports.boolean().nullable() });
-var launchSessionDefaultsDtoSchema = external_exports.object({ "executionProvider": executionProviderDtoSchema, "openViewerOnLaunch": external_exports.boolean(), "worktreeBranchAutomationEnabled": external_exports.boolean() });
-var launchSessionSourceSchema = external_exports.enum(["target", "user_default"]);
-var resolvedLaunchSessionDtoSchema = external_exports.object({ "version": external_exports.literal(1), "executionProvider": executionProviderDtoSchema, "viewer": external_exports.object({ "kind": external_exports.enum(["iterm", "terminal", "inline", "custom"]), "launcher": external_exports.string().nullable(), "openOnLaunch": external_exports.boolean(), "openAs": external_exports.enum(["window", "tab"]), "background": external_exports.boolean() }), "executionProviderSource": launchSessionSourceSchema, "viewerOpenSource": launchSessionSourceSchema });
-var launchSettingsDtoSchema = external_exports.object({ "executionTargetId": external_exports.string().nullable(), "deviceLabel": external_exports.string().nullable(), "agentConfigs": external_exports.record(external_exports.string(), agentLaunchConfigDtoSchema), "terminalProfile": terminalProfileDtoSchema, "launchSessionDefaults": launchSessionDefaultsDtoSchema, "resolvedLaunchSession": resolvedLaunchSessionDtoSchema.nullable(), "worktreeBranchAutomationEnabled": external_exports.boolean() });
-var updateAgentLaunchConfigBodySchema = external_exports.object({ "preCommand": external_exports.exactOptional(external_exports.string()), "flags": external_exports.exactOptional(external_exports.array(agentLaunchFlagInputSchema)), "harnessMode": external_exports.exactOptional(agentHarnessModeSchema.nullable()) });
-var updateTerminalProfileBodySchema = external_exports.object({ "launcher": external_exports.exactOptional(external_exports.string().nullable()), "placement": external_exports.exactOptional(external_exports.enum(["window", "tab", "chord"])), "chord": external_exports.exactOptional(external_exports.string().nullable()), "background": external_exports.exactOptional(external_exports.boolean()), "executionProvider": external_exports.exactOptional(executionProviderDtoSchema.nullable()), "openViewerOnLaunch": external_exports.exactOptional(external_exports.boolean().nullable()) });
-var updateLaunchSessionDefaultsBodySchema = external_exports.object({ "executionProvider": external_exports.exactOptional(executionProviderDtoSchema.nullable()), "openViewerOnLaunch": external_exports.exactOptional(external_exports.boolean().nullable()), "worktreeBranchAutomationEnabled": external_exports.exactOptional(external_exports.boolean().nullable()) });
-var updateWorktreeBranchAutomationBodySchema = external_exports.object({ "enabled": external_exports.exactOptional(external_exports.boolean()) });
-var launchPreferenceDtoSchema = external_exports.object({ "selectedAgent": external_exports.string().nullable(), "selectedModel": external_exports.string().nullable(), "selectedReasoningEffort": external_exports.string().nullable() });
-var updateLaunchPreferenceBodySchema = external_exports.object({ "selectedAgent": external_exports.exactOptional(external_exports.string().nullable()), "selectedModel": external_exports.exactOptional(external_exports.string().nullable()), "selectedReasoningEffort": external_exports.exactOptional(external_exports.string().nullable()) });
-var localTargetBridgeCallBodySchema = external_exports.object({ "capability": external_exports.string(), "input": jsonValueSchema });
-var capabilityTargetMetadataDtoSchema = external_exports.object({ "executionTargetId": external_exports.string().nullable(), "deviceLabel": external_exports.string().nullable(), "transport": external_exports.enum(["in_process", "desktop_bridge", "runner_queue", "fake"]) });
-var localTargetErrorCodeSchema = external_exports.enum(["LOCAL_TARGET_REQUIRED", "LOCAL_TARGET_UNREACHABLE", "RESOURCE_MISSING", "NOT_GIT_REPOSITORY", "PERMISSION_DENIED", "GIT_COMMAND_FAILED", "CAPABILITY_NOT_IMPLEMENTED", "LOCAL_TARGET_TIMEOUT", "LOCAL_TARGET_UNSUPPORTED", "TARGET_OPERATION_FAILED", "LATCH_SESSION_ABSENT", "UNKNOWN"]);
-var capabilityResultDtoSchema = external_exports.union([external_exports.object({ "ok": external_exports.literal(true), "value": jsonValueSchema, "target": capabilityTargetMetadataDtoSchema }), external_exports.object({ "ok": external_exports.literal(false), "code": localTargetErrorCodeSchema, "message": external_exports.string(), "details": external_exports.exactOptional(jsonValueSchema), "target": capabilityTargetMetadataDtoSchema })]);
-var worktreeDtoSchema = external_exports.object({ "path": external_exports.string(), "branch": external_exports.string().nullable(), "projectId": external_exports.string(), "projectName": external_exports.string(), "missionId": external_exports.string().nullable(), "missionDisplayId": external_exports.string().nullable(), "status": missionBranchStatusSchema.nullable(), "merged": external_exports.boolean(), "dirty": external_exports.boolean(), "sizeBytes": external_exports.int().min(0).nullable(), "lastModifiedAt": dateTimeSchema.nullable() });
-var worktreeListSchema = external_exports.array(worktreeDtoSchema).max(0);
-var removeWorktreeBodySchema = external_exports.object({ "path": external_exports.string(), "force": external_exports.exactOptional(external_exports.boolean()), "primaryRepoPath": external_exports.exactOptional(external_exports.string()), "clientExecuted": external_exports.exactOptional(external_exports.boolean()), "projectId": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()) });
-var purgeMergedWorktreesBodySchema = external_exports.object({ "projectId": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string().nullable()), "primaryRepoPath": external_exports.exactOptional(external_exports.string()), "worktreeRoot": external_exports.exactOptional(external_exports.string()) });
-var purgeWorktreesResultDtoSchema = external_exports.object({ "removed": external_exports.array(external_exports.string()), "skipped": external_exports.array(external_exports.object({ "path": external_exports.string(), "reason": external_exports.string() })), "worktrees": external_exports.array(worktreeDtoSchema).max(0) });
-var runnerExecutionRequestDtoShape = { "id": external_exports.string(), "workspaceId": external_exports.string(), "projectId": external_exports.string(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "executionTargetId": external_exports.string().nullable(), "requestedAgent": external_exports.string().nullable(), "requestedModel": external_exports.string().nullable(), "requestedReasoningEffort": external_exports.string().nullable(), "launchConfig": agentLaunchConfigDtoSchema, "metadata": external_exports.record(external_exports.string(), jsonValueSchema), "status": executionRequestStatusSchema, "requestedSource": external_exports.string(), "workingDirectory": external_exports.string().nullable(), "lastError": external_exports.string().nullable(), "createdAt": dateTimeSchema, "updatedAt": dateTimeSchema };
-var runnerExecutionRequestDtoSchema = external_exports.object(runnerExecutionRequestDtoShape);
-var runnerStatusDtoSchema = external_exports.object({ "queue": external_exports.array(runnerExecutionRequestDtoSchema), "activeCount": external_exports.int().min(0) });
-var runnerClaimedRequestDtoSchema = external_exports.object({ ...runnerExecutionRequestDtoShape, "preLaunchCommands": external_exports.array(external_exports.string()), "launchEnvVars": external_exports.record(external_exports.string(), external_exports.string()) });
-var runnerClaimResponseSchema = external_exports.object({ "request": runnerClaimedRequestDtoSchema.nullable(), "longPoll": external_exports.boolean() });
-var runnerClaimBodySchema = external_exports.object({ "projectId": external_exports.exactOptional(external_exports.string()), "deviceFingerprint": external_exports.exactOptional(external_exports.string()), "deviceLabel": external_exports.exactOptional(external_exports.string()), "devicePlatform": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string()), "runnerInstanceId": external_exports.exactOptional(external_exports.string()), "runnerRelation": external_exports.exactOptional(external_exports.enum(["native", "adopted"])), "runnerLabel": external_exports.exactOptional(external_exports.string()), "runnerVersion": external_exports.exactOptional(external_exports.string()), "capabilities": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "supportedAgents": external_exports.exactOptional(external_exports.array(external_exports.string())) });
-var runnerClearBodySchema = external_exports.object({ "objectiveId": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string()) });
-var runnerClearResultDtoSchema = external_exports.object({ "cleared": external_exports.int().min(0) });
-var runnerLaunchedBodySchema = external_exports.object({ "providerSession": external_exports.exactOptional(external_exports.object({ "provider": external_exports.literal("latch"), "providerSessionId": external_exports.string(), "sessionName": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string()), "agentSessionId": external_exports.exactOptional(external_exports.string()), "createdAt": external_exports.exactOptional(external_exports.string()), "lastObservedState": external_exports.exactOptional(external_exports.string()) })) });
-var runnerFailedBodySchema = external_exports.object({ "error": external_exports.exactOptional(external_exports.string()) });
-var runnerCompletedBodySchema = external_exports.object({ "mutationResult": capabilityResultDtoSchema });
-var protocolRequestBodySchema = external_exports.object({ "args": external_exports.exactOptional(external_exports.array(external_exports.string())), "positional": external_exports.exactOptional(external_exports.array(external_exports.string())), "flags": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.union([external_exports.string(), external_exports.boolean()]))), "fileInputs": external_exports.exactOptional(external_exports.record(external_exports.string(), external_exports.string())), "externalSessionId": external_exports.exactOptional(external_exports.string().nullable()) });
-var agentSessionChannelStateSchema = external_exports.enum(["preparing", "online", "degraded", "ended", "lost"]);
-var agentRequestKindSchema = external_exports.enum(["question", "permission", "choice", "retry"]);
-var agentSessionChannelSelfDtoSchema = external_exports.object({ "channelId": external_exports.string(), "state": agentSessionChannelStateSchema, "bound": external_exports.boolean(), "missionId": external_exports.string().nullable(), "adapterKey": external_exports.string().nullable(), "capabilities": jsonValueSchema, "leaseExpiresAt": dateTimeSchema.nullable() });
-var agentSessionHeartbeatBodySchema = external_exports.object({ "state": external_exports.exactOptional(external_exports.enum(["online", "degraded"])), "capabilities": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "nativeSessionId": external_exports.exactOptional(external_exports.string()), "adapterVersion": external_exports.exactOptional(external_exports.string()), "codexConversation": external_exports.exactOptional(external_exports.strictObject({ "threadId": external_exports.string().min(36).max(36), "sessionId": external_exports.string().min(36).max(36), "deviceFingerprint": external_exports.string().min(32).max(32) })) });
-var agentSessionHeartbeatDtoSchema = external_exports.object({ "ok": external_exports.literal(true), "leaseExpiresAt": dateTimeSchema, "credentialExpiresAt": dateTimeSchema, "conversationCaptured": external_exports.exactOptional(external_exports.literal(true)), "objectiveState": external_exports.exactOptional(external_exports.string().nullable()), "deliveryState": external_exports.exactOptional(external_exports.string().nullable()) });
-var agentSessionEventInputSchema = external_exports.object({ "eventId": external_exports.string(), "kind": external_exports.string(), "producerSequence": external_exports.exactOptional(external_exports.number()), "occurredAt": external_exports.exactOptional(external_exports.string()), "severity": external_exports.exactOptional(external_exports.string()), "actionability": external_exports.exactOptional(external_exports.string()), "nativeEvent": external_exports.exactOptional(external_exports.string()), "nativeTurnId": external_exports.exactOptional(external_exports.string()), "nativeCallId": external_exports.exactOptional(external_exports.string()), "subagentId": external_exports.exactOptional(external_exports.string()), "correlationId": external_exports.exactOptional(external_exports.string()), "origin": external_exports.exactOptional(external_exports.string()), "summary": external_exports.exactOptional(external_exports.string()), "payload": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)) });
-var appendAgentSessionEventsBodySchema = external_exports.union([external_exports.object({ "events": external_exports.array(agentSessionEventInputSchema).max(100) }), agentSessionEventInputSchema]);
-var appendAgentSessionEventsDtoSchema = external_exports.object({ "accepted": external_exports.array(external_exports.object({ "id": external_exports.string(), "channelSequence": external_exports.int().min(1), "duplicate": external_exports.boolean() })) });
-var agentRequestOptionSchema = external_exports.object({ "optionId": external_exports.string(), "label": external_exports.string(), "kind": external_exports.string() });
-var createAgentRequestBodySchema = external_exports.object({ "kind": external_exports.exactOptional(agentRequestKindSchema), "summary": external_exports.exactOptional(external_exports.string()), "details": external_exports.exactOptional(external_exports.record(external_exports.string(), jsonValueSchema)), "options": external_exports.exactOptional(external_exports.array(agentRequestOptionSchema)), "allowsFreeText": external_exports.exactOptional(external_exports.boolean()), "nativeRequestId": external_exports.exactOptional(external_exports.string()), "nativeCallId": external_exports.exactOptional(external_exports.string()), "windowExpiresAt": external_exports.exactOptional(external_exports.string()), "windowBasis": external_exports.exactOptional(external_exports.string()) });
-var createdAgentRequestDtoSchema = external_exports.object({ "requestId": external_exports.string(), "status": agentRequestStatusSchema, "revision": external_exports.int().min(1), "windowExpiresAt": external_exports.string().nullable() });
-var agentRequestDtoShape = { "id": external_exports.string(), "channelId": external_exports.string(), "missionId": external_exports.string().nullable(), "objectiveId": external_exports.string().nullable(), "kind": agentRequestKindSchema, "summary": external_exports.string(), "options": external_exports.array(agentRequestOptionSchema), "allowsFreeText": external_exports.boolean(), "status": agentRequestStatusSchema, "resolution": jsonValueSchema, "revision": external_exports.int().min(1), "windowExpiresAt": external_exports.string().nullable(), "releasedReason": external_exports.string().nullable(), "applicationState": external_exports.string(), "resolvedAt": dateTimeSchema.nullable(), "createdAt": dateTimeSchema, "escalationReference": external_exports.exactOptional(external_exports.string()) };
-var agentRequestDtoSchema = external_exports.object(agentRequestDtoShape);
-var agentRequestDeliveryDtoSchema = external_exports.object({ "mode": external_exports.enum(["latch", "control_plane", "read_only"]), "reason": external_exports.enum(["no_latch_session", "latch_session_exited", "target_offline", "request_closed", "channel_ended", "not_session_owner"]).nullable(), "state": external_exports.enum(["emitted", "applied", "not_applied", "unknown"]).nullable(), "observedAt": dateTimeSchema.nullable(), "stage": external_exports.string().nullable(), "attempt": external_exports.exactOptional(external_exports.int().min(1).nullable()), "failureCode": external_exports.exactOptional(external_exports.string().nullable()), "failureMessage": external_exports.exactOptional(external_exports.string().max(300).nullable()), "canRedeliver": external_exports.exactOptional(external_exports.boolean()), "confirmationRequired": external_exports.exactOptional(external_exports.boolean()), "sessionState": external_exports.exactOptional(external_exports.string().nullable()) });
-var humanAgentRequestDtoSchema = external_exports.object({ ...agentRequestDtoShape, "delivery": agentRequestDeliveryDtoSchema, "dismissed": external_exports.exactOptional(external_exports.boolean()), "dismissedAt": external_exports.exactOptional(dateTimeSchema.nullable()) });
-var agentRequestUnpagedListResponseSchema = external_exports.strictObject({ "requests": external_exports.array(humanAgentRequestDtoSchema) });
-var agentRequestPageDtoSchema = external_exports.object({ "complete": external_exports.boolean(), "nextCursor": external_exports.string().nullable(), "limit": external_exports.int().min(1).max(200), "status": external_exports.enum(["open"]).nullable() });
-var agentRequestPagedListResponseSchema = external_exports.object({ "requests": external_exports.array(humanAgentRequestDtoSchema), "page": agentRequestPageDtoSchema });
-var agentRequestListResponseSchema = external_exports.union([agentRequestUnpagedListResponseSchema, agentRequestPagedListResponseSchema]);
-var agentRequestLeaseBodySchema = external_exports.object({ "leaseId": external_exports.exactOptional(external_exports.string()) });
-var agentRequestLeaseDtoSchema = external_exports.object({ "leaseId": external_exports.string(), "leaseExpiresAt": dateTimeSchema, "status": agentRequestStatusSchema, "revision": external_exports.int().min(1), "resolution": jsonValueSchema });
-var releaseAgentRequestBodySchema = external_exports.object({ "reason": external_exports.exactOptional(external_exports.string()) });
-var releasedAgentRequestDtoSchema = external_exports.object({ "released": external_exports.boolean(), "status": agentRequestStatusSchema, "resolution": jsonValueSchema });
-var recordAgentRequestApplicationBodySchema = external_exports.object({ "applicationState": external_exports.exactOptional(external_exports.string()) });
-var agentRequestResolvedElsewhereDtoSchema = external_exports.object({ "changed": external_exports.boolean(), "status": agentRequestStatusSchema, "releasedReason": external_exports.string().nullable() });
-var endAgentSessionChannelBodySchema = external_exports.object({ "reason": external_exports.exactOptional(external_exports.string()), "exitCode": external_exports.exactOptional(external_exports.number().nullable()) });
-var resolveAgentRequestBodySchema = external_exports.object({ "expectedRevision": external_exports.int(), "resolution": external_exports.object({ "text": external_exports.exactOptional(external_exports.string()), "optionId": external_exports.exactOptional(external_exports.string()) }).catchall(jsonValueSchema) });
-var redeliverAgentRequestBodySchema = external_exports.object({ "expectedAttempt": external_exports.int().min(1), "confirmUnconfirmed": external_exports.exactOptional(external_exports.boolean()) });
-var redeliverAgentRequestResultDtoSchema = external_exports.object({ "redelivered": external_exports.boolean(), "request": humanAgentRequestDtoSchema });
-var agentRequestDismissalBodySchema = external_exports.object({ "expectedRevision": external_exports.exactOptional(external_exports.int()) });
-var agentRequestDismissalResultDtoSchema = external_exports.object({ "changed": external_exports.boolean(), "request": humanAgentRequestDtoSchema });
-var resolveAgentRequestResultDtoSchema = external_exports.object({ "resolved": external_exports.boolean(), "request": humanAgentRequestDtoSchema });
-var projectEverhourLinkDtoSchema = external_exports.object({ "projectId": external_exports.string(), "everhourProjectName": external_exports.string().nullable(), "everhourProjectId": external_exports.string().nullable() });
-var linkProjectEverhourBodySchema = external_exports.object({ "everhourProjectName": external_exports.exactOptional(external_exports.string().nullable()) });
-var everhourTimeRecordDtoSchema = external_exports.object({ "id": external_exports.string(), "timeSeconds": external_exports.number(), "date": external_exports.string(), "comment": external_exports.string().nullable() });
-var everhourTimerDtoSchema = external_exports.object({ "taskId": external_exports.string(), "startedAt": external_exports.string().nullable(), "durationSeconds": external_exports.number(), "comment": external_exports.string().nullable() });
-var missionEverhourStateDtoSchema = external_exports.object({ "connected": external_exports.boolean(), "projectLinked": external_exports.boolean(), "taskId": external_exports.string().nullable(), "records": external_exports.array(everhourTimeRecordDtoSchema), "totalSeconds": external_exports.number(), "runningTimer": everhourTimerDtoSchema.nullable() });
-var projectEverhourStateDtoSchema = external_exports.object({ "connected": external_exports.boolean(), "projectLinked": external_exports.boolean(), "taskId": external_exports.string().nullable(), "records": external_exports.array(everhourTimeRecordDtoSchema), "totalSeconds": external_exports.number(), "runningTimer": everhourTimerDtoSchema.nullable(), "hasRunningTimerInProject": external_exports.boolean() });
-var createEverhourTimeBodySchema = external_exports.object({ "timeSeconds": external_exports.number(), "date": external_exports.exactOptional(external_exports.string()), "comment": external_exports.exactOptional(external_exports.string().nullable()) });
-var updateEverhourTimeBodySchema = external_exports.object({ "timeSeconds": external_exports.number(), "comment": external_exports.exactOptional(external_exports.string().nullable()) });
-var gitHubRepositoryOwnerDtoSchema = external_exports.object({ "login": external_exports.string(), "type": external_exports.enum(["personal", "organization"]), "avatarUrl": external_exports.string().nullable(), "canCreateRepositories": external_exports.literal(true) });
-var gitHubRepositoryOwnerListSchema = external_exports.array(gitHubRepositoryOwnerDtoSchema).min(1);
-var gitHubIntegrationDtoSchema = external_exports.object({ "configured": external_exports.boolean(), "connected": external_exports.boolean(), "accountLogin": external_exports.string().nullable(), "accountType": external_exports.string().nullable(), "workspaceName": external_exports.string() });
-var gitHubInstallUrlDtoSchema = external_exports.object({ "installUrl": external_exports.string() });
-var gitHubRepoSummaryDtoSchema = external_exports.object({ "id": external_exports.string(), "fullName": external_exports.string(), "defaultBranch": external_exports.string(), "private": external_exports.boolean() });
-var projectGitHubLinkDtoSchema = external_exports.object({ "projectId": external_exports.string(), "repo": gitHubRepoSummaryDtoSchema.nullable() });
-var linkProjectGitHubBodySchema = external_exports.object({ "repoFullName": external_exports.exactOptional(external_exports.string().nullable()) });
-var gitHubPullRequestDtoSchema = external_exports.object({ "number": external_exports.int().min(1), "url": external_exports.string(), "state": external_exports.enum(["open", "closed"]), "headBranch": external_exports.string(), "baseBranch": external_exports.string() });
-var createGitHubPullRequestBodySchema = external_exports.object({ "title": external_exports.exactOptional(external_exports.string()), "body": external_exports.exactOptional(external_exports.string()), "draft": external_exports.exactOptional(external_exports.boolean()) });
-var getAuthDesktopGithubResponse503TextSchema = external_exports.string();
-var getAuthDesktopCallbackQueryParamsSchema = external_exports.object({ "error": external_exports.exactOptional(external_exports.string()) });
-var getAuthDesktopCallbackResponse400TextSchema = external_exports.string();
-var getAuthBrowserCallbackQueryParamsSchema = external_exports.object({ "returnTo": external_exports.string() });
-var getAuthBrowserCallbackResponse400TextSchema = external_exports.string();
-var getAuthBrowserCallbackResponse401TextSchema = external_exports.string();
-var getAuthCallbackGithubRepositoryQueryParamsSchema = external_exports.object({ "code": external_exports.exactOptional(external_exports.string()), "state": external_exports.exactOptional(external_exports.string()), "error": external_exports.exactOptional(external_exports.string()) });
-var getAuthCallbackGithubRepositoryResponse200TextSchema = external_exports.string();
-var getAuthCallbackGithubRepositoryResponse400TextSchema = external_exports.string();
-var postOauthRegisterResponse400Schema = external_exports.union([oAuthErrorBodySchema, errorEnvelopeSchema]);
-var postOauthTokenResponse400Schema = external_exports.union([oAuthErrorBodySchema, errorEnvelopeSchema]);
-var postMcpHeaderParamsSchema = external_exports.object({ "mcp-session-id": external_exports.exactOptional(external_exports.string().max(128)) });
-var postMcpResponse400Schema = external_exports.union([jsonRpcResponseSchema, errorEnvelopeSchema]);
-var getAgentSessionChannelsV1RequestsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postAgentSessionChannelsV1RequestsByIdLeasePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postAgentSessionChannelsV1RequestsByIdReleasePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postAgentSessionChannelsV1RequestsByIdApplicationPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postAgentSessionChannelsV1RequestsByIdResolvedElsewherePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getConnectionsKnowledgebaseCallbackQueryParamsSchema = external_exports.object({ "code": external_exports.exactOptional(external_exports.string()), "state": external_exports.exactOptional(external_exports.string()), "error": external_exports.exactOptional(external_exports.string()) });
-var getConnectionsKnowledgebaseCallbackResponse200TextSchema = external_exports.string();
-var getConnectionsKnowledgebaseCallbackResponse400TextSchema = external_exports.string();
-var getConnectionsQueryParamsSchema = external_exports.object({ "scope": external_exports.exactOptional(external_exports.string()) });
-var deleteConnectionsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchOrganizationsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getOrganizationsByIdAdminsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postOrganizationsByIdAdminsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteOrganizationsByIdAdminsByUserIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "userId": external_exports.string() });
-var deleteWorkspacesByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchWorkspacesByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getWorkspacesByIdMembersPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteWorkspacesByIdMembersByWorkspaceUserIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "workspaceUserId": external_exports.string() });
-var patchWorkspacesByIdMembersByWorkspaceUserIdRolePathParamsSchema = external_exports.object({ "id": external_exports.string(), "workspaceUserId": external_exports.string() });
-var getWorkspacesByIdInvitationsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postWorkspacesByIdInvitationsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteWorkspacesByIdInvitationsByInvitationIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "invitationId": external_exports.string() });
-var getWorkspacesByIdObjectivesCsvPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getWorkspacesByIdObjectivesCsvResponse200TextSchema = external_exports.string();
-var getWorkspacesByIdProjectsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getWorkspacesByIdProjectsQueryParamsSchema = external_exports.object({ "lifecycle": external_exports.exactOptional(projectListLifecycleSchema) });
-var getWorkspacesByIdProjectStatusesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getWorkspacesByIdExecutionTargetsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postWorkspacesByIdExecutionTargetsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postWorkspacesByIdExecutionTargetsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()), "x-overlord-device-label": external_exports.exactOptional(external_exports.string()), "x-overlord-device-platform": external_exports.exactOptional(external_exports.string()) });
-var deleteWorkspacesByIdExecutionTargetsByTargetIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "targetId": external_exports.string() });
-var patchWorkspacesByIdExecutionTargetsByTargetIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "targetId": external_exports.string() });
-var getWorkspacesByIdAgentCatalogPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var putWorkspacesByIdAgentCatalogPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postWorkspacesByIdAgentCatalogRefreshPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postWorkspacesByIdAgentCatalogLiveModelsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteUserTokensByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchUserTokensByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postUserTokensByIdRevokePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getWebhooksQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.string() });
-var deleteWebhooksByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchWebhooksByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postWebhooksByIdRotateSecretPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postWebhooksByIdTestPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getWebhooksByIdDeliveriesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getWebhooksByIdDeliveriesQueryParamsSchema = external_exports.object({ "before": external_exports.exactOptional(external_exports.string()), "limit": external_exports.exactOptional(external_exports.string()) });
-var postWebhooksByIdDeliveriesByOutboxIdRedeliverPathParamsSchema = external_exports.object({ "id": external_exports.string(), "outboxId": external_exports.string() });
-var postUploadsByBucketKeyPathParamsSchema = external_exports.object({ "bucketKey": external_exports.string() });
-var postUploadsByBucketKeyQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.exactOptional(external_exports.string()) });
-var postUploadsByBucketKeyHeaderParamsSchema = external_exports.object({ "x-upload-filename": external_exports.exactOptional(external_exports.string()) });
-var getStorageByBucketKeyByStorageKeyPathParamsSchema = external_exports.object({ "bucketKey": external_exports.string(), "storageKey": external_exports.string() });
-var getRealtimeQueryParamsSchema = external_exports.object({ "after": external_exports.exactOptional(external_exports.string()), "replayComplete": external_exports.exactOptional(external_exports.literal("1")) });
-var getRealtimeHeaderParamsSchema = external_exports.object({ "last-event-id": external_exports.exactOptional(external_exports.string()) });
-var getSyncBaselineResponse200Schema = external_exports.object({ "cursor": external_exports.int().min(0) });
-var getSyncChangesQueryParamsSchema = external_exports.object({ "after": external_exports.string() });
-var getSyncChangesResponse409Schema = external_exports.object({ "error": external_exports.string(), "code": external_exports.literal("snapshot_required"), "cursor": external_exports.int().min(0) });
-var getProjectsQueryParamsSchema = external_exports.object({ "lifecycle": external_exports.exactOptional(projectListLifecycleSchema) });
-var getProjectsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteProjectsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchProjectsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getProjectsByIdRunQueuesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postProjectsByIdRunQueuesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchProjectsByIdRunQueuesOrderPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postProjectsByIdRunQueuesEntriesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteRunQueuesByQueueIdPathParamsSchema = external_exports.object({ "queueId": external_exports.string() });
-var patchRunQueuesByQueueIdPathParamsSchema = external_exports.object({ "queueId": external_exports.string() });
-var patchRunQueuesByQueueIdOrderPathParamsSchema = external_exports.object({ "queueId": external_exports.string() });
-var deleteRunQueuesEntriesByEntryIdPathParamsSchema = external_exports.object({ "entryId": external_exports.string() });
-var patchRunQueuesEntriesByEntryIdPathParamsSchema = external_exports.object({ "entryId": external_exports.string() });
-var getProjectsByIdStatusesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postProjectsByIdStatusesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchProjectsByIdStatusesReorderPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteProjectsByIdStatusesByStatusIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "statusId": external_exports.string() });
-var patchProjectsByIdStatusesByStatusIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "statusId": external_exports.string() });
-var getActivityFeedQueryParamsSchema = external_exports.object({ "before": external_exports.exactOptional(external_exports.string()) });
-var getObjectiveTranscriptQueryParamsSchema = external_exports.object({ "limit": external_exports.exactOptional(external_exports.string()), "before": external_exports.exactOptional(external_exports.string()), "after": external_exports.exactOptional(external_exports.string()), "ids": external_exports.exactOptional(external_exports.string()) });
-var putDeliveriesByDeliveryIdDeferredWorkByActionIdResolutionPathParamsSchema = external_exports.object({ "deliveryId": external_exports.string(), "actionId": external_exports.string() });
-var deleteDeliveriesByDeliveryIdDeferredWorkByActionIdResolutionPathParamsSchema = external_exports.object({ "deliveryId": external_exports.string(), "actionId": external_exports.string() });
-var putMissionItemsByIdResolutionPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteMissionItemsByIdResolutionPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var putMobileLiveActivitiesByActivityIdPushTokenPathParamsSchema = external_exports.object({ "activityId": external_exports.string() });
-var deleteMobileLiveActivitiesByActivityIdPushTokenPathParamsSchema = external_exports.object({ "activityId": external_exports.string() });
-var patchNotificationsByIdReadPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteNotificationsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getProjectsByIdTagsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postProjectsByIdTagsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteProjectsByIdTagsByTagIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "tagId": external_exports.string() });
-var patchProjectsByIdTagsByTagIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "tagId": external_exports.string() });
-var getProjectsByIdResourcesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postProjectsByIdResourcesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteProjectsByIdResourcesByResourceIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string() });
-var patchProjectsByIdResourcesByResourceIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string() });
-var deleteProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string(), "sourceId": external_exports.string() });
-var patchProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string(), "sourceId": external_exports.string() });
-var putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHostPathParamsSchema = external_exports.object({ "id": external_exports.string(), "resourceId": external_exports.string(), "sourceId": external_exports.string() });
-var getProjectsByIdResourceReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postProjectsByIdResourceReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postProjectsByIdResourceWritesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getProjectsByIdResourceWritesByOperationIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "operationId": external_exports.string().min(8).max(128) });
-var postProjectsByIdRepositoryReadsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getProjectsByIdRepositoryPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getProjectsByIdRepositoryQueryParamsSchema = external_exports.object({ "executionTargetId": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string()) });
-var getProjectsByIdMissionsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getProjectsByIdMissionsQueryParamsSchema = external_exports.object({ "includeObjectives": external_exports.exactOptional(external_exports.string()), "includeAllCompleted": external_exports.exactOptional(external_exports.string()) });
-var getProjectsByIdMissionsHeaderParamsSchema = external_exports.object({ "if-none-match": external_exports.exactOptional(external_exports.string()) });
-var getExtEverhourProjectsByProjectIdLinkPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
-var putExtEverhourProjectsByProjectIdLinkPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
-var getExtEverhourProjectsByProjectIdPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
-var postExtEverhourProjectsByProjectIdTimerStartPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
-var postExtEverhourProjectsByProjectIdTimerStopPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
-var postExtEverhourProjectsByProjectIdTimePathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
-var deleteExtEverhourProjectsByProjectIdTimeByRecordIdPathParamsSchema = external_exports.object({ "projectId": external_exports.string(), "recordId": external_exports.string() });
-var patchExtEverhourProjectsByProjectIdTimeByRecordIdPathParamsSchema = external_exports.object({ "projectId": external_exports.string(), "recordId": external_exports.string() });
-var getExtEverhourMissionsByMissionIdPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
-var postExtEverhourMissionsByMissionIdTimerStartPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
-var postExtEverhourMissionsByMissionIdTimerStopPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
-var postExtEverhourMissionsByMissionIdTimePathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
-var deleteExtEverhourMissionsByMissionIdTimeByRecordIdPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "recordId": external_exports.string() });
-var patchExtEverhourMissionsByMissionIdTimeByRecordIdPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "recordId": external_exports.string() });
-var getExtGithubIntegrationQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.string() });
-var deleteExtGithubIntegrationQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.string() });
-var postExtGithubInstallQueryParamsSchema = external_exports.object({ "workspaceId": external_exports.string() });
-var getExtGithubCallbackQueryParamsSchema = external_exports.object({ "installation_id": external_exports.string(), "state": external_exports.string() });
-var getExtGithubCallbackResponse200Schema = external_exports.object({ "connected": external_exports.literal(true) });
-var getExtGithubProjectsByProjectIdLinkPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
-var putExtGithubProjectsByProjectIdLinkPathParamsSchema = external_exports.object({ "projectId": external_exports.string() });
-var getExtGithubMissionsByMissionIdPullRequestPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
-var getExtGithubMissionsByMissionIdPullRequestResponse200Schema = external_exports.union([gitHubPullRequestDtoSchema, external_exports.strictObject({ "ok": external_exports.literal(true) })]);
-var postExtGithubMissionsByMissionIdPullRequestPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
-var patchProjectsByIdBoardReorderPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getInboxByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteInboxByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchInboxByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postInboxByIdPromotePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsSearchQueryParamsSchema = external_exports.object({ "q": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string()), "statusTypes": external_exports.exactOptional(external_exports.string()), "limit": external_exports.exactOptional(external_exports.string()) });
-var getSearchV3QueryParamsSchema = external_exports.object({ "q": external_exports.exactOptional(external_exports.string()), "projectIds": external_exports.exactOptional(external_exports.string()), "projectId": external_exports.exactOptional(external_exports.string()), "statusTypes": external_exports.exactOptional(external_exports.string()), "resourceKeys": external_exports.exactOptional(external_exports.string()), "resourceKey": external_exports.exactOptional(external_exports.string()), "dateField": external_exports.exactOptional(missionSearchDateFieldSchema), "from": external_exports.exactOptional(external_exports.string()), "to": external_exports.exactOptional(external_exports.string()), "limit": external_exports.exactOptional(external_exports.string()), "entityTypes": external_exports.exactOptional(external_exports.string()), "objectiveStates": external_exports.exactOptional(external_exports.string()), "matchesPerResult": external_exports.exactOptional(external_exports.string()) });
-var getMissionsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteMissionsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchMissionsByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postMissionsByIdGenerateTitlePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postMissionsByIdGenerateCommitMessagePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdObjectivesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchMissionsByIdObjectivesReorderPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdTerminalSessionsHistoryPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdTerminalSessionsHistoryQueryParamsSchema = external_exports.object({ "limit": external_exports.exactOptional(external_exports.string()), "cursor": external_exports.exactOptional(external_exports.string().min(1).max(128)) });
-var getMissionsByIdTerminalSessionsHistoryResponse200Schema = external_exports.strictObject({ "sessions": external_exports.array(terminalSessionDtoSchema), "nextCursor": external_exports.string().nullable() });
-var postMissionsByIdTerminalSessionsEndPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postMissionsByIdTerminalSessionsEndRequestBodySchema = external_exports.strictObject({ "executionRequestId": external_exports.string().min(1).max(128) });
-var postMissionsByIdTerminalSessionsEndResponse200Schema = external_exports.strictObject({ "executionRequestId": external_exports.string(), "providerSessionId": external_exports.string(), "state": external_exports.enum(["ended", "unconfirmed"]), "lastObservedState": external_exports.enum(["running", "stopping", "lost", "exited"]), "reason": external_exports.enum(["target_offline", "session_unreachable", "stop_unconfirmed"]).nullable(), "message": external_exports.string() });
-var postMissionsByIdTerminalSessionsForgetPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getAgentRequestsQueryParamsSchema = external_exports.object({ "missionId": external_exports.exactOptional(external_exports.string()), "objectiveId": external_exports.exactOptional(external_exports.string()), "status": external_exports.exactOptional(external_exports.enum(["open"])), "limit": external_exports.exactOptional(external_exports.string()), "cursor": external_exports.exactOptional(external_exports.string()) });
-var postAgentRequestsByIdResolvePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postAgentRequestsByIdRedeliverPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postAgentRequestsByIdDismissalPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteAgentRequestsByIdDismissalPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdEventsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdDeliveriesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdSummaryPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionCoordinationPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
-var getMissionAttentionPathParamsSchema = external_exports.object({ "missionId": external_exports.string() });
-var getMissionAttentionQueryParamsSchema = external_exports.object({ "limit": external_exports.exactOptional(external_exports.string()), "cursor": external_exports.exactOptional(external_exports.string()) });
-var getMissionEscalationPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "requestId": external_exports.string() });
-var reissueOrchestrationPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "id": external_exports.string() });
-var reissueOrchestrationRequestBodySchema = external_exports.strictObject({ "generation": external_exports.int().min(1) });
-var reissueOrchestrationResponse200Schema = external_exports.strictObject({ "orchestrationId": external_exports.string(), "generation": external_exports.int(), "coordinatorKey": external_exports.string(), "capabilities": external_exports.array(external_exports.string()) });
-var revokeOrchestrationPathParamsSchema = external_exports.object({ "missionId": external_exports.string(), "id": external_exports.string() });
-var revokeOrchestrationRequestBodySchema = external_exports.strictObject({});
-var revokeOrchestrationResponse200Schema = external_exports.strictObject({ "orchestrationId": external_exports.string(), "revokedAt": external_exports.string() });
-var putMissionsByIdSummarySeenPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdArtifactsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postMissionsByIdArtifactsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdContextPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var putMissionsByIdContextPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteMissionsByIdArtifactsByArtifactIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "artifactId": external_exports.string() });
-var patchMissionsByIdArtifactsByArtifactIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "artifactId": external_exports.string() });
-var getMissionsByIdFileChangesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdFileChangesQueryParamsSchema = external_exports.object({ "objectiveId": external_exports.exactOptional(external_exports.string()) });
-var getMissionsByIdFileChangesResponse200Schema = external_exports.union([missionFileChangesDtoSchema, objectiveFileChangesDtoSchema]);
-var getMissionsByIdSchedulePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var putMissionsByIdSchedulePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteMissionsByIdSchedulePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var deleteObjectivesByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchObjectivesByIdPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postObjectivesByIdSummaryRequestsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postObjectivesByIdLaunchPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postObjectivesByIdSessionChannelsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getObjectivesByIdPromptPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getObjectivesByIdLaunchCommandPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getObjectivesByIdLaunchCommandQueryParamsSchema = external_exports.object({ "agent": external_exports.string(), "model": external_exports.exactOptional(external_exports.string()), "reasoningEffort": external_exports.exactOptional(external_exports.string()), "executionTargetId": external_exports.exactOptional(external_exports.string()) });
-var getObjectivesByIdEffectiveLaunchConfigPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getObjectivesByIdEffectiveLaunchConfigQueryParamsSchema = external_exports.object({ "agent": external_exports.string(), "executionTargetId": external_exports.exactOptional(external_exports.string()) });
-var getObjectivesByIdReportDraftsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getObjectivesByIdAttachmentsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postObjectivesByIdAttachmentsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postObjectivesByIdAttachmentsHeaderParamsSchema = external_exports.object({ "x-upload-filename": external_exports.exactOptional(external_exports.string()) });
-var deleteObjectivesByIdAttachmentsByAttachmentIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "attachmentId": external_exports.string() });
-var getInboxByIdAttachmentsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postInboxByIdAttachmentsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postInboxByIdAttachmentsHeaderParamsSchema = external_exports.object({ "x-upload-filename": external_exports.exactOptional(external_exports.string()) });
-var deleteInboxByIdAttachmentsByAttachmentIdPathParamsSchema = external_exports.object({ "id": external_exports.string(), "attachmentId": external_exports.string() });
-var getWorkspacesByIdLaunchSettingsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getWorkspacesByIdLaunchSettingsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
-var patchWorkspacesByIdLaunchSettingsAgentsByAgentKeyPathParamsSchema = external_exports.object({ "id": external_exports.string(), "agentKey": external_exports.string() });
-var patchWorkspacesByIdLaunchSettingsAgentsByAgentKeyHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
-var patchWorkspacesByIdLaunchSettingsTerminalProfilePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchWorkspacesByIdLaunchSettingsTerminalProfileHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
-var patchWorkspacesByIdLaunchSettingsSessionDefaultsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchWorkspacesByIdLaunchSettingsSessionDefaultsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
-var patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomationPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomationHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()) });
-var getProjectsByIdLaunchPreferencePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var putProjectsByIdLaunchPreferencePathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getProjectsByIdExecutionTargetPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var putProjectsByIdExecutionTargetPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postExecutionTargetsByIdObservationsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postExecutionTargetsByIdObservationsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()), "x-overlord-device-label": external_exports.exactOptional(external_exports.string()), "x-overlord-device-platform": external_exports.exactOptional(external_exports.string()) });
-var postExecutionTargetsByIdMissionBranchObservationsPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postExecutionTargetsByIdMissionBranchObservationsHeaderParamsSchema = external_exports.object({ "x-overlord-device-fingerprint": external_exports.exactOptional(external_exports.string()), "x-overlord-device-label": external_exports.exactOptional(external_exports.string()), "x-overlord-device-platform": external_exports.exactOptional(external_exports.string()) });
-var postProtocolBySubcommandPathParamsSchema = external_exports.object({ "subcommand": external_exports.string() });
-var getRunnerStatusQueryParamsSchema = external_exports.object({ "projectId": external_exports.exactOptional(external_exports.string()) });
-var postRunnerRequestsByIdLaunchingPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postRunnerRequestsByIdLaunchedPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postRunnerRequestsByIdFailedPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postRunnerRequestsByIdCompletedPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postMissionsByIdBranchPreparedPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var postMissionsByIdBranchActionPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var getMissionsByIdBranchesPathParamsSchema = external_exports.object({ "id": external_exports.string() });
-var apiResponses = {
-  BadRequest: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  Unauthorized: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  Forbidden: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  NotFound: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  Conflict: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  PayloadTooLarge: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  TooManyRequests: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  BadGateway: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  InternalError: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  UnsupportedMediaType: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  ServiceUnavailable: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } },
-  UnprocessableContent: { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }
-};
-var apiOperations = {
-  /**
-   * GET /api/auth/desktop/github: Start native GitHub sign-in in the system browser
-   */
-  getAuthDesktopGithub: {
-    operationId: "getAuthDesktopGithub",
-    method: "GET",
-    path: "/api/auth/desktop/github",
-    tags: ["auth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "302": { headers: ["Location", "Set-Cookie"], content: {} }, "404": { headers: [], content: { "application/json": { kind: "json", schema: messageErrorBodySchema } } }, "500": apiResponses.InternalError, "503": { headers: [], content: { "text/plain": { kind: "text", schema: getAuthDesktopGithubResponse503TextSchema } } } }
-  },
-  /**
-   * GET /api/auth/desktop/callback: Finish native GitHub sign-in and hand off to the app
-   */
-  getAuthDesktopCallback: {
-    operationId: "getAuthDesktopCallback",
-    method: "GET",
-    path: "/api/auth/desktop/callback",
-    tags: ["auth"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, {}],
-    parameters: { path: null, query: getAuthDesktopCallbackQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "302": { headers: ["Location"], content: {} }, "400": { headers: [], content: { "text/plain": { kind: "text", schema: getAuthDesktopCallbackResponse400TextSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/auth/browser/callback: Finish hosted-web sign-in and hand off to the web client
-   */
-  getAuthBrowserCallback: {
-    operationId: "getAuthBrowserCallback",
-    method: "GET",
-    path: "/api/auth/browser/callback",
-    tags: ["auth"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, {}],
-    parameters: { path: null, query: getAuthBrowserCallbackQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "302": { headers: ["Location"], content: {} }, "400": { headers: [], content: { "text/html": { kind: "text", schema: getAuthBrowserCallbackResponse400TextSchema } } }, "401": { headers: [], content: { "text/html": { kind: "text", schema: getAuthBrowserCallbackResponse401TextSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/auth/desktop/exchange: Exchange a native sign-in ticket for a session token
-   */
-  postAuthDesktopExchange: {
-    operationId: "postAuthDesktopExchange",
-    method: "POST",
-    path: "/api/auth/desktop/exchange",
-    tags: ["auth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["desktop", "mobile"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: oAuthHandoffExchangeBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthHandoffExchangeResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: messageErrorBodySchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/auth/browser/exchange: Exchange a hosted-web sign-in ticket for a session token
-   */
-  postAuthBrowserExchange: {
-    operationId: "postAuthBrowserExchange",
-    method: "POST",
-    path: "/api/auth/browser/exchange",
-    tags: ["auth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: oAuthHandoffExchangeBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthHandoffExchangeResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: messageErrorBodySchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/auth/callback/github/repository: GitHub repository-access OAuth callback
-   */
-  getAuthCallbackGithubRepository: {
-    operationId: "getAuthCallbackGithubRepository",
-    method: "GET",
-    path: "/api/auth/callback/github/repository",
-    tags: ["auth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: getAuthCallbackGithubRepositoryQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "text/html": { kind: "text", schema: getAuthCallbackGithubRepositoryResponse200TextSchema } } }, "302": { headers: ["Location"], content: {} }, "400": { headers: [], content: { "text/html": { kind: "text", schema: getAuthCallbackGithubRepositoryResponse400TextSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/auth-providers: Login providers this server offers
-   */
-  getAuthProviders: {
-    operationId: "getAuthProviders",
-    method: "GET",
-    path: "/api/auth-providers",
-    tags: ["auth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: authProvidersDtoSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/health: Liveness probe
-   */
-  getHealth: {
-    operationId: "getHealth",
-    method: "GET",
-    path: "/api/health",
-    tags: ["meta"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "desktop"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /.well-known/oauth-protected-resource: OAuth protected-resource metadata (RFC 9728)
-   */
-  getWellKnownOauthProtectedResource: {
-    operationId: "getWellKnownOauthProtectedResource",
-    method: "GET",
-    path: "/.well-known/oauth-protected-resource",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthProtectedResourceMetadataSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /.well-known/oauth-protected-resource/mcp: OAuth protected-resource metadata for /mcp (path-inserted form)
-   */
-  getWellKnownOauthProtectedResourceMcp: {
-    operationId: "getWellKnownOauthProtectedResourceMcp",
-    method: "GET",
-    path: "/.well-known/oauth-protected-resource/mcp",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthProtectedResourceMetadataSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /.well-known/oauth-authorization-server: OAuth authorization-server metadata (RFC 8414)
-   */
-  getWellKnownOauthAuthorizationServer: {
-    operationId: "getWellKnownOauthAuthorizationServer",
-    method: "GET",
-    path: "/.well-known/oauth-authorization-server",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthAuthorizationServerMetadataSchema } } }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /oauth/authorize: Redirect an authorization request to the web approval page
-   */
-  getOauthAuthorize: {
-    operationId: "getOauthAuthorize",
-    method: "GET",
-    path: "/oauth/authorize",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "302": { headers: ["Location"], content: {} }, "400": apiResponses.BadRequest, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /oauth/register: Dynamic client registration (RFC 7591)
-   */
-  postOauthRegister: {
-    operationId: "postOauthRegister",
-    method: "POST",
-    path: "/oauth/register",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: oAuthClientRegistrationBodySchema }, "application/x-www-form-urlencoded": { kind: "form", schema: oAuthClientRegistrationBodySchema } } },
-    responses: { "201": { headers: [], content: { "application/json": { kind: "json", schema: oAuthClientRegistrationDtoSchema } } }, "400": { headers: [], content: { "application/json": { kind: "json", schema: postOauthRegisterResponse400Schema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /oauth/token: Exchange an authorization code for an access token
-   */
-  postOauthToken: {
-    operationId: "postOauthToken",
-    method: "POST",
-    path: "/oauth/token",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/x-www-form-urlencoded": { kind: "form", schema: oAuthTokenRequestBodySchema }, "application/json": { kind: "json", schema: oAuthTokenRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthTokenResponseDtoSchema } } }, "400": { headers: [], content: { "application/json": { kind: "json", schema: postOauthTokenResponse400Schema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /oauth/revoke: Revoke an access token (RFC 7009)
-   */
-  postOauthRevoke: {
-    operationId: "postOauthRevoke",
-    method: "POST",
-    path: "/oauth/revoke",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: false, content: { "application/x-www-form-urlencoded": { kind: "form", schema: oAuthRevokeBodySchema }, "application/json": { kind: "json", schema: oAuthRevokeBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /oauth/authorize/request: Validate an authorization request for the approval page
-   */
-  postOauthAuthorizeRequest: {
-    operationId: "postOauthAuthorizeRequest",
-    method: "POST",
-    path: "/oauth/authorize/request",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: oAuthAuthorizationRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthAuthorizationRequestInfoDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /oauth/authorize/approve: Approve or deny an authorization request
-   */
-  postOauthAuthorizeApprove: {
-    operationId: "postOauthAuthorizeApprove",
-    method: "POST",
-    path: "/oauth/authorize/approve",
-    tags: ["oauth"],
-    deprecated: false,
-    permission: "user_token:self:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: oAuthApproveBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: oAuthApproveResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /mcp: Refuse the optional MCP event stream
-   */
-  getMcp: {
-    operationId: "getMcp",
-    method: "GET",
-    path: "/mcp",
-    tags: ["mcp"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "405": { headers: ["Allow"], content: {} } }
-  },
-  /**
-   * POST /mcp: MCP JSON-RPC transport
-   */
-  postMcp: {
-    operationId: "postMcp",
-    method: "POST",
-    path: "/mcp",
-    tags: ["mcp"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external", "mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: postMcpHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: jsonRpcRequestSchema } } },
-    responses: { "200": { headers: ["Mcp-Session-Id"], content: { "application/json": { kind: "json", schema: jsonRpcResponseSchema } } }, "400": { headers: [], content: { "application/json": { kind: "json", schema: postMcpResponse400Schema } } }, "401": { headers: ["WWW-Authenticate"], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/agent-session-channels/v1/self: Read the calling channel
-   */
-  getAgentSessionChannelsV1Self: {
-    operationId: "getAgentSessionChannelsV1Self",
-    method: "GET",
-    path: "/api/agent-session-channels/v1/self",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentSessionChannelSelfDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/heartbeat: Renew the channel lease
-   */
-  postAgentSessionChannelsV1Heartbeat: {
-    operationId: "postAgentSessionChannelsV1Heartbeat",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/heartbeat",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: agentSessionHeartbeatBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentSessionHeartbeatDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/events: Append normalized session events
-   */
-  postAgentSessionChannelsV1Events: {
-    operationId: "postAgentSessionChannelsV1Events",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/events",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: appendAgentSessionEventsBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: appendAgentSessionEventsDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/requests: Open an agent request on the channel
-   */
-  postAgentSessionChannelsV1Requests: {
-    operationId: "postAgentSessionChannelsV1Requests",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/requests",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createAgentRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: createdAgentRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/agent-session-channels/v1/requests/{id}: Read one of the channel's requests
-   */
-  getAgentSessionChannelsV1RequestsById: {
-    operationId: "getAgentSessionChannelsV1RequestsById",
-    method: "GET",
-    path: "/api/agent-session-channels/v1/requests/{id}",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: getAgentSessionChannelsV1RequestsByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/requests/{id}/lease: Acquire or renew the waiter lease on a request
-   */
-  postAgentSessionChannelsV1RequestsByIdLease: {
-    operationId: "postAgentSessionChannelsV1RequestsByIdLease",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/requests/{id}/lease",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: postAgentSessionChannelsV1RequestsByIdLeasePathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: agentRequestLeaseBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestLeaseDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/requests/{id}/release: Release a request to the terminal
-   */
-  postAgentSessionChannelsV1RequestsByIdRelease: {
-    operationId: "postAgentSessionChannelsV1RequestsByIdRelease",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/requests/{id}/release",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: postAgentSessionChannelsV1RequestsByIdReleasePathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: releaseAgentRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: releasedAgentRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/requests/{id}/application: Record whether a resolution was applied
-   */
-  postAgentSessionChannelsV1RequestsByIdApplication: {
-    operationId: "postAgentSessionChannelsV1RequestsByIdApplication",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/requests/{id}/application",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: postAgentSessionChannelsV1RequestsByIdApplicationPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: recordAgentRequestApplicationBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/requests/{id}/resolved-elsewhere: Report that a request was answered in the terminal
-   */
-  postAgentSessionChannelsV1RequestsByIdResolvedElsewhere: {
-    operationId: "postAgentSessionChannelsV1RequestsByIdResolvedElsewhere",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/requests/{id}/resolved-elsewhere",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: postAgentSessionChannelsV1RequestsByIdResolvedElsewherePathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestResolvedElsewhereDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-session-channels/v1/end: End the channel
-   */
-  postAgentSessionChannelsV1End: {
-    operationId: "postAgentSessionChannelsV1End",
-    method: "POST",
-    path: "/api/agent-session-channels/v1/end",
-    tags: ["agent-session-channels"],
-    deprecated: false,
-    permission: "channel-credential",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "channelCredential": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: endAgentSessionChannelBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /oauth/clients/knowledgebase.json: Knowledgebase OAuth client metadata document
-   */
-  getOauthClientsKnowledgebaseJson: {
-    operationId: "getOauthClientsKnowledgebaseJson",
-    method: "GET",
-    path: "/oauth/clients/knowledgebase.json",
-    tags: ["connections"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "cloud",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: knowledgebaseClientMetadataDtoSchema } } }, "400": apiResponses.BadRequest, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/connections/knowledgebase/callback: Knowledgebase OAuth callback
-   */
-  getConnectionsKnowledgebaseCallback: {
-    operationId: "getConnectionsKnowledgebaseCallback",
-    method: "GET",
-    path: "/api/connections/knowledgebase/callback",
-    tags: ["connections"],
-    deprecated: false,
-    permission: "public",
-    permissionCandidates: [],
-    edition: "cloud",
-    consumers: ["external"],
-    extension: null,
-    security: [],
-    parameters: { path: null, query: getConnectionsKnowledgebaseCallbackQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "text/html": { kind: "text", schema: getConnectionsKnowledgebaseCallbackResponse200TextSchema } } }, "302": { headers: ["Location"], content: {} }, "400": { headers: [], content: { "text/html": { kind: "text", schema: getConnectionsKnowledgebaseCallbackResponse400TextSchema }, "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/connections: List the caller's account connections
-   */
-  getConnections: {
-    operationId: "getConnections",
-    method: "GET",
-    path: "/api/connections",
-    tags: ["connections"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getConnectionsQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: accountConnectionListResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/connections: Start an OAuth account connection
-   */
-  postConnections: {
-    operationId: "postConnections",
-    method: "POST",
-    path: "/api/connections",
-    tags: ["connections"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: startAccountConnectionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: startAccountConnectionResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError, "503": apiResponses.ServiceUnavailable }
-  },
-  /**
-   * POST /api/connections/api-keys: Connect or rotate an API-key account connection
-   */
-  postConnectionsApiKeys: {
-    operationId: "postConnectionsApiKeys",
-    method: "POST",
-    path: "/api/connections/api-keys",
-    tags: ["connections"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: setAccountConnectionApiKeyBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: accountConnectionDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "422": apiResponses.UnprocessableContent, "500": apiResponses.InternalError, "502": apiResponses.BadGateway, "503": apiResponses.ServiceUnavailable }
-  },
-  /**
-   * DELETE /api/connections/{id}: Disconnect an account connection
-   */
-  deleteConnectionsById: {
-    operationId: "deleteConnectionsById",
-    method: "DELETE",
-    path: "/api/connections/{id}",
-    tags: ["connections"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteConnectionsByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: accountConnectionDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/meta: Caller and server metadata
-   */
-  getMeta: {
-    operationId: "getMeta",
-    method: "GET",
-    path: "/api/meta",
-    tags: ["meta"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: serverMetaDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/authorized-workspaces: The caller's authorization snapshot
-   */
-  getAuthorizedWorkspaces: {
-    operationId: "getAuthorizedWorkspaces",
-    method: "GET",
-    path: "/api/authorized-workspaces",
-    tags: ["meta"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: authorizedWorkspaceDiscoveryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/onboarding: Create the caller's first organization and workspace
-   */
-  postOnboarding: {
-    operationId: "postOnboarding",
-    method: "POST",
-    path: "/api/onboarding",
-    tags: ["organizations"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createOrganizationOnboardingBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: metaDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/organizations: List the caller's organizations
-   */
-  getOrganizations: {
-    operationId: "getOrganizations",
-    method: "GET",
-    path: "/api/organizations",
-    tags: ["organizations"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/organizations/{id}: Rename an organization or set its logo
-   */
-  patchOrganizationsById: {
-    operationId: "patchOrganizationsById",
-    method: "PATCH",
-    path: "/api/organizations/{id}",
-    tags: ["organizations"],
-    deprecated: false,
-    permission: "organization-admin",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchOrganizationsByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateOrganizationBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/organizations/{id}/admins: List an organization's admins
-   */
-  getOrganizationsByIdAdmins: {
-    operationId: "getOrganizationsByIdAdmins",
-    method: "GET",
-    path: "/api/organizations/{id}/admins",
-    tags: ["organizations"],
-    deprecated: false,
-    permission: "organization-admin",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getOrganizationsByIdAdminsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationAdminListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/organizations/{id}/admins: Make a member an organization admin
-   */
-  postOrganizationsByIdAdmins: {
-    operationId: "postOrganizationsByIdAdmins",
-    method: "POST",
-    path: "/api/organizations/{id}/admins",
-    tags: ["organizations"],
-    deprecated: false,
-    permission: "organization-admin",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postOrganizationsByIdAdminsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: addOrganizationAdminBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationAdminListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/organizations/{id}/admins/{userId}: Remove an organization admin
-   */
-  deleteOrganizationsByIdAdminsByUserId: {
-    operationId: "deleteOrganizationsByIdAdminsByUserId",
-    method: "DELETE",
-    path: "/api/organizations/{id}/admins/{userId}",
-    tags: ["organizations"],
-    deprecated: false,
-    permission: "organization-admin",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteOrganizationsByIdAdminsByUserIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: organizationAdminListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces: List the caller's workspaces
-   */
-  getWorkspaces: {
-    operationId: "getWorkspaces",
-    method: "GET",
-    path: "/api/workspaces",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/workspaces: Create a workspace in an organization
-   */
-  postWorkspaces: {
-    operationId: "postWorkspaces",
-    method: "POST",
-    path: "/api/workspaces",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createWorkspaceBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/workspaces/{id}: Delete a workspace
-   */
-  deleteWorkspacesById: {
-    operationId: "deleteWorkspacesById",
-    method: "DELETE",
-    path: "/api/workspaces/{id}",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace-admin",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteWorkspacesByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/workspaces/{id}: Rename a workspace or toggle SQL Studio
-   */
-  patchWorkspacesById: {
-    operationId: "patchWorkspacesById",
-    method: "PATCH",
-    path: "/api/workspaces/{id}",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace-manager",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchWorkspacesByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorkspaceBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces/{id}/members: List a workspace's members
-   */
-  getWorkspacesByIdMembers: {
-    operationId: "getWorkspacesByIdMembers",
-    method: "GET",
-    path: "/api/workspaces/{id}/members",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace-member",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWorkspacesByIdMembersPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceMemberListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/workspaces/{id}/members/{workspaceUserId}: Remove a member from a workspace
-   */
-  deleteWorkspacesByIdMembersByWorkspaceUserId: {
-    operationId: "deleteWorkspacesByIdMembersByWorkspaceUserId",
-    method: "DELETE",
-    path: "/api/workspaces/{id}/members/{workspaceUserId}",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace-manager",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteWorkspacesByIdMembersByWorkspaceUserIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/workspaces/{id}/members/{workspaceUserId}/role: Set a member's workspace role
-   */
-  patchWorkspacesByIdMembersByWorkspaceUserIdRole: {
-    operationId: "patchWorkspacesByIdMembersByWorkspaceUserIdRole",
-    method: "PATCH",
-    path: "/api/workspaces/{id}/members/{workspaceUserId}/role",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace-manager",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchWorkspacesByIdMembersByWorkspaceUserIdRolePathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorkspaceMemberRoleBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceMemberDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces/{id}/invitations: List a workspace's invitations
-   */
-  getWorkspacesByIdInvitations: {
-    operationId: "getWorkspacesByIdInvitations",
-    method: "GET",
-    path: "/api/workspaces/{id}/invitations",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace-manager",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWorkspacesByIdInvitationsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceInvitationListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/workspaces/{id}/invitations: Invite an email address to a workspace
-   */
-  postWorkspacesByIdInvitations: {
-    operationId: "postWorkspacesByIdInvitations",
-    method: "POST",
-    path: "/api/workspaces/{id}/invitations",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace-manager",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postWorkspacesByIdInvitationsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: inviteWorkspaceMemberBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inviteWorkspaceMemberResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/workspaces/{id}/invitations/{invitationId}: Revoke an invitation
-   */
-  deleteWorkspacesByIdInvitationsByInvitationId: {
-    operationId: "deleteWorkspacesByIdInvitationsByInvitationId",
-    method: "DELETE",
-    path: "/api/workspaces/{id}/invitations/{invitationId}",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace-manager",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteWorkspacesByIdInvitationsByInvitationIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/invitations/accept: Accept a workspace invitation
-   */
-  postInvitationsAccept: {
-    operationId: "postInvitationsAccept",
-    method: "POST",
-    path: "/api/invitations/accept",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: acceptWorkspaceInvitationBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "410": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces/{id}/objectives.csv: Export a workspace's objectives as CSV
-   */
-  getWorkspacesByIdObjectivesCsv: {
-    operationId: "getWorkspacesByIdObjectivesCsv",
-    method: "GET",
-    path: "/api/workspaces/{id}/objectives.csv",
-    tags: ["workspaces"],
-    deprecated: false,
-    permission: "workspace:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWorkspacesByIdObjectivesCsvPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: ["Content-Disposition"], content: { "text/csv": { kind: "text", schema: getWorkspacesByIdObjectivesCsvResponse200TextSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces/{id}/projects: List one workspace's projects
-   */
-  getWorkspacesByIdProjects: {
-    operationId: "getWorkspacesByIdProjects",
-    method: "GET",
-    path: "/api/workspaces/{id}/projects",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWorkspacesByIdProjectsPathParamsSchema, query: getWorkspacesByIdProjectsQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces/{id}/project-statuses: List every project status of a workspace
-   */
-  getWorkspacesByIdProjectStatuses: {
-    operationId: "getWorkspacesByIdProjectStatuses",
-    method: "GET",
-    path: "/api/workspaces/{id}/project-statuses",
-    tags: ["project-statuses"],
-    deprecated: false,
-    permission: "workspace:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWorkspacesByIdProjectStatusesPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces/{id}/execution-targets: List a workspace's execution targets
-   */
-  getWorkspacesByIdExecutionTargets: {
-    operationId: "getWorkspacesByIdExecutionTargets",
-    method: "GET",
-    path: "/api/workspaces/{id}/execution-targets",
-    tags: ["execution-targets"],
-    deprecated: false,
-    permission: "workspace:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWorkspacesByIdExecutionTargetsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceExecutionTargetListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/workspaces/{id}/execution-targets: Register the calling machine as an execution target
-   */
-  postWorkspacesByIdExecutionTargets: {
-    operationId: "postWorkspacesByIdExecutionTargets",
-    method: "POST",
-    path: "/api/workspaces/{id}/execution-targets",
-    tags: ["execution-targets"],
-    deprecated: false,
-    permission: "execution_request:claim",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postWorkspacesByIdExecutionTargetsPathParamsSchema, query: null, header: postWorkspacesByIdExecutionTargetsHeaderParamsSchema },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: registerExecutionTargetBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceExecutionTargetDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/workspaces/{id}/execution-targets/{targetId}: Delete an execution target
-   */
-  deleteWorkspacesByIdExecutionTargetsByTargetId: {
-    operationId: "deleteWorkspacesByIdExecutionTargetsByTargetId",
-    method: "DELETE",
-    path: "/api/workspaces/{id}/execution-targets/{targetId}",
-    tags: ["execution-targets"],
-    deprecated: false,
-    permission: "workspace:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteWorkspacesByIdExecutionTargetsByTargetIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/workspaces/{id}/execution-targets/{targetId}: Rename, disable or enable an execution target
-   */
-  patchWorkspacesByIdExecutionTargetsByTargetId: {
-    operationId: "patchWorkspacesByIdExecutionTargetsByTargetId",
-    method: "PATCH",
-    path: "/api/workspaces/{id}/execution-targets/{targetId}",
-    tags: ["execution-targets"],
-    deprecated: false,
-    permission: "workspace:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchWorkspacesByIdExecutionTargetsByTargetIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorkspaceExecutionTargetBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: workspaceExecutionTargetDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces/{id}/agent-catalog: Read a workspace's agent catalog
-   */
-  getWorkspacesByIdAgentCatalog: {
-    operationId: "getWorkspacesByIdAgentCatalog",
-    method: "GET",
-    path: "/api/workspaces/{id}/agent-catalog",
-    tags: ["agent-catalog"],
-    deprecated: false,
-    permission: "launch:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWorkspacesByIdAgentCatalogPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/workspaces/{id}/agent-catalog: Replace a workspace's agent catalog
-   */
-  putWorkspacesByIdAgentCatalog: {
-    operationId: "putWorkspacesByIdAgentCatalog",
-    method: "PUT",
-    path: "/api/workspaces/{id}/agent-catalog",
-    tags: ["agent-catalog"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putWorkspacesByIdAgentCatalogPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateAgentCatalogBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/workspaces/{id}/agent-catalog/refresh: Merge newly shipped agents and models into a workspace's catalog
-   */
-  postWorkspacesByIdAgentCatalogRefresh: {
-    operationId: "postWorkspacesByIdAgentCatalogRefresh",
-    method: "POST",
-    path: "/api/workspaces/{id}/agent-catalog/refresh",
-    tags: ["agent-catalog"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postWorkspacesByIdAgentCatalogRefreshPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/workspaces/{id}/agent-catalog/live-models: Record the models a harness installation reports
-   */
-  postWorkspacesByIdAgentCatalogLiveModels: {
-    operationId: "postWorkspacesByIdAgentCatalogLiveModels",
-    method: "POST",
-    path: "/api/workspaces/{id}/agent-catalog/live-models",
-    tags: ["agent-catalog"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "runner"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postWorkspacesByIdAgentCatalogLiveModelsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: agentLiveModelsReportBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentCatalogDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/profile: Read the caller's own profile
-   */
-  getProfile: {
-    operationId: "getProfile",
-    method: "GET",
-    path: "/api/profile",
-    tags: ["profile"],
-    deprecated: false,
-    permission: "profile:self:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: profileDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/profile: Edit the caller's own profile
-   */
-  patchProfile: {
-    operationId: "patchProfile",
-    method: "PATCH",
-    path: "/api/profile",
-    tags: ["profile"],
-    deprecated: false,
-    permission: "profile:self:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProfileBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: profileDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/profile/default-project: Read the caller's default project preference
-   */
-  getProfileDefaultProject: {
-    operationId: "getProfileDefaultProject",
-    method: "GET",
-    path: "/api/profile/default-project",
-    tags: ["profile"],
-    deprecated: false,
-    permission: "profile:self:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: defaultProjectPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/profile/default-project: Set the caller's default project
-   */
-  putProfileDefaultProject: {
-    operationId: "putProfileDefaultProject",
-    method: "PUT",
-    path: "/api/profile/default-project",
-    tags: ["profile"],
-    deprecated: false,
-    permission: "profile:self:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: setDefaultProjectBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: defaultProjectPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/user-tokens: List the caller's personal tokens
-   */
-  getUserTokens: {
-    operationId: "getUserTokens",
-    method: "GET",
-    path: "/api/user-tokens",
-    tags: ["user-tokens"],
-    deprecated: false,
-    permission: "user_token:self:list",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: userTokenListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/user-tokens: Mint a personal token
-   */
-  postUserTokens: {
-    operationId: "postUserTokens",
-    method: "POST",
-    path: "/api/user-tokens",
-    tags: ["user-tokens"],
-    deprecated: false,
-    permission: "user_token:self:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createUserTokenBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: createUserTokenResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/user-tokens/{id}: Delete a revoked personal token
-   */
-  deleteUserTokensById: {
-    operationId: "deleteUserTokensById",
-    method: "DELETE",
-    path: "/api/user-tokens/{id}",
-    tags: ["user-tokens"],
-    deprecated: false,
-    permission: "user_token:self:revoke",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteUserTokensByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/user-tokens/{id}: Rename a personal token
-   */
-  patchUserTokensById: {
-    operationId: "patchUserTokensById",
-    method: "PATCH",
-    path: "/api/user-tokens/{id}",
-    tags: ["user-tokens"],
-    deprecated: false,
-    permission: "user_token:self:rotate",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchUserTokensByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateUserTokenBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: userTokenDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/user-tokens/{id}/revoke: Revoke a personal token
-   */
-  postUserTokensByIdRevoke: {
-    operationId: "postUserTokensByIdRevoke",
-    method: "POST",
-    path: "/api/user-tokens/{id}/revoke",
-    tags: ["user-tokens"],
-    deprecated: false,
-    permission: "user_token:self:revoke",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postUserTokensByIdRevokePathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: userTokenDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/webhooks: List a workspace's webhook subscriptions
-   */
-  getWebhooks: {
-    operationId: "getWebhooks",
-    method: "GET",
-    path: "/api/webhooks",
-    tags: ["webhooks"],
-    deprecated: false,
-    permission: "webhook:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getWebhooksQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: webhookSubscriptionListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/webhooks: Create a webhook subscription
-   */
-  postWebhooks: {
-    operationId: "postWebhooks",
-    method: "POST",
-    path: "/api/webhooks",
-    tags: ["webhooks"],
-    deprecated: false,
-    permission: "webhook:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createWebhookSubscriptionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: createWebhookSubscriptionResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/webhooks/{id}: Delete a webhook subscription
-   */
-  deleteWebhooksById: {
-    operationId: "deleteWebhooksById",
-    method: "DELETE",
-    path: "/api/webhooks/{id}",
-    tags: ["webhooks"],
-    deprecated: false,
-    permission: "webhook:delete",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteWebhooksByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/webhooks/{id}: Update a webhook subscription
-   */
-  patchWebhooksById: {
-    operationId: "patchWebhooksById",
-    method: "PATCH",
-    path: "/api/webhooks/{id}",
-    tags: ["webhooks"],
-    deprecated: false,
-    permission: "webhook:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchWebhooksByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWebhookSubscriptionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: webhookSubscriptionDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/webhooks/{id}/rotate-secret: Rotate a webhook signing secret
-   */
-  postWebhooksByIdRotateSecret: {
-    operationId: "postWebhooksByIdRotateSecret",
-    method: "POST",
-    path: "/api/webhooks/{id}/rotate-secret",
-    tags: ["webhooks"],
-    deprecated: false,
-    permission: "webhook:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postWebhooksByIdRotateSecretPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: createWebhookSubscriptionResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/webhooks/{id}/test: Send a test delivery
-   */
-  postWebhooksByIdTest: {
-    operationId: "postWebhooksByIdTest",
-    method: "POST",
-    path: "/api/webhooks/{id}/test",
-    tags: ["webhooks"],
-    deprecated: false,
-    permission: "webhook:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postWebhooksByIdTestPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: webhookTestResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError, "502": apiResponses.BadGateway }
-  },
-  /**
-   * GET /api/webhooks/{id}/deliveries: A subscription's delivery attempt log
-   */
-  getWebhooksByIdDeliveries: {
-    operationId: "getWebhooksByIdDeliveries",
-    method: "GET",
-    path: "/api/webhooks/{id}/deliveries",
-    tags: ["webhooks"],
-    deprecated: false,
-    permission: "webhook:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWebhooksByIdDeliveriesPathParamsSchema, query: getWebhooksByIdDeliveriesQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: webhookDeliveryAttemptsPageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/webhooks/{id}/deliveries/{outboxId}/redeliver: Re-queue a delivery
-   */
-  postWebhooksByIdDeliveriesByOutboxIdRedeliver: {
-    operationId: "postWebhooksByIdDeliveriesByOutboxIdRedeliver",
-    method: "POST",
-    path: "/api/webhooks/{id}/deliveries/{outboxId}/redeliver",
-    tags: ["webhooks"],
-    deprecated: false,
-    permission: "webhook:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postWebhooksByIdDeliveriesByOutboxIdRedeliverPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/uploads/{bucketKey}: Upload an image
-   */
-  postUploadsByBucketKey: {
-    operationId: "postUploadsByBucketKey",
-    method: "POST",
-    path: "/api/uploads/{bucketKey}",
-    tags: ["storage"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["user_image:self:create", "workspace_image:create", "organization_image:create"],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postUploadsByBucketKeyPathParamsSchema, query: postUploadsByBucketKeyQueryParamsSchema, header: postUploadsByBucketKeyHeaderParamsSchema },
-    requestBody: { required: true, content: { "*/*": { kind: "binary", schema: rawImageUploadBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: storedImageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "415": apiResponses.UnsupportedMediaType, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/storage/{bucketKey}/{storageKey}: Download a stored object
-   */
-  getStorageByBucketKeyByStorageKey: {
-    operationId: "getStorageByBucketKeyByStorageKey",
-    method: "GET",
-    path: "/api/storage/{bucketKey}/{storageKey}",
-    tags: ["storage"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["user_image:read", "workspace_image:read", "organization_image:read", "attachment:read"],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getStorageByBucketKeyByStorageKeyPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: ["Cache-Control", "Content-Disposition", "X-Content-Type-Options"], content: { "*/*": { kind: "binary", schema: binaryDownloadSchema } } }, "302": { headers: ["Location"], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /realtime: Realtime change stream (Server-Sent Events)
-   */
-  getRealtime: {
-    operationId: "getRealtime",
-    method: "GET",
-    path: "/realtime",
-    tags: ["realtime"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getRealtimeQueryParamsSchema, header: getRealtimeHeaderParamsSchema },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "text/event-stream": { kind: "event-stream", event: realtimeStreamEventSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /sync/baseline: Acquire a commit-safe state refresh cursor
-   */
-  getSyncBaseline: {
-    operationId: "getSyncBaseline",
-    method: "GET",
-    path: "/sync/baseline",
-    tags: ["realtime"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: getSyncBaselineResponse200Schema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /sync/changes: Change feed catch-up
-   */
-  getSyncChanges: {
-    operationId: "getSyncChanges",
-    method: "GET",
-    path: "/sync/changes",
-    tags: ["realtime"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getSyncChangesQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: syncChangesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: getSyncChangesResponse409Schema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects: List readable projects across the caller's workspaces
-   */
-  getProjects: {
-    operationId: "getProjects",
-    method: "GET",
-    path: "/api/projects",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getProjectsQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects: Create a project
-   */
-  postProjects: {
-    operationId: "postProjects",
-    method: "POST",
-    path: "/api/projects",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createProjectBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/initialize: Create a project, its first mission and optionally a private GitHub repository
-   */
-  postProjectsInitialize: {
-    operationId: "postProjectsInitialize",
-    method: "POST",
-    path: "/api/projects/initialize",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: initializeProjectBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: initializeProjectResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/projects/reorder: Reorder a workspace's projects
-   */
-  patchProjectsReorder: {
-    operationId: "patchProjectsReorder",
-    method: "PATCH",
-    path: "/api/projects/reorder",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderProjectsBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}: Read a project
-   */
-  getProjectsById: {
-    operationId: "getProjectsById",
-    method: "GET",
-    path: "/api/projects/{id}",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/projects/{id}: Soft-delete a project
-   */
-  deleteProjectsById: {
-    operationId: "deleteProjectsById",
-    method: "DELETE",
-    path: "/api/projects/{id}",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:delete",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteProjectsByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/projects/{id}: Update a project
-   */
-  patchProjectsById: {
-    operationId: "patchProjectsById",
-    method: "PATCH",
-    path: "/api/projects/{id}",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchProjectsByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/run-queues: List a project's Run Queues
-   */
-  getProjectsByIdRunQueues: {
-    operationId: "getProjectsByIdRunQueues",
-    method: "GET",
-    path: "/api/projects/{id}/run-queues",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "objective:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdRunQueuesPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectRunQueuesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/{id}/run-queues: Create a Run Queue
-   */
-  postProjectsByIdRunQueues: {
-    operationId: "postProjectsByIdRunQueues",
-    method: "POST",
-    path: "/api/projects/{id}/run-queues",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProjectsByIdRunQueuesPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createRunQueueBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/projects/{id}/run-queues/order: Reorder a project's Run Queues
-   */
-  patchProjectsByIdRunQueuesOrder: {
-    operationId: "patchProjectsByIdRunQueuesOrder",
-    method: "PATCH",
-    path: "/api/projects/{id}/run-queues/order",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchProjectsByIdRunQueuesOrderPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderProjectRunQueuesBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectRunQueuesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/{id}/run-queues/entries: Queue an objective
-   */
-  postProjectsByIdRunQueuesEntries: {
-    operationId: "postProjectsByIdRunQueuesEntries",
-    method: "POST",
-    path: "/api/projects/{id}/run-queues/entries",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "execution_request:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProjectsByIdRunQueuesEntriesPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: enqueueRunQueueEntryBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueEntryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/run-queues/{queueId}: Delete a Run Queue
-   */
-  deleteRunQueuesByQueueId: {
-    operationId: "deleteRunQueuesByQueueId",
-    method: "DELETE",
-    path: "/api/run-queues/{queueId}",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteRunQueuesByQueueIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: deleteRunQueueBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueRemovalDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/run-queues/{queueId}: Rename, pause or resume a Run Queue
-   */
-  patchRunQueuesByQueueId: {
-    operationId: "patchRunQueuesByQueueId",
-    method: "PATCH",
-    path: "/api/run-queues/{queueId}",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchRunQueuesByQueueIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateRunQueueBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/run-queues/{queueId}/order: Reorder a Run Queue's entries
-   */
-  patchRunQueuesByQueueIdOrder: {
-    operationId: "patchRunQueuesByQueueIdOrder",
-    method: "PATCH",
-    path: "/api/run-queues/{queueId}/order",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "execution_request:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchRunQueuesByQueueIdOrderPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderRunQueueBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/run-queues/entries/{entryId}: Remove a Run Queue entry
-   */
-  deleteRunQueuesEntriesByEntryId: {
-    operationId: "deleteRunQueuesEntriesByEntryId",
-    method: "DELETE",
-    path: "/api/run-queues/entries/{entryId}",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "execution_request:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteRunQueuesEntriesByEntryIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: deleteRunQueueEntryBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueEntryRemovalDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/run-queues/entries/{entryId}: Move or retry a Run Queue entry
-   */
-  patchRunQueuesEntriesByEntryId: {
-    operationId: "patchRunQueuesEntriesByEntryId",
-    method: "PATCH",
-    path: "/api/run-queues/entries/{entryId}",
-    tags: ["run-queues"],
-    deprecated: false,
-    permission: "execution_request:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchRunQueuesEntriesByEntryIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateRunQueueEntryBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runQueueEntryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/statuses: List a project's statuses
-   */
-  getProjectsByIdStatuses: {
-    operationId: "getProjectsByIdStatuses",
-    method: "GET",
-    path: "/api/projects/{id}/statuses",
-    tags: ["project-statuses"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdStatusesPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/{id}/statuses: Create a project status
-   */
-  postProjectsByIdStatuses: {
-    operationId: "postProjectsByIdStatuses",
-    method: "POST",
-    path: "/api/projects/{id}/statuses",
-    tags: ["project-statuses"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProjectsByIdStatusesPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createProjectStatusBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/projects/{id}/statuses/reorder: Reorder a project's statuses
-   */
-  patchProjectsByIdStatusesReorder: {
-    operationId: "patchProjectsByIdStatusesReorder",
-    method: "PATCH",
-    path: "/api/projects/{id}/statuses/reorder",
-    tags: ["project-statuses"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchProjectsByIdStatusesReorderPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderProjectStatusesBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/projects/{id}/statuses/{statusId}: Delete a project status
-   */
-  deleteProjectsByIdStatusesByStatusId: {
-    operationId: "deleteProjectsByIdStatusesByStatusId",
-    method: "DELETE",
-    path: "/api/projects/{id}/statuses/{statusId}",
-    tags: ["project-statuses"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteProjectsByIdStatusesByStatusIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/projects/{id}/statuses/{statusId}: Rename a status or make it the default
-   */
-  patchProjectsByIdStatusesByStatusId: {
-    operationId: "patchProjectsByIdStatusesByStatusId",
-    method: "PATCH",
-    path: "/api/projects/{id}/statuses/{statusId}",
-    tags: ["project-statuses"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchProjectsByIdStatusesByStatusIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectStatusBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectStatusDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/activity-feed: Cross-workspace, mission-anchored activity feed
-   */
-  getActivityFeed: {
-    operationId: "getActivityFeed",
-    method: "GET",
-    path: "/api/activity-feed",
-    tags: ["activity"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getActivityFeedQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: activityFeedDtoSchema } } }, "304": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/objective-transcript: Full-text objective history across workspaces
-   */
-  getObjectiveTranscript: {
-    operationId: "getObjectiveTranscript",
-    method: "GET",
-    path: "/api/objective-transcript",
-    tags: ["activity"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["mission:read", "objective:read"],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getObjectiveTranscriptQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: objectiveTranscriptPageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/deliveries/{deliveryId}/deferred-work/{actionId}/resolution: Record the operator's decision on a deferred-work item
-   */
-  putDeliveriesByDeliveryIdDeferredWorkByActionIdResolution: {
-    operationId: "putDeliveriesByDeliveryIdDeferredWorkByActionIdResolution",
-    method: "PUT",
-    path: "/api/deliveries/{deliveryId}/deferred-work/{actionId}/resolution",
-    tags: ["deliveries"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putDeliveriesByDeliveryIdDeferredWorkByActionIdResolutionPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: resolveHumanActionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: deliveryDeferredWorkItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/deliveries/{deliveryId}/deferred-work/{actionId}/resolution: Reopen a deferred-work item
-   */
-  deleteDeliveriesByDeliveryIdDeferredWorkByActionIdResolution: {
-    operationId: "deleteDeliveriesByDeliveryIdDeferredWorkByActionIdResolution",
-    method: "DELETE",
-    path: "/api/deliveries/{deliveryId}/deferred-work/{actionId}/resolution",
-    tags: ["deliveries"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteDeliveriesByDeliveryIdDeferredWorkByActionIdResolutionPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: deliveryDeferredWorkItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/mission-items/{id}/resolution: Close a mission item as a person
-   */
-  putMissionItemsByIdResolution: {
-    operationId: "putMissionItemsByIdResolution",
-    method: "PUT",
-    path: "/api/mission-items/{id}/resolution",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putMissionItemsByIdResolutionPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: resolveMissionItemBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/mission-items/{id}/resolution: Restore a closed mission item
-   */
-  deleteMissionItemsByIdResolution: {
-    operationId: "deleteMissionItemsByIdResolution",
-    method: "DELETE",
-    path: "/api/mission-items/{id}/resolution",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteMissionItemsByIdResolutionPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/inbox/missions: Cross-workspace Inbox triage missions
-   */
-  getInboxMissions: {
-    operationId: "getInboxMissions",
-    method: "GET",
-    path: "/api/inbox/missions",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxMissionsResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/mobile/live-activities/{activityId}/push-token: Register a Live Activity update token
-   */
-  putMobileLiveActivitiesByActivityIdPushToken: {
-    operationId: "putMobileLiveActivitiesByActivityIdPushToken",
-    method: "PUT",
-    path: "/api/mobile/live-activities/{activityId}/push-token",
-    tags: ["mobile"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putMobileLiveActivitiesByActivityIdPushTokenPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: registerLiveActivityPushTokenBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/mobile/live-activities/{activityId}/push-token: Remove a Live Activity update token
-   */
-  deleteMobileLiveActivitiesByActivityIdPushToken: {
-    operationId: "deleteMobileLiveActivitiesByActivityIdPushToken",
-    method: "DELETE",
-    path: "/api/mobile/live-activities/{activityId}/push-token",
-    tags: ["mobile"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteMobileLiveActivitiesByActivityIdPushTokenPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/mobile/live-activities/start-token: Register a Live Activity push-to-start token
-   */
-  putMobileLiveActivitiesStartToken: {
-    operationId: "putMobileLiveActivitiesStartToken",
-    method: "PUT",
-    path: "/api/mobile/live-activities/start-token",
-    tags: ["mobile"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: registerLiveActivityStartTokenBodySchema } } },
-    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/mobile/live-activities/start-token/revoke: Withdraw a Live Activity push-to-start token
-   */
-  postMobileLiveActivitiesStartTokenRevoke: {
-    operationId: "postMobileLiveActivitiesStartTokenRevoke",
-    method: "POST",
-    path: "/api/mobile/live-activities/start-token/revoke",
-    tags: ["mobile"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: revokeLiveActivityStartTokenBodySchema } } },
-    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/mobile/push/device-token: Register an APNs device token
-   */
-  putMobilePushDeviceToken: {
-    operationId: "putMobilePushDeviceToken",
-    method: "PUT",
-    path: "/api/mobile/push/device-token",
-    tags: ["mobile"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: registerDevicePushTokenBodySchema } } },
-    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/mobile/push/device-token/revoke: Remove an APNs device token
-   */
-  postMobilePushDeviceTokenRevoke: {
-    operationId: "postMobilePushDeviceTokenRevoke",
-    method: "POST",
-    path: "/api/mobile/push/device-token/revoke",
-    tags: ["mobile"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: revokeDevicePushTokenBodySchema } } },
-    responses: { "204": { headers: [], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/profile/notification-preferences: Read the caller's notification preferences
-   */
-  getProfileNotificationPreferences: {
-    operationId: "getProfileNotificationPreferences",
-    method: "GET",
-    path: "/api/profile/notification-preferences",
-    tags: ["notifications"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: notificationPreferencesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/profile/notification-preferences: Update the caller's notification preferences
-   */
-  putProfileNotificationPreferences: {
-    operationId: "putProfileNotificationPreferences",
-    method: "PUT",
-    path: "/api/profile/notification-preferences",
-    tags: ["notifications"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateNotificationPreferencesBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: notificationPreferencesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/notifications: List the caller's notifications
-   */
-  getNotifications: {
-    operationId: "getNotifications",
-    method: "GET",
-    path: "/api/notifications",
-    tags: ["notifications"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: notificationListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/notifications/{id}/read: Mark a notification read
-   */
-  patchNotificationsByIdRead: {
-    operationId: "patchNotificationsByIdRead",
-    method: "PATCH",
-    path: "/api/notifications/{id}/read",
-    tags: ["notifications"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchNotificationsByIdReadPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: notificationRevisionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: notificationDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/notifications/{id}: Dismiss a notification
-   */
-  deleteNotificationsById: {
-    operationId: "deleteNotificationsById",
-    method: "DELETE",
-    path: "/api/notifications/{id}",
-    tags: ["notifications"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteNotificationsByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: notificationRevisionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/tags: List a project's tags
-   */
-  getProjectsByIdTags: {
-    operationId: "getProjectsByIdTags",
-    method: "GET",
-    path: "/api/projects/{id}/tags",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdTagsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectTagListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/{id}/tags: Create a project tag
-   */
-  postProjectsByIdTags: {
-    operationId: "postProjectsByIdTags",
-    method: "POST",
-    path: "/api/projects/{id}/tags",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProjectsByIdTagsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createProjectTagBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectTagDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/projects/{id}/tags/{tagId}: Delete a project tag
-   */
-  deleteProjectsByIdTagsByTagId: {
-    operationId: "deleteProjectsByIdTagsByTagId",
-    method: "DELETE",
-    path: "/api/projects/{id}/tags/{tagId}",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteProjectsByIdTagsByTagIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/projects/{id}/tags/{tagId}: Update a project tag
-   */
-  patchProjectsByIdTagsByTagId: {
-    operationId: "patchProjectsByIdTagsByTagId",
-    method: "PATCH",
-    path: "/api/projects/{id}/tags/{tagId}",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchProjectsByIdTagsByTagIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectTagBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectTagDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/resources: List a project's resources
-   */
-  getProjectsByIdResources: {
-    operationId: "getProjectsByIdResources",
-    method: "GET",
-    path: "/api/projects/{id}/resources",
-    tags: ["project-resources"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdResourcesPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/{id}/resources: Link a project resource or add a source to one
-   */
-  postProjectsByIdResources: {
-    operationId: "postProjectsByIdResources",
-    method: "POST",
-    path: "/api/projects/{id}/resources",
-    tags: ["project-resources"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProjectsByIdResourcesPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createProjectResourceBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/projects/{id}/resources/{resourceId}: Delete a project resource
-   */
-  deleteProjectsByIdResourcesByResourceId: {
-    operationId: "deleteProjectsByIdResourcesByResourceId",
-    method: "DELETE",
-    path: "/api/projects/{id}/resources/{resourceId}",
-    tags: ["project-resources"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteProjectsByIdResourcesByResourceIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/projects/{id}/resources/{resourceId}: Update a project resource
-   */
-  patchProjectsByIdResourcesByResourceId: {
-    operationId: "patchProjectsByIdResourcesByResourceId",
-    method: "PATCH",
-    path: "/api/projects/{id}/resources/{resourceId}",
-    tags: ["project-resources"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchProjectsByIdResourcesByResourceIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectResourceBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/projects/{id}/resources/{resourceId}/sources/{sourceId}: Disconnect one source from a project resource
-   */
-  deleteProjectsByIdResourcesByResourceIdSourcesBySourceId: {
-    operationId: "deleteProjectsByIdResourcesByResourceIdSourcesBySourceId",
-    method: "DELETE",
-    path: "/api/projects/{id}/resources/{resourceId}/sources/{sourceId}",
-    tags: ["project-resources"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/projects/{id}/resources/{resourceId}/sources/{sourceId}: Replace a resource source's launch defaults
-   */
-  patchProjectsByIdResourcesByResourceIdSourcesBySourceId: {
-    operationId: "patchProjectsByIdResourcesByResourceIdSourcesBySourceId",
-    method: "PATCH",
-    path: "/api/projects/{id}/resources/{resourceId}/sources/{sourceId}",
-    tags: ["project-resources"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchProjectsByIdResourcesByResourceIdSourcesBySourceIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectResourceSourceBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/projects/{id}/resources/{resourceId}/sources/{sourceId}/latch-host: Verify or revoke a resource source's Latch host or shared root link
-   */
-  putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHost: {
-    operationId: "putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHost",
-    method: "PUT",
-    path: "/api/projects/{id}/resources/{resourceId}/sources/{sourceId}/latch-host",
-    tags: ["project-resources"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putProjectsByIdResourcesByResourceIdSourcesBySourceIdLatchHostPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectResourceLatchHostBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/resource-reads: List project resources and their eligible runner-backed checkout sources
-   */
-  getProjectsByIdResourceReads: {
-    operationId: "getProjectsByIdResourceReads",
-    method: "GET",
-    path: "/api/projects/{id}/resource-reads",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdResourceReadsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceReadCatalogSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/{id}/resource-reads: Read Git status, a file diff, history, a commit, branches, worktrees, conflicts, mission attribution, a directory page or a text preview on a project checkout
-   */
-  postProjectsByIdResourceReads: {
-    operationId: "postProjectsByIdResourceReads",
-    method: "POST",
-    path: "/api/projects/{id}/resource-reads",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProjectsByIdResourceReadsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: projectResourceReadRequestSchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceReadResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/{id}/resource-writes: Change files, commits, sync, branches or conflicts on a project checkout
-   */
-  postProjectsByIdResourceWrites: {
-    operationId: "postProjectsByIdResourceWrites",
-    method: "POST",
-    path: "/api/projects/{id}/resource-writes",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProjectsByIdResourceWritesPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: projectResourceWriteRequestSchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceWriteResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/resource-writes/{operationId}: Look up the receipt of one of the caller's project resource writes
-   */
-  getProjectsByIdResourceWritesByOperationId: {
-    operationId: "getProjectsByIdResourceWritesByOperationId",
-    method: "GET",
-    path: "/api/projects/{id}/resource-writes/{operationId}",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdResourceWritesByOperationIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectResourceWriteReceiptSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/projects/{id}/repository-reads: Run a bounded read-only repository read on an execution target
-   */
-  postProjectsByIdRepositoryReads: {
-    operationId: "postProjectsByIdRepositoryReads",
-    method: "POST",
-    path: "/api/projects/{id}/repository-reads",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProjectsByIdRepositoryReadsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: repositoryReadRequestSchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: repositoryReadResultSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/repository: Describe the project's repository resource
-   */
-  getProjectsByIdRepository: {
-    operationId: "getProjectsByIdRepository",
-    method: "GET",
-    path: "/api/projects/{id}/repository",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdRepositoryPathParamsSchema, query: getProjectsByIdRepositoryQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectRepositoryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/local-target/invoke: Run a checkout-local capability on the backend host (development proxy)
-   */
-  postLocalTargetInvoke: {
-    operationId: "postLocalTargetInvoke",
-    method: "POST",
-    path: "/api/local-target/invoke",
-    tags: ["local-target"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "local",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: localTargetBridgeCallBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: capabilityResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/missions: List a project's board missions
-   */
-  getProjectsByIdMissions: {
-    operationId: "getProjectsByIdMissions",
-    method: "GET",
-    path: "/api/projects/{id}/missions",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["mission:read", "objective:read"],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdMissionsPathParamsSchema, query: getProjectsByIdMissionsQueryParamsSchema, header: getProjectsByIdMissionsHeaderParamsSchema },
-    requestBody: null,
-    responses: { "200": { headers: ["ETag"], content: { "application/json": { kind: "json", schema: missionListSchema } } }, "304": { headers: ["ETag"], content: {} }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /ext/everhour/projects/{projectId}/link: Read a project's Everhour link
-   */
-  getExtEverhourProjectsByProjectIdLink: {
-    operationId: "getExtEverhourProjectsByProjectIdLink",
-    method: "GET",
-    path: "/ext/everhour/projects/{projectId}/link",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getExtEverhourProjectsByProjectIdLinkPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourLinkDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /ext/everhour/projects/{projectId}/link: Link a project to an Everhour project by name, or unlink it
-   */
-  putExtEverhourProjectsByProjectIdLink: {
-    operationId: "putExtEverhourProjectsByProjectIdLink",
-    method: "PUT",
-    path: "/ext/everhour/projects/{projectId}/link",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putExtEverhourProjectsByProjectIdLinkPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: linkProjectEverhourBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourLinkDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * GET /ext/everhour/projects/{projectId}: Read a project's Everhour time state
-   */
-  getExtEverhourProjectsByProjectId: {
-    operationId: "getExtEverhourProjectsByProjectId",
-    method: "GET",
-    path: "/ext/everhour/projects/{projectId}",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getExtEverhourProjectsByProjectIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * POST /ext/everhour/projects/{projectId}/timer/start: Start the project's Everhour timer
-   */
-  postExtEverhourProjectsByProjectIdTimerStart: {
-    operationId: "postExtEverhourProjectsByProjectIdTimerStart",
-    method: "POST",
-    path: "/ext/everhour/projects/{projectId}/timer/start",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExtEverhourProjectsByProjectIdTimerStartPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * POST /ext/everhour/projects/{projectId}/timer/stop: Stop the caller's running Everhour timer
-   */
-  postExtEverhourProjectsByProjectIdTimerStop: {
-    operationId: "postExtEverhourProjectsByProjectIdTimerStop",
-    method: "POST",
-    path: "/ext/everhour/projects/{projectId}/timer/stop",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExtEverhourProjectsByProjectIdTimerStopPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * POST /ext/everhour/projects/{projectId}/time: Add time to the project's general task
-   */
-  postExtEverhourProjectsByProjectIdTime: {
-    operationId: "postExtEverhourProjectsByProjectIdTime",
-    method: "POST",
-    path: "/ext/everhour/projects/{projectId}/time",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExtEverhourProjectsByProjectIdTimePathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createEverhourTimeBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * DELETE /ext/everhour/projects/{projectId}/time/{recordId}: Delete an Everhour time record
-   */
-  deleteExtEverhourProjectsByProjectIdTimeByRecordId: {
-    operationId: "deleteExtEverhourProjectsByProjectIdTimeByRecordId",
-    method: "DELETE",
-    path: "/ext/everhour/projects/{projectId}/time/{recordId}",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteExtEverhourProjectsByProjectIdTimeByRecordIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * PATCH /ext/everhour/projects/{projectId}/time/{recordId}: Change an Everhour time record
-   */
-  patchExtEverhourProjectsByProjectIdTimeByRecordId: {
-    operationId: "patchExtEverhourProjectsByProjectIdTimeByRecordId",
-    method: "PATCH",
-    path: "/ext/everhour/projects/{projectId}/time/{recordId}",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchExtEverhourProjectsByProjectIdTimeByRecordIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateEverhourTimeBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * GET /ext/everhour/missions/{missionId}: Read a mission's Everhour time state
-   */
-  getExtEverhourMissionsByMissionId: {
-    operationId: "getExtEverhourMissionsByMissionId",
-    method: "GET",
-    path: "/ext/everhour/missions/{missionId}",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getExtEverhourMissionsByMissionIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * POST /ext/everhour/missions/{missionId}/timer/start: Start the mission's Everhour timer
-   */
-  postExtEverhourMissionsByMissionIdTimerStart: {
-    operationId: "postExtEverhourMissionsByMissionIdTimerStart",
-    method: "POST",
-    path: "/ext/everhour/missions/{missionId}/timer/start",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExtEverhourMissionsByMissionIdTimerStartPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * POST /ext/everhour/missions/{missionId}/timer/stop: Stop the caller's running Everhour timer
-   */
-  postExtEverhourMissionsByMissionIdTimerStop: {
-    operationId: "postExtEverhourMissionsByMissionIdTimerStop",
-    method: "POST",
-    path: "/ext/everhour/missions/{missionId}/timer/stop",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExtEverhourMissionsByMissionIdTimerStopPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * POST /ext/everhour/missions/{missionId}/time: Add time to the mission's Everhour task
-   */
-  postExtEverhourMissionsByMissionIdTime: {
-    operationId: "postExtEverhourMissionsByMissionIdTime",
-    method: "POST",
-    path: "/ext/everhour/missions/{missionId}/time",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExtEverhourMissionsByMissionIdTimePathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createEverhourTimeBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * DELETE /ext/everhour/missions/{missionId}/time/{recordId}: Delete an Everhour time record
-   */
-  deleteExtEverhourMissionsByMissionIdTimeByRecordId: {
-    operationId: "deleteExtEverhourMissionsByMissionIdTimeByRecordId",
-    method: "DELETE",
-    path: "/ext/everhour/missions/{missionId}/time/{recordId}",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteExtEverhourMissionsByMissionIdTimeByRecordIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * PATCH /ext/everhour/missions/{missionId}/time/{recordId}: Change an Everhour time record
-   */
-  patchExtEverhourMissionsByMissionIdTimeByRecordId: {
-    operationId: "patchExtEverhourMissionsByMissionIdTimeByRecordId",
-    method: "PATCH",
-    path: "/ext/everhour/missions/{missionId}/time/{recordId}",
-    tags: ["everhour"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "everhour",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchExtEverhourMissionsByMissionIdTimeByRecordIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateEverhourTimeBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEverhourStateDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * GET /ext/github/repository-owners: List the GitHub owners the caller can create private repositories under
-   */
-  getExtGithubRepositoryOwners: {
-    operationId: "getExtGithubRepositoryOwners",
-    method: "GET",
-    path: "/ext/github/repository-owners",
-    tags: ["github"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubRepositoryOwnerListSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": apiResponses.NotFound, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "503": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * GET /ext/github/integration: Read a workspace's GitHub App installation
-   */
-  getExtGithubIntegration: {
-    operationId: "getExtGithubIntegration",
-    method: "GET",
-    path: "/ext/github/integration",
-    tags: ["github"],
-    deprecated: false,
-    permission: "workspace:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getExtGithubIntegrationQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubIntegrationDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /ext/github/integration: Disconnect a workspace's GitHub App installation
-   */
-  deleteExtGithubIntegration: {
-    operationId: "deleteExtGithubIntegration",
-    method: "DELETE",
-    path: "/ext/github/integration",
-    tags: ["github"],
-    deprecated: false,
-    permission: "workspace:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: deleteExtGithubIntegrationQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubIntegrationDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /ext/github/install: Start a GitHub App installation for a workspace
-   */
-  postExtGithubInstall: {
-    operationId: "postExtGithubInstall",
-    method: "POST",
-    path: "/ext/github/install",
-    tags: ["github"],
-    deprecated: false,
-    permission: "workspace:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: postExtGithubInstallQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubInstallUrlDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /ext/github/callback: Complete a GitHub App installation
-   */
-  getExtGithubCallback: {
-    operationId: "getExtGithubCallback",
-    method: "GET",
-    path: "/ext/github/callback",
-    tags: ["github"],
-    deprecated: false,
-    permission: "workspace:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["external"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getExtGithubCallbackQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getExtGithubCallbackResponse200Schema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * GET /ext/github/projects/{projectId}/link: Read a project's GitHub repository link
-   */
-  getExtGithubProjectsByProjectIdLink: {
-    operationId: "getExtGithubProjectsByProjectIdLink",
-    method: "GET",
-    path: "/ext/github/projects/{projectId}/link",
-    tags: ["github"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getExtGithubProjectsByProjectIdLinkPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectGitHubLinkDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /ext/github/projects/{projectId}/link: Link a project to a GitHub repository, or unlink it
-   */
-  putExtGithubProjectsByProjectIdLink: {
-    operationId: "putExtGithubProjectsByProjectIdLink",
-    method: "PUT",
-    path: "/ext/github/projects/{projectId}/link",
-    tags: ["github"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putExtGithubProjectsByProjectIdLinkPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: linkProjectGitHubBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectGitHubLinkDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * GET /ext/github/missions/{missionId}/pull-request: Read the pull request recorded for a mission
-   */
-  getExtGithubMissionsByMissionIdPullRequest: {
-    operationId: "getExtGithubMissionsByMissionIdPullRequest",
-    method: "GET",
-    path: "/ext/github/missions/{missionId}/pull-request",
-    tags: ["github"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getExtGithubMissionsByMissionIdPullRequestPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getExtGithubMissionsByMissionIdPullRequestResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /ext/github/missions/{missionId}/pull-request: Open a pull request for a mission's branch
-   */
-  postExtGithubMissionsByMissionIdPullRequest: {
-    operationId: "postExtGithubMissionsByMissionIdPullRequest",
-    method: "POST",
-    path: "/ext/github/missions/{missionId}/pull-request",
-    tags: ["github"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: "github",
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExtGithubMissionsByMissionIdPullRequestPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: createGitHubPullRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: gitHubPullRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "404": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "409": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "429": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * PATCH /api/projects/{id}/board/reorder: Reorder (and move missions into) one board column
-   */
-  patchProjectsByIdBoardReorder: {
-    operationId: "patchProjectsByIdBoardReorder",
-    method: "PATCH",
-    path: "/api/projects/{id}/board/reorder",
-    tags: ["projects"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchProjectsByIdBoardReorderPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderBoardColumnBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/inbox: List the caller's Inbox captures
-   */
-  getInbox: {
-    operationId: "getInbox",
-    method: "GET",
-    path: "/api/inbox",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxItemListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/inbox: Capture an Inbox item
-   */
-  postInbox: {
-    operationId: "postInbox",
-    method: "POST",
-    path: "/api/inbox",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createInboxItemBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/inbox/{id}: Read an owned Inbox item
-   */
-  getInboxById: {
-    operationId: "getInboxById",
-    method: "GET",
-    path: "/api/inbox/{id}",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getInboxByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/inbox/{id}: Delete an owned Inbox item
-   */
-  deleteInboxById: {
-    operationId: "deleteInboxById",
-    method: "DELETE",
-    path: "/api/inbox/{id}",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteInboxByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/inbox/{id}: Edit an owned Inbox item
-   */
-  patchInboxById: {
-    operationId: "patchInboxById",
-    method: "PATCH",
-    path: "/api/inbox/{id}",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchInboxByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateInboxItemBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: inboxItemDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/inbox/{id}/promote: Promote an Inbox item into a mission
-   */
-  postInboxByIdPromote: {
-    operationId: "postInboxByIdPromote",
-    method: "POST",
-    path: "/api/inbox/{id}/promote",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "mission:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postInboxByIdPromotePathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: promoteInboxItemBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/search: Mission search, version 1 (frozen)
-   */
-  getMissionsSearch: {
-    operationId: "getMissionsSearch",
-    method: "GET",
-    path: "/api/missions/search",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getMissionsSearchQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSearchV1ResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/search/v3: Mission-anchored search over missions, objectives and deliveries (version 3)
-   */
-  getSearchV3: {
-    operationId: "getSearchV3",
-    method: "GET",
-    path: "/api/search/v3",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getSearchV3QueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: searchResponseV3Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions: Create a mission
-   */
-  postMissions: {
-    operationId: "postMissions",
-    method: "POST",
-    path: "/api/missions",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createMissionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}: Read a mission's detail
-   */
-  getMissionsById: {
-    operationId: "getMissionsById",
-    method: "GET",
-    path: "/api/missions/{id}",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["mission:read", "objective:read"],
-    edition: "both",
-    consumers: ["cli", "desktop", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: ["Cache-Control"], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/missions/{id}: Soft-delete a mission
-   */
-  deleteMissionsById: {
-    operationId: "deleteMissionsById",
-    method: "DELETE",
-    path: "/api/missions/{id}",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:delete",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteMissionsByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/missions/{id}: Update or move a mission
-   */
-  patchMissionsById: {
-    operationId: "patchMissionsById",
-    method: "PATCH",
-    path: "/api/missions/{id}",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchMissionsByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateMissionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/{id}/generate-title: Regenerate a mission title
-   */
-  postMissionsByIdGenerateTitle: {
-    operationId: "postMissionsByIdGenerateTitle",
-    method: "POST",
-    path: "/api/missions/{id}/generate-title",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["mission:update", "mission:read", "objective:read"],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postMissionsByIdGenerateTitlePathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError, "502": apiResponses.BadGateway }
-  },
-  /**
-   * POST /api/missions/{id}/generate-commit-message: Draft a commit message from a client-supplied diff
-   */
-  postMissionsByIdGenerateCommitMessage: {
-    operationId: "postMissionsByIdGenerateCommitMessage",
-    method: "POST",
-    path: "/api/missions/{id}/generate-commit-message",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postMissionsByIdGenerateCommitMessagePathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: generateCommitMessageBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: generateCommitMessageResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError, "502": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } } }
-  },
-  /**
-   * GET /api/missions/{id}/objectives: List a mission's objectives
-   */
-  getMissionsByIdObjectives: {
-    operationId: "getMissionsByIdObjectives",
-    method: "GET",
-    path: "/api/missions/{id}/objectives",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "objective:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdObjectivesPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/missions/{id}/objectives/reorder: Reorder a mission's draft queue
-   */
-  patchMissionsByIdObjectivesReorder: {
-    operationId: "patchMissionsByIdObjectivesReorder",
-    method: "PATCH",
-    path: "/api/missions/{id}/objectives/reorder",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "objective:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchMissionsByIdObjectivesReorderPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reorderObjectivesBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/terminal-sessions/history: Page confirmed ended terminal sessions for a mission
-   */
-  getMissionsByIdTerminalSessionsHistory: {
-    operationId: "getMissionsByIdTerminalSessionsHistory",
-    method: "GET",
-    path: "/api/missions/{id}/terminal-sessions/history",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp", "desktop", "mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdTerminalSessionsHistoryPathParamsSchema, query: getMissionsByIdTerminalSessionsHistoryQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getMissionsByIdTerminalSessionsHistoryResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/{id}/terminal-sessions/end: End a mission's mapped Latch terminal session
-   */
-  postMissionsByIdTerminalSessionsEnd: {
-    operationId: "postMissionsByIdTerminalSessionsEnd",
-    method: "POST",
-    path: "/api/missions/{id}/terminal-sessions/end",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp", "desktop", "mobile"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
-    parameters: { path: postMissionsByIdTerminalSessionsEndPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: postMissionsByIdTerminalSessionsEndRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: postMissionsByIdTerminalSessionsEndResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/{id}/terminal-sessions/forget: Forget a mission's mapped Latch terminal session
-   */
-  postMissionsByIdTerminalSessionsForget: {
-    operationId: "postMissionsByIdTerminalSessionsForget",
-    method: "POST",
-    path: "/api/missions/{id}/terminal-sessions/forget",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "session:attach",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postMissionsByIdTerminalSessionsForgetPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: forgetTerminalSessionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: forgetTerminalSessionResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/agent-requests: List agent requests
-   */
-  getAgentRequests: {
-    operationId: "getAgentRequests",
-    method: "GET",
-    path: "/api/agent-requests",
-    tags: ["agent-requests"],
-    deprecated: false,
-    permission: "session:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getAgentRequestsQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestListResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-requests/{id}/resolve: Answer an agent question or approval
-   */
-  postAgentRequestsByIdResolve: {
-    operationId: "postAgentRequestsByIdResolve",
-    method: "POST",
-    path: "/api/agent-requests/{id}/resolve",
-    tags: ["agent-requests"],
-    deprecated: false,
-    permission: "session:attach",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postAgentRequestsByIdResolvePathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: resolveAgentRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: resolveAgentRequestResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "410": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-requests/{id}/redeliver: Send a recorded answer to its agent again
-   */
-  postAgentRequestsByIdRedeliver: {
-    operationId: "postAgentRequestsByIdRedeliver",
-    method: "POST",
-    path: "/api/agent-requests/{id}/redeliver",
-    tags: ["agent-requests"],
-    deprecated: false,
-    permission: "session:attach",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postAgentRequestsByIdRedeliverPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: redeliverAgentRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: redeliverAgentRequestResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "410": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/agent-requests/{id}/dismissal: Dismiss the caller's notification for an open agent request
-   */
-  postAgentRequestsByIdDismissal: {
-    operationId: "postAgentRequestsByIdDismissal",
-    method: "POST",
-    path: "/api/agent-requests/{id}/dismissal",
-    tags: ["agent-requests"],
-    deprecated: false,
-    permission: "session:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postAgentRequestsByIdDismissalPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: agentRequestDismissalBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestDismissalResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/agent-requests/{id}/dismissal: Restore the caller's notification for an agent request
-   */
-  deleteAgentRequestsByIdDismissal: {
-    operationId: "deleteAgentRequestsByIdDismissal",
-    method: "DELETE",
-    path: "/api/agent-requests/{id}/dismissal",
-    tags: ["agent-requests"],
-    deprecated: false,
-    permission: "session:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteAgentRequestsByIdDismissalPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: agentRequestDismissalResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/events: List a mission's workflow events
-   */
-  getMissionsByIdEvents: {
-    operationId: "getMissionsByIdEvents",
-    method: "GET",
-    path: "/api/missions/{id}/events",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "event:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdEventsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionEventListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/deliveries: List a mission's deliveries
-   */
-  getMissionsByIdDeliveries: {
-    operationId: "getMissionsByIdDeliveries",
-    method: "GET",
-    path: "/api/missions/{id}/deliveries",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdDeliveriesPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDeliveriesDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/summary: Read the operator mission summary
-   */
-  getMissionsByIdSummary: {
-    operationId: "getMissionsByIdSummary",
-    method: "GET",
-    path: "/api/missions/{id}/summary",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdSummaryPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSummaryResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{missionId}/orchestrations: Read the caller's view of a mission's agent coordination
-   */
-  getMissionCoordination: {
-    operationId: "getMissionCoordination",
-    method: "GET",
-    path: "/api/missions/{missionId}/orchestrations",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
-    parameters: { path: getMissionCoordinationPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionCoordinationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{missionId}/attention: List the owner's unresolved coordination questions
-   */
-  getMissionAttention: {
-    operationId: "getMissionAttention",
-    method: "GET",
-    path: "/api/missions/{missionId}/attention",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
-    parameters: { path: getMissionAttentionPathParamsSchema, query: getMissionAttentionQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: coordinationAttentionPageDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{missionId}/escalations/{requestId}: Read the private question linked to an escalated human request
-   */
-  getMissionEscalation: {
-    operationId: "getMissionEscalation",
-    method: "GET",
-    path: "/api/missions/{missionId}/escalations/{requestId}",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
-    parameters: { path: getMissionEscalationPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: coordinationEscalationDtoSchema } } }, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/{missionId}/orchestrations/{id}/reissue: Reissue an owned coordinator key
-   */
-  reissueOrchestration: {
-    operationId: "reissueOrchestration",
-    method: "POST",
-    path: "/api/missions/{missionId}/orchestrations/{id}/reissue",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "execution_request:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
-    parameters: { path: reissueOrchestrationPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reissueOrchestrationRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: reissueOrchestrationResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/{missionId}/orchestrations/{id}/revoke: Revoke an owned coordinator key
-   */
-  revokeOrchestration: {
-    operationId: "revokeOrchestration",
-    method: "POST",
-    path: "/api/missions/{missionId}/orchestrations/{id}/revoke",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "execution_request:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }],
-    parameters: { path: revokeOrchestrationPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: revokeOrchestrationRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: revokeOrchestrationResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/missions/{id}/summary/seen: Acknowledge displayed summary evidence
-   */
-  putMissionsByIdSummarySeen: {
-    operationId: "putMissionsByIdSummarySeen",
-    method: "PUT",
-    path: "/api/missions/{id}/summary/seen",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putMissionsByIdSummarySeenPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: markMissionSummarySeenBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionSummarySeenResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/artifacts: List a mission's artifacts
-   */
-  getMissionsByIdArtifacts: {
-    operationId: "getMissionsByIdArtifacts",
-    method: "GET",
-    path: "/api/missions/{id}/artifacts",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "artifact:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdArtifactsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: artifactListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/{id}/artifacts: Create a mission artifact without a delivery
-   */
-  postMissionsByIdArtifacts: {
-    operationId: "postMissionsByIdArtifacts",
-    method: "POST",
-    path: "/api/missions/{id}/artifacts",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "artifact:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postMissionsByIdArtifactsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createArtifactBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: artifactDtoSchema } } }, "400": apiResponses.BadRequest, "401": { headers: [], content: { "application/json": { kind: "json", schema: errorEnvelopeSchema } } }, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/context: List a mission's shared context
-   */
-  getMissionsByIdContext: {
-    operationId: "getMissionsByIdContext",
-    method: "GET",
-    path: "/api/missions/{id}/context",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdContextPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: sharedContextEntryListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/missions/{id}/context: Upsert one shared-context entry
-   */
-  putMissionsByIdContext: {
-    operationId: "putMissionsByIdContext",
-    method: "PUT",
-    path: "/api/missions/{id}/context",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putMissionsByIdContextPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: upsertSharedContextBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: sharedContextEntryDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/missions/{id}/artifacts/{artifactId}: Delete a mission artifact
-   */
-  deleteMissionsByIdArtifactsByArtifactId: {
-    operationId: "deleteMissionsByIdArtifactsByArtifactId",
-    method: "DELETE",
-    path: "/api/missions/{id}/artifacts/{artifactId}",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteMissionsByIdArtifactsByArtifactIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/missions/{id}/artifacts/{artifactId}: Edit an artifact's human-facing fields
-   */
-  patchMissionsByIdArtifactsByArtifactId: {
-    operationId: "patchMissionsByIdArtifactsByArtifactId",
-    method: "PATCH",
-    path: "/api/missions/{id}/artifacts/{artifactId}",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchMissionsByIdArtifactsByArtifactIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateArtifactBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: artifactDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/file-changes: List a mission's or one objective's changed files
-   */
-  getMissionsByIdFileChanges: {
-    operationId: "getMissionsByIdFileChanges",
-    method: "GET",
-    path: "/api/missions/{id}/file-changes",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdFileChangesPathParamsSchema, query: getMissionsByIdFileChangesQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: getMissionsByIdFileChangesResponse200Schema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/schedule/preview: Preview a schedule's next due date
-   */
-  postMissionsSchedulePreview: {
-    operationId: "postMissionsSchedulePreview",
-    method: "POST",
-    path: "/api/missions/schedule/preview",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: previewScheduleBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: schedulePreviewDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/schedule: Read a mission's schedule
-   */
-  getMissionsByIdSchedule: {
-    operationId: "getMissionsByIdSchedule",
-    method: "GET",
-    path: "/api/missions/{id}/schedule",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdSchedulePathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionScheduleDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/missions/{id}/schedule: Create or replace a mission's schedule
-   */
-  putMissionsByIdSchedule: {
-    operationId: "putMissionsByIdSchedule",
-    method: "PUT",
-    path: "/api/missions/{id}/schedule",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putMissionsByIdSchedulePathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: scheduleInputSchema2 } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionScheduleDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/missions/{id}/schedule: Unlink a mission's schedule
-   */
-  deleteMissionsByIdSchedule: {
-    operationId: "deleteMissionsByIdSchedule",
-    method: "DELETE",
-    path: "/api/missions/{id}/schedule",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteMissionsByIdSchedulePathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/objectives: Add an objective to a mission
-   */
-  postObjectives: {
-    operationId: "postObjectives",
-    method: "POST",
-    path: "/api/objectives",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "objective:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: createObjectiveBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/objectives/{id}: Soft-delete an objective
-   */
-  deleteObjectivesById: {
-    operationId: "deleteObjectivesById",
-    method: "DELETE",
-    path: "/api/objectives/{id}",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "objective:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteObjectivesByIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/objectives/{id}: Update an objective
-   */
-  patchObjectivesById: {
-    operationId: "patchObjectivesById",
-    method: "PATCH",
-    path: "/api/objectives/{id}",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "objective:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchObjectivesByIdPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateObjectiveBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/objectives/{id}/summary-requests: Request a generated objective summary (Summarize, Regenerate or Retry)
-   */
-  postObjectivesByIdSummaryRequests: {
-    operationId: "postObjectivesByIdSummaryRequests",
-    method: "POST",
-    path: "/api/objectives/{id}/summary-requests",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "objective:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postObjectivesByIdSummaryRequestsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: objectiveSummaryRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/objectives/{id}/launch: Queue an execution request for an objective
-   */
-  postObjectivesByIdLaunch: {
-    operationId: "postObjectivesByIdLaunch",
-    method: "POST",
-    path: "/api/objectives/{id}/launch",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "execution_request:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postObjectivesByIdLaunchPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: launchObjectiveBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: executionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/objectives/{id}/session-channels: Mint the session channel for a control-plane launch
-   */
-  postObjectivesByIdSessionChannels: {
-    operationId: "postObjectivesByIdSessionChannels",
-    method: "POST",
-    path: "/api/objectives/{id}/session-channels",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "session:attach",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postObjectivesByIdSessionChannelsPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: mintSessionChannelBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: sessionChannelBootstrapDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/objectives/{id}/prompt: Copyable prompt for running an objective manually
-   */
-  getObjectivesByIdPrompt: {
-    operationId: "getObjectivesByIdPrompt",
-    method: "GET",
-    path: "/api/objectives/{id}/prompt",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "objective:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getObjectivesByIdPromptPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectivePromptDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/objectives/{id}/launch-command: Paste-ready ovld launch command
-   */
-  getObjectivesByIdLaunchCommand: {
-    operationId: "getObjectivesByIdLaunchCommand",
-    method: "GET",
-    path: "/api/objectives/{id}/launch-command",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "objective:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getObjectivesByIdLaunchCommandPathParamsSchema, query: getObjectivesByIdLaunchCommandQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveLaunchCommandDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/objectives/{id}/effective-launch-config: Resolved launch mechanics for an objective
-   */
-  getObjectivesByIdEffectiveLaunchConfig: {
-    operationId: "getObjectivesByIdEffectiveLaunchConfig",
-    method: "GET",
-    path: "/api/objectives/{id}/effective-launch-config",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "objective:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getObjectivesByIdEffectiveLaunchConfigPathParamsSchema, query: getObjectivesByIdEffectiveLaunchConfigQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveEffectiveLaunchConfigDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/objectives/{id}/report-drafts: List an objective's provisional report drafts
-   */
-  getObjectivesByIdReportDrafts: {
-    operationId: "getObjectivesByIdReportDrafts",
-    method: "GET",
-    path: "/api/objectives/{id}/report-drafts",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getObjectivesByIdReportDraftsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveReportDraftListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/objectives/{id}/attachments: List an objective's attachments
-   */
-  getObjectivesByIdAttachments: {
-    operationId: "getObjectivesByIdAttachments",
-    method: "GET",
-    path: "/api/objectives/{id}/attachments",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "attachment:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getObjectivesByIdAttachmentsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/objectives/{id}/attachments: Upload a file to an objective
-   */
-  postObjectivesByIdAttachments: {
-    operationId: "postObjectivesByIdAttachments",
-    method: "POST",
-    path: "/api/objectives/{id}/attachments",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "attachment:create",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postObjectivesByIdAttachmentsPathParamsSchema, query: null, header: postObjectivesByIdAttachmentsHeaderParamsSchema },
-    requestBody: { required: true, content: { "*/*": { kind: "binary", schema: rawUploadBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/objectives/{id}/attachments/{attachmentId}: Delete an objective attachment
-   */
-  deleteObjectivesByIdAttachmentsByAttachmentId: {
-    operationId: "deleteObjectivesByIdAttachmentsByAttachmentId",
-    method: "DELETE",
-    path: "/api/objectives/{id}/attachments/{attachmentId}",
-    tags: ["objectives"],
-    deprecated: false,
-    permission: "attachment:delete",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteObjectivesByIdAttachmentsByAttachmentIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/inbox/{id}/attachments: List an owned Inbox item's attachments
-   */
-  getInboxByIdAttachments: {
-    operationId: "getInboxByIdAttachments",
-    method: "GET",
-    path: "/api/inbox/{id}/attachments",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getInboxByIdAttachmentsPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/inbox/{id}/attachments: Upload a file to an owned Inbox item
-   */
-  postInboxByIdAttachments: {
-    operationId: "postInboxByIdAttachments",
-    method: "POST",
-    path: "/api/inbox/{id}/attachments",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postInboxByIdAttachmentsPathParamsSchema, query: null, header: postInboxByIdAttachmentsHeaderParamsSchema },
-    requestBody: { required: true, content: { "*/*": { kind: "binary", schema: rawUploadBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * DELETE /api/inbox/{id}/attachments/{attachmentId}: Delete an owned Inbox item's attachment
-   */
-  deleteInboxByIdAttachmentsByAttachmentId: {
-    operationId: "deleteInboxByIdAttachmentsByAttachmentId",
-    method: "DELETE",
-    path: "/api/inbox/{id}/attachments/{attachmentId}",
-    tags: ["inbox"],
-    deprecated: false,
-    permission: "owner",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: deleteInboxByIdAttachmentsByAttachmentIdPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: objectiveAttachmentListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/workspaces/{id}/launch-settings: Read the caller's launch settings
-   */
-  getWorkspacesByIdLaunchSettings: {
-    operationId: "getWorkspacesByIdLaunchSettings",
-    method: "GET",
-    path: "/api/workspaces/{id}/launch-settings",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "desktop", "mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getWorkspacesByIdLaunchSettingsPathParamsSchema, query: null, header: getWorkspacesByIdLaunchSettingsHeaderParamsSchema },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/workspaces/{id}/launch-settings/agents/{agentKey}: Set the caller's launch mechanics for one agent
-   */
-  patchWorkspacesByIdLaunchSettingsAgentsByAgentKey: {
-    operationId: "patchWorkspacesByIdLaunchSettingsAgentsByAgentKey",
-    method: "PATCH",
-    path: "/api/workspaces/{id}/launch-settings/agents/{agentKey}",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchWorkspacesByIdLaunchSettingsAgentsByAgentKeyPathParamsSchema, query: null, header: patchWorkspacesByIdLaunchSettingsAgentsByAgentKeyHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateAgentLaunchConfigBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/workspaces/{id}/launch-settings/terminal-profile: Set the caller's terminal profile for the acting machine
-   */
-  patchWorkspacesByIdLaunchSettingsTerminalProfile: {
-    operationId: "patchWorkspacesByIdLaunchSettingsTerminalProfile",
-    method: "PATCH",
-    path: "/api/workspaces/{id}/launch-settings/terminal-profile",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["cli", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchWorkspacesByIdLaunchSettingsTerminalProfilePathParamsSchema, query: null, header: patchWorkspacesByIdLaunchSettingsTerminalProfileHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateTerminalProfileBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/workspaces/{id}/launch-settings/session-defaults: Set the caller's launch-session defaults
-   */
-  patchWorkspacesByIdLaunchSettingsSessionDefaults: {
-    operationId: "patchWorkspacesByIdLaunchSettingsSessionDefaults",
-    method: "PATCH",
-    path: "/api/workspaces/{id}/launch-settings/session-defaults",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchWorkspacesByIdLaunchSettingsSessionDefaultsPathParamsSchema, query: null, header: patchWorkspacesByIdLaunchSettingsSessionDefaultsHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateLaunchSessionDefaultsBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * PATCH /api/workspaces/{id}/launch-settings/worktree-branch-automation: Turn the caller's worktree and branch automation on or off
-   */
-  patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomation: {
-    operationId: "patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomation",
-    method: "PATCH",
-    path: "/api/workspaces/{id}/launch-settings/worktree-branch-automation",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["unverified"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomationPathParamsSchema, query: null, header: patchWorkspacesByIdLaunchSettingsWorktreeBranchAutomationHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateWorktreeBranchAutomationBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchSettingsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/launch-preference: Read the caller's launch preference for a project
-   */
-  getProjectsByIdLaunchPreference: {
-    operationId: "getProjectsByIdLaunchPreference",
-    method: "GET",
-    path: "/api/projects/{id}/launch-preference",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdLaunchPreferencePathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/projects/{id}/launch-preference: Update the caller's launch preference for a project
-   */
-  putProjectsByIdLaunchPreference: {
-    operationId: "putProjectsByIdLaunchPreference",
-    method: "PUT",
-    path: "/api/projects/{id}/launch-preference",
-    tags: ["launch-settings"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putProjectsByIdLaunchPreferencePathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateLaunchPreferenceBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: launchPreferenceDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/projects/{id}/execution-target: Read the caller's execution target selection for a project
-   */
-  getProjectsByIdExecutionTarget: {
-    operationId: "getProjectsByIdExecutionTarget",
-    method: "GET",
-    path: "/api/projects/{id}/execution-target",
-    tags: ["execution-targets"],
-    deprecated: false,
-    permission: "launch:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getProjectsByIdExecutionTargetPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectExecutionTargetDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * PUT /api/projects/{id}/execution-target: Set the caller's execution target for a project
-   */
-  putProjectsByIdExecutionTarget: {
-    operationId: "putProjectsByIdExecutionTarget",
-    method: "PUT",
-    path: "/api/projects/{id}/execution-target",
-    tags: ["execution-targets"],
-    deprecated: false,
-    permission: "launch:configure",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["mobile", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: putProjectsByIdExecutionTargetPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: updateProjectExecutionTargetBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: projectExecutionTargetDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/execution-targets/{id}/observations: Report resource observations from an execution target
-   */
-  postExecutionTargetsByIdObservations: {
-    operationId: "postExecutionTargetsByIdObservations",
-    method: "POST",
-    path: "/api/execution-targets/{id}/observations",
-    tags: ["execution-targets"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["launch:configure", "execution_request:claim"],
-    edition: "both",
-    consumers: ["runner", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExecutionTargetsByIdObservationsPathParamsSchema, query: null, header: postExecutionTargetsByIdObservationsHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reportResourceObservationsBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: recordedObservationsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/execution-targets/{id}/mission-branch-observations: Report mission branch observations from an execution target
-   */
-  postExecutionTargetsByIdMissionBranchObservations: {
-    operationId: "postExecutionTargetsByIdMissionBranchObservations",
-    method: "POST",
-    path: "/api/execution-targets/{id}/mission-branch-observations",
-    tags: ["execution-targets"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["launch:configure", "execution_request:claim"],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postExecutionTargetsByIdMissionBranchObservationsPathParamsSchema, query: null, header: postExecutionTargetsByIdMissionBranchObservationsHeaderParamsSchema },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: reportMissionBranchObservationsBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: recordedObservationsDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/protocol/{subcommand}: Run an agent protocol subcommand
-   */
-  postProtocolBySubcommand: {
-    operationId: "postProtocolBySubcommand",
-    method: "POST",
-    path: "/api/protocol/{subcommand}",
-    tags: ["protocol"],
-    deprecated: false,
-    permission: "unknown",
-    permissionCandidates: ["artifact:create", "artifact:read", "event:create", "execution_request:claim", "execution_request:create", "mission:create", "mission:read", "mission:update", "objective:read", "objective:submit", "objective:update", "project:create", "project:read", "project:update", "session:attach"],
-    edition: "both",
-    consumers: ["cli"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postProtocolBySubcommandPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: protocolRequestBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: jsonValueSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/runner/status: List active execution requests
-   */
-  getRunnerStatus: {
-    operationId: "getRunnerStatus",
-    method: "GET",
-    path: "/api/runner/status",
-    tags: ["runner"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["runner", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: getRunnerStatusQueryParamsSchema, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerStatusDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/runner/claim: Claim the next queued execution request
-   */
-  postRunnerClaim: {
-    operationId: "postRunnerClaim",
-    method: "POST",
-    path: "/api/runner/claim",
-    tags: ["runner"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["runner"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: runnerClaimBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerClaimResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/runner/clear: Clear active execution requests
-   */
-  postRunnerClear: {
-    operationId: "postRunnerClear",
-    method: "POST",
-    path: "/api/runner/clear",
-    tags: ["runner"],
-    deprecated: false,
-    permission: "authenticated",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["runner", "webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: runnerClearBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerClearResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/runner/requests/{id}/launching: Mark an execution request launching
-   */
-  postRunnerRequestsByIdLaunching: {
-    operationId: "postRunnerRequestsByIdLaunching",
-    method: "POST",
-    path: "/api/runner/requests/{id}/launching",
-    tags: ["runner"],
-    deprecated: false,
-    permission: "execution_request:claim",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["runner"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postRunnerRequestsByIdLaunchingPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerExecutionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/runner/requests/{id}/launched: Mark an execution request launched
-   */
-  postRunnerRequestsByIdLaunched: {
-    operationId: "postRunnerRequestsByIdLaunched",
-    method: "POST",
-    path: "/api/runner/requests/{id}/launched",
-    tags: ["runner"],
-    deprecated: false,
-    permission: "execution_request:claim",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["runner"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postRunnerRequestsByIdLaunchedPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: runnerLaunchedBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerExecutionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/runner/requests/{id}/failed: Mark an execution request failed
-   */
-  postRunnerRequestsByIdFailed: {
-    operationId: "postRunnerRequestsByIdFailed",
-    method: "POST",
-    path: "/api/runner/requests/{id}/failed",
-    tags: ["runner"],
-    deprecated: false,
-    permission: "execution_request:claim",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["runner"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postRunnerRequestsByIdFailedPathParamsSchema, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: runnerFailedBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerExecutionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/runner/requests/{id}/completed: Report the result of a local-target mutation
-   */
-  postRunnerRequestsByIdCompleted: {
-    operationId: "postRunnerRequestsByIdCompleted",
-    method: "POST",
-    path: "/api/runner/requests/{id}/completed",
-    tags: ["runner"],
-    deprecated: false,
-    permission: "execution_request:claim",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["runner"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postRunnerRequestsByIdCompletedPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: runnerCompletedBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: runnerExecutionRequestDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/{id}/branch-prepared: Record a runner-prepared branch
-   */
-  postMissionsByIdBranchPrepared: {
-    operationId: "postMissionsByIdBranchPrepared",
-    method: "POST",
-    path: "/api/missions/{id}/branch-prepared",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "execution_request:claim",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["runner"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postMissionsByIdBranchPreparedPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: branchPreparedBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: okResponseSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/missions/{id}/branch/action: Run an on-demand branch action
-   */
-  postMissionsByIdBranchAction: {
-    operationId: "postMissionsByIdBranchAction",
-    method: "POST",
-    path: "/api/missions/{id}/branch/action",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: postMissionsByIdBranchActionPathParamsSchema, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: branchActionBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionDetailDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/missions/{id}/branches: The mission's selectable branches
-   */
-  getMissionsByIdBranches: {
-    operationId: "getMissionsByIdBranches",
-    method: "GET",
-    path: "/api/missions/{id}/branches",
-    tags: ["missions"],
-    deprecated: false,
-    permission: "mission:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: getMissionsByIdBranchesPathParamsSchema, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: missionBranchListDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "500": apiResponses.InternalError }
-  },
-  /**
-   * GET /api/worktrees: List Overlord-managed worktrees
-   */
-  getWorktrees: {
-    operationId: "getWorktrees",
-    method: "GET",
-    path: "/api/worktrees",
-    tags: ["worktrees"],
-    deprecated: false,
-    permission: "project:read",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: null,
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: worktreeListSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/worktrees/remove: Remove one managed worktree
-   */
-  postWorktreesRemove: {
-    operationId: "postWorktreesRemove",
-    method: "POST",
-    path: "/api/worktrees/remove",
-    tags: ["worktrees"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: true, content: { "application/json": { kind: "json", schema: removeWorktreeBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: purgeWorktreesResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  },
-  /**
-   * POST /api/worktrees/purge-merged: Remove every clean, merged managed worktree of a project
-   */
-  postWorktreesPurgeMerged: {
-    operationId: "postWorktreesPurgeMerged",
-    method: "POST",
-    path: "/api/worktrees/purge-merged",
-    tags: ["worktrees"],
-    deprecated: false,
-    permission: "project:update",
-    permissionCandidates: [],
-    edition: "both",
-    consumers: ["webapp"],
-    extension: null,
-    security: [{ "sessionCookie": [] }, { "sessionBearer": [] }, { "userToken": [] }],
-    parameters: { path: null, query: null, header: null },
-    requestBody: { required: false, content: { "application/json": { kind: "json", schema: purgeMergedWorktreesBodySchema } } },
-    responses: { "200": { headers: [], content: { "application/json": { kind: "json", schema: purgeWorktreesResultDtoSchema } } }, "400": apiResponses.BadRequest, "401": apiResponses.Unauthorized, "403": apiResponses.Forbidden, "404": apiResponses.NotFound, "409": apiResponses.Conflict, "413": apiResponses.PayloadTooLarge, "500": apiResponses.InternalError }
-  }
 };
 
 // ../node_modules/set-cookie-parser/lib/set-cookie.js
@@ -147244,7 +147245,7 @@ var linkSchema = humanActionLinkSchema;
 var humanActionSchema = external_exports.strictObject({
   action: actionTextSchema,
   reason: conciseTextSchema.optional(),
-  category: humanActionCategorySchema.optional(),
+  category: humanActionCategorySchema2.optional(),
   blocking: external_exports.boolean().optional(),
   command: commandTextSchema.optional(),
   verify: conciseTextSchema.optional(),
@@ -152468,7 +152469,13 @@ function runConversationOperation({
       idleTimer = null;
       try {
         socket.send(
-          JSON.stringify({ type: "send_message", operationEpoch: epoch2, operationId, text: text2 })
+          JSON.stringify({
+            type: "send_message",
+            operationEpoch: epoch2,
+            operationId,
+            text: text2,
+            ...alert ? { origin: "wake_alert" } : {}
+          })
         );
       } catch {
         abort("The answer could not be written to the Latch conversation socket.");
@@ -159255,18 +159262,21 @@ async function rotate(ctx, row, owner) {
   );
   return next;
 }
+async function findLaunchInitiatingSession(ctx, missionId, sessionKey, lockSession = false) {
+  return ctx.db.get(
+    `SELECT id, agent_identifier, external_session_id FROM agent_sessions
+      WHERE session_key_hash = ? AND workspace_id = ? AND mission_id = ?
+      AND created_by_workspace_user_id = ? AND ended_at IS NULL AND deleted_at IS NULL${lockSession ? lock(ctx) : ""}`,
+    [hashSessionKey(sessionKey), ctx.workspace.id, missionId, ctx.actorWorkspaceUserId]
+  );
+}
 async function openOrchestration(ctx, missionId, input2) {
   const profile = await principal(ctx, missionId);
   assertCoordinationEnabled();
   let originId = null;
   let cloudConversation = null;
   if (input2.sessionKey !== void 0) {
-    const origin = await ctx.db.get(
-      `SELECT id, agent_identifier, external_session_id FROM agent_sessions
-      WHERE session_key_hash = ? AND workspace_id = ? AND mission_id = ?
-      AND created_by_workspace_user_id = ? AND ended_at IS NULL AND deleted_at IS NULL${lock(ctx)}`,
-      [hashSessionKey(input2.sessionKey), ctx.workspace.id, missionId, ctx.actorWorkspaceUserId]
-    );
+    const origin = await findLaunchInitiatingSession(ctx, missionId, input2.sessionKey, true);
     if (!origin) throw new CoordinationError("not_found", 404);
     originId = origin.id;
     if (["claude", "claude-code"].includes(origin.agent_identifier) && isClaudeCloudConversation(origin.external_session_id))
@@ -163153,6 +163163,14 @@ async function launchObjectiveInTransaction(input2) {
       pausedQueueIds: []
     };
   }
+  const initiatingSession = input2.initiatingSessionKey ? await findLaunchInitiatingSession(ctx, objective.mission_id, input2.initiatingSessionKey) : void 0;
+  const coordinatorId = explicitKey === void 0 ? void 0 : orchestrationId;
+  const launchAttribution = {
+    channel: input2.channel,
+    actorKind: !isAgent ? "human" : input2.channel === "cli" || coordinatorId || initiatingSession ? "agent" : "unknown",
+    ...coordinatorId ? { coordinatorId } : {},
+    ...initiatingSession ? { initiatingSessionId: initiatingSession.id } : {}
+  };
   const request = await createExecutionRequest({
     ctx,
     missionId: objective.mission_id,
@@ -163172,7 +163190,13 @@ async function launchObjectiveInTransaction(input2) {
     executionTargetId,
     metadata: { launchConfigSource: resolved.source, ...input2.metadata ?? {} },
     eventSummary: inline ? `Reserved ${agentKey}${model ? ` (${model})` : ""} execution for the orchestrating agent to run inline.` : `Delegated ${agentKey}${model ? ` (${model})` : ""} execution for a runner.`,
-    eventPayload: { agent: agentKey, model, reasoningEffort, ...inline ? { inline: true } : {} },
+    eventPayload: {
+      agent: agentKey,
+      model,
+      reasoningEffort,
+      launchAttribution,
+      ...inline ? { inline: true } : {}
+    },
     delegationExpiresAt: inline ? delegationExpiry(inline.leaseMs, now2) : null
   });
   await tx.run(
@@ -163732,6 +163756,22 @@ async function listOrganizationAdminProfileIds(organizationId, client = requireD
   return rows.map((row) => row.profile_id);
 }
 
+// protocol/context.ts
+async function protocolContextFor(workspaceId2, workspaceUserId, client = serviceDatabaseClient()) {
+  const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, client, workspaceUserId);
+  return { ...ctx, source: "protocol" };
+}
+async function authorizeProtocolWorkspace(workspaceId2, permission) {
+  const workspaceUserId = await requireWorkspacePermission({ workspaceId: workspaceId2, permission });
+  return protocolContextFor(workspaceId2, workspaceUserId);
+}
+function ctxCan(ctx, permission) {
+  return actorCan(permission, {
+    workspaceId: ctx.workspace.id,
+    workspaceUserId: ctx.actorWorkspaceUserId
+  });
+}
+
 // execution/launch.ts
 function executionRequestMutationKind(requestedSource, metadata) {
   if (requestedSource !== LOCAL_TARGET_MUTATION_REQUESTED_SOURCE) return null;
@@ -163797,7 +163837,7 @@ async function preflightLaunch(objectiveRef) {
   const db = requireDatabaseClient();
   const { id: preflightObjectiveId } = await resolveObjectiveIdForRest({ ref: objectiveRef, db });
   const preflightObjective = await db.get(
-    "SELECT workspace_id, mission_id FROM objectives WHERE id = ? AND deleted_at IS NULL",
+    "SELECT workspace_id FROM objectives WHERE id = ? AND deleted_at IS NULL",
     [preflightObjectiveId]
   );
   if (!preflightObjective) throw new ApiError(404, "Objective not found");
@@ -163811,11 +163851,6 @@ async function preflightLaunch(objectiveRef) {
     );
     await expireStaleExecutionRequests({ ctx: preflightCtx });
   }
-  return {
-    objectiveId: preflightObjectiveId,
-    workspaceId: preflightObjective.workspace_id,
-    missionId: preflightObjective.mission_id
-  };
 }
 function restLaunchError(error64) {
   if (!(error64 instanceof LaunchObjectiveRejection)) return error64;
@@ -163856,6 +163891,7 @@ async function launchObjective(objectiveRef, body2) {
         executionTargetId: body2.executionTargetId,
         launchConfigOverride: body2.launchConfigOverride,
         source: "webapp",
+        channel: body2.launchChannel === "cli" ? "cli" : "webapp",
         resumeQueue: true,
         pauseRunningQueues: false
       });
@@ -163874,7 +163910,7 @@ async function launchObjectiveAsAgent(input2) {
       permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
       db: tx
     });
-    const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, tx, workspaceUserId);
+    const ctx = await protocolContextFor(workspaceId2, workspaceUserId, tx);
     const result2 = await launchObjectiveInTransaction({
       ctx,
       objectiveId,
@@ -163886,6 +163922,8 @@ async function launchObjectiveAsAgent(input2) {
       coordinatorKey: input2.coordinatorKey,
       launchCoordinatorId: input2.launchCoordinatorId,
       source: AGENT_REQUESTED_SOURCE,
+      channel: input2.channel ?? "cli",
+      initiatingSessionKey: input2.initiatingSessionKey,
       resumeQueue: false,
       pauseRunningQueues: true,
       idempotencyKey: input2.idempotencyKey ?? null,
@@ -163913,6 +163951,18 @@ async function launchObjectiveAsAgent(input2) {
     };
   });
 }
+async function readObjectiveDisplayRow(db, objectiveId) {
+  const row = await db.get(
+    `SELECT o.id, o.mission_id, o.project_id, o.instruction_text, o.launch_config_json,
+              o.resource_key, o.display_key, t.display_id, t.title AS mission_title
+         FROM objectives o
+         JOIN missions t ON t.id = o.mission_id
+        WHERE o.id = ? AND o.deleted_at IS NULL`,
+    [objectiveId]
+  );
+  if (!row) throw new ApiError(404, "Objective not found");
+  return row;
+}
 async function getObjectivePrompt(objectiveRef) {
   const db = requireDatabaseClient();
   const { objectiveId } = await requireObjectivePermission({
@@ -163920,15 +163970,11 @@ async function getObjectivePrompt(objectiveRef) {
     permission: PERMISSIONS.OBJECTIVE_READ,
     db
   });
-  const row = await db.get(
-    `SELECT o.id, o.mission_id, o.instruction_text, o.display_key,
-              t.display_id, t.title AS mission_title
-         FROM objectives o
-         JOIN missions t ON t.id = o.mission_id
-        WHERE o.id = ? AND o.deleted_at IS NULL`,
-    [objectiveId]
-  );
-  if (!row) throw new ApiError(404, "Objective not found");
+  const row = await readObjectiveDisplayRow(db, objectiveId);
+  const objectiveDisplayId2 = formatObjectiveDisplayId({
+    missionDisplayId: row.display_id,
+    displayKey: row.display_key
+  });
   const prompt = [
     `# Overlord Agent Instructions`,
     ``,
@@ -163939,7 +163985,7 @@ async function getObjectivePrompt(objectiveRef) {
     ``,
     `- **Title:** ${row.mission_title}`,
     `- **Mission ID:** ${row.display_id} \u2014 pass this as \`--mission-id\``,
-    `- **Objective ID:** ${formatObjectiveDisplayId({ missionDisplayId: row.display_id, displayKey: row.display_key })} \u2014 pass this as \`--objective-id\`; never as \`--mission-id\``,
+    `- **Objective ID:** ${objectiveDisplayId2} \u2014 pass this as \`--objective-id\`; never as \`--mission-id\``,
     ``,
     `### Objective`,
     ``,
@@ -163953,7 +163999,7 @@ async function getObjectivePrompt(objectiveRef) {
     // Markdown code fences use backticks, which leave a shell with an unmatched
     // command substitution when a copied prompt is pasted into a terminal.
     // Indentation preserves a clearly copyable command without shell syntax.
-    `    ovld protocol attach --mission-id ${row.display_id} --objective-id ${formatObjectiveDisplayId({ missionDisplayId: row.display_id, displayKey: row.display_key })}`
+    `    ovld protocol attach --mission-id ${row.display_id} --objective-id ${objectiveDisplayId2}`
   ].join("\n");
   return { objectiveId: row.id, missionId: row.mission_id, prompt };
 }
@@ -163964,15 +164010,7 @@ async function resolveObjectiveLaunchResolution(objectiveRef, { agent, execution
     permission: PERMISSIONS.OBJECTIVE_READ,
     db
   });
-  const row = await db.get(
-    `SELECT o.id, o.mission_id, o.project_id, o.launch_config_json, o.resource_key,
-              o.display_key, t.display_id
-         FROM objectives o
-         JOIN missions t ON t.id = o.mission_id
-        WHERE o.id = ? AND o.deleted_at IS NULL`,
-    [objectiveId]
-  );
-  if (!row) throw new ApiError(404, "Objective not found");
+  const row = await readObjectiveDisplayRow(db, objectiveId);
   const serviceCtx = await buildWebappServiceContextForWorkspace(workspaceId2, db, workspaceUserId);
   const launchTarget = await resolveLaunchExecutionTarget({
     ctx: serviceCtx,
@@ -169724,6 +169762,13 @@ async function discussObjective({
   });
   return { ...draft, state: "submitted" };
 }
+function missionEventLaunchAttribution(type, payloadJson) {
+  if (type !== "execution_requested") return {};
+  const parsed = launchAttributionDtoSchema.safeParse(
+    parseMetadataJson(payloadJson ?? "{}").launchAttribution
+  );
+  return parsed.success ? { launchAttribution: parsed.data } : {};
+}
 async function listMissionEvents({
   ctx,
   missionId,
@@ -169731,7 +169776,7 @@ async function listMissionEvents({
 }) {
   const resolved = await resolveMissionId(ctx, missionId);
   const rows = await ctx.db.all(
-    `SELECT id, type, phase, summary, created_at, objective_id
+    `SELECT id, type, phase, summary, created_at, objective_id, payload_json
        FROM mission_events WHERE mission_id = ? ORDER BY created_at ASC LIMIT ?`,
     [resolved.id, limit]
   );
@@ -169741,7 +169786,8 @@ async function listMissionEvents({
     phase: row.phase,
     summary: row.summary,
     createdAt: row.created_at,
-    objectiveId: row.objective_id
+    objectiveId: row.objective_id,
+    ...missionEventLaunchAttribution(row.type, row.payload_json)
   }));
 }
 async function listSharedContext({
@@ -176644,11 +176690,14 @@ function optionalBoolFlag({
   negatedName
 }) {
   if (boolFlag(body2, negatedName)) return false;
+  return optionalBooleanFlag(body2, name, () => new ApiError(400, `${name} must be true or false`));
+}
+function optionalBooleanFlag(body2, name, invalid10) {
   const value3 = flagsOf(body2)[name];
   if (value3 === void 0) return void 0;
   if (value3 === true || value3 === "true") return true;
   if (value3 === false || value3 === "false") return false;
-  throw new ApiError(400, `${name} must be true or false`);
+  throw invalid10();
 }
 function hasFlag(body2, name) {
   return name in flagsOf(body2);
@@ -176664,6 +176713,17 @@ function resolveInput(body2, valueFlag, fileFlag) {
     return payload;
   }
   return void 0;
+}
+function exclusiveTextInput(body2, inlineFlag, fileFlag, invalid10) {
+  const flags = flagsOf(body2);
+  if (flags[inlineFlag] !== void 0 && typeof flags[inlineFlag] !== "string") {
+    throw invalid10("type");
+  }
+  if (flags[inlineFlag] !== void 0 && flags[fileFlag] !== void 0) throw invalid10("both");
+  return resolveInput(body2, inlineFlag, fileFlag);
+}
+function coordinatorKeyInput(body2, invalid10) {
+  return exclusiveTextInput(body2, "--coordinator-key", "--coordinator-key-file", invalid10)?.trim();
 }
 function externalSessionId(body2) {
   const flag = strFlag(body2, "--external-session-id");
@@ -176843,11 +176903,10 @@ function protocolLaunchError(error64) {
   return new ApiError(error64.status, error64.message, error64.detail, error64.code);
 }
 function coordinatorKey(body2) {
-  const value3 = body2.flags?.["--coordinator-key"];
-  if (value3 !== void 0 && typeof value3 !== "string") throw invalid3("Expected coordinator key");
-  if (value3 !== void 0 && body2.flags?.["--coordinator-key-file"] !== void 0)
-    throw invalid3("Supply one coordinator key");
-  return resolveInput(body2, "--coordinator-key", "--coordinator-key-file")?.trim();
+  return coordinatorKeyInput(
+    body2,
+    (reason) => invalid3(reason === "type" ? "Expected coordinator key" : "Supply one coordinator key")
+  );
 }
 function launchOperationId(body2) {
   const operationId = strFlag(body2, "--operation-id");
@@ -176859,12 +176918,14 @@ function coordinatorOptions2(body2) {
   const sessionKey = body2.flags?.["--session-key"];
   if (sessionKey !== void 0 && typeof sessionKey !== "string")
     throw invalid3("Invalid session key");
-  const flags = body2.flags ?? {};
-  if ("--notifications-json" in flags && typeof flags["--notifications-json"] !== "string" || "--notifications-json" in flags && "--notifications-file" in flags)
-    throw invalid3("Invalid notifications");
   let raw;
   try {
-    const payload = resolveInput(body2, "--notifications-json", "--notifications-file");
+    const payload = exclusiveTextInput(
+      body2,
+      "--notifications-json",
+      "--notifications-file",
+      () => invalid3("Invalid notifications")
+    );
     if (payload !== void 0) raw = JSON.parse(payload);
   } catch {
     throw invalid3("Invalid notifications");
@@ -176874,10 +176935,11 @@ function coordinatorOptions2(body2) {
   return { sessionKey, notifications: parsed.data };
 }
 function coordinateFlag(body2) {
-  const value3 = body2.flags?.["--coordinate"];
-  if (value3 === void 0 || value3 === true || value3 === "true") return true;
-  if (value3 === false || value3 === "false") return false;
-  throw invalid3("--coordinate must be true or false");
+  return optionalBooleanFlag(
+    body2,
+    "--coordinate",
+    () => invalid3("--coordinate must be true or false")
+  ) ?? true;
 }
 async function launchAuthority(ctx, missionId, body2, operationId) {
   const coordinate = coordinateFlag(body2);
@@ -176949,10 +177011,20 @@ function coordinationFields(outcome2) {
     ...adoptionRefusal ? { coordinationError: adoptionRefusal } : {}
   };
 }
+async function launchItem(authority, { idempotencyRef, operationId, ...input2 }) {
+  const outcome2 = await launchObjectiveAsAgent({
+    ...input2,
+    coordinatorKey: authority.key,
+    launchCoordinatorId: authority.opened?.orchestrationId,
+    idempotencyKey: operationId ? `agent_launch:${operationId}:${idempotencyRef}` : null
+  });
+  return { outcome: outcome2, fields: coordinationFields(outcome2) };
+}
 var agentLaunchSubcommands = {
   "open-orchestration": {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: "denied",
+    privateResponse: true,
     handler: async (ctx, body2) => {
       const mission = await resolveMissionId(ctx, missionRefFlag(body2));
       const operationId = strFlag(body2, "--operation-id");
@@ -176981,7 +177053,8 @@ var agentLaunchSubcommands = {
   "launch-objective": {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: "denied",
-    handler: async (ctx, body2) => {
+    privateResponse: true,
+    handler: async (ctx, body2, channel) => {
       const objectiveRef = requireFlagValue(
         readProtocolAddress(body2).objectiveRef,
         "--objective-id"
@@ -176991,21 +177064,22 @@ var agentLaunchSubcommands = {
       const authority = await launchAuthority(ctx, objective.missionId, body2, operationId);
       const outcomes = [];
       try {
-        const result2 = await launchObjectiveAsAgent({
-          coordinatorKey: authority.key,
-          launchCoordinatorId: authority.opened?.orchestrationId,
-          idempotencyKey: operationId ? `agent_launch:${operationId}:${objective.id}` : null,
+        const { outcome: outcome2, fields } = await launchItem(authority, {
           objectiveRef,
+          channel,
+          initiatingSessionKey: strFlag(body2, "--session-key"),
+          idempotencyRef: objective.id,
+          operationId,
           agent: strFlag(body2, "--agent") ?? null,
           model: strFlag(body2, "--model") ?? null,
           reasoningEffort: strFlag(body2, "--reasoning-effort") ?? null,
           executionTargetId: strFlag(body2, "--execution-target-id") ?? null
         });
-        outcomes.push(result2);
+        outcomes.push(outcome2);
         return {
-          ...result2.request,
-          pausedQueueIds: result2.pausedQueueIds,
-          ...coordinationFields(result2),
+          ...outcome2.request,
+          pausedQueueIds: outcome2.pausedQueueIds,
+          ...fields,
           ...await settleLaunchAuthority(ctx, authority, outcomes)
         };
       } catch (error64) {
@@ -177017,7 +177091,8 @@ var agentLaunchSubcommands = {
   "launch-objectives": {
     permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
     projectAutomation: "denied",
-    handler: async (ctx, body2) => {
+    privateResponse: true,
+    handler: async (ctx, body2, channel) => {
       const mission = await resolveMissionId(ctx, missionRefFlag(body2));
       const operationId = launchOperationId(body2);
       const items = parseLaunchItems(
@@ -177028,23 +177103,21 @@ var agentLaunchSubcommands = {
       const results = [];
       const pausedQueueIds = /* @__PURE__ */ new Set();
       const missionRef = mission.displayId ?? mission.id;
+      const initiatingSessionKey = strFlag(body2, "--session-key");
       for (const item of items) {
         try {
-          const executionTargetId = item.executor.kind === "target" ? item.executor.executionTargetId : null;
-          const outcome2 = await launchObjectiveAsAgent({
-            coordinatorKey: authority.key,
-            launchCoordinatorId: authority.opened?.orchestrationId,
+          const { outcome: outcome2, fields } = await launchItem(authority, {
             objectiveRef: item.objectiveId,
+            channel,
+            initiatingSessionKey,
+            idempotencyRef: item.objectiveId,
+            operationId,
             expectedMissionId: mission.id,
             agent: item.agent ?? null,
             model: item.model ?? null,
             reasoningEffort: item.reasoningEffort ?? null,
-            executionTargetId,
-            idempotencyKey: operationId ? `agent_launch:${operationId}:${item.objectiveId}` : null,
-            metadata: {
-              executor: { kind: item.executor.kind },
-              ...operationId ? { operationId } : {}
-            },
+            executionTargetId: item.executor.kind === "target" ? item.executor.executionTargetId : null,
+            metadata: operationId ? { operationId } : void 0,
             inline: item.executor.kind === "inline" ? {
               leaseMs: item.executor.leaseSeconds === void 0 ? void 0 : item.executor.leaseSeconds * 1e3
             } : null
@@ -177052,7 +177125,7 @@ var agentLaunchSubcommands = {
           outcomes.push(outcome2);
           const handoff2 = {
             ...inlineHandoff(missionRef, outcome2.request, outcome2.leaseRenewed),
-            ...coordinationFields(outcome2)
+            ...fields
           };
           for (const id of outcome2.pausedQueueIds) pausedQueueIds.add(id);
           results.push(
@@ -186405,6 +186478,7 @@ async function listMissionEvents2(missionRef, limit = 200) {
     } : null,
     externalUrl: row.external_url,
     ...row.type === "delivery" ? { deliveryId: deliveryIdFromEventPayload(row.payload_json) } : {},
+    ...missionEventLaunchAttribution(row.type, row.payload_json),
     createdAt: row.created_at
   }));
 }
@@ -189522,22 +189596,6 @@ var artifactSubcommands = {
   }
 };
 
-// protocol/context.ts
-async function protocolContextFor(workspaceId2, workspaceUserId, client = serviceDatabaseClient()) {
-  const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, client, workspaceUserId);
-  return { ...ctx, source: "protocol" };
-}
-async function authorizeProtocolWorkspace(workspaceId2, permission) {
-  const workspaceUserId = await requireWorkspacePermission({ workspaceId: workspaceId2, permission });
-  return protocolContextFor(workspaceId2, workspaceUserId);
-}
-function ctxCan(ctx, permission) {
-  return actorCan(permission, {
-    workspaceId: ctx.workspace.id,
-    workspaceUserId: ctx.actorWorkspaceUserId
-  });
-}
-
 // ../packages/contract/dist/mcp-render.js
 var PROJECT_MISSION_SECTION_ORDER = [
   "review",
@@ -191057,13 +191115,8 @@ function value2(body2, name) {
   if (typeof flag !== "string" || !flag.trim() || flag.includes("\0")) throw invalid6();
   return flag;
 }
-function textInput(body2, inline, file2) {
-  if (body2.flags?.[inline] !== void 0 && body2.flags?.[file2] !== void 0) throw invalid6();
-  if (body2.flags?.[inline] !== void 0 && typeof body2.flags[inline] !== "string") throw invalid6();
-  return resolveInput(body2, inline, file2);
-}
 function mailboxCoordinatorKey(body2) {
-  const key = textInput(body2, "--coordinator-key", "--coordinator-key-file")?.trim();
+  const key = coordinatorKeyInput(body2, invalid6);
   if (key === "") throw invalid6();
   return key;
 }
@@ -191073,13 +191126,6 @@ function actor(body2) {
   if (Boolean(sessionKey) === Boolean(coordinatorKey2)) throw invalid6();
   return sessionKey ? { sessionKey } : { coordinatorKey: coordinatorKey2 };
 }
-function boolean4(body2, name) {
-  const flag = body2.flags?.[name];
-  if (flag === void 0) return void 0;
-  if (flag === true || flag === "true") return true;
-  if (flag === false || flag === "false") return false;
-  throw invalid6();
-}
 function page(body2) {
   value2(body2, "--limit");
   return {
@@ -191088,7 +191134,12 @@ function page(body2) {
   };
 }
 function operation2(handler) {
-  return { permission: PERMISSIONS.MISSION_READ, projectAutomation: "denied", handler };
+  return {
+    permission: PERMISSIONS.MISSION_READ,
+    projectAutomation: "denied",
+    privateResponse: true,
+    handler
+  };
 }
 var mailboxSubcommands = {
   "send-message": operation2(async (ctx, body2) => {
@@ -191096,12 +191147,12 @@ var mailboxSubcommands = {
     const operationId = value2(body2, "--operation-id");
     const to = value2(body2, "--to");
     const kind = body2.flags?.["--kind"];
-    const content = textInput(body2, "--body", "--body-file");
+    const content = exclusiveTextInput(body2, "--body", "--body-file", invalid6);
     if (!operationId || !to || typeof kind !== "string" || !kind || content === void 0)
       throw invalid6();
     const inReplyTo = value2(body2, "--in-reply-to");
-    const needsReply = boolean4(body2, "--needs-reply");
-    const blocking = boolean4(body2, "--blocking");
+    const needsReply = optionalBooleanFlag(body2, "--needs-reply", invalid6);
+    const blocking = optionalBooleanFlag(body2, "--blocking", invalid6);
     const mission = await resolveMissionId(ctx, missionRefFlag(body2));
     return sendMailboxMessage(ctx, mission.id, who, {
       operationId,
@@ -191125,7 +191176,9 @@ var mailboxSubcommands = {
     const who = actor(body2);
     let ids2;
     try {
-      ids2 = JSON.parse(textInput(body2, "--message-ids-json", "--message-ids-file") ?? "");
+      ids2 = JSON.parse(
+        exclusiveTextInput(body2, "--message-ids-json", "--message-ids-file", invalid6) ?? ""
+      );
     } catch {
       throw invalid6();
     }
@@ -192815,6 +192868,12 @@ async function assertDraftOnProtocolSurface(objectiveRef, what) {
   }
   return { instructionText: row.instruction_text ?? "" };
 }
+function statusCoordinatorKey(body2) {
+  const invalid10 = () => new ApiError(400, "Invalid mailbox input", void 0, "invalid_input");
+  const key = coordinatorKeyInput(body2, invalid10);
+  if (key === "") throw invalid10();
+  return key;
+}
 var missionSubcommands = {
   // Mission creation -----------------------------------------------------------
   create: {
@@ -192952,6 +193011,7 @@ var missionSubcommands = {
   "mission-status": {
     permission: PERMISSIONS.MISSION_READ,
     projectAutomation: "denied",
+    privateResponse: (body2) => body2.flags?.["--coordinator-key"] !== void 0 || body2.flags?.["--coordinator-key-file"] !== void 0,
     handler: async (ctx, body2) => {
       for (const permission of [
         PERMISSIONS.OBJECTIVE_READ,
@@ -192974,7 +193034,7 @@ var missionSubcommands = {
         { answer, retryQueue },
         strFlag(body2, "--cursor"),
         integerFlag(body2, "--wait-ms", { min: 0, max: 5e3 }),
-        mailboxCoordinatorKey(body2)
+        statusCoordinatorKey(body2)
       );
     }
   },
@@ -201957,7 +202017,12 @@ var SUBCOMMAND_PERMISSIONS = Object.fromEntries(
   Object.entries(SUBCOMMANDS).map(([name, entry]) => [name, entry.permission])
 );
 var PROJECT_AUTOMATION_SUBCOMMANDS = Object.entries(SUBCOMMANDS).filter(([, entry]) => entry.projectAutomation !== "denied").map(([name]) => name);
-async function runProtocolSubcommand(subcommand, body2) {
+function protocolResponseIsPrivate(subcommand, body2) {
+  const entry = Object.hasOwn(SUBCOMMANDS, subcommand) ? SUBCOMMANDS[subcommand] : void 0;
+  const declared = entry?.privateResponse;
+  return declared === true || typeof declared === "function" && declared(body2);
+}
+async function runProtocolSubcommand(subcommand, body2, channel = body2.launchChannel === "mcp" ? "mcp" : "cli") {
   const address = readProtocolAddress(body2);
   const entry = Object.hasOwn(SUBCOMMANDS, subcommand) ? SUBCOMMANDS[subcommand] : void 0;
   if (getActiveTokenProjectIds() !== null && (!entry || entry.projectAutomation === "denied" || entry.projectAutomation === "admitted-with-project-id" && !address.projectRef)) {
@@ -201995,7 +202060,7 @@ async function runProtocolSubcommand(subcommand, body2) {
       const membership = getAuthorizedWorkspace(ctx.workspace.id);
       ctx.actorRoleKeys = membership && membership.workspaceUserId === ctx.actorWorkspaceUserId ? membership.roleKeys : [];
     }
-    return await entry.handler(ctx, body2);
+    return await entry.handler(ctx, body2, channel);
   } catch (error64) {
     if (error64 instanceof ProjectSelectionRequiredError) {
       return {
@@ -202882,7 +202947,7 @@ var hostedMcpToolDefinitions = catalog.map(
 
 // ../mcp/dispatch.ts
 var MCP_PROTOCOL_VERSION = "2025-11-25";
-var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.128" } };
+var HOSTED_SERVER_IDENTITY = { serverInfo: { name: "overlord", version: "0.3.130" } };
 var HOSTED_SERVER_BRANDING = {
   title: "Overlord",
   websiteUrl: "https://www.ovld.ai",
@@ -203019,7 +203084,7 @@ var specialHandlers = {
 function boundToolHandler(binding) {
   return async (args) => {
     const { subcommand, body: body2, compact } = bindMcpProtocol(binding, args);
-    const result2 = await runProtocolSubcommand(subcommand, body2);
+    const result2 = await runProtocolSubcommand(subcommand, body2, "mcp");
     if (compact === "search") return compactSearchResponse(result2);
     if (compact === "run-queue") return compactRunQueueResponse(result2);
     return result2;
@@ -203326,7 +203391,7 @@ function credentialPlaintext(credential) {
 }
 
 // connections/config.ts
-var DEFAULT_KNOWLEDGEBASE_MCP_URL = "https://knowledge.chaselubitz.com/mcp";
+var DEFAULT_KNOWLEDGEBASE_MCP_URL = "https://knowledge.ovld.ai/mcp";
 var DISABLED_VALUES = /* @__PURE__ */ new Set(["off", "none", "disabled", "false"]);
 var ConnectionsConfigError = class extends Error {
 };
@@ -216522,35 +216587,39 @@ app.get(
   "/api/missions/:id/summary",
   handle4((req) => getMissionSummary2(req.params.id))
 );
-async function manageCoordinator(missionRef, id, action) {
-  if (getActiveTokenId() !== null || !getActiveProfileId())
+async function withMissionOwnerContext(missionRef, permission, read, options = {}) {
+  if (options.ownerOnly && (getActiveTokenId() !== null || !getActiveProfileId()))
     throw new ApiError(403, "Web session required", void 0, "permission_denied");
   return requireDatabaseClient().transaction(async (db) => {
     const { missionId, workspaceId: workspaceId2, workspaceUserId } = await requireMissionPermission({
       missionRef,
-      permission: PERMISSIONS.EXECUTION_REQUEST_CREATE,
+      permission,
       db
     });
     const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, db, workspaceUserId);
-    return ownerAction(ctx, missionId, id, action);
+    return read(
+      options.ownerOnly || getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
+      missionId
+    );
   });
+}
+function manageCoordinator(missionRef, id, action) {
+  return withMissionOwnerContext(
+    missionRef,
+    PERMISSIONS.EXECUTION_REQUEST_CREATE,
+    (ctx, missionId) => ownerAction(ctx, missionId, id, action),
+    { ownerOnly: true }
+  );
 }
 app.get(
   "/api/missions/:missionId/orchestrations",
   handle4(async (req, res) => {
     res.set("Cache-Control", "private, no-store");
-    return requireDatabaseClient().transaction(async (db) => {
-      const { missionId, workspaceId: workspaceId2, workspaceUserId } = await requireMissionPermission({
-        missionRef: req.params.missionId,
-        permission: PERMISSIONS.MISSION_READ,
-        db
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, db, workspaceUserId);
-      return readOwnerCoordination(
-        getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
-        missionId
-      );
-    });
+    return withMissionOwnerContext(
+      req.params.missionId,
+      PERMISSIONS.MISSION_READ,
+      readOwnerCoordination
+    );
   })
 );
 app.get(
@@ -216562,38 +216631,22 @@ app.get(
     if (rawLimit !== void 0 && (typeof rawLimit !== "string" || !/^\d{1,3}$/.test(rawLimit)))
       throw new ApiError(400, "limit must be an integer from 1 to 50", void 0, "invalid_input");
     const limit = rawLimit === void 0 ? null : Number(rawLimit);
-    return requireDatabaseClient().transaction(async (db) => {
-      const { missionId, workspaceId: workspaceId2, workspaceUserId } = await requireMissionPermission({
-        missionRef: req.params.missionId,
-        permission: PERMISSIONS.MISSION_READ,
-        db
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, db, workspaceUserId);
-      return readOwnerAttention(
-        getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
-        missionId,
-        { cursor: cursor2, limit }
-      );
-    });
+    return withMissionOwnerContext(
+      req.params.missionId,
+      PERMISSIONS.MISSION_READ,
+      (ctx, missionId) => readOwnerAttention(ctx, missionId, { cursor: cursor2, limit })
+    );
   })
 );
 app.get(
   "/api/missions/:missionId/escalations/:requestId",
   handle4(async (req, res) => {
     res.set("Cache-Control", "private, no-store");
-    const escalation = await requireDatabaseClient().transaction(async (db) => {
-      const { missionId, workspaceId: workspaceId2, workspaceUserId } = await requireMissionPermission({
-        missionRef: req.params.missionId,
-        permission: PERMISSIONS.MISSION_READ,
-        db
-      });
-      const ctx = await buildWebappServiceContextForWorkspace(workspaceId2, db, workspaceUserId);
-      return readOwnerEscalation(
-        getActiveProfileId() ? ctx : { ...ctx, actorWorkspaceUserId: null },
-        missionId,
-        req.params.requestId
-      );
-    });
+    const escalation = await withMissionOwnerContext(
+      req.params.missionId,
+      PERMISSIONS.MISSION_READ,
+      (ctx, missionId) => readOwnerEscalation(ctx, missionId, req.params.requestId)
+    );
     if (!escalation) throw new ApiError(404, "Escalation not found", void 0, "not_found");
     return escalation;
   })
@@ -216840,19 +216893,10 @@ app.post(
   "/api/protocol/:subcommand",
   handle4(
     (req, res) => {
-      const command = req.params.subcommand;
-      const privateStatus = command === "mission-status" && (req.body?.flags?.["--coordinator-key"] !== void 0 || req.body?.flags?.["--coordinator-key-file"] !== void 0);
-      if (privateStatus || [
-        "open-orchestration",
-        "launch-objective",
-        "launch-objectives",
-        "send-message",
-        "inbox",
-        "ack",
-        "thread"
-      ].includes(command))
+      const body2 = req.body ?? {};
+      if (protocolResponseIsPrivate(req.params.subcommand, body2))
         res.set("Cache-Control", "private, no-store");
-      return runProtocolSubcommand(req.params.subcommand, req.body ?? {});
+      return runProtocolSubcommand(req.params.subcommand, body2);
     },
     { mutates: true }
   )
