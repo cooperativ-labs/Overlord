@@ -13,16 +13,6 @@
   "linkedAt": "2026-12-24T13:54:12.290Z",
   "projects": [
     {
-      "projectId": "677bf8c4-a45e-44e0-a84a-da1f8ca84a94",
-      "resourceId": "38eb7bbe-6f7e-4343-b5ad-df16fc077ff8",
-      "resourceKey": "overlord",
-      "resourceIdsByExecutionTarget": {
-        "cf857924-0eb4-447d-b999-307c1411f094": "38eb7bbe-6f7e-4343-b5ad-df16fc077ff8"
-      },
-      "isPrimary": false,
-      "linkedAt": "2026-08-13T22:43:16.249Z"
-    },
-    {
       "projectId": "49763405-008f-4267-89e4-c57f5a234c91",
       "projectName": "Overlord",
       "resourceId": "d8e2a2c6-5d33-44df-a967-c729f8cb792b",
@@ -33,6 +23,17 @@
       },
       "isPrimary": true,
       "linkedAt": "2026-12-24T13:54:12.290Z"
+    },
+    {
+      "projectId": "677bf8c4-a45e-44e0-a84a-da1f8ca84a94",
+      "resourceId": "38eb7bbe-6f7e-4343-b5ad-df16fc077ff8",
+      "resourceKey": "overlord",
+      "resourceIdsByExecutionTarget": {
+        "cf857924-0eb4-447d-b999-307c1411f094": "38eb7bbe-6f7e-4343-b5ad-df16fc077ff8",
+        "2566059c-163c-4469-8bf2-613af493656c": "38eb7bbe-6f7e-4343-b5ad-df16fc077ff8"
+      },
+      "isPrimary": false,
+      "linkedAt": "2026-12-24T14:52:43.753Z"
     }
   ]
 }

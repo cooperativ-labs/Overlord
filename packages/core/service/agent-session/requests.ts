@@ -6,7 +6,7 @@ import type { ServiceContext } from '../context.js';
 import { ServiceError } from '../errors.js';
 import { enqueueLiveActivityRefreshForMission } from '../live-activity-jobs.js';
 import { parseMetadataJson } from '../records.js';
-import { newId, nowIso } from '../util.js';
+import { newId, nowIso, sqlPlaceholders, toIsoString } from '../util.js';
 import { enqueueWebhookEvent } from '../webhook-events.js';
 
 import { sizeDecisionWindow } from './pure/window.js';
@@ -708,10 +708,6 @@ export type AgentRequestDismissal = {
   dismissedAt: string;
 };
 
-function dismissalTimestamp(value: unknown): string {
-  return value instanceof Date ? value.toISOString() : String(value);
-}
-
 /**
  * Read the caller's dismissals for a set of requests, keyed by request id.
  *
@@ -739,15 +735,15 @@ export async function readRequestDismissals({
     dismissed_at: unknown;
   }>(
     `SELECT agent_request_id, dismissed_revision, dismissed_at FROM agent_request_dismissals
-      WHERE workspace_user_id IN (${workspaceUserIds.map(() => '?').join(', ')})
-        AND agent_request_id IN (${ids.map(() => '?').join(', ')})`,
+      WHERE workspace_user_id IN (${sqlPlaceholders(workspaceUserIds.length)})
+        AND agent_request_id IN (${sqlPlaceholders(ids.length)})`,
     [...workspaceUserIds, ...ids]
   );
   for (const row of rows) {
     if (Number(row.dismissed_revision) !== revisionById.get(row.agent_request_id)) continue;
     result.set(row.agent_request_id, {
       dismissedRevision: Number(row.dismissed_revision),
-      dismissedAt: dismissalTimestamp(row.dismissed_at)
+      dismissedAt: toIsoString(row.dismissed_at)
     });
   }
   return result;

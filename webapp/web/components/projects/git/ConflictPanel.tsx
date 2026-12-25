@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 
 import { MissionChip, missionHref, type Owners } from './attribution.tsx';
 import { type EditorTarget, useEditorLink } from './editor-links.ts';
+import { shortSha } from './git-format.ts';
 import {
   type Binding,
   newOperationId,
@@ -51,10 +52,6 @@ const CONFLICT_KIND: Record<string, string> = {
   UD: 'deleted by them'
 };
 
-function short(sha: string | null | undefined) {
-  return sha ? sha.slice(0, 8) : 'unknown';
-}
-
 /** One line naming the in-progress operation, as on the canvas. */
 export function conflictHeadline(state: RepositoryConflictStateData, remaining: number) {
   const op = state.operation;
@@ -64,16 +61,16 @@ export function conflictHeadline(state: RepositoryConflictStateData, remaining: 
       : `${remaining} ${remaining === 1 ? 'file needs' : 'files need'} you`;
   if (!op) return `Conflicts · ${need}`;
   const into = state.branch ?? 'detached HEAD';
-  const incoming = state.incoming?.label ?? short(state.incoming?.sha);
+  const incoming = state.incoming?.label ?? shortSha(state.incoming?.sha, 'unknown');
   switch (op) {
     case 'merge':
       return `Merging ${incoming} into ${into} · ${need}`;
     case 'rebase':
-      return `Rebasing ${into} onto ${short(state.onto)}${
+      return `Rebasing ${into} onto ${shortSha(state.onto, 'unknown')}${
         state.step ? ` · commit ${state.step.current} of ${state.step.total}` : ''
       } · ${need}`;
     default:
-      return `${NAMES[op].verb} ${short(state.incoming?.sha)} onto ${into} · ${need}`;
+      return `${NAMES[op].verb} ${shortSha(state.incoming?.sha, 'unknown')} onto ${into} · ${need}`;
   }
 }
 
@@ -103,7 +100,7 @@ export function conflictBrief({
   if (state && op) {
     lines.push(`- ${conflictHeadline(state, conflicted.length)}`);
     lines.push(
-      `- HEAD ${short(state.head)}${state.message ? `; Git's message: “${state.message}”` : ''}`
+      `- HEAD ${shortSha(state.head, 'unknown')}${state.message ? `; Git's message: “${state.message}”` : ''}`
     );
   }
   lines.push(`- Conflicted files (${conflicted.length}):`);

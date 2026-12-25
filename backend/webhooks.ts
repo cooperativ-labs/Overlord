@@ -23,7 +23,8 @@ import {
   newId,
   nowIso,
   recordChange,
-  requireDatabaseClient
+  requireDatabaseClient,
+  requireProjectWorkspaceId
 } from './db.ts';
 import { ApiError } from './errors.ts';
 import { requireWorkspacePermission } from './rbac.ts';
@@ -142,12 +143,11 @@ async function resolveWebhookCreateScope(
 ): Promise<{ workspaceId: string; workspaceUserId: string }> {
   let workspaceId = explicitWorkspaceId?.trim() || null;
   if (projectId) {
-    const project = await db.get<{ workspace_id: string }>(
-      `SELECT workspace_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
-      [projectId]
-    );
-    if (!project) throw new ApiError(400, `Project not found: ${projectId}`);
-    workspaceId = project.workspace_id;
+    workspaceId = await requireProjectWorkspaceId(projectId, {
+      db,
+      status: 400,
+      message: `Project not found: ${projectId}`
+    });
   }
   if (!workspaceId) workspaceId = getImplicitWorkspaceIdOrNull();
   if (!workspaceId) throw new ApiError(400, 'workspaceId is required');

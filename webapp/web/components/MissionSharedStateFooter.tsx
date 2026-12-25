@@ -2,6 +2,8 @@ import type { SharedContextEntryDto } from '@overlord/contract';
 import { ChevronDown, ChevronRight, PenLine, Plus } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 
+import { errorMessage } from '@/lib/error-message';
+
 import { formatTimestamp } from '../lib/format-date.ts';
 import { useMissionSharedContext, useUpsertMissionSharedContext } from '../lib/queries.ts';
 
@@ -271,7 +273,7 @@ export function MissionSharedStateFooter({ missionId }: { missionId: string }) {
             </div>
           ) : contextQ.isError ? (
             <p className="text-sm text-red-400">
-              Could not load shared state: {(contextQ.error as Error)?.message ?? 'unknown error'}
+              Could not load shared state: {errorMessage(contextQ.error, 'unknown error')}
             </p>
           ) : (
             <>

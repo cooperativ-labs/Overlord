@@ -25,19 +25,15 @@ import type {
 import { closeSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 
+import { inside, plural } from './local-git-helpers.ts';
 import { isCommitId, isSafeRefName } from './project-history-git.ts';
 import {
   agentOwnersByWorktree,
   type AgentWorktree,
-  parseWorktreeRecords,
+  listWorktrees,
   type WorktreeRecord
 } from './project-resource-branch-git.ts';
-import {
-  exactRoot,
-  failureText,
-  gitText,
-  operationInProgress
-} from './project-resource-sync-git.ts';
+import { failureText, gitText, operationInProgress } from './project-resource-sync-git.ts';
 import {
   exactWritePath,
   PROJECT_RESOURCE_WRITE_TARGET_BUDGET_MS,
@@ -49,6 +45,7 @@ import {
   sameHead
 } from './project-resource-write-git.ts';
 import {
+  exactRoot,
   ReadDeadline,
   REPOSITORY_READ_TARGET_BOUNDS,
   type RepositoryReadFailure
@@ -169,10 +166,6 @@ export function mergeLabel(message: string | null): string | null {
 
 function shaOrNull(value: string | null) {
   return value && /^[0-9a-f]{40,64}$/.test(value) ? value : null;
-}
-
-function plural(count: number, word: string) {
-  return `${count} ${word}${count === 1 ? '' : 's'}`;
 }
 
 function listed(paths: readonly string[]) {
@@ -353,9 +346,7 @@ export async function conflictProjectResourceGit(
       `A ${label} is in progress, not the ${LABELS[input.expectedOperation]} you reviewed. Review the refreshed state.`
     );
   }
-  const worktrees = parseWorktreeRecords(
-    (await gitText(cwd, ['worktree', 'list', '--porcelain'], deadline, 512 * 1024)) ?? ''
-  );
+  const worktrees = await listWorktrees(cwd, deadline);
   const using = agentOwnersByWorktree(worktrees, input.agentWorktrees ?? [], cwd).get(cwd);
   if (using?.length) {
     return answer(
@@ -454,11 +445,6 @@ export type ChangeAttributionInput = {
   attribution?: AttributionCandidates;
 };
 
-function inside(parent: string, child: string) {
-  const relative = path.relative(parent, child);
-  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative));
-}
-
 /** The resolved worktree containing `dir` most specifically, or null. */
 export function worktreeOf(
   worktrees: readonly WorktreeRecord[],
@@ -534,9 +520,9 @@ export async function readChangeAttributionGit(
     input.paths.filter(entry => exactWritePath(entry, { folder: true }))
   );
   if (requestedPaths.size > 0 && candidates.ledger.length > 0) {
-    const [status, worktreeText, headTime] = await Promise.all([
+    const [status, worktrees, headTime] = await Promise.all([
       readStatus(cwd, null, deadline),
-      gitText(cwd, ['worktree', 'list', '--porcelain'], deadline, 512 * 1024),
+      listWorktrees(cwd, deadline),
       gitText(cwd, ['log', '-1', '--no-color', '--format=%ct', 'HEAD', '--'], deadline)
     ]);
     const changed = new Set<string>();
@@ -550,7 +536,6 @@ export async function readChangeAttributionGit(
       }
       for (const entry of status.data.untracked) changed.add(entry);
     }
-    const worktrees = parseWorktreeRecords(worktreeText ?? '');
     const onlyWorktree = worktrees.length <= 1;
     // Seconds since the epoch of the HEAD commit; an unborn branch has none.
     const headSeconds = Number((headTime ?? '').trim()) || 0;

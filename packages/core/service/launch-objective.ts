@@ -63,7 +63,7 @@ import {
 } from './project-execution-target.js';
 import { assertLaunchResourceConnected } from './projects.js';
 import { resumeRunQueueForObjective } from './run-queue.js';
-import { isTruthyFlag, newId, nowIso } from './util.js';
+import { isTruthyFlag, newId, nowIso, sqlPlaceholders } from './util.js';
 
 /** `execution_requests.requested_source` of a launch made by an agent through the protocol or MCP. */
 export const AGENT_REQUESTED_SOURCE = 'agent';
@@ -175,7 +175,7 @@ async function findReusableRequest(
 ): Promise<ExecutionRequestSummary | undefined> {
   const [active] = await selectExecutionRequestSummaries(ctx.db, {
     where: `er.objective_id = ? AND er.deleted_at IS NULL AND ${launchRequestSql('er')}
-          AND er.status IN (${REUSABLE_REQUEST_STATUSES.map(() => '?').join(', ')})`,
+          AND er.status IN (${sqlPlaceholders(REUSABLE_REQUEST_STATUSES.length)})`,
     params: [objectiveId, ...REUSABLE_REQUEST_STATUSES],
     orderBy: 'er.created_at DESC',
     limit: 1

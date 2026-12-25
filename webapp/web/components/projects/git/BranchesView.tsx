@@ -20,6 +20,7 @@ import {
   WriteNotice
 } from './BranchDialogs.tsx';
 import { ReadNotice } from './FilesView.tsx';
+import { shortSha } from './git-format.ts';
 import { type Binding, type BranchAccess, type Read, readData, readProblem } from './git-reads.ts';
 
 type Dialog =
@@ -399,7 +400,7 @@ export function BranchesView({
               {worktree.detached ? (
                 <>
                   Detached at{' '}
-                  <span className="font-mono">{worktree.head?.slice(0, 8) ?? 'unknown'}</span>
+                  <span className="font-mono">{shortSha(worktree.head, 'unknown')}</span>
                 </>
               ) : (
                 <>
@@ -407,7 +408,7 @@ export function BranchesView({
                   {worktree.head && (
                     <>
                       {' '}
-                      at <span className="font-mono">{worktree.head.slice(0, 8)}</span>
+                      at <span className="font-mono">{shortSha(worktree.head)}</span>
                     </>
                   )}
                 </>

@@ -1,4 +1,4 @@
-# ADR 0195: Serialize SQLite migrations across processes
+# ADR 0196: Serialize SQLite migrations across processes
 
 - Date: 2026-12-24
 - Status: accepted
@@ -7,7 +7,7 @@
 
 ## Context
 
-The SQLite runners read the `schema_migrations` ledger and then apply each
+The SQLite runner reads the `schema_migrations` ledger and then applies each
 missing migration. Nothing stopped a second process from reading the same ledger
 in between. Two processes that opened one fresh database file both applied the
 migrations, and one failed with errors such as `table "user" already exists`.
@@ -16,8 +16,8 @@ files that share an `OVLD_HOME` can hit this.
 
 ## Decision
 
-Both SQLite runners (`migrateDatabase` and `launch-local`) hold one lock per
-database file around the ledger check and all migrations. The lock is
+`migrateDatabase`, the only SQLite runner, holds one lock per database file
+around the ledger check and all migrations. The lock is
 `BEGIN EXCLUSIVE` on an empty SQLite file, `<database file>.migrate-lock`.
 
 - A waiting process blocks for up to five minutes, then fails with an error that

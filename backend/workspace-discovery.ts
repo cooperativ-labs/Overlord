@@ -10,9 +10,8 @@ import { listWorkspaceConsentOrganizations } from './auth.ts';
 import {
   type AuthorizedWorkspace,
   getAuthorizedWorkspacesContext,
-  resolveActiveProfileId
+  requireCallerProfileId
 } from './db.ts';
-import { ApiError } from './errors.ts';
 import { listOrganizationsForUser } from './organizations.ts';
 
 function toDto(workspace: AuthorizedWorkspace, organizationId: string): AuthorizedWorkspaceDto {
@@ -28,8 +27,7 @@ function toDto(workspace: AuthorizedWorkspace, organizationId: string): Authoriz
 }
 
 export async function getAuthorizedWorkspaceDiscovery(): Promise<AuthorizedWorkspaceDiscoveryDto> {
-  const profileId = await resolveActiveProfileId();
-  if (!profileId) throw new ApiError(401, 'Authentication required');
+  const profileId = await requireCallerProfileId();
   const snapshot = getAuthorizedWorkspacesContext();
   const organizations = await listOrganizationsForUser(profileId);
 

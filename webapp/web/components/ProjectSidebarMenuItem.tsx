@@ -5,13 +5,11 @@ import { Link, useNavigate, useParams } from '@tanstack/react-router';
 import { Archive, Clock3, Settings } from 'lucide-react';
 import { useState } from 'react';
 
-import {
-  DEFAULT_PROJECT_COLOR,
-  ProjectColorSetter
-} from '@/components/projects/ProjectColorSetter';
+import { ProjectColorSetter } from '@/components/projects/ProjectColorSetter';
+import { useProjectNameColorEditor } from '@/components/projects/use-project-name-color-editor';
 import { SidebarLinkMenuButton } from '@/components/sidebar-link-menu-button';
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu';
-import { useEverhourIntegration, useProjectEverhour, useUpdateProject } from '@/lib/queries';
+import { useEverhourIntegration, useProjectEverhour } from '@/lib/queries';
 
 function ProjectColorDot({ color }: { color: string | null }) {
   if (!color) return null;
@@ -38,11 +36,19 @@ export function ProjectSidebarMenuItem({
   onOpenSettings,
   dragDisabled = false
 }: ProjectSidebarMenuItemProps) {
-  const updateProject = useUpdateProject(project.id);
   const navigate = useNavigate();
   const params = useParams({ strict: false }) as { projectId?: string };
   const [menuOpen, setMenuOpen] = useState(false);
-  const savedColor = project.color ?? DEFAULT_PROJECT_COLOR;
+  // Mutation rollback restores the previous color; keep the menu open for another attempt.
+  const { updateProject, savedColor, handleSelectColor } = useProjectNameColorEditor({
+    projectId: project.id,
+    initialName: project.name,
+    initialColor: project.color,
+    closeColorEditor: reason => {
+      if (reason === 'saved') setMenuOpen(false);
+    },
+    ignoreColorWhilePending: true
+  });
   const integration = useEverhourIntegration();
   const everhourConnected = integration.data?.connected ?? false;
   const projectEverhour = useProjectEverhour(project.id, { enabled: everhourConnected });
@@ -57,19 +63,6 @@ export function ProjectSidebarMenuItem({
     transition,
     isDragging
   } = useSortable({ id: project.id, disabled: dragDisabled });
-
-  async function handleChangeColor(nextColor: string) {
-    if (nextColor.toLowerCase() === savedColor.toLowerCase() || updateProject.isPending) {
-      return;
-    }
-
-    try {
-      await updateProject.mutateAsync({ color: nextColor.toLowerCase() });
-      setMenuOpen(false);
-    } catch {
-      // Mutation rollback restores the previous color; keep the menu open for another attempt.
-    }
-  }
 
   async function handleArchive() {
     setMenuOpen(false);
@@ -107,7 +100,7 @@ export function ProjectSidebarMenuItem({
       menuContent={
         <>
           <div className="p-1">
-            <ProjectColorSetter value={savedColor} onSelect={handleChangeColor} />
+            <ProjectColorSetter value={savedColor} onSelect={handleSelectColor} />
           </div>
           <DropdownMenuSeparator className="my-1" />
           <div className="p-1">

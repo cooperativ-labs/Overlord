@@ -1,4 +1,5 @@
 import { isRecord } from '../../src/is-record.ts';
+import { nonBlankText } from '../../src/non-blank-text.ts';
 
 /** One project linked to the same checkout (`.overlord/project.json`). */
 export type LinkedProject = {
@@ -31,32 +32,29 @@ export type ProjectSelectorView =
   | { kind: 'selection'; projectRef: string; message: string; candidates: ProjectCandidate[] }
   | { kind: 'unknown' };
 
-function text(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() !== '' ? value : null;
-}
-
 function linkedProject(value: unknown): LinkedProject | null {
   if (!isRecord(value)) return null;
-  const projectId = text(value.projectId);
+  const projectId = nonBlankText(value.projectId);
   if (!projectId) return null;
   return {
     projectId,
-    projectName: text(value.projectName) ?? projectId,
-    resourceKey: text(value.resourceKey),
+    projectName: nonBlankText(value.projectName) ?? projectId,
+    resourceKey: nonBlankText(value.resourceKey),
     isPrimary: value.isPrimary === true
   };
 }
 
 function candidate(value: unknown): ProjectCandidate | null {
   if (!isRecord(value)) return null;
-  const id = text(value.id);
-  const workspaceId = text(value.workspaceId);
+  const id = nonBlankText(value.id);
+  const workspaceId = nonBlankText(value.workspaceId);
   if (!id || !workspaceId) return null;
   return {
     id,
-    name: text(value.name) ?? text(value.slug) ?? id,
+    name: nonBlankText(value.name) ?? nonBlankText(value.slug) ?? id,
     workspaceId,
-    workspaceName: text(value.workspaceName) ?? text(value.workspaceSlug) ?? workspaceId
+    workspaceName:
+      nonBlankText(value.workspaceName) ?? nonBlankText(value.workspaceSlug) ?? workspaceId
   };
 }
 
@@ -68,7 +66,7 @@ function candidate(value: unknown): ProjectCandidate | null {
 export function projectSelectorView(data: unknown): ProjectSelectorView {
   if (!isRecord(data)) return { kind: 'unknown' };
   if (data.status === 'project_selection_required') {
-    const projectRef = text(data.projectRef) ?? '';
+    const projectRef = nonBlankText(data.projectRef) ?? '';
     const candidates = Array.isArray(data.projects)
       ? data.projects.map(candidate).filter((item): item is ProjectCandidate => item !== null)
       : [];
@@ -76,12 +74,12 @@ export function projectSelectorView(data: unknown): ProjectSelectorView {
       kind: 'selection',
       projectRef,
       message:
-        text(data.message) ??
+        nonBlankText(data.message) ??
         `More than one project matches${projectRef ? ` "${projectRef}"` : ''}.`,
       candidates
     };
   }
-  const projectId = text(data.projectId);
+  const projectId = nonBlankText(data.projectId);
   if (!projectId) return { kind: 'unknown' };
   const linked = Array.isArray(data.linkedProjects)
     ? data.linkedProjects.map(linkedProject).filter((item): item is LinkedProject => item !== null)
@@ -90,8 +88,8 @@ export function projectSelectorView(data: unknown): ProjectSelectorView {
   return {
     kind: 'resolved',
     projectId,
-    projectName: text(data.projectName) ?? projectId,
-    resourcePath: text(data.resourcePath),
+    projectName: nonBlankText(data.projectName) ?? projectId,
+    resourcePath: nonBlankText(data.resourcePath),
     resourceKey: self?.resourceKey ?? null,
     isPrimary: data.isPrimary === true,
     otherLinked: linked.filter(item => item.projectId !== projectId)

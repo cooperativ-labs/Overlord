@@ -1,10 +1,12 @@
 import { missionDisplayIdFromObjectiveRef } from '@overlord/contract';
+import { trimmedOrNull } from '@overlord/core/service/strings';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, statSync, utimesSync } from 'node:fs';
 import path from 'node:path';
 
 import { readBoundedPayloadFile } from './agent-session/event.js';
+import { flagTrimmed } from './args.js';
 import type { BackendClient } from './backend-client.js';
 import { resolveGlobalDataDir } from './config.js';
 import { readNativeSessionIndex } from './hook-binding.js';
@@ -80,12 +82,8 @@ export type StatusLineView = {
   fetchedAt: string | null;
 };
 
-function nonEmpty(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
 function boundedTitle(value: unknown): string | null {
-  const text = nonEmpty(value)?.replace(/\s+/g, ' ');
+  const text = trimmedOrNull(value)?.replace(/\s+/g, ' ');
   return text ? text.slice(0, MAX_TITLE_CHARS) : null;
 }
 
@@ -109,11 +107,13 @@ export function readStatusLinePayload(raw: string | null): {
   const thread = asRecord(payload.thread);
   return {
     nativeSessionId:
-      nonEmpty(payload.session_id) ?? nonEmpty(payload.sessionId) ?? nonEmpty(thread.id),
+      trimmedOrNull(payload.session_id) ??
+      trimmedOrNull(payload.sessionId) ??
+      trimmedOrNull(thread.id),
     workingDirectory:
-      nonEmpty(asRecord(payload.workspace).current_dir) ??
-      nonEmpty(payload.cwd) ??
-      nonEmpty(asRecord(thread.workspace).cwd) ??
+      trimmedOrNull(asRecord(payload.workspace).current_dir) ??
+      trimmedOrNull(payload.cwd) ??
+      trimmedOrNull(asRecord(thread.workspace).cwd) ??
       null
   };
 }
@@ -145,10 +145,10 @@ export function resolveStatusLineBinding({
       };
     }
   }
-  const objectiveId = nonEmpty(env.OVERLORD_OBJECTIVE_ID);
+  const objectiveId = trimmedOrNull(env.OVERLORD_OBJECTIVE_ID);
   const missionId =
-    nonEmpty(env.OVERLORD_MISSION_ID) ??
-    nonEmpty(env.MISSION_ID) ??
+    trimmedOrNull(env.OVERLORD_MISSION_ID) ??
+    trimmedOrNull(env.MISSION_ID) ??
     missionDisplayIdFromObjectiveRef(objectiveId);
   if (!missionId) return null;
   return { missionId, objectiveId, source: 'env' };
@@ -465,7 +465,7 @@ export function runStatusLine({
 }): { stdout: string; view: StatusLineView } {
   try {
     const payload = readStatusLinePayload(payloadRaw);
-    const nativeSessionId = nonEmpty(explicitNativeSessionId) ?? payload.nativeSessionId;
+    const nativeSessionId = trimmedOrNull(explicitNativeSessionId) ?? payload.nativeSessionId;
     const binding = resolveStatusLineBinding({ agent, nativeSessionId, env });
     const snapshot = binding
       ? readStatusLineSnapshot(binding.missionId, binding.objectiveId)
@@ -483,7 +483,7 @@ export function runStatusLine({
       return { stdout: `${JSON.stringify(renderStatusLineUiTree(view))}\n`, view };
     }
     const width = columns ?? (Number.parseInt(env.COLUMNS ?? '', 10) || 120);
-    const useColor = color ?? !nonEmpty(env.NO_COLOR);
+    const useColor = color ?? !trimmedOrNull(env.NO_COLOR);
     const line = renderStatusLine({ view, columns: width, color: useColor });
     return { stdout: line ? `${line}\n` : '', view };
   } catch {
@@ -548,9 +548,9 @@ export async function refreshStatusLineSnapshot({
       .find(candidate => candidate.displayId === missionId || candidate.id === missionId);
     if (match) {
       mission = {
-        displayId: nonEmpty(match.displayId) ?? missionId,
+        displayId: trimmedOrNull(match.displayId) ?? missionId,
         title: boundedTitle(match.title) ?? '',
-        statusType: nonEmpty(match.statusType)
+        statusType: trimmedOrNull(match.statusType)
       };
     }
   }
@@ -563,9 +563,9 @@ export async function refreshStatusLineSnapshot({
       .find(candidate => candidate.id === objectiveId || candidate.displayId === objectiveId);
     if (match) {
       objective = {
-        displayId: nonEmpty(match.displayId),
+        displayId: trimmedOrNull(match.displayId),
         title: boundedTitle(match.title) ?? '',
-        state: nonEmpty(match.state)
+        state: trimmedOrNull(match.state)
       };
     }
   }
@@ -588,11 +588,6 @@ export async function refreshStatusLineSnapshot({
   return snapshot;
 }
 
-function flagString(flags: Map<string, string | true>, name: string): string | null {
-  const value = flags.get(name);
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
 /** CLI entry. Prints the line (or nothing) and always exits 0. */
 export async function runStatusLineCommand({
   flags
@@ -600,7 +595,7 @@ export async function runStatusLineCommand({
   flags: Map<string, string | true>;
 }): Promise<void> {
   if (flags.has('--refresh')) {
-    const missionId = flagString(flags, '--mission-id');
+    const missionId = flagTrimmed(flags, '--mission-id');
     if (!missionId) return;
     const deadline = setTimeout(() => process.exit(0), STATUS_LINE_REFRESH_DEADLINE_MS);
     deadline.unref();
@@ -609,7 +604,7 @@ export async function runStatusLineCommand({
       await refreshStatusLineSnapshot({
         backend: createBackendClient(),
         missionId,
-        objectiveId: flagString(flags, '--objective-id')
+        objectiveId: flagTrimmed(flags, '--objective-id')
       });
     } catch {
       // Fail quiet: the next stale run retries after the lock expires.
@@ -617,8 +612,8 @@ export async function runStatusLineCommand({
     return;
   }
 
-  const agent = flagString(flags, '--agent') ?? 'claude';
-  const payloadFile = flagString(flags, '--payload-file');
+  const agent = flagTrimmed(flags, '--agent') ?? 'claude';
+  const payloadFile = flagTrimmed(flags, '--payload-file');
   let payloadRaw: string | null = null;
   try {
     payloadRaw = payloadFile ? readBoundedPayloadFile(payloadFile) : null;
@@ -628,7 +623,7 @@ export async function runStatusLineCommand({
   const { stdout } = runStatusLine({
     agent,
     payloadRaw,
-    nativeSessionId: flagString(flags, '--native-session-id'),
+    nativeSessionId: flagTrimmed(flags, '--native-session-id'),
     format: flags.has('--ui-tree') ? 'ui-tree' : flags.has('--json') ? 'json' : 'text'
   });
   if (stdout) process.stdout.write(stdout);

@@ -19,8 +19,9 @@ import {
   newId,
   nowIso,
   recordChange,
+  requireCallerProfileId,
   requireDatabaseClient,
-  resolveActiveProfileId
+  requireProjectWorkspaceId
 } from '../../db.ts';
 import { ApiError } from '../../errors.ts';
 
@@ -120,14 +121,6 @@ async function ensureActorIsEverhourProjectMember({
 // requires creating a task, so those projects cannot back time tracking.
 function isNativeEverhourProjectId(id: string | null | undefined): boolean {
   return typeof id === 'string' && id.startsWith('ev:');
-}
-
-async function requireActorProfileId(
-  client: DatabaseClient = requireDatabaseClient()
-): Promise<string> {
-  const profileId = await resolveActiveProfileId(client);
-  if (!profileId) throw new ApiError(401, 'Authentication required.');
-  return profileId;
 }
 
 // ---- Everhour response shapes (subset we consume) ------------------------
@@ -255,7 +248,10 @@ export function createEverhourService(connections: () => ProfileConnections) {
   async function readActorUserConnection(
     client: DatabaseClient = requireDatabaseClient()
   ): Promise<ConnectionRow | null> {
-    return connections().find(await requireActorProfileId(client), 'everhour');
+    return connections().find(
+      await requireCallerProfileId(client, 'Authentication required.'),
+      'everhour'
+    );
   }
 
   function accessErrorToApiError(err: unknown): unknown {
@@ -297,21 +293,9 @@ export function createEverhourService(connections: () => ProfileConnections) {
     return row ?? null;
   }
 
-  async function assertProjectExists(
-    projectId: string,
-    client: DatabaseClient = requireDatabaseClient()
-  ): Promise<string> {
-    const row = await client.get(
-      `SELECT workspace_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
-      [projectId]
-    );
-    if (!row) throw new ApiError(404, 'Project not found');
-    return (row as { workspace_id: string }).workspace_id;
-  }
-
   async function clearProjectLink(projectId: string): Promise<void> {
     await requireDatabaseClient().transaction(async tx => {
-      const workspaceId = await assertProjectExists(projectId, tx);
+      const workspaceId = await requireProjectWorkspaceId(projectId, { db: tx });
       const existing = await readProjectLink(projectId, workspaceId, tx);
       if (!existing) return;
       const now = nowIso();
@@ -338,7 +322,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
   }
 
   async function getProjectEverhourLink(projectId: string): Promise<ProjectEverhourLinkDto> {
-    const workspaceId = await assertProjectExists(projectId);
+    const workspaceId = await requireProjectWorkspaceId(projectId);
     const link = await readProjectLink(projectId, workspaceId);
     return {
       projectId,
@@ -354,7 +338,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
     everhourSectionId: string | null
   ): Promise<void> {
     await requireDatabaseClient().transaction(async tx => {
-      const workspaceId = await assertProjectExists(projectId, tx);
+      const workspaceId = await requireProjectWorkspaceId(projectId, { db: tx });
       const existing = await readProjectLink(projectId, workspaceId, tx);
       const now = nowIso();
       if (existing) {
@@ -436,7 +420,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
 
   async function writeProjectGeneralTaskId(projectId: string, taskId: string): Promise<void> {
     await requireDatabaseClient().transaction(async tx => {
-      const workspaceId = await assertProjectExists(projectId, tx);
+      const workspaceId = await requireProjectWorkspaceId(projectId, { db: tx });
       const existing = await readProjectLink(projectId, workspaceId, tx);
       if (!existing) {
         throw new ApiError(
@@ -548,7 +532,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
       return { projectId, everhourProjectId: null, everhourProjectName: null };
     }
 
-    await assertProjectExists(projectId);
+    await requireProjectWorkspaceId(projectId);
     const apiKey = await requireApiKey();
     const resolved = await resolveEverhourProject(apiKey, name);
     await writeProjectLink(projectId, resolved.id, name, resolved.sectionId);
@@ -580,7 +564,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
     everhourProjectId: string | null;
     sectionId: string | null;
   }> {
-    const workspaceId = await assertProjectExists(projectId);
+    const workspaceId = await requireProjectWorkspaceId(projectId);
     const link = await readProjectLink(projectId, workspaceId);
     if (!link) return { everhourProjectId: null, sectionId: null };
     return {
@@ -783,7 +767,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
    * isn't linked to a native Everhour project.
    */
   async function ensureProjectGeneralTask(apiKey: string, projectId: string): Promise<string> {
-    const workspaceId = await assertProjectExists(projectId);
+    const workspaceId = await requireProjectWorkspaceId(projectId);
     const link = await readProjectLink(projectId, workspaceId);
     if (!link?.everhour_project_id) {
       throw new ApiError(
@@ -942,7 +926,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
 
   /** Full Everhour state for one project's fixed `general` task. */
   async function getProjectEverhourState(projectId: string): Promise<ProjectEverhourStateDto> {
-    const workspaceId = await assertProjectExists(projectId);
+    const workspaceId = await requireProjectWorkspaceId(projectId);
     const apiKey = await readEverhourApiKey();
     const link = await readProjectLink(projectId, workspaceId);
     const taskId = link?.everhour_general_task_id ?? null;
@@ -975,7 +959,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
 
   /** Start (or restart) the Everhour timer for this project's `general` task. */
   async function startProjectTimer(projectId: string): Promise<ProjectEverhourStateDto> {
-    await assertProjectExists(projectId);
+    await requireProjectWorkspaceId(projectId);
     const apiKey = await requireApiKey();
     const taskId = await ensureProjectGeneralTask(apiKey, projectId);
     await everhourFetch(apiKey, '/timers', { method: 'POST', body: { task: taskId } });
@@ -984,7 +968,7 @@ export function createEverhourService(connections: () => ProfileConnections) {
 
   /** Stop the currently running Everhour timer (regardless of which task it's on). */
   async function stopProjectTimer(projectId: string): Promise<ProjectEverhourStateDto> {
-    await assertProjectExists(projectId);
+    await requireProjectWorkspaceId(projectId);
     const apiKey = await requireApiKey();
     try {
       await everhourFetch(apiKey, '/timers/current', { method: 'DELETE' });
@@ -994,16 +978,48 @@ export function createEverhourService(connections: () => ProfileConnections) {
     return getProjectEverhourState(projectId);
   }
 
-  async function addProjectTime(
-    projectId: string,
-    body: CreateEverhourTimeBody
-  ): Promise<ProjectEverhourStateDto> {
-    await assertProjectExists(projectId);
-    const apiKey = await requireApiKey();
-    if (!Number.isFinite(body.timeSeconds) || body.timeSeconds <= 0) {
+  /**
+   * What a time-record operation acts on: a project's `general` task or a
+   * mission's task. `assertExists` runs first (its 404 wins over a missing API
+   * key), `ensureTask` resolves the Everhour task new time is logged to, and
+   * `state` is the refreshed DTO returned after the write.
+   */
+  type TimeSubject<State> = {
+    assertExists: () => Promise<unknown>;
+    ensureTask: (apiKey: string) => Promise<string>;
+    state: () => Promise<State>;
+  };
+
+  function projectTimeSubject(projectId: string): TimeSubject<ProjectEverhourStateDto> {
+    return {
+      assertExists: () => requireProjectWorkspaceId(projectId),
+      ensureTask: apiKey => ensureProjectGeneralTask(apiKey, projectId),
+      state: () => getProjectEverhourState(projectId)
+    };
+  }
+
+  function missionTimeSubject(missionId: string): TimeSubject<MissionEverhourStateDto> {
+    return {
+      assertExists: () => getMissionRow(missionId),
+      ensureTask: apiKey => ensureMissionTask(apiKey, missionId),
+      state: () => getMissionEverhourState(missionId)
+    };
+  }
+
+  function assertPositiveDuration(timeSeconds: number): void {
+    if (!Number.isFinite(timeSeconds) || timeSeconds <= 0) {
       throw new ApiError(400, 'Enter a positive duration.');
     }
-    const taskId = await ensureProjectGeneralTask(apiKey, projectId);
+  }
+
+  async function addTime<State>(
+    subject: TimeSubject<State>,
+    body: CreateEverhourTimeBody
+  ): Promise<State> {
+    await subject.assertExists();
+    const apiKey = await requireApiKey();
+    assertPositiveDuration(body.timeSeconds);
+    const taskId = await subject.ensureTask(apiKey);
     await everhourFetch(apiKey, '/time', {
       method: 'POST',
       body: {
@@ -1013,19 +1029,17 @@ export function createEverhourService(connections: () => ProfileConnections) {
         ...(body.comment?.trim() ? { comment: body.comment.trim() } : {})
       }
     });
-    return getProjectEverhourState(projectId);
+    return subject.state();
   }
 
-  async function updateProjectTime(
-    projectId: string,
+  async function updateTime<State>(
+    subject: TimeSubject<State>,
     recordId: string,
     body: UpdateEverhourTimeBody
-  ): Promise<ProjectEverhourStateDto> {
-    await assertProjectExists(projectId);
+  ): Promise<State> {
+    await subject.assertExists();
     const apiKey = await requireApiKey();
-    if (!Number.isFinite(body.timeSeconds) || body.timeSeconds <= 0) {
-      throw new ApiError(400, 'Enter a positive duration.');
-    }
+    assertPositiveDuration(body.timeSeconds);
     await everhourFetch(apiKey, `/time/${encodeURIComponent(recordId)}`, {
       method: 'PUT',
       body: {
@@ -1033,69 +1047,58 @@ export function createEverhourService(connections: () => ProfileConnections) {
         ...(body.comment !== undefined ? { comment: body.comment?.trim() ?? '' } : {})
       }
     });
-    return getProjectEverhourState(projectId);
+    return subject.state();
   }
 
-  async function deleteProjectTime(
+  async function deleteTime<State>(subject: TimeSubject<State>, recordId: string): Promise<State> {
+    await subject.assertExists();
+    const apiKey = await requireApiKey();
+    await everhourFetch(apiKey, `/time/${encodeURIComponent(recordId)}`, { method: 'DELETE' });
+    return subject.state();
+  }
+
+  function addProjectTime(
+    projectId: string,
+    body: CreateEverhourTimeBody
+  ): Promise<ProjectEverhourStateDto> {
+    return addTime(projectTimeSubject(projectId), body);
+  }
+
+  function updateProjectTime(
+    projectId: string,
+    recordId: string,
+    body: UpdateEverhourTimeBody
+  ): Promise<ProjectEverhourStateDto> {
+    return updateTime(projectTimeSubject(projectId), recordId, body);
+  }
+
+  function deleteProjectTime(
     projectId: string,
     recordId: string
   ): Promise<ProjectEverhourStateDto> {
-    await assertProjectExists(projectId);
-    const apiKey = await requireApiKey();
-    await everhourFetch(apiKey, `/time/${encodeURIComponent(recordId)}`, { method: 'DELETE' });
-    return getProjectEverhourState(projectId);
+    return deleteTime(projectTimeSubject(projectId), recordId);
   }
 
-  async function addMissionTime(
+  function addMissionTime(
     missionId: string,
     body: CreateEverhourTimeBody
   ): Promise<MissionEverhourStateDto> {
-    await getMissionRow(missionId);
-    const apiKey = await requireApiKey();
-    if (!Number.isFinite(body.timeSeconds) || body.timeSeconds <= 0) {
-      throw new ApiError(400, 'Enter a positive duration.');
-    }
-    const taskId = await ensureMissionTask(apiKey, missionId);
-    await everhourFetch(apiKey, '/time', {
-      method: 'POST',
-      body: {
-        task: taskId,
-        date: body.date?.trim() || todayIso(),
-        time: Math.round(body.timeSeconds),
-        ...(body.comment?.trim() ? { comment: body.comment.trim() } : {})
-      }
-    });
-    return getMissionEverhourState(missionId);
+    return addTime(missionTimeSubject(missionId), body);
   }
 
-  async function updateMissionTime(
+  function updateMissionTime(
     missionId: string,
     recordId: string,
     body: UpdateEverhourTimeBody
   ): Promise<MissionEverhourStateDto> {
-    await getMissionRow(missionId);
-    const apiKey = await requireApiKey();
-    if (!Number.isFinite(body.timeSeconds) || body.timeSeconds <= 0) {
-      throw new ApiError(400, 'Enter a positive duration.');
-    }
-    await everhourFetch(apiKey, `/time/${encodeURIComponent(recordId)}`, {
-      method: 'PUT',
-      body: {
-        time: Math.round(body.timeSeconds),
-        ...(body.comment !== undefined ? { comment: body.comment?.trim() ?? '' } : {})
-      }
-    });
-    return getMissionEverhourState(missionId);
+    return updateTime(missionTimeSubject(missionId), recordId, body);
   }
 
-  async function deleteMissionTime(
+  function deleteMissionTime(
     missionId: string,
     recordId: string
   ): Promise<MissionEverhourStateDto> {
-    await getMissionRow(missionId);
-    const apiKey = await requireApiKey();
-    await everhourFetch(apiKey, `/time/${encodeURIComponent(recordId)}`, { method: 'DELETE' });
-    return getMissionEverhourState(missionId);
+    return deleteTime(missionTimeSubject(missionId), recordId);
   }
 
   return {

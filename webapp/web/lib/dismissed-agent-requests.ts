@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 
 import { getActiveBackendId } from './api-base.ts';
+import { browserStorage, createExternalStore } from './external-store.ts';
 
 /**
  * Which blocking-question cards a person hid from their Activity Feed on this client.
@@ -27,25 +28,8 @@ const ANONYMOUS_ACCOUNT = 'anonymous';
 let activeAccountId = ANONYMOUS_ACCOUNT;
 /** Ids per storage key; the source of truth while the page lives (and the storage fallback). */
 const cache = new Map<string, ReadonlySet<string>>();
-const listeners = new Set<() => void>();
+const { emit, subscribe } = createExternalStore();
 const EMPTY: ReadonlySet<string> = new Set();
-
-function emit() {
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-function storage(): Storage | null {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-}
 
 /** The storage key for a scope under the active backend and account. */
 export function dismissalStorageKey(scope: DismissalScope): string {
@@ -59,7 +43,7 @@ function read(key: string): ReadonlySet<string> {
   if (cached) return cached;
   let ids: ReadonlySet<string> = EMPTY;
   try {
-    const raw = storage()?.getItem(key);
+    const raw = browserStorage()?.getItem(key);
     if (raw) {
       const parsed = JSON.parse(raw) as unknown;
       if (Array.isArray(parsed)) {
@@ -76,7 +60,7 @@ function read(key: string): ReadonlySet<string> {
 function write(key: string, ids: ReadonlySet<string>) {
   cache.set(key, ids);
   try {
-    const store = storage();
+    const store = browserStorage();
     if (store) {
       if (ids.size === 0) store.removeItem(key);
       else store.setItem(key, JSON.stringify([...ids]));

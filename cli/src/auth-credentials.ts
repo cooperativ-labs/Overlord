@@ -44,20 +44,50 @@ export function readEnvUserToken(env: NodeJS.ProcessEnv = process.env): string |
   );
 }
 
-export function resolveAuthBearerToken({
+export type AuthCredentialSource = 'environment' | 'stored' | 'stored_mismatch' | 'none';
+
+export type ResolvedAuthCredential = {
+  source: AuthCredentialSource;
+  /** Bearer token to send, or null when none applies to this backend. */
+  token: string | null;
+  /** The stored credential record, when one was read (`stored` / `stored_mismatch`). */
+  stored: StoredAuthCredentials | null;
+  /** Backend URL the stored credential belongs to, when one was read. */
+  storedBackendUrl: string | null;
+};
+
+/**
+ * The single "env token, else stored token if its backend URL matches" resolver. Only
+ * when `backendUrl` is omitted does any stored credential match; an empty URL matches none.
+ */
+export function resolveAuthCredential({
   backendUrl,
   env = process.env
 }: {
   backendUrl?: string;
   env?: NodeJS.ProcessEnv;
-} = {}): string | undefined {
+} = {}): ResolvedAuthCredential {
   const fromEnv = readEnvUserToken(env);
-  if (fromEnv) return fromEnv;
+  if (fromEnv) {
+    return { source: 'environment', token: fromEnv, stored: null, storedBackendUrl: null };
+  }
 
   const stored = readStoredAuthCredentials();
-  if (!stored) return undefined;
-  if (backendUrl && normalizeBaseUrl(stored.backendUrl) !== normalizeBaseUrl(backendUrl)) {
-    return undefined;
+  if (!stored) return { source: 'none', token: null, stored: null, storedBackendUrl: null };
+  if (
+    backendUrl !== undefined &&
+    normalizeBaseUrl(stored.backendUrl) !== normalizeBaseUrl(backendUrl)
+  ) {
+    return { source: 'stored_mismatch', token: null, stored, storedBackendUrl: stored.backendUrl };
   }
-  return stored.token;
+  return { source: 'stored', token: stored.token, stored, storedBackendUrl: stored.backendUrl };
+}
+
+export function resolveAuthBearerToken(
+  options: {
+    backendUrl?: string;
+    env?: NodeJS.ProcessEnv;
+  } = {}
+): string | undefined {
+  return resolveAuthCredential(options).token ?? undefined;
 }

@@ -25,6 +25,7 @@ import { parseUnifiedDiff } from './diff-parse.ts';
 import { DiffFileView, type DiffLayout, DiffLayoutToggle } from './DiffView.tsx';
 import { type EditorTarget, useEditorLink } from './editor-links.ts';
 import { ReadNotice, TextPreview } from './FilesView.tsx';
+import { shortSha } from './git-format.ts';
 import {
   type Binding,
   newOperationId,
@@ -709,7 +710,7 @@ export function ChangesView({
                   done();
                   setNotice({
                     tone: 'info',
-                    text: `Committed ${result.commit?.sha.slice(0, 7) ?? ''} · ${result.commit?.subject ?? subject}`
+                    text: `Committed ${shortSha(result.commit?.sha, '')} · ${result.commit?.subject ?? subject}`
                   });
                 }
               )

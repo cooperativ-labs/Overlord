@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 import { runGitResult } from './git-run.ts';
+import { parseWorktreePorcelain } from './local-git-helpers.ts';
 import type { ManagedWorktreeEntry, PurgeWorktreesResult } from './types.ts';
 
 /**
@@ -60,17 +61,10 @@ export function resolveBranchCheckoutPath({
 export function worktreePathForBranch(repoPath: string, branch: string): string | null {
   const out = runGitResult(repoPath, ['worktree', 'list', '--porcelain']);
   if (!out.ok) return null;
-  let currentPath: string | null = null;
-  for (const line of out.stdout.split('\n')) {
-    if (line.startsWith('worktree ')) {
-      currentPath = line.slice('worktree '.length).trim();
-    } else if (line.startsWith('branch ')) {
-      const ref = line
-        .slice('branch '.length)
-        .trim()
-        .replace(/^refs\/heads\//, '');
-      if (ref === branch && currentPath) return currentPath;
-    }
+  for (const entry of parseWorktreePorcelain(out.stdout)) {
+    const worktreePath = entry.path.trim();
+    const ref = entry.branchRef?.trim().replace(/^refs\/heads\//, '');
+    if (ref === branch && worktreePath) return worktreePath;
   }
   return null;
 }
@@ -109,39 +103,22 @@ export function collectManagedWorktrees({
     const out = runGitResult(repoPath, ['worktree', 'list', '--porcelain']);
     if (!out.ok) continue;
 
-    let currentPath: string | null = null;
-    let currentBranch: string | null = null;
-    const flush = (): void => {
-      if (!currentPath) return;
-      const resolved = resolveRealPath(currentPath);
+    for (const entry of parseWorktreePorcelain(out.stdout)) {
+      const worktreePath = entry.path.trim();
+      if (!worktreePath) continue;
+      const resolved = resolveRealPath(worktreePath);
       const underRoot = resolved === resolvedRoot || resolved.startsWith(resolvedRoot + path.sep);
       if (underRoot && !seen.has(resolved)) {
         seen.add(resolved);
         entries.push({
           path: resolved,
-          branch: currentBranch,
+          branch:
+            entry.branchRef === null ? null : entry.branchRef.trim().replace(/^refs\/heads\//, ''),
           primaryRepoPath: repoPath,
           dirty: worktreeIsDirty(resolved)
         });
       }
-      currentPath = null;
-      currentBranch = null;
-    };
-
-    for (const line of out.stdout.split('\n')) {
-      if (line.startsWith('worktree ')) {
-        flush();
-        currentPath = line.slice('worktree '.length).trim();
-      } else if (line.startsWith('branch ')) {
-        currentBranch = line
-          .slice('branch '.length)
-          .trim()
-          .replace(/^refs\/heads\//, '');
-      } else if (line.trim() === '') {
-        flush();
-      }
     }
-    flush();
   }
 
   return entries;

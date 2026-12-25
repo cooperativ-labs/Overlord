@@ -1,4 +1,4 @@
-contractVersion: "189.21.0"
+contractVersion: "189.22.0"
 componentType: connector
 componentKey: cursor
 label: "Cursor Connector"

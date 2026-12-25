@@ -15,6 +15,8 @@ import type {
 import type { DatabaseClient } from '@overlord/database';
 import { createHash, randomBytes } from 'node:crypto';
 
+import { slugify } from '../packages/core/service/util.ts';
+
 import { syncSqlStudioForWorkspace } from './sql-studio/sql-studio-manager.ts';
 import {
   findActiveMembershipId,
@@ -90,15 +92,6 @@ function toWorkspaceDto(r: WorkspaceListRow): WorkspaceDto {
     sqlStudioEnabled: sqlStudioEnabledFromSettingsJson(r.settings_json),
     createdAt: r.created_at
   };
-}
-
-function slugify(input: string): string {
-  const base = input
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, MAX_WORKSPACE_SLUG_LENGTH);
-  return base.length > 0 ? base : 'workspace';
 }
 
 const MAX_WORKSPACE_SLUG_LENGTH = 48;
@@ -470,7 +463,7 @@ export async function createWorkspace(body: CreateWorkspaceBody): Promise<Worksp
     const { workspaceId: nextWorkspaceId, workspaceUserId } = await provisionWorkspace(tx, {
       organizationId,
       name,
-      desiredSlug: body.slug?.trim() ? slugify(body.slug) : suggestSlugFromName(name),
+      desiredSlug: body.slug?.trim() ? slugify(body.slug, 'workspace') : suggestSlugFromName(name),
       creatorProfileId,
       now
     });
@@ -550,7 +543,7 @@ export async function createOrganizationOnboarding(
       organizationId,
       name: workspaceName,
       desiredSlug: body.workspaceSlug?.trim()
-        ? slugify(body.workspaceSlug)
+        ? slugify(body.workspaceSlug, 'workspace')
         : suggestSlugFromName(workspaceName),
       creatorProfileId: profileId,
       now

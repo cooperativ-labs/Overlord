@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 
 import { AgentIcon } from '@/components/objectives/AgentIcon.tsx';
+import { ProjectSwatch } from '@/components/projects/ProjectSwatch.tsx';
 import { RepositoryMentionTextarea } from '@/components/RepositoryMentionTextarea.tsx';
 import { cn } from '@/lib/utils';
 
@@ -201,13 +202,7 @@ export function QuickTaskBar({ defaultProjectId = null }: QuickTaskBarProps) {
               )}
             >
               {selectedProject ? (
-                <span
-                  className="h-3 w-3 rounded-[4px] border"
-                  style={{
-                    backgroundColor: selectedProject.color ?? undefined,
-                    borderColor: selectedProject.color ?? undefined
-                  }}
-                />
+                <ProjectSwatch color={selectedProject.color} allowShrink />
               ) : (
                 <span className="h-3 w-3 rounded-[4px] border border-border bg-muted" />
               )}

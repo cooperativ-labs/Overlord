@@ -1,13 +1,12 @@
 import type { Request } from 'express';
 
+import { trimmedOrNull } from '../../packages/core/service/strings.ts';
 import { ApiError } from '../errors.ts';
 
 type QueryRequest = Pick<Request, 'query'>;
 
 /** Trim a string value, treating blanks and non-strings as absent. */
-export function optionalString(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() !== '' ? value.trim() : null;
-}
+export const optionalString = trimmedOrNull;
 
 export function queryString(
   req: QueryRequest,

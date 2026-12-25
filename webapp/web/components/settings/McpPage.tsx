@@ -7,8 +7,10 @@ import { Button } from '@/components/ui/button';
 import { CopyableCode } from '@/components/ui/copyable-code';
 import { getApiBaseUrl, getAuthBaseUrl, isRemoteBackend } from '@/lib/api-base.ts';
 import { getDesktopChrome } from '@/lib/desktop-chrome';
+import { errorMessage } from '@/lib/error-message';
 import { readHostedMcpConnection } from '@/lib/hosted-mcp-connection.ts';
 import { useMeta } from '@/lib/queries';
+import { keys } from '@/lib/query-keys';
 
 function isHostedMcpBackend({
   backendMode,
@@ -185,7 +187,7 @@ export function McpPage({ onNavigateToBackend, onNavigateToTokens }: McpPageProp
   // Use that backend's copy of the issuer metadata for the second request too.
   const usesDiscovery = isCloudBackend && Boolean(apiBaseUrl || baseUrl);
   const hostedConnection = useQuery({
-    queryKey: ['hosted-mcp-connection', apiBaseUrl || baseUrl],
+    queryKey: keys.hostedMcpConnection(apiBaseUrl || baseUrl),
     queryFn: () =>
       readHostedMcpConnection(apiBaseUrl || baseUrl, {
         authorizationMetadataFromBackend: isDesktop
@@ -198,7 +200,7 @@ export function McpPage({ onNavigateToBackend, onNavigateToTokens }: McpPageProp
     ? (hostedConnection.data?.authorizationUrl ?? '')
     : `${baseUrl}/oauth/approve`;
   const unavailableValue = hostedConnection.isError
-    ? `Unavailable — ${hostedConnection.error instanceof Error ? hostedConnection.error.message : 'could not read MCP discovery'}`
+    ? `Unavailable — ${errorMessage(hostedConnection.error, 'could not read MCP discovery')}`
     : mcpEnabled
       ? 'Resolving MCP endpoint…'
       : 'Unavailable — hosted MCP is not enabled on this backend';

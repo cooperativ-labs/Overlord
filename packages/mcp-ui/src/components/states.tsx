@@ -106,7 +106,7 @@ export function ReadOnlyNotice({ children }: { children: ReactNode }) {
   );
 }
 
-const BANNER_TONES = {
+export const BANNER_TONES = {
   info: 'bg-sky-500/14 text-sky-800 dark:text-sky-300',
   warning: 'bg-amber-500/18 text-amber-900 dark:bg-amber-500/15 dark:text-amber-300',
   danger: 'bg-red-500/10 text-red-800 dark:bg-red-500/16 dark:text-red-300'

@@ -9,6 +9,7 @@ import { useContext, useMemo, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { relativeTime } from '@/lib/format-date';
+import { useCopyToClipboard } from '@/lib/hooks/use-copy-to-clipboard';
 import { ResourceAccountContext } from '@/lib/resource-account';
 import { cn } from '@/lib/utils';
 
@@ -16,6 +17,7 @@ import { MissionBox, MissionChip, type Owners, useAttribution } from './attribut
 import { parseUnifiedDiff } from './diff-parse.ts';
 import { DiffFileView, type DiffLayout, DiffLayoutToggle } from './DiffView.tsx';
 import { ReadNotice } from './FilesView.tsx';
+import { shortSha } from './git-format.ts';
 import { type Binding, readData, readOptions, readProblem, useRead } from './git-reads.ts';
 
 const REF_TONE: Record<RepositoryCommitSummary['refs'][number]['kind'], string> = {
@@ -31,10 +33,6 @@ const FILE_TONE: Record<string, string> = {
   A: 'text-emerald-700 dark:text-emerald-400',
   D: 'text-red-700 dark:text-red-400'
 };
-
-function shortSha(sha: string) {
-  return sha.slice(0, 8);
-}
 
 function CommitDetail({
   projectId,
@@ -54,7 +52,7 @@ function CommitDetail({
 }) {
   const [layout, setLayout] = useState<DiffLayout>('unified');
   const [focusPath, setFocusPath] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const { copied, copy } = useCopyToClipboard();
   const read = useRead(projectId, { ...binding, operation: 'commit', commit: sha });
   const detail = readData<RepositoryCommitData>(read);
   const diffFiles = useMemo(() => (detail ? parseUnifiedDiff(detail.diff) : []), [detail]);
@@ -84,7 +82,7 @@ function CommitDetail({
             variant="outline"
             size="xs"
             onClick={() => {
-              void navigator.clipboard?.writeText(commit.sha).then(() => setCopied(true));
+              void copy(commit.sha).catch(() => {});
             }}
           >
             <Copy className="h-3 w-3" aria-hidden="true" />
@@ -111,7 +109,9 @@ function CommitDetail({
             <>
               {' '}
               · {commit.parents.length > 1 ? 'parents' : 'parent'}{' '}
-              <span className="font-mono">{commit.parents.map(shortSha).join(', ')}</span>
+              <span className="font-mono">
+                {commit.parents.map(parent => shortSha(parent)).join(', ')}
+              </span>
             </>
           )}
         </p>

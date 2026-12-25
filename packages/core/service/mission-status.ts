@@ -20,6 +20,7 @@ import { isManualAgentKey } from './manual-agent.js';
 import { getMissionSummary } from './missions.js';
 import { requestCoordination } from './orchestrations.js';
 import { readInterruption } from './session-interruption.js';
+import { sqlPlaceholders } from './util.js';
 
 const cursorLifetime = 86_400_000;
 
@@ -235,7 +236,7 @@ async function snapshot(ctx: ServiceContext, missionId: string, controls: Contro
     LEFT JOIN mission_events we ON we.id = (SELECT id FROM mission_events
       WHERE session_id=s.id AND workspace_id=o.workspace_id ORDER BY created_at DESC, id DESC LIMIT 1)
     LEFT JOIN mission_events e ON e.id = (SELECT id FROM mission_events
-      WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND type IN (${UPDATE_EVENT_TYPES.map(() => '?').join(',')})
+      WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND type IN (${sqlPlaceholders(UPDATE_EVENT_TYPES.length)})
       ORDER BY created_at DESC, id DESC LIMIT 1)
     LEFT JOIN deliveries d ON d.id = (SELECT id FROM deliveries
       WHERE objective_id=o.id AND workspace_id=o.workspace_id AND mission_id=o.mission_id AND deleted_at IS NULL ORDER BY delivered_at DESC, id DESC LIMIT 1)

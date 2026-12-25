@@ -1,3 +1,4 @@
+import { trimmedOrNull } from '@overlord/core/service/strings';
 import { type ChildProcess, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -62,31 +63,27 @@ export type CodexLiveModels = {
 const MAX_MODEL_PAGES = 10;
 const QUERY_TIMEOUT_MS = 15_000;
 
-function stringOrNull(value: unknown): string | null {
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
-}
-
 /** Map one `model/list` page entry; hidden models and entries without an id are dropped. */
 export function parseCodexModel(raw: unknown): CodexLiveModel | null {
   const model = asRecord(raw);
   if (model.hidden === true) return null;
   // `model` is the slug Codex accepts as `--model`; `id` has matched it on every observed
   // release, but the slug is what a launch passes.
-  const id = stringOrNull(model.model) ?? stringOrNull(model.id);
+  const id = trimmedOrNull(model.model) ?? trimmedOrNull(model.id);
   if (!id) return null;
   const efforts = Array.isArray(model.supportedReasoningEfforts)
     ? model.supportedReasoningEfforts
         .map(entry =>
-          typeof entry === 'string' ? entry.trim() : stringOrNull(asRecord(entry).reasoningEffort)
+          typeof entry === 'string' ? entry.trim() : trimmedOrNull(asRecord(entry).reasoningEffort)
         )
         .filter((effort): effort is string => Boolean(effort))
     : [];
   const reasoningOptions = Array.from(new Set(efforts));
-  const defaultEffort = stringOrNull(model.defaultReasoningEffort);
+  const defaultEffort = trimmedOrNull(model.defaultReasoningEffort);
   return {
     id,
-    displayName: stringOrNull(model.displayName) ?? id,
-    description: stringOrNull(model.description),
+    displayName: trimmedOrNull(model.displayName) ?? id,
+    description: trimmedOrNull(model.description),
     reasoningOptions,
     defaultReasoningEffort:
       defaultEffort && (reasoningOptions.length === 0 || reasoningOptions.includes(defaultEffort))
@@ -117,12 +114,12 @@ export function parseCodexProviders(raw: unknown): {
   const providers = (Array.isArray(record.data) ? record.data : [])
     .map(entry => {
       const provider = asRecord(entry);
-      const id = stringOrNull(provider.id);
+      const id = trimmedOrNull(provider.id);
       // `baseUrl` and `settings` are deliberately not kept: they can carry a private endpoint.
-      return id ? { id, name: stringOrNull(provider.name) ?? id } : null;
+      return id ? { id, name: trimmedOrNull(provider.name) ?? id } : null;
     })
     .filter((provider): provider is CodexLiveProvider => provider !== null);
-  return { providers, defaultProviderId: stringOrNull(record.defaultProviderId) };
+  return { providers, defaultProviderId: trimmedOrNull(record.defaultProviderId) };
 }
 
 /**
@@ -134,8 +131,8 @@ export function parseAccountSummary(raw: unknown): CodexAccountSummary {
   const record = asRecord(raw);
   const account = asRecord(record.account);
   return {
-    type: stringOrNull(account.type),
-    planType: stringOrNull(account.planType),
+    type: trimmedOrNull(account.type),
+    planType: trimmedOrNull(account.planType),
     requiresOpenaiAuth: record.requiresOpenaiAuth === true
   };
 }
@@ -217,7 +214,7 @@ export async function queryCodexLiveModels({
         includeHidden: false
       });
       pages.push(result);
-      cursor = stringOrNull(asRecord(result).nextCursor);
+      cursor = trimmedOrNull(asRecord(result).nextCursor);
       if (!cursor) break;
     }
 
@@ -280,7 +277,7 @@ function errorMessage(error: unknown): string {
 
 function describeQueryError(error: unknown): string {
   if (error instanceof RpcError) {
-    const type = stringOrNull(asRecord(error.data).type);
+    const type = trimmedOrNull(asRecord(error.data).type);
     return type ? `${error.message} (${type})` : error.message;
   }
   return errorMessage(error);

@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { existsSync, opendirSync, rmSync } from 'node:fs';
 import path from 'node:path';
 
@@ -7,6 +6,7 @@ import { resolveGlobalDataDir } from './config.js';
 import {
   canonicalDirectory,
   ensureOwnerOnlyDirectory,
+  globalStatePath,
   readBoundedUtf8File,
   writeOwnerOnlyFileAtomically
 } from './local-file-storage.js';
@@ -18,6 +18,7 @@ import {
 // objectives on the same mission cannot reuse each other's key. There is no
 // mission-only cache: an objective identity or an explicit session key is required.
 
+const SESSION_KEY_DIR = 'protocol-session-keys';
 const MAX_SESSION_KEY_CACHE_FILE_BYTES = 4 * 1024;
 const MAX_SESSION_KEY_CACHE_SCAN_ENTRIES = 4_096;
 
@@ -33,20 +34,18 @@ function sessionKeyCachePath({
   launchChannelId?: string;
 }): string {
   const resolved = canonicalDirectory(workingDirectory);
-  const objectiveKey = `${resolved}\0${missionId}\0${objectiveId.trim()}`;
-  const material = launchChannelId ? `${objectiveKey}\0${launchChannelId}` : objectiveKey;
-  const key = createHash('sha256').update(material).digest('hex');
-  return path.join(resolveGlobalDataDir(), 'protocol-session-keys', key);
+  const parts = [resolved, missionId, objectiveId.trim()];
+  if (launchChannelId) parts.push(launchChannelId);
+  return globalStatePath(SESSION_KEY_DIR, parts);
 }
 
 // The opaque orchestration UUID names one workspace and owner on this backend.
 // Partition additionally by the exact login credential, including token changes.
 export function coordinatorCache(backendUrl: string, missionId: string, orchestrationId: string) {
   const credential = resolveAuthBearerToken({ backendUrl }) ?? 'loopback';
-  const name = createHash('sha256')
-    .update(JSON.stringify([backendUrl, credential, missionId, orchestrationId]))
-    .digest('hex');
-  const filePath = path.join(resolveGlobalDataDir(), 'protocol-coordinator-keys', name);
+  const filePath = globalStatePath('protocol-coordinator-keys', [
+    JSON.stringify([backendUrl, credential, missionId, orchestrationId])
+  ]);
   return {
     read: () => readSessionKeyFile(filePath),
     write: (sessionKey: string) => writeSessionKeyFile({ filePath, sessionKey })
@@ -142,7 +141,7 @@ export function clearCachedSessionKey({
     const files = new Set<string>();
     const trimmedSessionKey = sessionKey?.trim();
     if (trimmedSessionKey) {
-      const cacheDir = path.join(resolveGlobalDataDir(), 'protocol-session-keys');
+      const cacheDir = path.join(resolveGlobalDataDir(), SESSION_KEY_DIR);
       if (existsSync(cacheDir)) {
         const directory = opendirSync(cacheDir);
         let scanned = 0;

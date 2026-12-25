@@ -21,6 +21,10 @@ import type {
 } from '@overlord/contract';
 import { type DatabaseClient } from '@overlord/database';
 
+import { parseJsonRecord } from '../packages/core/service/records.ts';
+import { trimmedOrNull } from '../packages/core/service/strings.ts';
+import { sqlPlaceholders } from '../packages/core/service/util.ts';
+
 import {
   findActiveMembershipId,
   getAuthorizedWorkspacesContext,
@@ -50,18 +54,9 @@ interface OrganizationRow {
   revision: number;
 }
 
-function parseSettings(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
-
 function logoUrlFromSettings(raw: string): string | null {
-  const value = parseSettings(raw).logoUrl;
-  return typeof value === 'string' && value.trim() ? value.trim() : null;
+  const value = parseJsonRecord(raw).logoUrl;
+  return trimmedOrNull(value);
 }
 
 async function workspaceCountForOrganization(
@@ -214,7 +209,7 @@ export async function updateOrganization(
 
   await client.transaction(async tx => {
     const existing = await getOrganizationRow(id, tx);
-    const settings = parseSettings(existing.settings_json);
+    const settings = parseJsonRecord(existing.settings_json);
     const changed: string[] = [];
     let name = existing.name;
 
@@ -296,7 +291,7 @@ async function loadOrganizationAdmins(
 ): Promise<OrganizationAdminDto[]> {
   const profileIds = await listOrganizationAdminProfileIds(organizationId, client);
   if (profileIds.length === 0) return [];
-  const placeholders = profileIds.map(() => '?').join(', ');
+  const placeholders = sqlPlaceholders(profileIds.length);
   const rows = await client.all<OrganizationAdminRow>(
     `SELECT id AS user_id, display_name, handle, email, metadata_json
        FROM profiles

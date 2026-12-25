@@ -1,3 +1,5 @@
+import { trimmedOrNull } from '@overlord/core/service/strings';
+
 import { CliError } from './errors.js';
 
 export type ParsedArgs = {
@@ -60,6 +62,11 @@ export function flagValue(flags: Map<string, string | true>, name: string): stri
   const value = flags.get(name);
   if (value === true || value === undefined) return undefined;
   return value;
+}
+
+/** A flag's trimmed value, or null when it is missing, bare or blank. */
+export function flagTrimmed(flags: Map<string, string | true>, name: string): string | null {
+  return trimmedOrNull(flags.get(name));
 }
 
 export function flagBoolean(flags: Map<string, string | true>, name: string): boolean {

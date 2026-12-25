@@ -44,7 +44,8 @@ const EMPTY_EVIDENCE: ObjectiveEvidence = Object.freeze({
   terminalSessions: []
 }) as ObjectiveEvidence;
 
-function newestFirst<T>(items: readonly T[], at: (item: T) => string): T[] {
+/** A copy of `items` sorted by their ISO timestamp, newest first. */
+export function newestFirst<T>(items: readonly T[], at: (item: T) => string): T[] {
   return [...items].sort((a, b) => at(b).localeCompare(at(a)));
 }
 

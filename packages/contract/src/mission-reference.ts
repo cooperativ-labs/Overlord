@@ -10,6 +10,8 @@
  * is true.
  */
 
+import { isUuid } from './uuid.js';
+
 export const MISSION_REFERENCE_MIN_LENGTH = 8;
 export const MISSION_REFERENCE_MAX_LENGTH = 512;
 export const MISSION_REFERENCE_DEFAULT_LIMIT = 50;
@@ -94,7 +96,6 @@ export interface KnowledgebaseFeatureIdentity {
 }
 
 const WORKSPACE_SLUG = /^[a-z0-9][a-z0-9-]{0,62}$/;
-const NODE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const FEATURE_REFERENCE =
   /^kb-feature:(https?:\/\/[^/\s]+)\/([a-z0-9][a-z0-9-]{0,62})\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
@@ -113,7 +114,7 @@ export function normalizeKnowledgebaseFeatureIdentity(
   }
   const workspace = identity.workspace;
   const nodeId = identity.nodeId.toLowerCase();
-  if (!WORKSPACE_SLUG.test(workspace) || !NODE_UUID.test(nodeId)) return null;
+  if (!WORKSPACE_SLUG.test(workspace) || !isUuid(nodeId)) return null;
   return { origin, workspace, nodeId };
 }
 

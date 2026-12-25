@@ -483,7 +483,7 @@ test('stages, unstages, discards with confirmation and commits the reviewed stag
 
   next = writeResult('ok', { commit: { sha: 'd'.repeat(40), subject: 'Ship the change' } });
   fireEvent.click(screen.getByRole('button', { name: 'Commit 1 file' }));
-  assert.ok(await screen.findByText(/Committed ddddddd · Ship the change/));
+  assert.ok(await screen.findByText(/Committed dddddddd · Ship the change/));
   assert.equal(
     (screen.getByRole('textbox', { name: /Commit to main/ }) as HTMLInputElement).value,
     ''

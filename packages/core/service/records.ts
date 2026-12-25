@@ -15,3 +15,8 @@ export function parseMetadataJson(json: string): Record<string, unknown> {
     return {};
   }
 }
+
+/** Like `parseMetadataJson`, but also accepts a value the driver already parsed (Postgres jsonb). */
+export function parseJsonRecord(value: unknown): Record<string, unknown> {
+  return typeof value === 'string' ? parseMetadataJson(value) : asRecord(value);
+}

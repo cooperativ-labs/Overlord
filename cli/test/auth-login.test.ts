@@ -8,6 +8,7 @@ import {
   authCredentialsPath,
   readStoredAuthCredentials,
   resolveAuthBearerToken,
+  resolveAuthCredential,
   writeStoredAuthCredentials
 } from '../src/auth-credentials.ts';
 import {
@@ -158,6 +159,38 @@ test('createFullUserTokenFromSession captures the backend expiry when present', 
     assert.equal(token.expiresAt, expiry);
   } finally {
     globalThis.fetch = originalFetch;
+  }
+});
+
+test('a stored token is only resolved for the backend it belongs to', () => {
+  const previousHome = process.env.OVLD_HOME;
+  process.env.OVLD_HOME = mkdtempSync(path.join(tmpdir(), 'overlord-auth-'));
+
+  try {
+    writeStoredAuthCredentials({
+      type: 'user_token',
+      token: 'out_stored',
+      backendUrl: 'https://one.example/'
+    });
+
+    const resolve = (backendUrl?: string) => {
+      const { source, token, storedBackendUrl } = resolveAuthCredential({ backendUrl, env: {} });
+      return { source, token, storedBackendUrl };
+    };
+    // Read back rather than assumed: the shared writer normalises the URL it stores.
+    const storedBackendUrl = readStoredAuthCredentials()?.backendUrl;
+    const match = { source: 'stored', token: 'out_stored', storedBackendUrl };
+    const mismatch = { source: 'stored_mismatch', token: null, storedBackendUrl };
+
+    assert.deepEqual(resolve('https://one.example'), match);
+    assert.deepEqual(resolve('https://one.example//'), match);
+    assert.deepEqual(resolve(), match);
+    assert.deepEqual(resolve('https://two.example'), mismatch);
+    assert.deepEqual(resolve('http://one.example'), mismatch);
+    assert.deepEqual(resolve(''), mismatch);
+  } finally {
+    if (previousHome === undefined) delete process.env.OVLD_HOME;
+    else process.env.OVLD_HOME = previousHome;
   }
 });
 

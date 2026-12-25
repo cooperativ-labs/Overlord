@@ -1,9 +1,8 @@
-import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import path from 'node:path';
 
-import { resolveGlobalDataDir } from '../config.js';
-import { writeOwnerOnlyFileAtomically } from '../local-file-storage.js';
+import { globalStatePath, writeOwnerOnlyFileAtomically } from '../local-file-storage.js';
+
+const CHANNEL_DIR = 'agent-session-channels';
 
 /**
  * The channel bootstrap: where the scoped credential lives locally, and where it must not.
@@ -37,10 +36,6 @@ export type ChannelBootstrap = {
   source: 'env' | 'cache';
 };
 
-function credentialDir(): string {
-  return path.join(resolveGlobalDataDir(), 'agent-session-channels');
-}
-
 /**
  * Channel ids are hashed into the filename rather than used directly.
  *
@@ -49,8 +44,7 @@ function credentialDir(): string {
  * that can stat the directory even if it cannot read the files.
  */
 function credentialPath(channelId: string): string {
-  const key = createHash('sha256').update(channelId).digest('hex');
-  return path.join(credentialDir(), key);
+  return globalStatePath(CHANNEL_DIR, [channelId]);
 }
 
 export function writeChannelCredential({

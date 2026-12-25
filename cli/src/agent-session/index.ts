@@ -1,4 +1,4 @@
-import { parseArgs } from '../args.js';
+import { flagTrimmed, parseArgs } from '../args.js';
 import { CliError } from '../errors.js';
 import { printJson } from '../output.js';
 
@@ -127,10 +127,7 @@ async function runSidecarCommand({
     });
   }
 
-  const flag = (name: string): string | null => {
-    const value = parsed.flags.get(name);
-    return typeof value === 'string' && value.trim() ? value.trim() : null;
-  };
+  const flag = (name: string) => flagTrimmed(parsed.flags, name);
   const { runCodexAppServerSidecar } = await import('./codex-app-server/index.js');
   const approval = flag('--approval-policy');
   const sandbox = flag('--sandbox');
@@ -167,10 +164,7 @@ async function runAttachCommand({
   primaryCommand: string;
 }): Promise<void> {
   const parsed = parseArgs(args);
-  const flag = (name: string): string | null => {
-    const value = parsed.flags.get(name);
-    return typeof value === 'string' && value.trim() ? value.trim() : null;
-  };
+  const flag = (name: string) => flagTrimmed(parsed.flags, name);
   const waitFlag = flag('--wait-ms');
   const waitMs = waitFlag ? Number.parseInt(waitFlag, 10) : 120_000;
   const { runCodexRemoteTui, waitForAttachTarget } = await import('./codex-app-server/attach.js');

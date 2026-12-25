@@ -42,10 +42,14 @@ export type LocalExecutionTarget = {
   terminalProfile: TerminalProfile;
 };
 
-function requireActor(ctx: ServiceContext): string {
+/**
+ * The workspace user whose execution-target `noun` (settings, preferences) are
+ * being stored, or ServiceError 409 `no_actor` when the context has none.
+ */
+export function requireExecutionTargetActor(ctx: ServiceContext, noun: string): string {
   if (!ctx.actorWorkspaceUserId) {
     throw new ServiceError(
-      'No active workspace user to store execution-target settings for',
+      `No active workspace user to store execution-target ${noun} for`,
       'no_actor',
       409
     );
@@ -704,7 +708,7 @@ export async function updateTerminalProfile({
     ctx,
     what: 'Terminal settings are stored per execution target.'
   });
-  requireActor(ctx);
+  requireExecutionTargetActor(ctx, 'settings');
   if (!target.preferenceId) {
     throw new ServiceError(
       'No active profile to store execution-target settings for',
@@ -770,7 +774,7 @@ export async function updateActorLaunchSessionDefaults({
   openViewerOnLaunch?: boolean | null;
   worktreeBranchAutomationEnabled?: boolean | null;
 }): Promise<LaunchSessionDefaults> {
-  requireActor(ctx);
+  requireExecutionTargetActor(ctx, 'settings');
   const profileId = await actorProfileId(ctx);
   if (!profileId) {
     throw new ServiceError(

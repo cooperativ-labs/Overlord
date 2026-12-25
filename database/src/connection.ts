@@ -26,6 +26,14 @@ import {
 export type OverlordDatabase = BetterSqlite3Database;
 
 /**
+ * What {@link migrateDatabase} did with one migration file: `applied`,
+ * `applied-pending` (ran before the `schema_migrations` ledger existed; its
+ * ledger row is written once a later file creates the ledger), or `skipped`
+ * (already recorded with a matching checksum).
+ */
+export type MigrationOutcome = 'applied' | 'applied-pending' | 'skipped';
+
+/**
  * The SQLite migrations ship inside this package (`@overlord/database`) and are
  * resolved relative to this module, so the lookup works identically when run
  * from TypeScript source, from the compiled `dist/`, or from a copy bundled into
@@ -62,7 +70,7 @@ function applyMigration(
   db: OverlordDatabase,
   migration: ReturnType<typeof loadMigrationSql>,
   inRetirementTransaction = false
-): void {
+): 'applied' | 'skipped' {
   const applied = resolveAppliedMigrationSqlite({ db, migration });
 
   if (applied) {
@@ -72,7 +80,7 @@ function applyMigration(
           `(stored ${applied.checksum}, file ${migration.checksum}).`
       );
     }
-    return;
+    return 'skipped';
   }
 
   if (migration.version === RETIRE_LEGACY_CREDENTIALS_VERSION && !inRetirementTransaction)
@@ -90,6 +98,7 @@ function applyMigration(
     migration.checksum,
     new Date().toISOString()
   );
+  return 'applied';
 }
 
 /** A failed table rebuild must not leave its transaction or FK override active. */
@@ -126,6 +135,8 @@ interface MigrateDatabaseOptions {
    * this same runner.
    */
   stopBeforeVersion?: string;
+  /** Called once per migration file, in order, with what the runner did. */
+  onMigration?: (fileName: string, outcome: MigrationOutcome) => void;
 }
 
 /**
@@ -167,6 +178,7 @@ function applyPendingMigrations(db: OverlordDatabase, options: MigrateDatabaseOp
         .get();
       if (!createdSchema) {
         pendingMigrationRecords.push(migration);
+        options.onMigration?.(fileName, 'applied-pending');
         continue;
       }
       for (const pending of [...pendingMigrationRecords, migration]) {
@@ -182,9 +194,11 @@ function applyPendingMigrations(db: OverlordDatabase, options: MigrateDatabaseOp
         );
       }
       pendingMigrationRecords.length = 0;
+      options.onMigration?.(fileName, 'applied');
       continue;
     }
-    applyMigration(db, migration);
+    const outcome = applyMigration(db, migration);
+    options.onMigration?.(fileName, outcome);
   }
 }
 

@@ -511,7 +511,7 @@ async function recordFetch(ctx: ServiceContext, who: Participant, rows: MessageR
   );
   if (!pending.length) return;
   await ctx.db.run(
-    `UPDATE orchestration_messages SET fetched_at = ? WHERE id IN (${pending.map(() => '?').join(',')})`,
+    `UPDATE orchestration_messages SET fetched_at = ? WHERE id IN (${sqlPlaceholders(pending.length)})`,
     [now, ...pending.map(row => row.id)]
   );
   for (const row of pending) row.fetched_at = now;
@@ -610,14 +610,14 @@ export async function acknowledgeMailbox(
     const now = nowIso();
     const rows = await tx.db.all<Pick<MessageRow, 'id' | 'acknowledged_at' | 'undeliverable_at'>>(
       `SELECT m.id, m.acknowledged_at, ${undeliverable} AS undeliverable_at
-       ${messagesFrom} WHERE ${inboxScope} AND m.id IN (${ids.map(() => '?').join(',')}) ORDER BY m.sequence`,
+       ${messagesFrom} WHERE ${inboxScope} AND m.id IN (${sqlPlaceholders(ids.length)}) ORDER BY m.sequence`,
       [now, who.orchestrationId, who.endpoint, ...ids]
     );
     if (rows.length !== ids.length || rows.some(row => row.undeliverable_at))
       throw new CoordinationError('not_found', 404);
     await tx.db.run(
       `UPDATE orchestration_messages SET acknowledged_at = ? WHERE acknowledged_at IS NULL
-       AND id IN (${ids.map(() => '?').join(',')})`,
+       AND id IN (${sqlPlaceholders(ids.length)})`,
       [now, ...ids]
     );
     const times = new Map(rows.map(row => [row.id, toIsoOrNull(row.acknowledged_at) ?? now]));

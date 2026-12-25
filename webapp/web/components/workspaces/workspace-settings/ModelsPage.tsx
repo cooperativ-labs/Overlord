@@ -541,7 +541,7 @@ export function ModelsPage({ open, workspaceId }: ModelsPageProps) {
   if (catalog.isError || !catalog.data) {
     return (
       <p className="text-sm text-destructive">
-        {(catalog.error as Error | undefined)?.message ?? 'Model catalog is unavailable right now.'}
+        {errorMessage(catalog.error, 'Model catalog is unavailable right now.')}
       </p>
     );
   }

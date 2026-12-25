@@ -21,7 +21,7 @@ import {
   retireEmptyRunQueues,
   RUN_QUEUE_DISPATCH_JOB_TYPE
 } from '../packages/core/service/run-queue.ts';
-import { nowIso } from '../packages/core/service/util.ts';
+import { nowIso, sqlPlaceholders } from '../packages/core/service/util.ts';
 import type { ClaimedWorkerJob } from '../packages/core/service/worker-jobs.ts';
 
 import { buildWebappServiceContextForWorkspace, requireDatabaseClient } from './db.ts';
@@ -140,7 +140,7 @@ export async function dispatchProjectRunQueues(
     [projectId]
   );
   const objectiveRows = await db.all<ObjectiveRow>(
-    `SELECT o.id, o.state, o.instruction_text, o.assigned_agent, o.model, o.reasoning_effort, o.launch_config_json, o.mission_id, o.project_id, o.workspace_id, o.deleted_at FROM objectives o WHERE o.id IN (${entries.map(() => '?').join(',') || "''"})`,
+    `SELECT o.id, o.state, o.instruction_text, o.assigned_agent, o.model, o.reasoning_effort, o.launch_config_json, o.mission_id, o.project_id, o.workspace_id, o.deleted_at FROM objectives o WHERE o.id IN (${sqlPlaceholders(entries.length) || "''"})`,
     entries.map(e => e.objective_id)
   );
   const objectives: Record<
@@ -171,7 +171,7 @@ export async function dispatchProjectRunQueues(
   const workspaceId = entries[0]?.workspace_id ?? null;
   const missionRows = missionIds.length
     ? await db.all<MissionRow>(
-        `SELECT id, allow_parallel_objectives FROM missions WHERE id IN (${missionIds.map(() => '?').join(',')}) AND deleted_at IS NULL`,
+        `SELECT id, allow_parallel_objectives FROM missions WHERE id IN (${sqlPlaceholders(missionIds.length)}) AND deleted_at IS NULL`,
         missionIds
       )
     : [];

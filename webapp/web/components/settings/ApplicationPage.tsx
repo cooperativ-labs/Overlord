@@ -10,6 +10,10 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select';
+import {
+  readDefaultProjectWindowSetting,
+  writeDefaultProjectWindowMinutes
+} from '@/lib/default-project-window';
 const themeOptions = [
   { value: 'light', label: 'Light' },
   { value: 'dark', label: 'Dark' },
@@ -18,9 +22,7 @@ const themeOptions = [
 
 export function ApplicationPage() {
   const { theme, setTheme } = useTheme();
-  const [projectWindowMinutes, setProjectWindowMinutes] = useState(
-    () => window.localStorage.getItem('overlord.defaultProjectWindowMinutes') ?? '15'
-  );
+  const [projectWindowMinutes, setProjectWindowMinutes] = useState(readDefaultProjectWindowSetting);
 
   return (
     <div className="space-y-6">
@@ -67,7 +69,7 @@ export function ApplicationPage() {
             setProjectWindowMinutes(value);
             const parsed = Number(value);
             if (Number.isFinite(parsed) && parsed >= 0) {
-              window.localStorage.setItem('overlord.defaultProjectWindowMinutes', String(parsed));
+              writeDefaultProjectWindowMinutes(parsed);
             }
           }}
         />

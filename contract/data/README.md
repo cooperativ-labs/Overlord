@@ -3759,13 +3759,13 @@ Migration rules:
   and checks its recorded checksum. Extension migrations are recorded directly
   under their filename-derived component. The runner does not reassign rows
   from the core ledger.
-- Every SQLite runner holds a cross-process lock while it reads the ledger and
+- The SQLite runner holds a cross-process lock while it reads the ledger and
   applies migrations. A second process waits, then finds the versions recorded
   and skips them. The lock is an exclusive transaction on the empty SQLite file
   `<database file>.migrate-lock`. It ends when its holder exits or crashes. The
   file stays in place and must not be deleted while a process may be migrating.
   In-memory databases take no lock.
-  See [ADR 0195](../decisions/0195-serialize-sqlite-migrations.md).
+  See [ADR 0196](../decisions/0196-serialize-sqlite-migrations.md).
 - Extension-owned tables must use a reserved prefix such as `ext_<extension_name>_`.
 - Migrations are forward-only by default. Recovery should use backup/restore or a new corrective migration.
 

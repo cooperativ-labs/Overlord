@@ -9,6 +9,7 @@ import {
   type AgentModelSelection,
   MANUAL_AGENT_KEY
 } from '@/components/objectives/AgentModelSelector.tsx';
+import { groupProjectsByWorkspace } from '@/lib/group-projects-by-workspace.ts';
 import {
   executionTargetAvailability,
   objectiveResourceConnection
@@ -134,13 +135,7 @@ export function useInboxCardState({
   });
 
   const projectGroups = useMemo(
-    () =>
-      workspaces
-        .map(workspace => ({
-          workspace,
-          projects: projects.filter(project => project.workspaceId === workspace.id)
-        }))
-        .filter(group => group.projects.length > 0),
+    () => groupProjectsByWorkspace(workspaces, projects),
     [projects, workspaces]
   );
   const catalog = catalogQ.data ?? null;

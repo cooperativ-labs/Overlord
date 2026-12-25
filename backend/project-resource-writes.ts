@@ -7,6 +7,7 @@ import {
 } from '@overlord/contract';
 import { projectResourceWriteRequestSchema } from '@overlord/contract/api';
 
+import { canonicalJson } from '../packages/core/service/delivery-finalization.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
 import {
   isCommitId,
@@ -228,19 +229,7 @@ function sameRequest(stored: Record<string, unknown>, request: ProjectResourceWr
   delete rest.resourceId;
   delete rest.agentPaths;
   delete rest.agentWorktrees;
-  return JSON.stringify(sortKeys(rest)) === JSON.stringify(sortKeys(request));
-}
-
-function sortKeys(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(sortKeys);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value as Record<string, unknown>)
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, entry]) => [key, sortKeys(entry)])
-    );
-  }
-  return value;
+  return canonicalJson(rest) === canonicalJson(request);
 }
 
 /**

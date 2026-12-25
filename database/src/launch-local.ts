@@ -1,106 +1,17 @@
-import { mkdirSync, readdirSync, readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-import { SCHEMA_CONTRACT_VERSION } from './constants.js';
-import { resolveGlobalDatabasePath } from './local-paths.js';
 import {
-  MIGRATION_FILE_PATTERN,
-  migrationChecksum,
-  migrationComponent
-} from './migration-files.js';
-import { finalizeMigrationSqlite } from './migration-finalizers.js';
-import {
-  knownMigrationVersions,
-  pruneObsoleteMigrationLedgerSqlite,
-  resolveAppliedMigrationSqlite
-} from './migration-ledger.js';
-import { withMigrationLock } from './migration-lock.js';
-import {
-  applyLegacyCredentialRetirementSqlite,
-  RETIRE_LEGACY_CREDENTIALS_VERSION,
-  retireLegacyCredentialsSqlite
-} from './retire-legacy-credentials.js';
+  migrateDatabase,
+  type MigrationOutcome,
+  openDatabase,
+  type OverlordDatabase,
+  resolveDefaultDatabasePath
+} from './connection.js';
 
-type BetterSqlite3Constructor = typeof import('better-sqlite3');
-type DatabaseInstance = import('better-sqlite3').Database;
-
-type Migration = {
-  version: string;
-  component: string;
-  fileName: string;
-  sql: string;
-  checksum: string;
-};
-
-/** Migrations ship inside this package; resolve them relative to this module. */
-const migrationsDir = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..',
-  'sqlite',
-  'migrations'
-);
-
-function resolveDatabasePath(): string {
-  const explicitPath = process.env.OVERLORD_SQLITE_PATH;
-  if (explicitPath) {
-    return path.isAbsolute(explicitPath) ? explicitPath : path.resolve(process.cwd(), explicitPath);
-  }
-  // Default to the per-user global database (`~/.ovld/Overlord.sqlite`) so the
-  // launcher targets the same database a globally installed `ovld` would use.
-  return resolveGlobalDatabasePath();
-}
-
-function loadMigration(fileName: string): Migration {
-  const version = fileName.split('_', 1)[0];
-  if (!version) {
-    throw new Error(`Migration ${fileName} does not start with a version.`);
-  }
-
-  const filePath = path.join(migrationsDir, fileName);
-  const sql = readFileSync(filePath, 'utf8');
-
-  return {
-    version,
-    component: migrationComponent(fileName),
-    fileName,
-    sql,
-    checksum: migrationChecksum(sql)
-  };
-}
-
-function listMigrationFiles(): string[] {
-  return readdirSync(migrationsDir)
-    .filter(fileName => MIGRATION_FILE_PATTERN.test(fileName))
-    .sort((left, right) => left.localeCompare(right));
-}
-
-function applyMigration(
-  db: DatabaseInstance,
-  migration: Migration,
-  inRetirementTransaction = false
-): 'applied' | 'skipped' {
-  const applied = resolveAppliedMigrationSqlite({ db, migration });
-
-  if (applied) {
-    if (applied.checksum !== migration.checksum) {
-      throw new Error(
-        `Migration ${migration.version} was already applied with a different checksum.`
-      );
-    }
-    return 'skipped';
-  }
-
-  if (migration.version === RETIRE_LEGACY_CREDENTIALS_VERSION && !inRetirementTransaction)
-    return applyLegacyCredentialRetirementSqlite(db, () => applyMigration(db, migration, true));
-  if (inRetirementTransaction) retireLegacyCredentialsSqlite(db, migration.sql);
-  else db.exec(migration.sql);
-  finalizeMigrationSqlite(db, migration);
-  recordMigration(db, migration);
-
-  return 'applied';
-}
-
+/**
+ * Explain the common "native addon built for another platform" failure. Kept
+ * here rather than in the shared loader because the remedy (reinstall
+ * `node_modules`) only applies to a source checkout, not to the packaged CLI or
+ * desktop app.
+ */
 function describeNativeModuleError(error: unknown): string | null {
   if (!(error instanceof Error)) {
     return null;
@@ -115,17 +26,16 @@ function describeNativeModuleError(error: unknown): string | null {
       'Suggested fix:',
       '  rm -rf node_modules',
       '  yarn install',
-      'Then rerun `yarn start:local`.'
+      'Then rerun `yarn db:start`.'
     ].join('\n');
   }
 
   return null;
 }
 
-async function loadBetterSqlite3(): Promise<BetterSqlite3Constructor> {
+function openLocalDatabase(databasePath: string): OverlordDatabase {
   try {
-    const module = (await import('better-sqlite3')) as { default: BetterSqlite3Constructor };
-    return module.default;
+    return openDatabase({ databasePath });
   } catch (error) {
     const message = describeNativeModuleError(error);
     if (message) {
@@ -135,55 +45,22 @@ async function loadBetterSqlite3(): Promise<BetterSqlite3Constructor> {
   }
 }
 
-async function openDatabase(databasePath: string): Promise<DatabaseInstance> {
-  try {
-    const Database = await loadBetterSqlite3();
-    return new Database(databasePath);
-  } catch (error) {
-    const message = describeNativeModuleError(error);
-    if (message) {
-      throw new Error(message, { cause: error });
-    }
-    throw error;
-  }
-}
-
-async function main(): Promise<void> {
-  const databasePath = resolveDatabasePath();
-  mkdirSync(path.dirname(databasePath), { recursive: true });
-
-  const db = await openDatabase(databasePath);
-  db.pragma('foreign_keys = ON');
-  db.pragma('busy_timeout = 5000');
-  db.pragma('journal_mode = WAL');
-
-  const migrations = listMigrationFiles().map(loadMigration);
+function main(): void {
+  // `OVERLORD_SQLITE_PATH`, else the per-user global database
+  // (`~/.ovld/Overlord.sqlite`) a globally installed `ovld` would use.
+  const databasePath = resolveDefaultDatabasePath();
+  const db = openLocalDatabase(databasePath);
   const results: string[] = [];
 
   try {
-    withMigrationLock(db, () => {
-      if (hasSchemaMigrationsTable(db)) {
-        pruneObsoleteMigrationLedgerSqlite({
-          db,
-          knownVersions: knownMigrationVersions(listMigrationFiles())
-        });
-      }
-
-      const pendingMigrationRecords: Migration[] = [];
-      for (const migration of migrations) {
-        const state = applyMigrationWithPendingRecords(db, migration, pendingMigrationRecords);
-        results.push(`${migration.fileName}: ${state}`);
+    migrateDatabase(db, {
+      onMigration: (fileName: string, outcome: MigrationOutcome) => {
+        results.push(`${fileName}: ${outcome}`);
       }
     });
 
     const tableCount = db
-      .prepare(
-        `
-        SELECT count(*) AS count
-        FROM sqlite_schema
-        WHERE type = 'table'
-        `
-      )
+      .prepare(`SELECT count(*) AS count FROM sqlite_schema WHERE type = 'table'`)
       .get() as { count: number };
 
     console.log(`Local Overlord SQLite database is ready: ${databasePath}`);
@@ -196,56 +73,4 @@ async function main(): Promise<void> {
   }
 }
 
-function hasSchemaMigrationsTable(db: DatabaseInstance): boolean {
-  return Boolean(
-    db
-      .prepare(
-        `
-        SELECT 1
-        FROM sqlite_schema
-        WHERE type = 'table'
-          AND name = 'schema_migrations'
-        `
-      )
-      .get()
-  );
-}
-
-function recordMigration(db: DatabaseInstance, migration: Migration): void {
-  db.prepare(
-    `
-    INSERT INTO schema_migrations (
-      version, adapter, component, contract_version, checksum, applied_at
-    ) VALUES (?, 'sqlite', ?, ?, ?, ?)
-    `
-  ).run(
-    migration.version,
-    migration.component,
-    SCHEMA_CONTRACT_VERSION,
-    migration.checksum,
-    new Date().toISOString()
-  );
-}
-
-function applyMigrationWithPendingRecords(
-  db: DatabaseInstance,
-  migration: Migration,
-  pendingMigrationRecords: Migration[]
-): 'applied' | 'applied-pending' | 'skipped' {
-  if (hasSchemaMigrationsTable(db)) return applyMigration(db, migration);
-
-  db.exec(migration.sql);
-  finalizeMigrationSqlite(db, migration);
-  if (!hasSchemaMigrationsTable(db)) {
-    pendingMigrationRecords.push(migration);
-    return 'applied-pending';
-  }
-
-  for (const pending of [...pendingMigrationRecords, migration]) {
-    recordMigration(db, pending);
-  }
-  pendingMigrationRecords.length = 0;
-  return 'applied';
-}
-
-void main();
+main();

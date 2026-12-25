@@ -1,4 +1,9 @@
-import { type AdapterConfig, loadBetterSqlite3, resolveAdapter } from '@overlord/database';
+import {
+  type AdapterConfig,
+  openDatabase,
+  postgresSearchPath,
+  resolveAdapter
+} from '@overlord/database';
 import { betterAuth, type User } from 'better-auth';
 import { bearer, emailOTP } from 'better-auth/plugins';
 import { Kysely, PostgresDialect } from 'kysely';
@@ -106,20 +111,13 @@ export function githubOAuthConfigFromEnv(): { clientId: string; clientSecret: st
   return { clientId, clientSecret };
 }
 
-function postgresSearchPath(schema: string | undefined): string | undefined {
-  if (!schema) return undefined;
-  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(schema)) {
-    throw new Error('PostgreSQL schema must be a simple identifier');
-  }
-  return `-c search_path=${schema},public`;
-}
-
 function createBetterAuthDatabase(config: AuthDatabaseConfig) {
   if (config.type === 'sqlite') {
-    const Database = loadBetterSqlite3();
+    // The shared opener does not run migrations. It sets the same pragmas as the
+    // service layer's connection to this file.
     // better-sqlite3 satisfies the runtime SqliteDatabase contract; the "as any"
     // works around a TypeScript structural mismatch on Statement.all signatures.
-    return new Database(config.path) as any;
+    return openDatabase({ databasePath: config.path }) as any;
   }
 
   const pool =

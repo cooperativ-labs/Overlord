@@ -1,20 +1,12 @@
 import type { DatabaseClient } from '@overlord/database';
 
 import { loadConfig } from '../cli/src/config.ts';
+import { parseJsonRecord } from '../packages/core/service/records.ts';
 
 import { nowIso, requireDatabaseClient } from './db.ts';
 import { ApiError } from './errors.ts';
 
 export const SQL_STUDIO_SETTINGS_KEY = 'sqlStudioEnabled';
-
-function parseSettings(raw: string): Record<string, unknown> {
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
 
 async function readSettingsJson(workspaceId: string, client: DatabaseClient): Promise<string> {
   const row = await client.get<{ settings_json: string }>(
@@ -37,7 +29,7 @@ export async function writeWorkspaceSetting({
   value: unknown;
   client: DatabaseClient;
 }): Promise<void> {
-  const settings = parseSettings(await readSettingsJson(workspaceId, client));
+  const settings = parseJsonRecord(await readSettingsJson(workspaceId, client));
   if (value === undefined) {
     delete settings[key];
   } else {
@@ -57,7 +49,7 @@ export async function writeWorkspaceSetting({
  * settings queries. Each applies the same defaults as its `read*` wrapper.
  */
 export function sqlStudioEnabledFromSettingsJson(raw: string): boolean {
-  const value = parseSettings(raw)[SQL_STUDIO_SETTINGS_KEY];
+  const value = parseJsonRecord(raw)[SQL_STUDIO_SETTINGS_KEY];
   return typeof value === 'boolean' ? value : loadConfig().sqlStudioEnabled;
 }
 

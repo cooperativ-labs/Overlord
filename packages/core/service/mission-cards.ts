@@ -16,7 +16,7 @@ import { formatObjectiveDisplayId } from '@overlord/database';
 
 import type { ServiceContext } from './context.js';
 import { ServiceError } from './errors.js';
-import { nowIso } from './util.js';
+import { nowIso, sqlPlaceholders } from './util.js';
 
 /**
  * Compact mission cards for the MCP render tools (ADR 0130): one batched read per set of
@@ -102,10 +102,6 @@ type ObjectiveRow = {
   queue_state: string | null;
   queue_position: number | null;
 };
-
-function placeholders(values: readonly unknown[]): string {
-  return values.map(() => '?').join(', ');
-}
 
 /** Title, else summary, else the first non-empty instruction line, cut to a label. */
 export function objectiveLabel(row: {
@@ -193,7 +189,7 @@ export async function readMissionCards(
             ps.name AS status_name, m.board_position, m.status_entered_at, m.updated_at
        FROM missions m
        LEFT JOIN project_statuses ps ON ps.id = m.status_id AND ps.project_id = m.project_id
-      WHERE m.workspace_id = ? AND m.deleted_at IS NULL AND m.id IN (${placeholders(ids)})`,
+      WHERE m.workspace_id = ? AND m.deleted_at IS NULL AND m.id IN (${sqlPlaceholders(ids.length)})`,
     [ctx.workspace.id, ...ids]
   );
   if (missions.length === 0) return [];
@@ -215,7 +211,7 @@ export async function readMissionCards(
        LEFT JOIN run_queue_entries qe
          ON qe.objective_id = o.id AND qe.workspace_id = o.workspace_id
         AND qe.mission_id = o.mission_id AND qe.deleted_at IS NULL
-      WHERE o.workspace_id = ? AND o.deleted_at IS NULL AND o.mission_id IN (${placeholders(found)})
+      WHERE o.workspace_id = ? AND o.deleted_at IS NULL AND o.mission_id IN (${sqlPlaceholders(found.length)})
       ORDER BY o.mission_id, o.position, o.id`,
     [ctx.workspace.id, ...found]
   );
@@ -226,7 +222,7 @@ export async function readMissionCards(
       `SELECT objective_id, COUNT(*) AS open_count FROM agent_requests
         WHERE workspace_id = ? AND deleted_at IS NULL AND status = 'open'
           AND kind IN ('question', 'choice') AND objective_id IS NOT NULL
-          AND mission_id IN (${placeholders(found)})
+          AND mission_id IN (${sqlPlaceholders(found.length)})
         GROUP BY objective_id`,
       [ctx.workspace.id, ...found]
     );
@@ -236,7 +232,7 @@ export async function readMissionCards(
   const humanActionRows = await ctx.db.all<{ mission_id: string; open_count: number }>(
     `SELECT mission_id, COUNT(*) AS open_count FROM mission_items
       WHERE workspace_id = ? AND kind = 'human_action' AND status = 'open'
-        AND mission_id IN (${placeholders(found)})
+        AND mission_id IN (${sqlPlaceholders(found.length)})
       GROUP BY mission_id`,
     [ctx.workspace.id, ...found]
   );

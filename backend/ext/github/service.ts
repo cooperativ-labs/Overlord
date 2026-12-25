@@ -16,7 +16,13 @@ import {
   bindVerifiedProviderRepository,
   githubRepositoryFullNameFromUrl
 } from '../../../packages/core/service/workspace-resources.ts';
-import { newId, nowIso, recordChange, requireDatabaseClient } from '../../db.ts';
+import {
+  newId,
+  nowIso,
+  recordChange,
+  requireDatabaseClient,
+  requireProjectWorkspaceId
+} from '../../db.ts';
 import { ApiError } from '../../errors.ts';
 import { requireWorkspacePermission } from '../../rbac.ts';
 
@@ -178,18 +184,6 @@ async function requireInstallationToken(workspaceId: string): Promise<string> {
   );
   if (!result.token) throw new ApiError(502, 'GitHub did not return an installation access token.');
   return result.token;
-}
-
-async function assertProject(
-  projectId: string,
-  client: DatabaseClient = requireDatabaseClient()
-): Promise<string> {
-  const project = await client.get(
-    `SELECT workspace_id FROM projects WHERE id = ? AND deleted_at IS NULL`,
-    [projectId]
-  );
-  if (!project) throw new ApiError(404, 'Project not found.');
-  return (project as { workspace_id: string }).workspace_id;
 }
 
 async function readProjectLink(
@@ -366,7 +360,7 @@ export async function disconnectGitHub(workspaceId: string): Promise<GitHubInteg
 }
 
 export async function getProjectGitHubLink(projectId: string): Promise<ProjectGitHubLinkDto> {
-  const workspaceId = await assertProject(projectId);
+  const workspaceId = await requireProjectWorkspaceId(projectId, { message: 'Project not found.' });
   const link = await readProjectLink(projectId, workspaceId);
   return { projectId, repo: link ? repoDto(link) : null };
 }
@@ -375,7 +369,7 @@ export async function linkProjectGitHub(
   projectId: string,
   body: LinkProjectGitHubBody
 ): Promise<ProjectGitHubLinkDto> {
-  const workspaceId = await assertProject(projectId);
+  const workspaceId = await requireProjectWorkspaceId(projectId, { message: 'Project not found.' });
   const fullName = body.repoFullName?.trim() ?? '';
   if (!fullName) {
     const existing = await readProjectLink(projectId, workspaceId);

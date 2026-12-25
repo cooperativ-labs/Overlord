@@ -1,11 +1,9 @@
-import { normalizeBaseUrl } from '@overlord/contract';
-
 import {
+  type AuthCredentialSource,
   authCredentialsPath,
   type AuthCredentialType,
-  readEnvUserToken,
-  readStoredAuthCredentials,
-  resolveAuthBearerToken
+  resolveAuthCredential,
+  type ResolvedAuthCredential
 } from './auth-credentials.js';
 import { validateBearerToken } from './auth-login.js';
 import {
@@ -16,7 +14,7 @@ import {
   resolveBackendUrl
 } from './config.js';
 
-export type AuthCredentialSource = 'environment' | 'stored' | 'stored_mismatch' | 'none';
+export type { AuthCredentialSource };
 
 export type AuthStatusResult = {
   backendUrl: string;
@@ -59,6 +57,26 @@ function inferCredentialTypeFromToken(token: string): AuthCredentialType {
   return token.startsWith('out_') ? 'user_token' : 'session_bearer';
 }
 
+function describeCredential(credential: ResolvedAuthCredential): {
+  source: AuthCredentialSource;
+  type: AuthCredentialType | null;
+  credentialsPath: string | null;
+} {
+  if (credential.source === 'environment' && credential.token) {
+    return {
+      source: 'environment',
+      type: inferCredentialTypeFromToken(credential.token),
+      credentialsPath: null
+    };
+  }
+  if (!credential.stored) return { source: 'none', type: null, credentialsPath: null };
+  return {
+    source: credential.source,
+    type: credential.stored.type,
+    credentialsPath: authCredentialsPath()
+  };
+}
+
 export function resolveAuthCredentialSource({
   backendUrl,
   env = process.env
@@ -70,34 +88,7 @@ export function resolveAuthCredentialSource({
   type: AuthCredentialType | null;
   credentialsPath: string | null;
 } {
-  const fromEnv = readEnvUserToken(env);
-  if (fromEnv) {
-    return {
-      source: 'environment',
-      type: inferCredentialTypeFromToken(fromEnv),
-      credentialsPath: null
-    };
-  }
-
-  const stored = readStoredAuthCredentials();
-  if (!stored) {
-    return { source: 'none', type: null, credentialsPath: null };
-  }
-
-  const credentialsPath = authCredentialsPath();
-  if (normalizeBaseUrl(stored.backendUrl) !== normalizeBaseUrl(backendUrl)) {
-    return {
-      source: 'stored_mismatch',
-      type: stored.type,
-      credentialsPath
-    };
-  }
-
-  return {
-    source: 'stored',
-    type: stored.type,
-    credentialsPath
-  };
+  return describeCredential(resolveAuthCredential({ backendUrl, env }));
 }
 
 export async function resolveAuthStatus({
@@ -109,14 +100,15 @@ export async function resolveAuthStatus({
   const backendUrl = resolveBackendUrl(config);
   const backendMode = hasExplicitBackendConfig(config) ? config.backendMode : 'unset';
   const configPath = findEffectiveConfigPath();
-  const credential = resolveAuthCredentialSource({ backendUrl, env });
-  const token = resolveAuthBearerToken({ backendUrl, env });
+  const resolved = resolveAuthCredential({ backendUrl, env });
+  const credential = describeCredential(resolved);
+  const token = resolved.token;
 
   // Expiry is only known for stored credentials (env-var and pasted tokens carry
   // no expiry metadata). Read it once and attach it to every return path.
   const expiry = resolveExpiry(
     credential.source === 'stored' || credential.source === 'stored_mismatch'
-      ? readStoredAuthCredentials()?.expiresAt
+      ? resolved.stored?.expiresAt
       : null
   );
 
@@ -131,7 +123,7 @@ export async function resolveAuthStatus({
       credentialsPath: credential.credentialsPath,
       validationError:
         credential.source === 'stored_mismatch'
-          ? `Stored credentials are for ${readStoredAuthCredentials()?.backendUrl ?? 'another backend'}.`
+          ? `Stored credentials are for ${resolved.storedBackendUrl ?? 'another backend'}.`
           : null,
       ...expiry
     };

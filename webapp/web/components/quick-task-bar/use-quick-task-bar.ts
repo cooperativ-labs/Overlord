@@ -8,6 +8,7 @@ import {
 } from '@/components/objectives/AgentModelSelector.tsx';
 import { uploadPendingInboxAttachments } from '@/components/objectives/ObjectiveAttachments.tsx';
 import { api } from '@/lib/api.ts';
+import { recentDefaultProject } from '@/lib/default-project-window';
 import { errorMessage } from '@/lib/error-message.ts';
 import { getAgentIcon } from '@/lib/helpers/agent-icons.ts';
 import {
@@ -97,18 +98,10 @@ export function useQuickTaskBar(defaultProjectId: string | null = null) {
   }, []);
 
   const selectedProject = projects.find(project => project.id === selectedProjectId) ?? null;
-  const recentDefaultProjectId = useMemo(() => {
-    const project = projects.find(item => item.id === defaultProjectId);
-    const stored = Number(
-      window.localStorage.getItem('overlord.defaultProjectWindowMinutes') ?? '15'
-    );
-    const minutes = Number.isFinite(stored) && stored >= 0 ? stored : 15;
-    return project &&
-      project.updatedAt &&
-      Date.now() - Date.parse(project.updatedAt) <= minutes * 60_000
-      ? project.id
-      : null;
-  }, [defaultProjectId, projects]);
+  const recentDefaultProjectId = useMemo(
+    () => recentDefaultProject(projects, defaultProjectId),
+    [defaultProjectId, projects]
+  );
 
   const preferenceQ = useLaunchPreference(selectedProjectId);
   const resourcesQ = useProjectResources(selectedProjectId);
