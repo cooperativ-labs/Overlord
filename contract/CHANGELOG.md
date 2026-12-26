@@ -33,6 +33,16 @@ completion alerts. Both launch commands accept the same optional origin and
 preferences as explicit open. Existing settings and inbox receipts survive.
 Runners distinguish delivery alerts from other reminders (ADR 0188).
 
+## [189.22.0] - 2026-12-25
+
+### Added
+
+- SQLite migration runs take turns on one database file (ADR 0196). The runner holds an
+  exclusive lock on `<database file>.migrate-lock` while it reads the ledger and applies
+  migrations. A second process waits, then skips the recorded versions. The operating system
+  releases the lock when its holder exits or crashes. Migrations, checksums, ledger rows and
+  in-memory databases are unchanged, and no other module needs a change.
+
 ## [189.21.0] - 2026-12-24
 
 ### Added

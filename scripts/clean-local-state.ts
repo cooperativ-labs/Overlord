@@ -16,6 +16,7 @@ const targets = [
   databasePath,
   `${databasePath}-shm`,
   `${databasePath}-wal`,
+  `${databasePath}.migrate-lock`,
   path.join(projectRoot, 'dist'),
   path.join(projectRoot, 'cli', 'dist'),
   path.join(projectRoot, 'webapp', 'dist')
