@@ -1,5 +1,6 @@
 import { PERMISSIONS } from '@overlord/auth';
 import {
+  type ProjectResourceWriteEntry,
   type ProjectResourceWriteReceipt,
   type ProjectResourceWriteRequest,
   type ProjectResourceWriteResult,
@@ -122,8 +123,40 @@ function checkRequest(request: ProjectResourceWriteRequest) {
   if (!REPOSITORY_READ_OPERATION_ID_PATTERN.test(request.operationId)) {
     invalid('Use an operation ID of 8–128 letters, digits, `.`, `_`, `:` or `-`.');
   }
-  if (request.operation === 'fetch') return;
   switch (request.operation) {
+    case 'stage':
+    case 'unstage':
+      checkEntries(request.entries);
+      return;
+    case 'discard':
+      checkEntries(request.entries);
+      if (
+        request.entries.some(entry => entry.worktree === '?') &&
+        request.confirmUntracked !== true
+      ) {
+        invalid('Discarding an untracked file deletes it; confirm with confirmUntracked.');
+      }
+      return;
+    case 'commit':
+      checkEntries(request.entries);
+      if (request.subject.includes('\n') || !request.subject.trim()) {
+        invalid('The commit subject must be one non-empty line.');
+      }
+      return;
+    case 'fetch':
+      return;
+    case 'pull':
+      if (!isSafeRefName(request.branch)) invalid('Use a plain branch name.');
+      if (!isCommitId(request.expectedHead)) invalid('Use a hexadecimal commit ID.');
+      if (!isCommitId(request.expectedUpstreamHead)) invalid('Use a hexadecimal commit ID.');
+      return;
+    case 'push':
+      if (!isSafeRefName(request.branch)) invalid('Use a plain branch name.');
+      if (!isCommitId(request.expectedHead)) invalid('Use a hexadecimal commit ID.');
+      if (!isCommitId(request.expectedRemoteHead)) invalid('Use a hexadecimal commit ID.');
+      if (!isSafeRemoteName(request.remote)) invalid('Use a plain remote name.');
+      if (!isRemoteBranchRef(request.remoteRef)) invalid('Push only to a `refs/heads/` branch.');
+      return;
     case 'branch_create':
       if (!isSafeRefName(request.name)) invalid('Use a plain branch name.');
       if (!isCommitId(request.startPoint)) invalid('Use a hexadecimal commit ID.');
@@ -164,9 +197,8 @@ function checkRequest(request: ProjectResourceWriteRequest) {
         invalid('Use the worktree location as listed.');
       }
       return;
-    case 'conflict_resolve': {
-      const entries = invalidWriteEntries(request.entries);
-      if (entries) invalid(entries);
+    case 'conflict_resolve':
+      checkEntries(request.entries);
       if (request.entries.some(entry => entry.originalPath !== null || entry.index === '?')) {
         invalid('Use the conflicted entries from Git status.');
       }
@@ -174,44 +206,22 @@ function checkRequest(request: ProjectResourceWriteRequest) {
         invalid('Use a hexadecimal commit ID.');
       }
       return;
-    }
     case 'conflict_abort':
     case 'conflict_continue':
       if (request.expectedHead !== null && !isCommitId(request.expectedHead)) {
         invalid('Use a hexadecimal commit ID.');
       }
       return;
-  }
-  if (request.operation === 'pull' || request.operation === 'push') {
-    if (!isSafeRefName(request.branch)) invalid('Use a plain branch name.');
-    if (!isCommitId(request.expectedHead)) invalid('Use a hexadecimal commit ID.');
-    if (request.operation === 'pull' && !isCommitId(request.expectedUpstreamHead)) {
-      invalid('Use a hexadecimal commit ID.');
+    default: {
+      const unreachable: never = request;
+      throw new Error(`Unhandled write operation: ${JSON.stringify(unreachable)}`);
     }
-    if (request.operation === 'push') {
-      if (!isCommitId(request.expectedHead) || !isCommitId(request.expectedRemoteHead)) {
-        invalid('Use a hexadecimal commit ID.');
-      }
-      if (!isSafeRemoteName(request.remote)) invalid('Use a plain remote name.');
-      if (!isRemoteBranchRef(request.remoteRef)) invalid('Push only to a `refs/heads/` branch.');
-    }
-    return;
   }
-  const entries = invalidWriteEntries(request.entries);
-  if (entries) invalid(entries);
-  if (
-    request.operation === 'discard' &&
-    request.entries.some(entry => entry.worktree === '?') &&
-    request.confirmUntracked !== true
-  ) {
-    invalid('Discarding an untracked file deletes it; confirm with confirmUntracked.');
-  }
-  if (
-    request.operation === 'commit' &&
-    (request.subject.includes('\n') || !request.subject.trim())
-  ) {
-    invalid('The commit subject must be one non-empty line.');
-  }
+}
+
+function checkEntries(entries: readonly ProjectResourceWriteEntry[]) {
+  const message = invalidWriteEntries(entries);
+  if (message) invalid(message);
 }
 
 function unavailable(
