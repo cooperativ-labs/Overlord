@@ -39,32 +39,13 @@ const { db, tempDir } = await createIntegrationTestDb('ovld-project-write-rules-
 const { app } = await import('./app.ts');
 const { buildWebappServiceContext } = await import('./db.ts');
 const { createProject, createProjectResource, createUserToken } = await import('./repository.ts');
-const { writeOperationRule } = await import('./project-resource-writes.ts');
+const { WRITE_OPERATION_RULES } = await import('./project-resource-writes.ts');
 const ctx = buildWebappServiceContext();
 const restoreGitEnv = isolateGitEnv();
 
 type Operation = ProjectResourceWriteRequest['operation'];
 type Need = 'sync' | 'branches' | 'conflicts';
 type Guard = 'paths' | 'worktrees' | null;
-
-const OPERATIONS = [
-  'stage',
-  'unstage',
-  'discard',
-  'commit',
-  'fetch',
-  'pull',
-  'push',
-  'branch_create',
-  'branch_switch',
-  'branch_publish',
-  'branch_delete',
-  'worktree_create',
-  'worktree_prune',
-  'conflict_resolve',
-  'conflict_abort',
-  'conflict_continue'
-] as const satisfies readonly Operation[];
 
 /** Today's rules, written out by hand. */
 const EXPECTED: Record<Operation, { needs: Need[]; network: boolean; guard: Guard }> = {
@@ -85,6 +66,7 @@ const EXPECTED: Record<Operation, { needs: Need[]; network: boolean; guard: Guar
   conflict_abort: { needs: ['conflicts'], network: false, guard: 'worktrees' },
   conflict_continue: { needs: ['conflicts'], network: false, guard: 'worktrees' }
 };
+const OPERATIONS = Object.keys(EXPECTED) as Operation[];
 
 const CAPABILITY: Record<Need, string> = {
   sync: PROJECT_RESOURCE_SYNC_CAPABILITY,
@@ -93,7 +75,7 @@ const CAPABILITY: Record<Need, string> = {
 };
 
 function rule(operation: Operation) {
-  const { needs, network, guard } = writeOperationRule(operation);
+  const { needs, network, guard } = WRITE_OPERATION_RULES[operation];
   return { needs: [...needs].sort(), network, guard };
 }
 
@@ -108,6 +90,7 @@ test.after(() => {
 });
 
 test('each write operation keeps its capability needs, network wait and agent guard', () => {
+  assert.deepEqual(sorted(Object.keys(WRITE_OPERATION_RULES)), sorted(OPERATIONS));
   for (const operation of OPERATIONS) {
     assert.deepEqual(rule(operation), EXPECTED[operation], operation);
   }

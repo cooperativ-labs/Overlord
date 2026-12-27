@@ -38,9 +38,6 @@ import {
 } from '../packages/core/service/local-target-mutations.ts';
 import {
   findProjectResourceReadBinding,
-  PROJECT_RESOURCE_BRANCH_OPERATIONS,
-  PROJECT_RESOURCE_CONFLICT_OPERATIONS,
-  PROJECT_RESOURCE_SYNC_OPERATIONS,
   PROJECT_RESOURCE_SYNC_TIMEOUT_MS,
   PROJECT_RESOURCE_WRITE_JOB_KEY,
   PROJECT_RESOURCE_WRITE_TIMEOUT_MS,
@@ -71,66 +68,54 @@ function invalid(message: string): never {
   throw new ServiceError(message, 'invalid_request', 400);
 }
 
-const SYNC_OPERATIONS: ReadonlySet<string> = new Set(PROJECT_RESOURCE_SYNC_OPERATIONS);
-const BRANCH_OPERATIONS: ReadonlySet<string> = new Set(PROJECT_RESOURCE_BRANCH_OPERATIONS);
-const CONFLICT_OPERATIONS: ReadonlySet<string> = new Set(PROJECT_RESOURCE_CONFLICT_OPERATIONS);
+type WriteCapability = 'sync' | 'branches' | 'conflicts';
+
 /**
- * Changes the backend checks against active agent sessions' worktrees: branch
- * and worktree changes (ADR 0119), and aborting or continuing a merge or
- * rebase, which rewrite files under the checkout (ADR 0120).
+ * What the write path decides for each operation:
+ * - `needs`: the runner capabilities beyond writes. The core arrays
+ *   `PROJECT_RESOURCE_{SYNC,BRANCH,CONFLICT}_OPERATIONS` drive the claim filter
+ *   and must agree (project-resource-write-rules.test.ts); `branch_publish`
+ *   reaches the network, so it also needs sync.
+ * - `network`: whether the caller waits for the network (the sync timeout).
+ * - `guard`: what the runner checks against active agent sessions. A pull stops
+ *   before any path an agent edited; branch and worktree changes (ADR 0119)
+ *   and aborting or continuing a merge or rebase (ADR 0120) never disturb an
+ *   agent's worktree.
+ *
+ * @internal Exported for tests only.
  */
-const AGENT_GUARDED_OPERATIONS: ReadonlySet<string> = new Set([
-  'branch_switch',
-  'branch_delete',
-  'worktree_prune',
-  'conflict_abort',
-  'conflict_continue'
-]);
+export const WRITE_OPERATION_RULES = {
+  stage: { needs: [], network: false, guard: null },
+  unstage: { needs: [], network: false, guard: null },
+  discard: { needs: [], network: false, guard: null },
+  commit: { needs: [], network: false, guard: null },
+  fetch: { needs: ['sync'], network: true, guard: null },
+  pull: { needs: ['sync'], network: true, guard: 'paths' },
+  push: { needs: ['sync'], network: true, guard: null },
+  branch_create: { needs: ['branches'], network: false, guard: null },
+  branch_switch: { needs: ['branches'], network: false, guard: 'worktrees' },
+  branch_publish: { needs: ['sync', 'branches'], network: true, guard: null },
+  branch_delete: { needs: ['branches'], network: false, guard: 'worktrees' },
+  worktree_create: { needs: ['branches'], network: false, guard: null },
+  worktree_prune: { needs: ['branches'], network: false, guard: 'worktrees' },
+  conflict_resolve: { needs: ['conflicts'], network: false, guard: null },
+  conflict_abort: { needs: ['conflicts'], network: false, guard: 'worktrees' },
+  conflict_continue: { needs: ['conflicts'], network: false, guard: 'worktrees' }
+} as const satisfies Record<
+  ProjectResourceWriteRequest['operation'],
+  {
+    needs: readonly WriteCapability[];
+    network: boolean;
+    guard: 'paths' | 'worktrees' | null;
+  }
+>;
+
 /** Agent sessions shown to the runner for one change, at most. */
 const AGENT_SESSION_LIMIT = 500;
 /** Paths shown to the runner as edited by active agents, at most. */
 const AGENT_PATH_LIMIT = 2_000;
 /** An agent session with no heartbeat for this long no longer protects its paths. */
 const AGENT_SESSION_ACTIVE_MS = 2 * 60 * 60 * 1000;
-
-function isSync(request: ProjectResourceWriteRequest) {
-  return SYNC_OPERATIONS.has(request.operation);
-}
-
-function isBranchChange(request: ProjectResourceWriteRequest) {
-  return BRANCH_OPERATIONS.has(request.operation);
-}
-
-function isConflictChange(request: ProjectResourceWriteRequest) {
-  return CONFLICT_OPERATIONS.has(request.operation);
-}
-
-/** Whether the caller waits for the network (fetch, pull, push and publish). */
-function reachesNetwork(request: ProjectResourceWriteRequest) {
-  return isSync(request) || request.operation === 'branch_publish';
-}
-
-/**
- * @internal test-only. One operation's capability needs, network wait and
- * agent guard, as the write path decides them.
- */
-export function writeOperationRule(operation: ProjectResourceWriteRequest['operation']) {
-  const request = { operation } as ProjectResourceWriteRequest;
-  const needs: Array<'sync' | 'branches' | 'conflicts'> = [];
-  if (isSync(request) || operation === 'branch_publish') needs.push('sync');
-  if (isBranchChange(request)) needs.push('branches');
-  if (isConflictChange(request)) needs.push('conflicts');
-  return {
-    needs,
-    network: reachesNetwork(request),
-    guard:
-      operation === 'pull'
-        ? ('paths' as const)
-        : AGENT_GUARDED_OPERATIONS.has(operation)
-          ? ('worktrees' as const)
-          : null
-  };
-}
 
 /** Request-shape rules the schema cannot express; the runner checks them again. */
 function checkRequest(request: ProjectResourceWriteRequest) {
@@ -438,6 +423,7 @@ export async function postProjectResourceWrite({
   if (!parsed.success) invalid('A valid project source and write operation are required.');
   const request = parsed.data;
   checkRequest(request);
+  const rule = WRITE_OPERATION_RULES[request.operation];
   const actor = ctx.actorWorkspaceUserId;
   if (!actor) throw new ServiceError('Sign in to change project resources.', 'forbidden', 403);
 
@@ -479,13 +465,15 @@ export async function postProjectResourceWrite({
     if (binding.availability === 'target_offline') {
       return unavailable('target_offline', request.operationId);
     }
+    const supports: Record<WriteCapability, boolean> = {
+      sync: binding.supportsSync,
+      branches: binding.supportsBranches,
+      conflicts: binding.supportsConflicts
+    };
     if (
       binding.availability !== 'ready' ||
       !binding.supportsWrites ||
-      (isSync(request) && !binding.supportsSync) ||
-      (isBranchChange(request) && !binding.supportsBranches) ||
-      (isConflictChange(request) && !binding.supportsConflicts) ||
-      (request.operation === 'branch_publish' && !binding.supportsSync)
+      !rule.needs.every(need => supports[need])
     ) {
       return unavailable('unsupported', request.operationId);
     }
@@ -500,11 +488,19 @@ export async function postProjectResourceWrite({
       };
     }
   }
-  const agentPaths =
-    request.operation === 'pull' ? await agentEditedPaths(ctx, projectId, source.resourceId) : [];
-  const agentSessions = AGENT_GUARDED_OPERATIONS.has(request.operation)
-    ? await agentWorktrees(ctx, projectId, source.resourceId, request.executionTargetId)
-    : [];
+  const guard =
+    rule.guard === 'paths'
+      ? { agentPaths: await agentEditedPaths(ctx, projectId, source.resourceId) }
+      : rule.guard === 'worktrees'
+        ? {
+            agentWorktrees: await agentWorktrees(
+              ctx,
+              projectId,
+              source.resourceId,
+              request.executionTargetId
+            )
+          }
+        : {};
 
   const release = await repositoryReadLimiter.acquire(
     `user-write:${actor}`,
@@ -515,7 +511,7 @@ export async function postProjectResourceWrite({
   try {
     const provider = projectResourceRunner(ctx, projectId, request, {
       operationId: key,
-      writeTimeoutMs: reachesNetwork(request)
+      writeTimeoutMs: rule.network
         ? PROJECT_RESOURCE_SYNC_TIMEOUT_MS
         : PROJECT_RESOURCE_WRITE_TIMEOUT_MS
     });
@@ -524,8 +520,7 @@ export async function postProjectResourceWrite({
       ...request,
       repoPath: '',
       resourceId: source.resourceId,
-      ...(request.operation === 'pull' ? { agentPaths } : {}),
-      ...(AGENT_GUARDED_OPERATIONS.has(request.operation) ? { agentWorktrees: agentSessions } : {})
+      ...guard
     });
     const row = (await ctx.db.get(
       `SELECT id FROM execution_requests WHERE workspace_id = ? AND idempotency_key = ?`,
