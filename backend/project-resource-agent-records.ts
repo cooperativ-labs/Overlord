@@ -4,6 +4,8 @@
  * protect from writes, and the ledger rows and branches that may attribute a
  * checkout's changes to missions.
  */
+import { formatObjectiveDisplayId } from '@overlord/contract';
+
 import type { ServiceContext } from '../packages/core/service/context.ts';
 import { isSafeRefName } from '../packages/core/service/local-target/project-history-git.ts';
 import type { AgentWorktree } from '../packages/core/service/local-target/project-resource-branch-git.ts';
@@ -27,6 +29,28 @@ const ATTRIBUTION_LEDGER_LIMIT = 2_000;
 const ATTRIBUTION_BRANCH_LIMIT = 200;
 
 /**
+ * The one active-session rule, for an `agent_sessions` row aliased `s`: it is
+ * neither deleted nor ended, and was seen (heartbeat, else update) at or after
+ * activeSince(), bound to its one `?`. The ledger queries put the first half in
+ * their join to `s` and the second in their WHERE, so the rule is two fragments.
+ */
+const SESSION_OPEN = 's.deleted_at IS NULL AND s.ended_at IS NULL';
+const SESSION_SEEN_SINCE = 'COALESCE(s.last_heartbeat_at, s.updated_at) >= ?';
+
+/** The cut-off bound to SESSION_SEEN_SINCE. */
+function activeSince() {
+  return new Date(Date.now() - AGENT_SESSION_ACTIVE_MS).toISOString();
+}
+
+/** The objective display id (`coo:12.k7xm`) of a row's mission and objective. */
+function ownerDisplayId(row: { display_id: string; display_key: string }) {
+  return formatObjectiveDisplayId({
+    missionDisplayId: row.display_id,
+    displayKey: row.display_key
+  });
+}
+
+/**
  * Paths that active agent sessions on this resource have edited (the objective
  * change ledger, `changed_files`). A pull stops before touching any of them.
  */
@@ -40,27 +64,22 @@ export async function agentEditedPaths(
        FROM changed_files cf
        JOIN agent_sessions s
          ON s.id = cf.session_id AND s.workspace_id = cf.workspace_id
-        AND s.deleted_at IS NULL AND s.ended_at IS NULL
+        AND ${SESSION_OPEN}
        JOIN objectives o ON o.id = cf.objective_id AND o.deleted_at IS NULL
        JOIN missions m ON m.id = cf.mission_id
       WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
         AND cf.deleted_at IS NULL
-        AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
+        AND ${SESSION_SEEN_SINCE}
       ORDER BY cf.last_observed_at DESC
       LIMIT ${AGENT_PATH_LIMIT}`,
-    [
-      ctx.workspace.id,
-      projectId,
-      resourceId,
-      new Date(Date.now() - AGENT_SESSION_ACTIVE_MS).toISOString()
-    ]
+    [ctx.workspace.id, projectId, resourceId, activeSince()]
   )) as Array<{ file_path: string; display_id: string; display_key: string }>;
   const seen = new Map<string, AgentEditedPath>();
   for (const row of rows) {
     if (!seen.has(row.file_path)) {
       seen.set(row.file_path, {
         path: row.file_path,
-        owner: `${row.display_id}.${row.display_key}`
+        owner: ownerDisplayId(row)
       });
     }
   }
@@ -80,7 +99,8 @@ export async function agentWorktrees(
   resourceId: string,
   executionTargetId: string
 ): Promise<AgentWorktree[]> {
-  const activeSince = new Date(Date.now() - AGENT_SESSION_ACTIVE_MS).toISOString();
+  // One cut-off for both queries.
+  const since = activeSince();
   const launched = (await ctx.db.all(
     `SELECT s.id AS session_id, er.resolved_working_directory, er.launch_flags_json,
             m.display_id, o.display_key
@@ -90,10 +110,10 @@ export async function agentWorktrees(
         AND er.deleted_at IS NULL AND er.execution_target_id = ?
        JOIN objectives o ON o.id = s.objective_id
        JOIN missions m ON m.id = s.mission_id
-      WHERE s.workspace_id = ? AND s.project_id = ? AND s.deleted_at IS NULL
-        AND s.ended_at IS NULL AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
+      WHERE s.workspace_id = ? AND s.project_id = ?
+        AND ${SESSION_OPEN} AND ${SESSION_SEEN_SINCE}
       LIMIT ${AGENT_SESSION_LIMIT}`,
-    [executionTargetId, ctx.workspace.id, projectId, activeSince]
+    [executionTargetId, ctx.workspace.id, projectId, since]
   )) as Array<{
     session_id: string;
     resolved_working_directory: string | null;
@@ -111,7 +131,7 @@ export async function agentWorktrees(
     result.push({
       path: row.resolved_working_directory,
       branch,
-      owner: `${row.display_id}.${row.display_key}`
+      owner: ownerDisplayId(row)
     });
   }
   const ledger = (await ctx.db.all(
@@ -119,18 +139,18 @@ export async function agentWorktrees(
        FROM changed_files cf
        JOIN agent_sessions s
          ON s.id = cf.session_id AND s.workspace_id = cf.workspace_id
-        AND s.deleted_at IS NULL AND s.ended_at IS NULL
+        AND ${SESSION_OPEN}
        JOIN objectives o ON o.id = cf.objective_id AND o.deleted_at IS NULL
        JOIN missions m ON m.id = cf.mission_id
       WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
         AND cf.deleted_at IS NULL
-        AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
+        AND ${SESSION_SEEN_SINCE}
       LIMIT ${AGENT_SESSION_LIMIT}`,
-    [ctx.workspace.id, projectId, resourceId, activeSince]
+    [ctx.workspace.id, projectId, resourceId, since]
   )) as Array<{ session_id: string; display_id: string; display_key: string }>;
   for (const row of ledger) {
     if (located.has(row.session_id)) continue;
-    result.push({ path: null, branch: null, owner: `${row.display_id}.${row.display_key}` });
+    result.push({ path: null, branch: null, owner: ownerDisplayId(row) });
   }
   return result;
 }
@@ -211,7 +231,7 @@ export async function attributionCandidates(
           missionDisplayId: row.display_id,
           missionTitle: row.mission_title,
           objectiveId: row.objective_id,
-          objectiveDisplayId: `${row.display_id}.${row.display_key}`,
+          objectiveDisplayId: ownerDisplayId(row),
           objectiveTitle: row.objective_title
         }
       });
@@ -251,7 +271,7 @@ export async function attributionCandidates(
         missionDisplayId: row.display_id,
         missionTitle: row.mission_title,
         objectiveId: row.objective_id,
-        objectiveDisplayId: `${row.display_id}.${row.display_key}`,
+        objectiveDisplayId: ownerDisplayId(row),
         objectiveTitle: row.objective_title
       }
     }));
