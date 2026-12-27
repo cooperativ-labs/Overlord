@@ -309,6 +309,7 @@ import {
   requireMissionPermission,
   requireObjectivePermission,
   requireProjectPermission,
+  requireProjectServiceContext,
   requireWorkspacePermission
 } from './rbac.ts';
 import { removeStoredObjects } from './storage.ts';
@@ -1752,16 +1753,12 @@ export async function removeWorktree(body: RemoveWorktreeBody): Promise<PurgeWor
 
   const projectId = typeof body.projectId === 'string' ? body.projectId.trim() : '';
   if (projectId) {
-    const scope = await requireProjectPermission({
+    const ctx = await requireProjectServiceContext({
       projectId,
       permission: PERMISSIONS.PROJECT_UPDATE
     });
     const provider = await resolveProjectLocalTargetProvider({
-      ctx: await buildWebappServiceContextForWorkspace(
-        scope.workspaceId,
-        undefined,
-        scope.workspaceUserId
-      ),
+      ctx,
       projectId,
       executionTargetId:
         typeof body.executionTargetId === 'string' ? body.executionTargetId.trim() : null,
@@ -1804,16 +1801,12 @@ export async function purgeMergedWorktrees(
 ): Promise<PurgeWorktreesResultDto> {
   const projectId = typeof body.projectId === 'string' ? body.projectId.trim() : '';
   if (projectId) {
-    const scope = await requireProjectPermission({
+    const ctx = await requireProjectServiceContext({
       projectId,
       permission: PERMISSIONS.PROJECT_UPDATE
     });
     const provider = await resolveProjectLocalTargetProvider({
-      ctx: await buildWebappServiceContextForWorkspace(
-        scope.workspaceId,
-        undefined,
-        scope.workspaceUserId
-      ),
+      ctx,
       projectId,
       executionTargetId:
         typeof body.executionTargetId === 'string' ? body.executionTargetId.trim() : null,
