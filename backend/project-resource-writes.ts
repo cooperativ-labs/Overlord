@@ -24,8 +24,6 @@ import {
   isSafeRemoteName
 } from '../packages/core/service/local-target/project-resource-sync-git.ts';
 import { invalidWriteEntries } from '../packages/core/service/local-target/project-resource-write-git.ts';
-import { targetMetadata } from '../packages/core/service/local-target/registry.ts';
-import { RunnerQueueProvider } from '../packages/core/service/local-target/runner-queue-provider.ts';
 import type { CapabilityResult } from '../packages/core/service/local-target/types.ts';
 import {
   clearProjectResourceWriteDirectory,
@@ -46,7 +44,11 @@ import {
 import { asRecord, parseMetadataJson } from '../packages/core/service/records.ts';
 import { repositoryReadLimiter } from '../packages/core/service/repository-reads.ts';
 
-import { createCompletionListenerFactory } from './execution/local-target-completion-notify.ts';
+import {
+  projectResourceRunner,
+  projectResourceSourceNotFound,
+  projectResourceTarget
+} from './project-resource-runner.ts';
 import { requireProjectServiceContext } from './rbac.ts';
 
 const outcomeMessages = {
@@ -432,7 +434,7 @@ export async function postProjectResourceWrite({
     if (await resolveProjectResourceReadSource({ ctx, projectId, source: request })) {
       throw new ServiceError('This resource is read-only for this project.', 'forbidden', 403);
     }
-    throw new ServiceError('Project resource source not found or changed.', 'not_found', 404);
+    projectResourceSourceNotFound();
   }
   const key = idempotencyKey(actor, request.operationId);
   const previous = (await ctx.db.get(
@@ -456,8 +458,7 @@ export async function postProjectResourceWrite({
       source.resourceId,
       request
     );
-    if (!binding)
-      throw new ServiceError('Project resource source not found or changed.', 'not_found', 404);
+    if (!binding) projectResourceSourceNotFound();
     if (binding.availability === 'target_offline') {
       return unavailable('target_offline', request.operationId);
     }
@@ -495,22 +496,12 @@ export async function postProjectResourceWrite({
   );
   if (!release) return unavailable('timeout', request.operationId);
   try {
-    const provider = new RunnerQueueProvider(
-      targetMetadata(
-        { executionTargetId: request.executionTargetId, type: 'local', reachable: true },
-        'runner_queue'
-      ),
-      {
-        ctx,
-        projectId,
-        resourceKey: request.resourceKey,
-        operationId: key,
-        writeTimeoutMs: reachesNetwork(request)
-          ? PROJECT_RESOURCE_SYNC_TIMEOUT_MS
-          : PROJECT_RESOURCE_WRITE_TIMEOUT_MS,
-        createCompletionListener: createCompletionListenerFactory()
-      }
-    );
+    const provider = projectResourceRunner(ctx, projectId, request, {
+      operationId: key,
+      writeTimeoutMs: reachesNetwork(request)
+        ? PROJECT_RESOURCE_SYNC_TIMEOUT_MS
+        : PROJECT_RESOURCE_WRITE_TIMEOUT_MS
+    });
     // The runner receives the path only from the exact claim-time binding.
     const answer = await provider.writeProjectResource({
       ...request,
@@ -585,10 +576,7 @@ export async function getProjectResourceWriteReceipt({
     const answer = await readLocalTargetMutationResult({
       ctx,
       requestId: row.id,
-      target: targetMetadata(
-        { executionTargetId: row.execution_target_id, type: 'local', reachable: true },
-        'runner_queue'
-      )
+      target: projectResourceTarget(row.execution_target_id)
     });
     await clearProjectResourceWriteDirectory({ ctx, requestId: row.id });
     return {

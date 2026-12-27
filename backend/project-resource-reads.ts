@@ -13,9 +13,7 @@ import type {
   BranchAttributionCandidate,
   LedgerAttributionCandidate
 } from '../packages/core/service/local-target/project-resource-conflict-git.ts';
-import { targetMetadata } from '../packages/core/service/local-target/registry.ts';
 import { normalizeRepositoryRelativePath } from '../packages/core/service/local-target/repository-paths.ts';
-import { RunnerQueueProvider } from '../packages/core/service/local-target/runner-queue-provider.ts';
 import {
   findProjectResourceReadBinding,
   listProjectResourceReadCatalog,
@@ -25,7 +23,7 @@ import {
 import { repositoryReadLimiter } from '../packages/core/service/repository-reads.ts';
 import { sqlPlaceholders } from '../packages/core/service/util.ts';
 
-import { createCompletionListenerFactory } from './execution/local-target-completion-notify.ts';
+import { projectResourceRunner, projectResourceSourceNotFound } from './project-resource-runner.ts';
 import { requireProjectServiceContext } from './rbac.ts';
 
 export async function getProjectResourceReadCatalog(projectId: string) {
@@ -244,10 +242,6 @@ function unavailable(outcome: keyof typeof outcomeMessages): ProjectResourceRead
   };
 }
 
-function sourceNotFound(): never {
-  throw new ServiceError('Project resource source not found or changed.', 'not_found', 404);
-}
-
 export async function postProjectResourceRead({
   projectId,
   body,
@@ -279,31 +273,21 @@ export async function postProjectResourceRead({
   if (!release) return unavailable('timeout');
   try {
     const source = await resolveProjectResourceReadSource({ ctx, projectId, source: request });
-    if (!source) sourceNotFound();
+    if (!source) projectResourceSourceNotFound();
     const binding = await findProjectResourceReadBinding(
       ctx,
       projectId,
       source.resourceId,
       request
     );
-    if (!binding) sourceNotFound();
+    if (!binding) projectResourceSourceNotFound();
     if (binding.availability !== 'ready') return unavailable(binding.availability);
     if (signal.aborted || Date.now() >= deadline) return unavailable('timeout');
 
-    const provider = new RunnerQueueProvider(
-      targetMetadata(
-        { executionTargetId: request.executionTargetId, type: 'local', reachable: true },
-        'runner_queue'
-      ),
-      {
-        ctx,
-        projectId,
-        resourceKey: request.resourceKey,
-        signal,
-        readTimeoutMs: Math.max(1, deadline - Date.now()),
-        createCompletionListener: createCompletionListenerFactory()
-      }
-    );
+    const provider = projectResourceRunner(ctx, projectId, request, {
+      signal,
+      readTimeoutMs: Math.max(1, deadline - Date.now())
+    });
     const attribution =
       request.operation === 'change_attribution'
         ? await attributionCandidates(ctx, {
@@ -329,7 +313,7 @@ export async function postProjectResourceRead({
       currentCtx.actorWorkspaceUserId !== ctx.actorWorkspaceUserId ||
       !(await resolveProjectResourceReadSource({ ctx: currentCtx, projectId, source: request }))
     ) {
-      sourceNotFound();
+      projectResourceSourceNotFound();
     }
     if (!answer.ok) {
       switch (answer.code) {
