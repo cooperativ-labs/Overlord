@@ -23,8 +23,14 @@ import {
   isRemoteBranchRef,
   isSafeRemoteName
 } from '../packages/core/service/local-target/project-resource-sync-git.ts';
-import { invalidWriteEntries } from '../packages/core/service/local-target/project-resource-write-git.ts';
-import type { CapabilityResult } from '../packages/core/service/local-target/types.ts';
+import {
+  invalidWriteEntries,
+  type ProjectResourceWriteValue
+} from '../packages/core/service/local-target/project-resource-write-git.ts';
+import type {
+  CapabilityResult,
+  LocalTargetErrorCode
+} from '../packages/core/service/local-target/types.ts';
 import {
   clearProjectResourceWriteDirectory,
   parseLocalTargetMutation,
@@ -369,36 +375,25 @@ async function checkoutBusy(
   });
 }
 
+// Differs from READ_FAILURE_OUTCOMES in project-resource-reads.ts; the difference is current behaviour.
+const WRITE_FAILURE_OUTCOMES: Partial<Record<LocalTargetErrorCode, keyof typeof outcomeMessages>> =
+  {
+    NOT_GIT_REPOSITORY: 'not_git_repository',
+    LOCAL_TARGET_TIMEOUT: 'timeout',
+    LOCAL_TARGET_UNREACHABLE: 'target_offline',
+    PERMISSION_DENIED: 'denied',
+    LOCAL_TARGET_UNSUPPORTED: 'unsupported',
+    CAPABILITY_NOT_IMPLEMENTED: 'unsupported',
+    TARGET_OPERATION_FAILED: 'failed'
+  };
+
 /** The public result for a runner answer (shared by the write and its receipt). */
 function resultFrom(
-  answer: CapabilityResult<{
-    outcome: ProjectResourceWriteResult['outcome'];
-    message: string | null;
-    head: string | null;
-    branch: string | null;
-    observedAt: string;
-    commit: ProjectResourceWriteResult['commit'];
-  }>,
+  answer: CapabilityResult<ProjectResourceWriteValue>,
   operationId: string
 ): ProjectResourceWriteResult {
   if (!answer.ok) {
-    switch (answer.code) {
-      case 'NOT_GIT_REPOSITORY':
-        return unavailable('not_git_repository', operationId);
-      case 'LOCAL_TARGET_TIMEOUT':
-        return unavailable('timeout', operationId);
-      case 'LOCAL_TARGET_UNREACHABLE':
-        return unavailable('target_offline', operationId);
-      case 'PERMISSION_DENIED':
-        return unavailable('denied', operationId);
-      case 'LOCAL_TARGET_UNSUPPORTED':
-      case 'CAPABILITY_NOT_IMPLEMENTED':
-        return unavailable('unsupported', operationId);
-      case 'TARGET_OPERATION_FAILED':
-        return unavailable('failed', operationId);
-      default:
-        return unavailable('unavailable', operationId);
-    }
+    return unavailable(WRITE_FAILURE_OUTCOMES[answer.code] ?? 'unavailable', operationId);
   }
   const { outcome, message, head, branch, observedAt, commit } = answer.value;
   return { outcome, message, operationId, head, branch, observedAt, commit };
@@ -582,7 +577,11 @@ export async function getProjectResourceWriteReceipt({
     return {
       ...receipt,
       state: 'completed',
-      result: answer ? resultFrom(answer as Parameters<typeof resultFrom>[0], operationId) : null
+      // The stored value is untyped (`LocalTargetMutationResult`); this job's capability is
+      // writeProjectResource, so a success carries a ProjectResourceWriteValue.
+      result: answer
+        ? resultFrom(answer as CapabilityResult<ProjectResourceWriteValue>, operationId)
+        : null
     };
   }
   const claimDeadline = Date.now() - PROJECT_RESOURCE_WRITE_TIMEOUT_MS;

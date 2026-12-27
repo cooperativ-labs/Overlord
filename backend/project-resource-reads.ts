@@ -14,6 +14,7 @@ import type {
   LedgerAttributionCandidate
 } from '../packages/core/service/local-target/project-resource-conflict-git.ts';
 import { normalizeRepositoryRelativePath } from '../packages/core/service/local-target/repository-paths.ts';
+import type { LocalTargetErrorCode } from '../packages/core/service/local-target/types.ts';
 import {
   findProjectResourceReadBinding,
   listProjectResourceReadCatalog,
@@ -231,6 +232,15 @@ const outcomeMessages = {
   not_git_repository: 'The linked directory is not a Git worktree root.'
 } satisfies Record<Exclude<ProjectResourceReadResult['outcome'], 'ok'>, string>;
 
+// Differs from WRITE_FAILURE_OUTCOMES in project-resource-writes.ts; the difference is current behaviour.
+const READ_FAILURE_OUTCOMES: Partial<Record<LocalTargetErrorCode, keyof typeof outcomeMessages>> = {
+  NOT_GIT_REPOSITORY: 'not_git_repository',
+  LOCAL_TARGET_TIMEOUT: 'timeout',
+  LOCAL_TARGET_UNREACHABLE: 'target_offline',
+  RESOURCE_MISSING: 'not_found',
+  PERMISSION_DENIED: 'denied'
+};
+
 function unavailable(outcome: keyof typeof outcomeMessages): ProjectResourceReadResult {
   return {
     outcome,
@@ -315,22 +325,7 @@ export async function postProjectResourceRead({
     ) {
       projectResourceSourceNotFound();
     }
-    if (!answer.ok) {
-      switch (answer.code) {
-        case 'NOT_GIT_REPOSITORY':
-          return unavailable('not_git_repository');
-        case 'LOCAL_TARGET_TIMEOUT':
-          return unavailable('timeout');
-        case 'LOCAL_TARGET_UNREACHABLE':
-          return unavailable('target_offline');
-        case 'RESOURCE_MISSING':
-          return unavailable('not_found');
-        case 'PERMISSION_DENIED':
-          return unavailable('denied');
-        default:
-          return unavailable('unavailable');
-      }
-    }
+    if (!answer.ok) return unavailable(READ_FAILURE_OUTCOMES[answer.code] ?? 'unavailable');
     const { outcome, branch, observedAt, truncated, data } = answer.value;
     return {
       outcome,
