@@ -17,6 +17,7 @@ import { targetMetadata } from '../packages/core/service/local-target/registry.t
 import { normalizeRepositoryRelativePath } from '../packages/core/service/local-target/repository-paths.ts';
 import { RunnerQueueProvider } from '../packages/core/service/local-target/runner-queue-provider.ts';
 import {
+  findProjectResourceReadBinding,
   listProjectResourceReadCatalog,
   PROJECT_RESOURCE_READ_TIMEOUT_MS,
   resolveProjectResourceReadSource
@@ -279,13 +280,12 @@ export async function postProjectResourceRead({
   try {
     const source = await resolveProjectResourceReadSource({ ctx, projectId, source: request });
     if (!source) sourceNotFound();
-    const catalog = await listProjectResourceReadCatalog(ctx, projectId);
-    const binding = catalog
-      .find(resource => resource.id === source.resourceId)
-      ?.sources.find(
-        entry =>
-          entry.sourceId === request.sourceId && entry.sourceRevision === request.sourceRevision
-      );
+    const binding = await findProjectResourceReadBinding(
+      ctx,
+      projectId,
+      source.resourceId,
+      request
+    );
     if (!binding) sourceNotFound();
     if (binding.availability !== 'ready') return unavailable(binding.availability);
     if (signal.aborted || Date.now() >= deadline) return unavailable('timeout');

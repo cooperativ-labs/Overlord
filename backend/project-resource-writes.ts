@@ -33,7 +33,7 @@ import {
   readLocalTargetMutationResult
 } from '../packages/core/service/local-target-mutations.ts';
 import {
-  listProjectResourceReadCatalog,
+  findProjectResourceReadBinding,
   PROJECT_RESOURCE_BRANCH_OPERATIONS,
   PROJECT_RESOURCE_CONFLICT_OPERATIONS,
   PROJECT_RESOURCE_SYNC_OPERATIONS,
@@ -450,12 +450,12 @@ export async function postProjectResourceWrite({
       );
     }
   } else {
-    const binding = (await listProjectResourceReadCatalog(ctx, projectId))
-      .find(resource => resource.id === source.resourceId)
-      ?.sources.find(
-        entry =>
-          entry.sourceId === request.sourceId && entry.sourceRevision === request.sourceRevision
-      );
+    const binding = await findProjectResourceReadBinding(
+      ctx,
+      projectId,
+      source.resourceId,
+      request
+    );
     if (!binding)
       throw new ServiceError('Project resource source not found or changed.', 'not_found', 404);
     if (binding.availability === 'target_offline') {

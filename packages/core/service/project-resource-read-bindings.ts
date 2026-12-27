@@ -197,6 +197,23 @@ export async function listProjectResourceReadCatalog(
   return [...resources.values()];
 }
 
+/**
+ * The caller's catalog entry for one resource's source at the exact revision
+ * the request names, or `undefined` when the catalog no longer lists it.
+ */
+export async function findProjectResourceReadBinding(
+  ctx: ServiceContext,
+  projectId: string,
+  resourceId: string,
+  source: Pick<ProjectResourceReadSource, 'sourceId' | 'sourceRevision'>
+): Promise<ProjectResourceReadCatalog[number]['sources'][number] | undefined> {
+  return (await listProjectResourceReadCatalog(ctx, projectId))
+    .find(resource => resource.id === resourceId)
+    ?.sources.find(
+      entry => entry.sourceId === source.sourceId && entry.sourceRevision === source.sourceRevision
+    );
+}
+
 export type ProjectResourceReadSource = Pick<
   ProjectResourceReadRequest,
   'sourceId' | 'sourceRevision' | 'executionTargetId' | 'resourceKey'
