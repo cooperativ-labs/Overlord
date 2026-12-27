@@ -9,7 +9,6 @@ import {
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { devNull } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -20,6 +19,7 @@ import { executeLocalTargetMutation } from '../packages/core/service/local-targe
 import { parseLocalTargetMutation } from '../packages/core/service/local-target-mutations.ts';
 
 import { listenForTest } from './http/test-app-fixture.ts';
+import { isolateGitEnv, projectResourceClient } from './project-resource-test-fixture.ts';
 import { createIntegrationTestDb } from './test-helpers.ts';
 
 const { db, tempDir } = await createIntegrationTestDb('ovld-project-writes-');
@@ -30,22 +30,10 @@ const ctx = buildWebappServiceContext();
 const readOnly = { [PROJECT_RESOURCE_READ_CAPABILITY]: true };
 const capabilities = { ...readOnly, [PROJECT_RESOURCE_WRITE_CAPABILITY]: true };
 const runner = { runnerInstanceId: 'project-write-native', capabilities };
-const isolatedGit = {
-  GIT_AUTHOR_NAME: 'Fixture',
-  GIT_AUTHOR_EMAIL: 'fixture@example.test',
-  GIT_COMMITTER_NAME: 'Fixture',
-  GIT_COMMITTER_EMAIL: 'fixture@example.test',
-  GIT_CONFIG_GLOBAL: devNull,
-  GIT_CONFIG_NOSYSTEM: '1'
-};
-const savedEnv = Object.fromEntries(Object.keys(isolatedGit).map(key => [key, process.env[key]]));
-Object.assign(process.env, isolatedGit);
+const restoreGitEnv = isolateGitEnv();
 
 test.after(() => {
-  for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
+  restoreGitEnv();
   db.close();
   rmSync(tempDir, { recursive: true, force: true });
 });
@@ -82,24 +70,12 @@ test('resource writes need update permission, a read-write resource and a capabl
   const { secret } = await createUserToken({ label: 'Project resource writes test' });
   const server = await listenForTest(app);
   t.after(server.close);
-  const headers = { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' };
-  const base = `${server.baseUrl}/api/projects/${project.id}`;
-  const catalog = async () =>
-    (await (
-      await fetch(`${base}/resource-reads`, { headers })
-    ).json()) as ProjectResourceReadCatalog;
-  const post = (body: unknown, requestHeaders: Record<string, string> = headers) =>
-    fetch(`${base}/resource-writes`, {
-      method: 'POST',
-      headers: requestHeaders,
-      body: JSON.stringify(body)
-    });
-  const queuedCount = () =>
-    (
-      db
-        .prepare('SELECT count(*) AS total FROM execution_requests WHERE project_id = ?')
-        .get(project.id) as { total: number }
-    ).total;
+  const { headers, base, catalog, post, queuedCount } = projectResourceClient({
+    baseUrl: server.baseUrl,
+    projectId: project.id,
+    secret,
+    db
+  });
 
   let listed = await catalog();
   const repoEntry = listed.find(resource => resource.resourceKey === 'repo')!;
