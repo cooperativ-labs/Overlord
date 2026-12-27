@@ -4,7 +4,6 @@ import {
   PROJECT_RESOURCE_READ_CAPABILITY,
   PROJECT_RESOURCE_SYNC_CAPABILITY,
   PROJECT_RESOURCE_WRITE_CAPABILITY,
-  type ProjectResourceReadCatalog,
   type ProjectResourceReadResult,
   type ProjectResourceWriteRequest,
   type ProjectResourceWriteResult,
@@ -13,10 +12,8 @@ import {
   type RunnerClaimResponse
 } from '@overlord/contract';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { devNull } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { setTimeout } from 'node:timers/promises';
@@ -27,6 +24,12 @@ import { executeLocalTargetMutation } from '../packages/core/service/local-targe
 import { parseLocalTargetMutation } from '../packages/core/service/local-target-mutations.ts';
 
 import { listenForTest } from './http/test-app-fixture.ts';
+import {
+  commitFile,
+  git,
+  isolateGitEnv,
+  projectResourceClient
+} from './project-resource-test-fixture.ts';
 import { createIntegrationTestDb } from './test-helpers.ts';
 
 // Merge-conflict writes and mission attribution through the backend route and
@@ -47,40 +50,13 @@ const branchOnly = {
 };
 const conflictCapable = { ...branchOnly, [PROJECT_RESOURCE_CONFLICT_CAPABILITY]: true };
 const runner = { runnerInstanceId: 'project-conflict-native', capabilities: conflictCapable };
-const isolatedGit = {
-  GIT_AUTHOR_NAME: 'Fixture',
-  GIT_AUTHOR_EMAIL: 'fixture@example.test',
-  GIT_COMMITTER_NAME: 'Fixture',
-  GIT_COMMITTER_EMAIL: 'fixture@example.test',
-  GIT_CONFIG_GLOBAL: devNull,
-  GIT_CONFIG_NOSYSTEM: '1'
-};
-const savedEnv = Object.fromEntries(Object.keys(isolatedGit).map(key => [key, process.env[key]]));
-Object.assign(process.env, isolatedGit);
+const restoreGitEnv = isolateGitEnv();
 
 test.after(() => {
-  for (const [key, value] of Object.entries(savedEnv)) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
+  restoreGitEnv();
   db.close();
   rmSync(tempDir, { recursive: true, force: true });
 });
-
-function git(cwd: string, args: string[]) {
-  return execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'pipe']
-  }).trim();
-}
-
-function commitFile(cwd: string, file: string, content: string, message: string) {
-  writeFileSync(path.join(cwd, file), content);
-  git(cwd, ['add', '--', file]);
-  git(cwd, ['commit', '-qm', message]);
-  return git(cwd, ['rev-parse', 'HEAD']);
-}
 
 test('conflict writes run only on a conflict-capable runner, and attribution uses Overlord records', async t => {
   const repo = path.join(tempDir, 'repo');
@@ -111,24 +87,18 @@ test('conflict writes run only on a conflict-capable runner, and attribution use
   const { secret } = await createUserToken({ label: 'Project resource conflict test' });
   const server = await listenForTest(app);
   t.after(server.close);
-  const headers = { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' };
-  const projectBase = `${server.baseUrl}/api/projects/${project.id}`;
-  const catalog = async () =>
-    (await (
-      await fetch(`${projectBase}/resource-reads`, { headers })
-    ).json()) as ProjectResourceReadCatalog;
-  const post = (body: unknown) =>
-    fetch(`${projectBase}/resource-writes`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify(body)
-    });
-  const queuedCount = () =>
-    (
-      db
-        .prepare('SELECT count(*) AS total FROM execution_requests WHERE project_id = ?')
-        .get(project.id) as { total: number }
-    ).total;
+  const {
+    headers,
+    base: projectBase,
+    catalog,
+    post,
+    queuedCount
+  } = projectResourceClient({
+    baseUrl: server.baseUrl,
+    projectId: project.id,
+    secret,
+    db
+  });
 
   let entry = (await catalog()).find(item => item.resourceKey === 'repo')!;
   assert.equal(entry.sources[0]!.supportsBranches, true);
