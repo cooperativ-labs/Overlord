@@ -110,6 +110,28 @@ function reachesNetwork(request: ProjectResourceWriteRequest) {
   return isSync(request) || request.operation === 'branch_publish';
 }
 
+/**
+ * @internal test-only. One operation's capability needs, network wait and
+ * agent guard, as the write path decides them.
+ */
+export function writeOperationRule(operation: ProjectResourceWriteRequest['operation']) {
+  const request = { operation } as ProjectResourceWriteRequest;
+  const needs: Array<'sync' | 'branches' | 'conflicts'> = [];
+  if (isSync(request) || operation === 'branch_publish') needs.push('sync');
+  if (isBranchChange(request)) needs.push('branches');
+  if (isConflictChange(request)) needs.push('conflicts');
+  return {
+    needs,
+    network: reachesNetwork(request),
+    guard:
+      operation === 'pull'
+        ? ('paths' as const)
+        : AGENT_GUARDED_OPERATIONS.has(operation)
+          ? ('worktrees' as const)
+          : null
+  };
+}
+
 /** Request-shape rules the schema cannot express; the runner checks them again. */
 function checkRequest(request: ProjectResourceWriteRequest) {
   if (!REPOSITORY_READ_OPERATION_ID_PATTERN.test(request.operationId)) {
