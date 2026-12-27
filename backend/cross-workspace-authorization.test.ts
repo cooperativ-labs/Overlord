@@ -19,6 +19,7 @@ const { runProtocolSubcommand } = await import('./protocol.ts');
 const { seedDelivery } = await import('./test-helpers.ts');
 const { buildDeliveryReport } = await import('../packages/core/service/delivery-report.ts');
 const { resolveObjectiveIdForRest } = await import('./objective-ref.ts');
+const { postProjectRepositoryRead } = await import('./repository-reads.ts');
 const client = dbModule.requireDatabaseClient();
 
 type WorkspaceSnapshotEntry = {
@@ -116,6 +117,26 @@ describe('organization-bounded resource addressing', () => {
           flags: { ...flags, '--cursor': snapshot.cursor }
         }),
         { status: 404 }
+      )
+    );
+  });
+
+  it('returns not found for a repository read on a project in an unauthorized workspace', async () => {
+    // The handler behind `POST /api/projects/:id/repository-reads`. The body is
+    // valid, so the 404 comes from project authorization, not request parsing.
+    await withAuthorized([workspaceA], () =>
+      assert.rejects(
+        postProjectRepositoryRead({
+          projectId: fixture.project.id,
+          body: {
+            operation: 'observe',
+            operationId: 'repository-read-denied',
+            executionTargetId: 'any-execution-target',
+            projectId: fixture.project.id,
+            resourceKey: 'any-resource-key'
+          }
+        }),
+        { status: 404, message: 'Project not found' }
       )
     );
   });
