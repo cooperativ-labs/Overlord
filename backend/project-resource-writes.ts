@@ -15,12 +15,8 @@ import {
   isCommitId,
   isSafeRefName
 } from '../packages/core/service/local-target/project-history-git.ts';
+import { isWorktreeFolderName } from '../packages/core/service/local-target/project-resource-branch-git.ts';
 import {
-  type AgentWorktree,
-  isWorktreeFolderName
-} from '../packages/core/service/local-target/project-resource-branch-git.ts';
-import {
-  type AgentEditedPath,
   isRemoteBranchRef,
   isSafeRemoteName
 } from '../packages/core/service/local-target/project-resource-sync-git.ts';
@@ -45,9 +41,9 @@ import {
   resolveProjectResourceReadSource,
   WRITE_PROJECT_RESOURCE
 } from '../packages/core/service/project-resource-read-bindings.ts';
-import { asRecord, parseMetadataJson } from '../packages/core/service/records.ts';
 import { repositoryReadLimiter } from '../packages/core/service/repository-reads.ts';
 
+import { agentEditedPaths, agentWorktrees } from './project-resource-agent-records.ts';
 import {
   projectResourceRunner,
   projectResourceSourceNotFound,
@@ -110,13 +106,6 @@ export const WRITE_OPERATION_RULES = {
     guard: 'paths' | 'worktrees' | null;
   }
 >;
-
-/** Agent sessions shown to the runner for one change, at most. */
-const AGENT_SESSION_LIMIT = 500;
-/** Paths shown to the runner as edited by active agents, at most. */
-const AGENT_PATH_LIMIT = 2_000;
-/** An agent session with no heartbeat for this long no longer protects its paths. */
-const AGENT_SESSION_ACTIVE_MS = 2 * 60 * 60 * 1000;
 
 /** Request-shape rules the schema cannot express; the runner checks them again. */
 function checkRequest(request: ProjectResourceWriteRequest) {
@@ -255,115 +244,6 @@ function sameRequest(stored: Record<string, unknown>, request: ProjectResourceWr
   delete rest.agentPaths;
   delete rest.agentWorktrees;
   return canonicalJson(rest) === canonicalJson(request);
-}
-
-/**
- * Paths that active agent sessions on this resource have edited (the objective
- * change ledger, `changed_files`). A pull stops before touching any of them.
- */
-async function agentEditedPaths(
-  ctx: ServiceContext,
-  projectId: string,
-  resourceId: string
-): Promise<AgentEditedPath[]> {
-  const rows = (await ctx.db.all(
-    `SELECT cf.file_path, m.display_id, o.display_key
-       FROM changed_files cf
-       JOIN agent_sessions s
-         ON s.id = cf.session_id AND s.workspace_id = cf.workspace_id
-        AND s.deleted_at IS NULL AND s.ended_at IS NULL
-       JOIN objectives o ON o.id = cf.objective_id AND o.deleted_at IS NULL
-       JOIN missions m ON m.id = cf.mission_id
-      WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
-        AND cf.deleted_at IS NULL
-        AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
-      ORDER BY cf.last_observed_at DESC
-      LIMIT ${AGENT_PATH_LIMIT}`,
-    [
-      ctx.workspace.id,
-      projectId,
-      resourceId,
-      new Date(Date.now() - AGENT_SESSION_ACTIVE_MS).toISOString()
-    ]
-  )) as Array<{ file_path: string; display_id: string; display_key: string }>;
-  const seen = new Map<string, AgentEditedPath>();
-  for (const row of rows) {
-    if (!seen.has(row.file_path)) {
-      seen.set(row.file_path, {
-        path: row.file_path,
-        owner: `${row.display_id}.${row.display_key}`
-      });
-    }
-  }
-  return [...seen.values()];
-}
-
-/**
- * Where active agent sessions in this project work on the owning target (ADR
- * 0119): the working directory and branch Overlord prepared for each launched
- * session, and, for a session the change ledger ties to this resource without
- * a known directory, a null path that the runner counts against the resource's
- * own checkout. Branch and worktree changes refuse to disturb any of them.
- */
-async function agentWorktrees(
-  ctx: ServiceContext,
-  projectId: string,
-  resourceId: string,
-  executionTargetId: string
-): Promise<AgentWorktree[]> {
-  const activeSince = new Date(Date.now() - AGENT_SESSION_ACTIVE_MS).toISOString();
-  const launched = (await ctx.db.all(
-    `SELECT s.id AS session_id, er.resolved_working_directory, er.launch_flags_json,
-            m.display_id, o.display_key
-       FROM agent_sessions s
-       JOIN execution_requests er
-         ON er.launched_session_id = s.id AND er.workspace_id = s.workspace_id
-        AND er.deleted_at IS NULL AND er.execution_target_id = ?
-       JOIN objectives o ON o.id = s.objective_id
-       JOIN missions m ON m.id = s.mission_id
-      WHERE s.workspace_id = ? AND s.project_id = ? AND s.deleted_at IS NULL
-        AND s.ended_at IS NULL AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
-      LIMIT ${AGENT_SESSION_LIMIT}`,
-    [executionTargetId, ctx.workspace.id, projectId, activeSince]
-  )) as Array<{
-    session_id: string;
-    resolved_working_directory: string | null;
-    launch_flags_json: string | null;
-    display_id: string;
-    display_key: string;
-  }>;
-  const located = new Set<string>();
-  const result: AgentWorktree[] = [];
-  for (const row of launched) {
-    const flags = parseMetadataJson(row.launch_flags_json ?? '{}');
-    const automation = asRecord(flags.branchAutomation);
-    const branch = typeof automation.branchName === 'string' ? automation.branchName : null;
-    if (row.resolved_working_directory) located.add(row.session_id);
-    result.push({
-      path: row.resolved_working_directory,
-      branch,
-      owner: `${row.display_id}.${row.display_key}`
-    });
-  }
-  const ledger = (await ctx.db.all(
-    `SELECT DISTINCT s.id AS session_id, m.display_id, o.display_key
-       FROM changed_files cf
-       JOIN agent_sessions s
-         ON s.id = cf.session_id AND s.workspace_id = cf.workspace_id
-        AND s.deleted_at IS NULL AND s.ended_at IS NULL
-       JOIN objectives o ON o.id = cf.objective_id AND o.deleted_at IS NULL
-       JOIN missions m ON m.id = cf.mission_id
-      WHERE cf.workspace_id = ? AND cf.project_id = ? AND cf.resource_id = ?
-        AND cf.deleted_at IS NULL
-        AND COALESCE(s.last_heartbeat_at, s.updated_at) >= ?
-      LIMIT ${AGENT_SESSION_LIMIT}`,
-    [ctx.workspace.id, projectId, resourceId, activeSince]
-  )) as Array<{ session_id: string; display_id: string; display_key: string }>;
-  for (const row of ledger) {
-    if (located.has(row.session_id)) continue;
-    result.push({ path: null, branch: null, owner: `${row.display_id}.${row.display_key}` });
-  }
-  return result;
 }
 
 /** Another write on the same checkout that is queued or running, by anyone. */
