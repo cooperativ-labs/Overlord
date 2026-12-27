@@ -7,6 +7,7 @@ import {
 } from '@overlord/contract';
 import { projectResourceWriteRequestSchema } from '@overlord/contract/api';
 
+import type { ServiceContext } from '../packages/core/service/context.ts';
 import { canonicalJson } from '../packages/core/service/delivery-finalization.ts';
 import { ServiceError } from '../packages/core/service/errors.ts';
 import {
@@ -46,8 +47,7 @@ import { asRecord, parseMetadataJson } from '../packages/core/service/records.ts
 import { repositoryReadLimiter } from '../packages/core/service/repository-reads.ts';
 
 import { createCompletionListenerFactory } from './execution/local-target-completion-notify.ts';
-import { buildWebappServiceContextForWorkspace } from './db.ts';
-import { requireProjectPermission } from './rbac.ts';
+import { requireProjectServiceContext } from './rbac.ts';
 
 const outcomeMessages = {
   target_offline: 'The owning runner is offline.',
@@ -237,7 +237,7 @@ function sameRequest(stored: Record<string, unknown>, request: ProjectResourceWr
  * change ledger, `changed_files`). A pull stops before touching any of them.
  */
 async function agentEditedPaths(
-  ctx: Awaited<ReturnType<typeof buildWebappServiceContextForWorkspace>>,
+  ctx: ServiceContext,
   projectId: string,
   resourceId: string
 ): Promise<AgentEditedPath[]> {
@@ -281,7 +281,7 @@ async function agentEditedPaths(
  * own checkout. Branch and worktree changes refuse to disturb any of them.
  */
 async function agentWorktrees(
-  ctx: Awaited<ReturnType<typeof buildWebappServiceContextForWorkspace>>,
+  ctx: ServiceContext,
   projectId: string,
   resourceId: string,
   executionTargetId: string
@@ -343,7 +343,7 @@ async function agentWorktrees(
 
 /** Another write on the same checkout that is queued or running, by anyone. */
 async function checkoutBusy(
-  ctx: Awaited<ReturnType<typeof buildWebappServiceContextForWorkspace>>,
+  ctx: ServiceContext,
   projectId: string,
   request: ProjectResourceWriteRequest
 ): Promise<boolean> {
@@ -411,11 +411,10 @@ export async function postProjectResourceWrite({
   body: unknown;
   signal: AbortSignal;
 }): Promise<ProjectResourceWriteResult> {
-  const { workspaceId, workspaceUserId } = await requireProjectPermission({
+  const ctx = await requireProjectServiceContext({
     projectId,
     permission: PERMISSIONS.PROJECT_UPDATE
   });
-  const ctx = await buildWebappServiceContextForWorkspace(workspaceId, undefined, workspaceUserId);
   const parsed = projectResourceWriteRequestSchema.safeParse(body);
   if (!parsed.success) invalid('A valid project source and write operation are required.');
   const request = parsed.data;
@@ -542,14 +541,13 @@ export async function getProjectResourceWriteReceipt({
   projectId: string;
   operationId: string;
 }): Promise<ProjectResourceWriteReceipt> {
-  const { workspaceId, workspaceUserId } = await requireProjectPermission({
+  const ctx = await requireProjectServiceContext({
     projectId,
     permission: PERMISSIONS.PROJECT_READ
   });
   if (!REPOSITORY_READ_OPERATION_ID_PATTERN.test(operationId)) {
     invalid('Use an operation ID of 8–128 letters, digits, `.`, `_`, `:` or `-`.');
   }
-  const ctx = await buildWebappServiceContextForWorkspace(workspaceId, undefined, workspaceUserId);
   const actor = ctx.actorWorkspaceUserId;
   const empty: ProjectResourceWriteReceipt = {
     operationId,

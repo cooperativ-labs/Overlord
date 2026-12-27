@@ -8,10 +8,12 @@ import {
 import { type DatabaseClient } from '@overlord/database';
 
 import { loadWorkspaceActorRoles } from '../packages/core/service/actor-permissions.ts';
+import type { ServiceContext } from '../packages/core/service/context.ts';
 import { sqlPlaceholders } from '../packages/core/service/util.ts';
 
 import {
   assertWorkspaceInSnapshot,
+  buildWebappServiceContextForWorkspace,
   findActiveMembershipId,
   getActiveTokenId,
   getActiveTokenScopes,
@@ -401,6 +403,29 @@ export async function requireProjectPermission({
     db,
     notFoundMessage: 'Project not found'
   });
+}
+
+/**
+ * {@link requireProjectPermission}, then a `ServiceContext` for the project's
+ * *own* workspace with the caller's membership there as its actor — never the
+ * ambient/active workspace. Read the authorized scope back from
+ * `ctx.workspace.id` and `ctx.actorWorkspaceUserId`.
+ */
+export async function requireProjectServiceContext({
+  projectId,
+  permission,
+  db
+}: {
+  projectId: string;
+  permission: Permission;
+  db?: DatabaseClient;
+}): Promise<ServiceContext> {
+  const { workspaceId, workspaceUserId } = await requireProjectPermission({
+    projectId,
+    permission,
+    db
+  });
+  return buildWebappServiceContextForWorkspace(workspaceId, db, workspaceUserId);
 }
 
 /**

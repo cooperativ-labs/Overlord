@@ -15,8 +15,7 @@ import {
 } from '../packages/core/service/repository-reads.ts';
 
 import { createCompletionListenerFactory } from './execution/local-target-completion-notify.ts';
-import { buildWebappServiceContextForWorkspace } from './db.ts';
-import { requireProjectPermission } from './rbac.ts';
+import { requireProjectServiceContext } from './rbac.ts';
 
 export async function postProjectRepositoryRead({
   projectId,
@@ -32,20 +31,15 @@ export async function postProjectRepositoryRead({
   if (request.projectId !== projectId) {
     throw new ServiceError('projectId must match the project in the path.', 'invalid_request', 400);
   }
-  const scope = await requireProjectPermission({
+  const ctx = await requireProjectServiceContext({
     projectId,
     permission: PERMISSIONS.PROJECT_READ
   });
-  const ctx = await buildWebappServiceContextForWorkspace(
-    scope.workspaceId,
-    undefined,
-    scope.workspaceUserId
-  );
   return performRepositoryRead({
     ctx,
     request,
     // The concurrency scope is the caller's workspace user.
-    scopeKey: `user:${scope.workspaceUserId}`,
+    scopeKey: `user:${ctx.actorWorkspaceUserId}`,
     signal: signal ?? null,
     queueOptions: { createCompletionListener: createCompletionListenerFactory() }
   });

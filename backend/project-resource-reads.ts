@@ -25,19 +25,14 @@ import { repositoryReadLimiter } from '../packages/core/service/repository-reads
 import { sqlPlaceholders } from '../packages/core/service/util.ts';
 
 import { createCompletionListenerFactory } from './execution/local-target-completion-notify.ts';
-import { buildWebappServiceContextForWorkspace } from './db.ts';
-import { requireProjectPermission } from './rbac.ts';
+import { requireProjectServiceContext } from './rbac.ts';
 
-async function projectReadContext(projectId: string): Promise<ServiceContext> {
-  const { workspaceId, workspaceUserId } = await requireProjectPermission({
+export async function getProjectResourceReadCatalog(projectId: string) {
+  const ctx = await requireProjectServiceContext({
     projectId,
     permission: PERMISSIONS.PROJECT_READ
   });
-  return buildWebappServiceContextForWorkspace(workspaceId, undefined, workspaceUserId);
-}
-
-export async function getProjectResourceReadCatalog(projectId: string) {
-  return listProjectResourceReadCatalog(await projectReadContext(projectId), projectId);
+  return listProjectResourceReadCatalog(ctx, projectId);
 }
 
 function normalizePaths(request: ProjectResourceReadRequest): ProjectResourceReadRequest {
@@ -261,7 +256,10 @@ export async function postProjectResourceRead({
   body: unknown;
   signal: AbortSignal;
 }): Promise<ProjectResourceReadResult> {
-  const ctx = await projectReadContext(projectId);
+  const ctx = await requireProjectServiceContext({
+    projectId,
+    permission: PERMISSIONS.PROJECT_READ
+  });
   const parsed = projectResourceReadRequestSchema.safeParse(body);
   if (!parsed.success) {
     throw new ServiceError(
@@ -323,7 +321,10 @@ export async function postProjectResourceRead({
       resourceId: source.resourceId,
       ...(attribution ? { attribution } : {})
     });
-    const currentCtx = await projectReadContext(projectId);
+    const currentCtx = await requireProjectServiceContext({
+      projectId,
+      permission: PERMISSIONS.PROJECT_READ
+    });
     if (
       currentCtx.actorWorkspaceUserId !== ctx.actorWorkspaceUserId ||
       !(await resolveProjectResourceReadSource({ ctx: currentCtx, projectId, source: request }))
