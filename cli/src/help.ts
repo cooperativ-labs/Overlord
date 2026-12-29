@@ -96,7 +96,8 @@ Missions:
   ${primaryCommand} requests [--mission-id <id>] [--objective-id <id>] [--json]
                                                List open and recent agent decisions
   ${primaryCommand} requests resolve <id> --revision <n> --decision allow|deny|ask [--text <text>]
-                                               List instructions for one mission or objective
+                                               Answer a question or choice, or allow or deny
+                                               a Codex app-server approval you launched
 
 Launch and runner:
   ${primaryCommand} launch <agent> --mission-id <missionId> [--branch <name>] [--no-worktree] [--dry-run] [--json]

@@ -160,15 +160,15 @@ Every command below is available from `ovld protocol help`.
 | `list-execution-targets`           | List launchable execution targets and the default executor for `--project-id` or `--mission-id`. |
 | `reorder-objectives`               | Replace one mission's complete draft/submitted order.                                                     |
 | `run-queue`                        | Read live Run Queues; project scope can come from project, objective, or mission.                         |
-| `reorder-run-queue`                | Atomically replace every entry in one Run Queue.                                                          |
+| `reorder-run-queue`                | Atomically replace the order of one Run Queue: `--queue` and every live entry in `--ordered-entries-json` / `--ordered-entries-file`. |
 | `queue-objective`                  | Add or move one objective in the Run Queue. Requires `--objective-id` (UUID or display id).               |
 | `dequeue-objective`                | Remove one objective from the Run Queue. Requires `--objective-id`.                                       |
 | `retry-queue-entry`                | Retry one held Run Queue entry. Requires `--objective-id` or `--entry`.                                   |
 | `create-run-queue`                 | Create a paused queue definition. Requires `project:update`.                                              |
-| `update-run-queue`                 | Rename, pause, or resume a queue definition. Requires `project:update`.                                   |
-| `delete-run-queue`                 | Delete a queue, optionally moving its entries. Requires `project:update`.                                 |
-| `reorder-project-run-queues`       | Replace the project's complete queue-definition order. Requires `project:update`.                         |
-| `search`                           | Find grouped mission, objective, and delivery matches by text, state, or project. `--reference <token>` with `--project-id` runs an exhaustive exact-token lookup (`--limit`, `--cursor`; follow `nextCursor` until `complete` is true).                          |
+| `update-run-queue`                 | Rename (`--name`), `--pause`, or `--resume` the `--queue` you name. Requires `project:update`. |
+| `delete-run-queue`                 | Delete the `--queue` you name. A queue that still holds entries also needs `--move-entries-to <queue>`. Requires `project:update`. |
+| `reorder-project-run-queues`       | Replace the project's complete queue-definition order (`--ordered-queues-json` / `--ordered-queues-file`, default queue first). Requires `project:update`. |
+| `search`                           | Find grouped mission, objective, and delivery matches by text, state, or project. Narrow with `--resource-key`, `--date-field` with `--from` / `--to`, `--entity-types`, `--objective-states`, or `--matches-per-result`. `--reference <token>` with `--project-id` runs an exhaustive exact-token lookup (`--limit`, `--cursor`; follow `nextCursor` until `complete` is true). |
 | `statuses`                         | List one project's board columns.                                                                         |
 | `mission-card`                     | Read one mission as a compact card: status, progress from objective states, live context, and objectives. Requires `--mission-id`. |
 | `mission-cards`                    | Read 1 to 25 missions as compact cards in one request (`--mission-ids-json` / `--mission-ids-file`). `--view cards` returns the cards view for IDs or for a ranked `--query <text>` (`--project-id`, `--status`, `--limit` 1–25, default 10). |
@@ -179,15 +179,15 @@ Every command below is available from `ovld protocol help`.
 | `update-mission-due-date`          | Set or change a mission due date with `--due-datetime <ISO-8601>`, or remove it with `--clear-due-date` (exactly one). Requires `--mission-id` and `mission:update`; clearing leaves any linked schedule unchanged. |
 | `delete-missions`                  | Confirmed bulk soft-delete of one to 100 missions (requires `--confirm`).                                  |
 | `delete-objectives`                | Confirmed bulk soft-delete of one to 100 objectives (requires `--confirm`).                                |
-| `create`                           | Create a draft mission without attaching.                                                                 |
+| `create`                           | Create a draft mission without attaching. `--assigned-to <member>` names its owner; `--unassigned-to-project` deliberately creates a private inbox item instead of a project mission. |
 | `prompt`                           | Create a mission and attach immediately.                                                                  |
 | `record-work`                      | Record completed chat work as a review mission.                                                           |
 | `update`                           | Post progress and activity; `--paths`/`--paths-file` declare uncaptured paths.                            |
-| `heartbeat`                        | Send liveness information without creating a feed event.                                                  |
+| `heartbeat`                        | Send liveness information without creating a feed event (optional `--phase`, `--percent`, `--note`). |
 | `ask`                              | Raise a blocking question for a human reviewer and open an answerable request (`--options-json` + `--no-free-text` for a fixed choice). `--blocking-message-id <id>` instead escalates your own blocking coordinator question after 15 minutes without a reply. |
 | `deliver`                          | Finish the session with summary, artifacts, optional declared paths, and an optional mission summary write (`--mission-summary-file`; see [Agent protocol](/docs-for-agents/agent-protocol/#mission-summary)). |
-| `delivery-receipt`                 | Read your own accepted deliver or record-work receipt by `--operation-id` or `--delivery-id` (for example after a lost response). Needs no session key. |
-| `report-draft`                     | Read your session's provisional report draft and what `deliver` would seal from it. Requires `--session-key`. |
+| `delivery-receipt`                 | Read your own accepted deliver or record-work receipt by `--operation-id` or `--delivery-id` (for example after a lost response); add `--operation-kind record_work` for a record-work operation. Needs no session key. |
+| `report-draft`                     | Read your session's provisional report draft and what `deliver` would seal from it. `--draft-id` reads an abandoned or sealed draft of the same objective; `--include-withdrawn` adds withdrawn entries. Requires `--session-key`. |
 | `delivery-summary-context`         | Read your own accepted delivery's mission-summary publication opportunity and a fresh baseline. Requires `--mission-id`. |
 | `publish-delivery-summary`         | Publish one reconciled mission headline and summary for that delivery. Requires `--mission-id` and a caller-chosen `--operation-id`. |
 | `project-items`                    | List accepted open items of other missions in the attached session's project, ranked by changed files (`--kind`, `--query`, `--path`, `--limit`, `--offset`). Requires `--session-key`. |
@@ -201,7 +201,7 @@ Every command below is available from `ovld protocol help`.
 | `action-items`                     | Read what needs a person: open human actions and open question or choice requests across your projects, one project (`--project-id`), or one mission (`--mission-id`), with `--filter all\|blocking\|questions`, `--limit`, and `--offset`. |
 | `answer-request`                   | Answer an open question or choice request as yourself. Requires `--request-id`, `--expected-revision`, and `--option-id` or `--text`. |
 | `objective-queue`                  | Read queued objective executions in execution order with each objective's agent, model, and reasoning effort, plus the workspace agent catalog (`--project-id`, or every project with queued work). |
-| `resume-follow-up`                 | Reopen completed work for a follow-up.                                                                    |
+| `resume-follow-up`                 | Reopen completed work for a follow-up and return a new session key. `--history-execution-request-id` adds a delivered run's coordination history, read-only. |
 | `hook-event`                       | Record a connector lifecycle event: `UserPromptSubmit` follow-ups, read-only `Stop` delivery status, or a Claude Code `Interrupt`. `--agent <key> --payload-file -` reads a native hook payload and prints `hookOutput`; in this mode Claude Code also uses `PostToolUse` and `SubagentStop` to remind an inline subagent to deliver. |
 | `capture-change`                   | Locally capture direct, objective-bound native edit paths (connector use).                                |
 | `sync-changes`                     | Synchronize one bounded objective-ledger batch.                                                            |

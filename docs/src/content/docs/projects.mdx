@@ -29,6 +29,32 @@ Use `--key <resource-key>` to identify the same logical resource across
 execution targets, and `--primary true` or `--primary false` to control whether
 it is the primary resource.
 
+## Link the same resource on another computer
+
+One resource can have a checkout on each computer you work from. The checkouts
+stay sources of the same resource, so every linked computer becomes eligible to
+run the project's work.
+
+In the desktop app on the second computer, open the project, open the execution
+target menu in its header, and select **Connect this computer** to choose the
+folder that holds its checkout of the primary resource. When the computer is ready to
+run agents, you can then select **Set as project default**.
+
+You can also open the resource under **Resources** in the project settings and
+use **Add source**. Choose any local execution target you have access to and
+enter its checkout path. **Browse** works only for the computer you are using.
+Each target can have one local checkout per resource; edit the existing source
+to change its path.
+
+From a terminal on the second computer, use the same resource key:
+
+```bash
+ovld add-cwd --project-id <project-id> --key <resource-key>
+```
+
+`add-cwd` also makes the resource primary unless you pass `--primary false`. Pass
+it when you link a checkout of a resource that is not the primary one.
+
 ## Add a remote Git source
 
 When a project needs a Git source that is not a local checkout, add it with:
