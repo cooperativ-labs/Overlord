@@ -29,7 +29,7 @@ The hosted server advertises these mission-lifecycle tools:
 | `overlord_resolve_project`           | Resolves a project the user identifies by id, slug, name, or repository metadata.                                                            |
 | `overlord_create_project`            | Creates a workspace project (asks the user to choose a workspace when memberships are ambiguous).                                            |
 | `overlord_list_project_statuses`     | Lists one project's board columns (names and order are per project; the status type is not).                                                 |
-| `overlord_search_missions`           | Searches mission groups with matching objectives and deliveries; compact detail is the default. `reference` + `projectId` is an exhaustive exact-token lookup paged by `cursor`. |
+| `overlord_search_missions`           | Searches mission groups with matching objectives and deliveries; compact detail is the default. Filter by status type, project, resource, date range or objective state. `reference` + `projectId` is an exhaustive exact-token lookup paged by `cursor`. |
 | `overlord_load_mission_context`      | Shows one mission's objectives, history, artifacts, and shared context. Pass `objectiveId` to read a specific objective.                     |
 | `overlord_render_mission_cards`      | Shows missions as interactive cards: one mission, a set of ids, or the top results of a search. Cards expand to their objectives; text-only clients get the same data as text. |
 | `overlord_render_project_missions`   | Shows one project's missions as review (most recently entered first), executing and next sections, in board order, with Show more. |
@@ -69,7 +69,7 @@ The hosted server advertises these mission-lifecycle tools:
 | `overlord_thread`                    | Reads both directions of one private thread by `threadId` (the execution request ID). |
 | `overlord_list_execution_targets`    | Lists the execution targets you can launch a project's objectives on, with reachability, resource connection and reported agents, plus the default executor. |
 | `overlord_update_mission_due_date`   | Sets, changes, or removes a mission due date. Pass `missionId` (UUID or display id) and exactly one of `dueDatetime` (ISO-8601) or `clearDueDate: true`. Requires `mission:update`; clearing the date leaves any linked schedule unchanged. |
-| `overlord_reorder_objectives`        | Replaces one mission's complete draft/submitted objective order.                                                                             |
+| `overlord_reorder_objectives`        | Replaces one mission's complete draft/submitted objective order (`orderedObjectiveIds`, every one exactly once). |
 | `overlord_delete_missions`           | Soft-deletes 1–100 missions (also soft-deletes their live objectives) atomically. Requires `confirm: true` after the resolved list is shown to and approved by the user.    |
 | `overlord_delete_objectives`         | Soft-deletes 1–100 objectives (also removes their live Run Queue membership) atomically. Requires `confirm: true` after the resolved list is shown to and approved by the user. |
 | `overlord_mission_status`            | Reads a mission's whole ordered objective roster with queue and launch blockers (actor, available actions, human route), pending decisions and worker answer delivery. Save the returned `cursor` and pass it back with `waitMs` (0–5000) to wait for a change; on `cursor_expired`, read again without a cursor. |
@@ -79,8 +79,8 @@ The hosted server advertises these mission-lifecycle tools:
 | `overlord_queue_objective`           | Adds, moves, or removes one objective in the project Run Queue, including front or rank placement. Requires `objectiveId`.                   |
 | `overlord_manage_run_queue`          | Creates, updates, deletes, or reorders queue definitions (full-scope token), or retries one held entry with `action: 'retry_entry'`.         |
 | `overlord_attach_session`            | Starts requested work on a mission and opens an MCP session. Pass `objectiveId` to pin which objective runs. A Claude cloud coordinator passes `agent: "claude"` and `externalSessionId: "session_<id>"` to receive [inbox alerts](/agent-coordination/#alert-a-claude-cloud-coordinator). |
-| `overlord_update_session`            | Posts progress, decisions, or discussion updates to an attached session.                                                                     |
-| `overlord_deliver_session`           | Delivers completed work for an attached session.                                                                                             |
+| `overlord_update_session`            | Posts progress, decisions, or discussion updates to an attached session, with an optional `phase` and `eventType`. |
+| `overlord_deliver_session`           | Delivers completed work for an attached session: a `summary`, plus optional artifacts, human actions, tradeoffs, known risks, deferred work and assumptions. |
 | `overlord_resume_follow_up`          | Reopens a completed objective for follow-up work you asked for and returns a fresh session key. Optional `historyExecutionRequestId` selects the delivered run whose coordination history the session can read. |
 | `overlord_add_artifact`              | Creates a mission artifact mid-turn without delivering.                                                                                      |
 | `overlord_update_artifact`           | Revises an existing mission artifact in place (label, Markdown content, and/or URL).                                                         |

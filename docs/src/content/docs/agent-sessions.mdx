@@ -38,7 +38,8 @@ When an attached agent runs `ovld protocol ask`, Overlord opens an answerable **
 **choice** when the agent passed fixed options with `--no-free-text`). If the session has no
 channel, the ask creates a correlation-only channel for it (`launch_kind = 'protocol'`). That
 channel has no credential and no lease: nothing can authenticate as it, and it exists only so the
-request has somewhere to live. Launch still mints no channel.
+request has somewhere to live. Only a Codex app-server launch creates a channel at launch; every
+other launch creates none.
 
 The question appears at the top of the mission panel and in its objective. Answer it there, or
 from a terminal:
