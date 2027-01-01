@@ -1,4 +1,4 @@
-import { type Permission, PERMISSIONS } from '@overlord/auth';
+import { PERMISSIONS } from '@overlord/auth';
 import type {
   ProjectExecutionTargetDto,
   UpdateProjectExecutionTargetBody,
@@ -17,26 +17,7 @@ import {
 } from '../../packages/core/service/project-execution-target.ts';
 import { buildWebappServiceContextForWorkspace, requireDatabaseClient } from '../db.ts';
 import { ApiError, rethrowNotFoundAs } from '../errors.ts';
-import { requireProjectPermission, requireWorkspacePermission } from '../rbac.ts';
-
-/**
- * Project-target selection is a resource operation: resolve the project's
- * owning workspace and the caller's membership there before constructing the
- * service context. `buildWebappServiceContext()` uses the ambient workspace,
- * which is only correct for legacy active-workspace settings surfaces.
- */
-async function projectServiceContext(
-  projectId: string,
-  permission: Permission,
-  client: DatabaseClient
-) {
-  const { workspaceId, workspaceUserId } = await requireProjectPermission({
-    projectId,
-    permission,
-    db: client
-  });
-  return buildWebappServiceContextForWorkspace(workspaceId, client, workspaceUserId);
-}
+import { requireProjectServiceContext, requireWorkspacePermission } from '../rbac.ts';
 
 function toDto(
   selection: Awaited<ReturnType<typeof getProjectExecutionTargetSelection>>
@@ -59,7 +40,11 @@ export async function getProjectExecutionTarget(
   client: DatabaseClient = requireDatabaseClient()
 ): Promise<ProjectExecutionTargetDto> {
   try {
-    const ctx = await projectServiceContext(projectId, PERMISSIONS.LAUNCH_READ, client);
+    const ctx = await requireProjectServiceContext({
+      projectId,
+      permission: PERMISSIONS.LAUNCH_READ,
+      db: client
+    });
     return toDto(await getProjectExecutionTargetSelection({ ctx, projectId }));
   } catch (error) {
     rethrowNotFoundAs(error, 'Project not found');
@@ -171,7 +156,11 @@ export async function updateProjectExecutionTarget(
       : body.executionTargetId.trim() || null;
 
   try {
-    const ctx = await projectServiceContext(projectId, PERMISSIONS.LAUNCH_CONFIGURE, client);
+    const ctx = await requireProjectServiceContext({
+      projectId,
+      permission: PERMISSIONS.LAUNCH_CONFIGURE,
+      db: client
+    });
     return toDto(
       await updateProjectExecutionTargetSelection({
         ctx,
